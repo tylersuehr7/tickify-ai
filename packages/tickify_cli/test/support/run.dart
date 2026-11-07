@@ -1,0 +1,55 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:tickify_cli/tickify_cli.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+/// The fixed time CLI tests run at.
+final testClock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
+
+class _Collect implements StreamConsumer<List<int>> {
+  final bytes = <int>[];
+  @override
+  Future<void> addStream(Stream<List<int>> s) => s.forEach(bytes.addAll);
+  @override
+  Future<void> close() async {}
+}
+
+/// The outcome of one in-process `tickify` run.
+typedef Run = ({int exit, String out, String err});
+
+/// Runs `tickify` in-process.
+Future<Run> tickify(List<String> args, {String? cwd, Map<String, String> env = const {}}) async {
+  final o = _Collect(), e = _Collect();
+  final out = IOSink(o), err = IOSink(e);
+  final code = await runCli(
+    args,
+    out: out,
+    err: err,
+    env: env,
+    cwd: cwd ?? Directory.systemTemp.path,
+    clock: testClock,
+  );
+  await out.flush();
+  await err.flush();
+  await out.close();
+  await err.close();
+  return (exit: code, out: utf8.decode(o.bytes), err: utf8.decode(e.bytes));
+}
+
+/// Parses a `--json` run's envelope.
+Map<String, Object?> envelope(Run r) => jsonDecode(r.out) as Map<String, Object?>;
+
+/// A temp copy of fixtures/vault-v1, removed after the test.
+String fixtureCopy() {
+  final src = Directory('${Directory.current.path}/../../fixtures/vault-v1');
+  final dst = Directory.systemTemp.createTempSync('tks_cli_');
+  for (final f in src.listSync(recursive: true).whereType<File>()) {
+    final rel = f.path.substring(src.path.length + 1);
+    File('${dst.path}/$rel')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(f.readAsBytesSync());
+  }
+  return dst.path;
+}

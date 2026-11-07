@@ -1,0 +1,262 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:args/args.dart';
+import 'package:args/command_runner.dart';
+import 'package:path/path.dart' as p;
+import 'package:tickify_core/tickify_core.dart';
+
+/// CLI version.
+const cliVersion = '0.1.0';
+
+/// Exit codes (TDP TD-16).
+abstract final class Exit {
+  /// Success.
+  static const ok = 0;
+
+  /// Bad arguments.
+  static const usage = 1;
+
+  /// An issue, project or note doesn't exist.
+  static const notFound = 2;
+
+  /// A rule or validation refused the change.
+  static const refused = 3;
+
+  /// Another writer changed the same thing.
+  static const conflict = 4;
+
+  /// No workspace, not writable, or a newer format.
+  static const workspace = 5;
+}
+
+/// A failure to report: a TDP §4.2 error code, a message, and the exit code.
+final class CliError implements Exception {
+  /// Creates an error.
+  CliError(this.code, this.message, this.exit, {this.path, this.details});
+
+  /// `NOT_FOUND`, `RULE_FORBIDDEN_STATUS`, …
+  final String code;
+
+  /// One line for people.
+  final String message;
+
+  /// The process exit code.
+  final int exit;
+
+  /// The file concerned, if any.
+  final String? path;
+
+  /// Extra JSON data (a conflict's values).
+  final Map<String, Object?>? details;
+
+  /// The CLI error for a core [Problem] (rule refusals, validation, contention).
+  factory CliError.fromProblem(Problem pr) {
+    final code = pr.code.toUpperCase().replaceAll('-', '_');
+    final exit = switch (pr.code) {
+      'not-found' => Exit.notFound,
+      'contention' => Exit.conflict,
+      _ => Exit.refused,
+    };
+    return CliError(code, pr.message, exit, path: pr.path.isEmpty ? null : pr.path);
+  }
+}
+
+/// Everything a command needs: the workspace, who it acts as, the clock, and how to print.
+final class Ctx {
+  Ctx._(this.root, this.fs, this.actor, this.clock, this.json, this.dryRun, this._out);
+
+  /// Absolute workspace root.
+  final String root;
+
+  /// The workspace's files.
+  final VaultFs fs;
+
+  /// Who edits are made as (TD-15).
+  final Actor actor;
+
+  /// Time.
+  final Clock clock;
+
+  /// `--json`.
+  final bool json;
+
+  /// `--dry-run`.
+  final bool dryRun;
+
+  final IOSink _out;
+
+  /// Loads the workspace.
+  Future<Workspace> load() => loadWorkspace(fs);
+
+  /// Prints [data] in the JSON envelope, or [text] for people.
+  void ok(Object? data, String text) {
+    if (json) {
+      _out.writeln(jsonEncode({'v': 1, 'ok': true, 'data': data}));
+    } else if (text.isNotEmpty) {
+      _out.writeln(text);
+    }
+  }
+}
+
+/// Finds the workspace root: [flag], else `TICKIFY_WORKSPACE`, else the nearest folder at or above [cwd] whose
+/// `README.md` has `type: workspace`.
+String? findWorkspace(String cwd, Map<String, String> env, String? flag) {
+  bool isWorkspace(String dir) {
+    final f = File(p.join(dir, 'README.md'));
+    return f.existsSync() && parseNote('README.md', f.readAsStringSync()).kind == NoteKind.workspaceReadme;
+  }
+
+  for (final explicit in [flag, env['TICKIFY_WORKSPACE']]) {
+    if (explicit != null && explicit.isNotEmpty) return isWorkspace(p.absolute(explicit)) ? p.absolute(explicit) : null;
+  }
+  var dir = p.absolute(cwd);
+  while (true) {
+    if (isWorkspace(dir)) return dir;
+    final parent = p.dirname(dir);
+    if (parent == dir) return null;
+    dir = parent;
+  }
+}
+
+/// The actor (TD-15): `--as <member>` is that human; otherwise an agent with `--session`, else `TICKIFY_SESSION`,
+/// else `cli-<yyyymmdd-hhmm>`. The agent's name is `TICKIFY_AGENT` or `agent`.
+Actor resolveActor(String? as, String? session, Map<String, String> env, Clock clock) {
+  if (as != null && as.isNotEmpty) return Human(as);
+  final s = session ?? env['TICKIFY_SESSION'];
+  final stamp = clock.isoNow().substring(0, 16).replaceAll(RegExp('[-:]'), '').replaceAll('T', '-');
+  return Agent(env['TICKIFY_AGENT'] ?? 'agent', s == null || s.isEmpty ? 'cli-$stamp' : s);
+}
+
+/// A `tickify` command; [run] returns the exit code.
+abstract class TickifyCommand extends Command<int> {
+  /// The shared context, built from the global options.
+  Future<Ctx> ctx() => (runner! as _Runner).context(globalResults!);
+}
+
+class _Runner extends CommandRunner<int> {
+  _Runner(this.env, this.cwd, this.out, this.clock)
+    : super('tickify', 'Work a TickifyAI board from the command line.') {
+    argParser
+      ..addOption('workspace', help: 'Workspace root (default: \$TICKIFY_WORKSPACE, or found from the current folder).')
+      ..addFlag('json', negatable: false, help: 'Print a JSON envelope: {"v":1,"ok":…}.')
+      ..addFlag('dry-run', negatable: false, help: 'Show what would change; write nothing.')
+      ..addOption('as', help: 'Act as this human member (default: an agent).')
+      ..addOption('session', help: 'Agent session ID (default: \$TICKIFY_SESSION, or generated).');
+  }
+
+  final Map<String, String> env;
+  final String cwd;
+  final IOSink out;
+  final Clock clock;
+
+  Future<Ctx> context(ArgResults g) async {
+    final root = findWorkspace(cwd, env, g['workspace'] as String?);
+    if (root == null) {
+      throw CliError(
+        'NO_WORKSPACE',
+        'no TickifyAI workspace here (a README.md with type: workspace); use --workspace',
+        Exit.workspace,
+      );
+    }
+    final actor = resolveActor(g['as'] as String?, g['session'] as String?, env, clock);
+    return Ctx._(root, LocalFs(root), actor, clock, g['json'] as bool, g['dry-run'] as bool, out);
+  }
+}
+
+/// Runs `tickify` with [args] and returns the exit code. [registerCommands] adds the commands (defaults to all).
+Future<int> runCli(
+  List<String> args, {
+  IOSink? out,
+  IOSink? err,
+  Map<String, String>? env,
+  String? cwd,
+  Clock? clock,
+}) async {
+  final o = out ?? stdout, e = err ?? stderr;
+  final runner = _Runner(env ?? Platform.environment, cwd ?? Directory.current.path, o, clock ?? Clock.system());
+  for (final c in commands()) {
+    runner.addCommand(c);
+  }
+  final json = args.contains('--json');
+  void fail(CliError x) {
+    if (json) {
+      o.writeln(
+        jsonEncode({
+          'v': 1,
+          'ok': false,
+          'error': {'code': x.code, 'message': x.message, 'path': ?x.path, ...?x.details},
+        }),
+      );
+    } else {
+      e.writeln('tickify: ${x.code}: ${x.message}${x.path == null ? '' : ' (${x.path})'}');
+    }
+  }
+
+  try {
+    return await runner.run(args) ?? Exit.ok;
+  } on UsageException catch (x) {
+    fail(CliError('USAGE', x.message, Exit.usage));
+    if (!json) e.writeln(x.usage);
+    return Exit.usage;
+  } on CliError catch (x) {
+    fail(x);
+    return x.exit;
+  }
+}
+
+/// Every command. Filled in by later files.
+List<Command<int>> Function() commands = () => [VersionCommand(), InfoCommand()];
+
+/// `tickify version`.
+class VersionCommand extends TickifyCommand {
+  @override
+  final name = 'version';
+  @override
+  final description = 'Print the CLI version and the workspace format it reads and writes.';
+
+  @override
+  Future<int> run() async {
+    final json = globalResults!['json'] as bool;
+    final data = {'cli': cliVersion, 'format': formatVersion};
+    final r = runner! as _Runner;
+    if (json) {
+      r.out.writeln(jsonEncode({'v': 1, 'ok': true, 'data': data}));
+    } else {
+      r.out.writeln('tickify $cliVersion (format $formatVersion)');
+    }
+    return Exit.ok;
+  }
+}
+
+/// `tickify info`: the workspace found and who commands act as.
+class InfoCommand extends TickifyCommand {
+  @override
+  final name = 'info';
+  @override
+  final description = 'Show the workspace root, whether it is writable, and who edits are made as.';
+
+  @override
+  Future<int> run() async {
+    final c = await ctx();
+    final ws = await c.load();
+    final a = c.actor;
+    final actor = switch (a) {
+      Human(:final member) => {'kind': 'human', 'name': member},
+      Agent(:final name, :final session) => {'kind': 'agent', 'name': name, 'session': session},
+    };
+    c.ok(
+      {
+        'root': c.root,
+        'title': ws.info.title,
+        'writable': ws.info.writable,
+        'reason': ws.info.notWritableReason,
+        'actor': actor,
+      },
+      'workspace: ${c.root}${ws.info.title == null ? '' : ' (${ws.info.title})'}\n'
+      'writable:  ${ws.info.writable ? 'yes' : 'no: ${ws.info.notWritableReason}'}\n'
+      'acting as: ${a is Agent ? '${a.name}, session ${a.session}' : (a as Human).member}',
+    );
+    return Exit.ok;
+  }
+}
