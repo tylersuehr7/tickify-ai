@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import 'read_commands.dart';
+import 'write_commands.dart';
 
 /// CLI version.
 const cliVersion = '0.1.0';
@@ -180,6 +181,7 @@ Future<int> runCli(
   for (final c in commands()) {
     runner.addCommand(c);
   }
+  args = protectRemovals(args);
   final json = args.contains('--json');
   void fail(CliError x) {
     if (json) {
@@ -204,11 +206,21 @@ Future<int> runCli(
   } on CliError catch (x) {
     fail(x);
     return x.exit;
+  } on UsageError catch (x) {
+    fail(CliError('USAGE', x.message, Exit.usage));
+    return Exit.usage;
   }
 }
 
 /// Every command.
-List<Command<int>> commands() => [VersionCommand(), InfoCommand(), ListCommand(), ShowCommand(), LintCommand()];
+List<Command<int>> commands() => [
+  VersionCommand(),
+  InfoCommand(),
+  ListCommand(),
+  ShowCommand(),
+  LintCommand(),
+  ...writeCommands(),
+];
 
 /// `tickify version`.
 class VersionCommand extends TickifyCommand {
@@ -262,3 +274,26 @@ class InfoCommand extends TickifyCommand {
     return Exit.ok;
   }
 }
+
+/// Marks `-item` in `set <ID> <key> -item` so the option parser doesn't read it as a flag: it becomes
+/// [removalMark] + item, which `set` treats as a removal.
+List<String> protectRemovals(List<String> args) {
+  const valued = {'--workspace', '--as', '--session'};
+  final at = args.indexOf('set');
+  if (at < 0) return args;
+  final out = List.of(args);
+  var positional = 0;
+  for (var i = at + 1; i < out.length; i++) {
+    final a = out[i];
+    if (a.startsWith('--')) {
+      if (valued.contains(a)) i++;
+      continue;
+    }
+    positional++;
+    if (positional == 3 && a.startsWith('-') && a.length > 1) out[i] = '$removalMark${a.substring(1)}';
+  }
+  return out;
+}
+
+/// Prefix [protectRemovals] puts on a `-item` value.
+const removalMark = 'tickify-remove:';
