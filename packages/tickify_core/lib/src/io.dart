@@ -24,7 +24,8 @@ final class FileEntry {
 
 /// The read side of workspace storage (TDP TD-3, §4.2.2). Everything above `io` reads through this.
 abstract interface class VaultFs {
-  /// Every readable file in the workspace, sorted by path, skipping what FORMAT.md F-4 excludes.
+  /// Every file in the workspace (notes, boards and attachments), sorted by path, skipping what FORMAT.md F-4
+  /// excludes.
   Future<List<FileEntry>> list();
 
   /// The text of [path] (workspace-relative), or `null` if it doesn't exist. Malformed UTF-8 is replaced, never
@@ -33,14 +34,11 @@ abstract interface class VaultFs {
 }
 
 /// Whether FORMAT.md F-4 excludes [path] (workspace-relative, `/`-separated): any folder or file whose name starts
-/// with `.` (which covers `.obsidian/`, `.trash/`, `.git/` and `.tickify-tmp-*`), and every file that is not `.md`
-/// except `Board.base`.
-bool isExcludedPath(String path) {
-  final parts = path.split('/');
-  if (parts.any((s) => s.startsWith('.'))) return true;
-  final name = parts.last;
-  return !(name.endsWith('.md') || name == 'Board.base');
-}
+/// with `.`, which covers `.obsidian/`, `.trash/`, `.git/` and `.tickify-tmp-*`.
+bool isExcludedPath(String path) => path.split('/').any((s) => s.startsWith('.'));
+
+/// Whether [path] is read as a note or board (`.md` or `Board.base`); anything else listed is an attachment (F-4).
+bool isNoteOrBoard(String path) => path.endsWith('.md') || path.endsWith('/Board.base') || path == 'Board.base';
 
 /// SHA-256 of [text]'s UTF-8 bytes, as lowercase hex.
 String hashText(String text) => sha256.convert(utf8.encode(text)).toString();

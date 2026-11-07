@@ -12,7 +12,7 @@
 | F-1 | `README.md` | `type: workspace`, `format: 1` |
 | F-2 | `README.md`, `Orbit/README.md`, `Harbor/README.md` | formats agree; the read-only cases are built in tests (TAI-024) |
 | F-3 | the whole tree | |
-| F-4 | `.obsidian/app.json`, `notes.txt`, `…/Issues/.tickify-tmp-ORB-002 Repo skeleton.md` | all skipped |
+| F-4 | `.obsidian/app.json`, `…/Issues/.tickify-tmp-ORB-002 Repo skeleton.md` (skipped); `notes.txt` (attachment) | |
 | F-5 | `Orbit/README.md` (every key), `Harbor/README.md` (defaults, TTL 4) | |
 | F-6 | `Orbit/Resources/Vision.md`, `…/P-ORB-001 Engine/Resources/Design.md` | documents |
 | F-7 | the three project READMEs | |

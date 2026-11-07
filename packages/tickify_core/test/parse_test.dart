@@ -189,7 +189,10 @@ void main() {
     late final Map<String, String> texts;
     setUpAll(() async {
       final fs = LocalFs(root);
-      texts = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
+      texts = {
+        for (final e in await fs.list())
+          if (isNoteOrBoard(e.path)) e.path: (await fs.read(e.path))!,
+      };
     });
 
     test('every fixture note parses with no problems', () {

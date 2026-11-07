@@ -9,7 +9,7 @@ Future<void> main(List<String> args) async {
   final sw = Stopwatch()..start();
   final kinds = <NoteKind, int>{};
   final problems = <Problem>[];
-  for (final e in await fs.list()) {
+  for (final e in (await fs.list()).where((e) => isNoteOrBoard(e.path))) {
     final n = parseNote(e.path, (await fs.read(e.path))!);
     kinds[n.kind] = (kinds[n.kind] ?? 0) + 1;
     problems.addAll(n.problems);

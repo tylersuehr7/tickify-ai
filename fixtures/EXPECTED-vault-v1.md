@@ -17,7 +17,8 @@ Tests compare against this file. **NOW = `2026-11-10T12:00:00-05:00`.** Worked o
 | Typed + document notes | 42 | 29 + 5 + 6 + 2 |
 | Templates (schema, F-9) | 3 | one per project; not notes |
 | Boards | 3 | one `Board.base` per project |
-| Ignored (F-4) | 3 | `.obsidian/app.json`, `notes.txt`, `.tickify-tmp-ORB-002 Repo skeleton.md` |
+| Ignored (F-4) | 2 | `.obsidian/app.json`, `.tickify-tmp-ORB-002 Repo skeleton.md` |
+| Attachments (F-4) | 1 | `notes.txt`: listed and linkable, never parsed |
 
 ## Relationships
 

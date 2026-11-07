@@ -33,8 +33,9 @@ README.md                                  type: workspace (F-1)
   Resources/**                             project documents
 ```
 
-**F-4 Ignored paths.** Readers skip folders whose name starts with `.` (`.obsidian/`, `.trash/`, `.git/`),
-files whose name starts with `.tickify-tmp-` (F-35), and every file that is not `.md`, except `Board.base`.
+**F-4 Ignored paths and attachments.** Readers skip every folder or file whose name starts with `.` (`.obsidian/`,
+`.trash/`, `.git/`, `.tickify-tmp-*` from F-35). Any other file that is neither `.md` nor `Board.base` is an
+**attachment** (an image, SVG, PDF…): never parsed, but a valid link target (F-30).
 
 **F-5 Team.** A top-level folder whose `README.md` has `type: team`:
 
@@ -200,7 +201,8 @@ not links.
 
 **F-30 Resolution** (Obsidian's order). The target, without `#…`, resolves to:
 1. the file at that exact workspace path, with or without `.md`;
-2. otherwise the only file whose name (without `.md`) equals it;
+2. otherwise the only file whose path ends with it (a bare name matches the file name without `.md`; a partial
+   path such as `Notes/Plan` matches the end of a path);
 3. otherwise the only note whose `aliases` contains it;
 4. otherwise, the same three steps compared case-insensitively, reported as a problem when that resolves;
 5. otherwise `Ambiguous` (more than one candidate, listed) or `Unresolved`.

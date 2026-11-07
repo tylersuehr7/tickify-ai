@@ -8,26 +8,29 @@ const files = {
   'A/README.md': 'team\r\nwith CRLF\r\n',
   'A/Projects/P-A-001 X/Board.base': 'views: []\n',
   'A/Projects/P-A-001 X/Issues/A-001 Ünïcode títle.md': 'héllo · wörld\n',
-  // Everything below is excluded by F-4.
+  // Attachments: listed, never parsed (F-4).
+  'notes.txt': 'not a note',
+  'A/Resources/diagram.png': 'png',
+  // Excluded by F-4.
   '.obsidian/app.json': '{}',
   '.trash/old.md': 'gone',
   '.git/HEAD.md': 'x',
   'A/.hidden/x.md': 'x',
   'A/Projects/P-A-001 X/Issues/.tickify-tmp-A-001 Ünïcode títle.md': 'half',
-  'notes.txt': 'not a note',
-  'A/Resources/diagram.png': 'png',
 };
 const expectedListing = [
   'A/Projects/P-A-001 X/Board.base',
   'A/Projects/P-A-001 X/Issues/A-001 Ünïcode títle.md',
   'A/README.md',
+  'A/Resources/diagram.png',
   'README.md',
+  'notes.txt',
 ];
 
 /// The VaultFs contract, run against every implementation.
 void contract(String name, Future<VaultFs> Function(Map<String, String> files) make) {
   group(name, () {
-    test('lists exactly the non-excluded files, sorted, workspace-relative with /', () async {
+    test('lists notes, boards and attachments, sorted, workspace-relative with /', () async {
       final fs = await make(files);
       final listed = await fs.list();
       expect(listed.map((e) => e.path), expectedListing);
@@ -62,7 +65,10 @@ void main() {
     expect(isExcludedPath('T/Projects/P/Board.base'), isFalse);
     expect(isExcludedPath('.obsidian/workspace.json'), isTrue);
     expect(isExcludedPath('T/Issues/.tickify-tmp-T-001 X.md'), isTrue);
-    expect(isExcludedPath('T/Resources/a.pdf'), isTrue);
+    expect(isExcludedPath('T/Resources/a.pdf'), isFalse);
+    expect(isNoteOrBoard('T/Resources/a.pdf'), isFalse);
+    expect(isNoteOrBoard('T/Projects/P/Board.base'), isTrue);
+    expect(isNoteOrBoard('T/Issues/T-1 A.md'), isTrue);
   });
 
   group('hashText matches shasum -a 256', () {
