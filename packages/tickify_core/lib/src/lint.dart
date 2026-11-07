@@ -1,0 +1,260 @@
+import 'links.dart';
+import 'model.dart';
+import 'note.dart';
+import 'problem.dart';
+import 'rules.dart';
+import 'workspace.dart';
+
+const _priorityNames = ['None', 'Urgent', 'High', 'Medium', 'Low'];
+const _standardKeys = {
+  'id', 'title', 'type', 'status', 'milestone', 'priority', 'labels', 'blocked_by', 'parent', 'waiting_on', //
+  'claimed_by', 'claimed_at', 'estimate', 'aliases', 'created', 'updated',
+};
+const _requiredKeys = ['id', 'title', 'type', 'status', 'priority', 'created', 'updated'];
+final _conflictName = RegExp(r'(\(conflict[^)]*\)|\(conflicted copy[^)]*\)|\.sync-conflict-)', caseSensitive: false);
+final _numberedCopy = RegExp(r'^(.*) \d+(\.[^.]+)$');
+
+/// Every problem in [ws] at [now]: parse and loading problems plus the PRD LT-2 rules and LT-4 (extra properties are
+/// reported, never dropped). Sorted by path, then line. Fixes come in M2 (LT-3).
+List<Problem> lint(Workspace ws, {required DateTime now}) {
+  final out = <Problem>[...ws.problems];
+  void add(String code, String message, String path, {int? line, Severity severity = Severity.error}) =>
+      out.add(Problem(code, message, path: path, line: line, severity: severity));
+
+  // Links in every note except templates (F-29, F-30).
+  for (final n in ws.notes.values.where((n) => n.kind != NoteKind.template)) {
+    for (final (line, l) in linksWithLines(n.text)) {
+      if (l.target.isEmpty) continue; // same-note heading link
+      switch (ws.resolver.resolve(l.target)) {
+        case Unresolved():
+          add('link-unresolved', '$l resolves to nothing', n.path, line: line);
+        case Ambiguous(:final candidates):
+          add('link-ambiguous', '$l matches ${candidates.join(', ')}', n.path, line: line);
+        case Resolved(caseInsensitive: true, :final path):
+          add('link-case', '$l matches $path only case-insensitively', n.path, line: line, severity: Severity.warning);
+        case Resolved():
+          break;
+      }
+    }
+  }
+
+  // Conflict copies (FI-8): sync/iCloud names, or "Name 2.md" beside "Name.md".
+  final allPaths = {...ws.notes.keys, ...ws.otherPaths};
+  for (final path in allPaths) {
+    final name = path.split('/').last;
+    final copy = _numberedCopy.firstMatch(name);
+    final dir = path.contains('/') ? path.substring(0, path.lastIndexOf('/') + 1) : '';
+    if (_conflictName.hasMatch(name) || (copy != null && allPaths.contains('$dir${copy[1]}${copy[2]}'))) {
+      add('conflict-copy', 'looks like a sync conflict copy', path, severity: Severity.warning);
+    }
+  }
+
+  for (final i in ws.issues.values) {
+    _lintIssue(ws, i, now, add);
+  }
+  _lintCycles(ws, add);
+
+  out.sort((a, b) {
+    final c = a.path.compareTo(b.path);
+    return c != 0 ? c : (a.line ?? -1).compareTo(b.line ?? -1);
+  });
+  return out;
+}
+
+typedef _Add = void Function(String code, String message, String path, {int? line, Severity severity});
+
+void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
+  final n = i.note;
+  final team = ws.teams[i.teamKey]!;
+  final project = i.projectId == null ? null : ws.projects[i.projectId];
+  int? lineOf(String key) => n.fields[key]?.startLine;
+  int? itemLine(String key, int index) {
+    final f = n.fields[key];
+    if (f == null) return null;
+    return f.endLine > f.startLine ? f.startLine + 1 + index : f.startLine;
+  }
+
+  for (final k in _requiredKeys) {
+    if (!n.fields.containsKey(k) || n[k] == null || '${n[k]}'.isEmpty) add('field-missing', '$k is required', i.path);
+  }
+  final type = n.string('type');
+  if (type != null && !const {'issue', 'epic', 'ticket'}.contains(type)) {
+    add('type-invalid', 'type must be issue or epic', i.path, line: lineOf('type'));
+  }
+  final priority = n['priority'];
+  if (priority != null && (priority is! int || priority < 0 || priority > 4)) {
+    add('priority-invalid', 'priority must be 0–4', i.path, line: lineOf('priority'));
+  }
+  if (i.status.isNotEmpty && !team.statuses.contains(i.status)) {
+    add('status-unknown', '"${i.status}" is not one of ${team.key}\'s statuses', i.path, line: lineOf('status'));
+  }
+  for (final (k, label) in i.labels.indexed) {
+    if (!team.labels.contains(label)) {
+      add('label-unknown', '"$label" is not one of ${team.key}\'s labels', i.path, line: itemLine('labels', k));
+    }
+  }
+
+  // Milestone (F-10, F-13).
+  if (i.milestone != null) {
+    if (project == null) {
+      add('triage-milestone', 'Triage issues have no milestone', i.path, line: lineOf('milestone'));
+    } else if (!project.milestones.containsKey(i.milestone)) {
+      add('milestone-unknown', '${i.milestone} is not a milestone of ${project.id}', i.path, line: lineOf('milestone'));
+    }
+  }
+
+  // Filename and H1 (F-11, F-20).
+  final expectedName = '${i.id} ${sanitizeTitle(i.title)}.md';
+  if (i.path.split('/').last != expectedName) {
+    add('filename-mismatch', 'filename should be "$expectedName"', i.path);
+  }
+  if (n.h1 != null && n.h1 != '${i.id} ${i.title}') {
+    add('h1-mismatch', 'H1 should be "# ${i.id} ${i.title}"', i.path, line: n.h1Line);
+  }
+
+  // Header line (F-21).
+  final h = n.headerLine;
+  if (h == null) {
+    add('header-line-missing', 'no header line under the H1', i.path, line: n.h1Line, severity: Severity.warning);
+  } else {
+    final wrong = <String>[];
+    if (h.priority != _priorityName(i.priority)) wrong.add('priority');
+    final milestonePath = h.milestone == null ? null : _resolvedPath(ws, h.milestone!);
+    final expectedMilestone = project?.milestones[i.milestone]?.note.path;
+    if (milestonePath != expectedMilestone) wrong.add('milestone');
+    if (h.epic != (i.type == IssueType.epic)) wrong.add('epic');
+    final parentFromHeader = h.parent == null ? null : ws.index.resolveIssue(h.parent!, i.teamKey)?.id;
+    final parentFromField = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey)?.id;
+    if (parentFromHeader != parentFromField) wrong.add('parent');
+    if (wrong.isNotEmpty) {
+      add(
+        'header-line-mismatch',
+        'header line disagrees with the frontmatter: ${wrong.join(', ')}',
+        i.path,
+        line: h.line,
+      );
+    }
+  }
+
+  // Parent (F-15, F-16).
+  if (i.parent != null) {
+    final p = ws.index.resolveIssue(i.parent!, i.teamKey);
+    if (p != null && p.type != IssueType.epic) {
+      add('parent-not-epic', '${p.id} is not an epic', i.path, line: lineOf('parent'));
+    }
+  }
+
+  // Blockers.
+  for (final (k, raw) in i.blockedBy.indexed) {
+    final b = ws.index.resolveIssue(raw, i.teamKey);
+    if (b != null && b.status == 'Canceled') {
+      add(
+        'blocker-canceled',
+        '${b.id} is Canceled',
+        i.path,
+        line: itemLine('blocked_by', k),
+        severity: Severity.warning,
+      );
+    }
+  }
+
+  // Criteria and evidence.
+  final open = n.criteria.where((c) => !c.checked).toList();
+  if (i.status == 'In Review' && open.isNotEmpty) {
+    add('in-review-open-criteria', 'In Review with ${open.length} open criteria', i.path, line: open.first.line);
+  }
+  final checked = n.criteria.where((c) => c.checked).toList();
+  if (i.type != IssueType.epic && checked.isNotEmpty && n.log.length < 2) {
+    add(
+      'criterion-without-evidence',
+      'checked criteria but no Log line besides the first',
+      i.path,
+      line: checked.first.line,
+      severity: Severity.warning,
+    );
+  }
+
+  // updated vs the Log (F-19).
+  final updated = n.string('updated');
+  if (updated != null && n.log.isNotEmpty) {
+    final newest = n.log.map((l) => l.date).reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
+    if (updated.compareTo(newest) < 0) {
+      add(
+        'updated-stale',
+        'updated $updated is older than the newest Log line ($newest)',
+        i.path,
+        line: lineOf('updated'),
+        severity: Severity.warning,
+      );
+    }
+  }
+
+  // Claims (F-18).
+  final by = n.string('claimed_by'), at = n.string('claimed_at');
+  if ((by == null) != (at == null)) {
+    add(
+      'claim-incomplete',
+      'claimed_by and claimed_at must appear together',
+      i.path,
+      line: lineOf(by == null ? 'claimed_at' : 'claimed_by'),
+    );
+  } else if (i.claim != null) {
+    if (i.claim!.at == null) {
+      add('claim-invalid', 'claimed_at "$at" is not an ISO 8601 date-time', i.path, line: lineOf('claimed_at'));
+    } else if (!isClaimLive(ws, i, now)) {
+      add(
+        'claim-stale',
+        'claim by $by is older than ${team.claimTtlHours} h',
+        i.path,
+        line: lineOf('claimed_at'),
+        severity: Severity.warning,
+      );
+    }
+  }
+
+  // LT-4: properties the template doesn't define are reported, never dropped.
+  final template = project?.template;
+  if (template != null) {
+    for (final f in n.fields.values) {
+      if (!_standardKeys.contains(f.key) && template[f.key] == null) {
+        add(
+          'property-extra',
+          '${f.key} is not defined by ${project!.id}\'s template (kept)',
+          i.path,
+          line: f.startLine,
+          severity: Severity.info,
+        );
+      }
+    }
+  }
+}
+
+String? _priorityName(int p) => p >= 0 && p < _priorityNames.length ? _priorityNames[p] : null;
+
+String? _resolvedPath(Workspace ws, String link) {
+  final l = WikiLink.parse(link);
+  final r = l == null ? null : ws.resolver.resolve(l.target);
+  return r is Resolved ? r.path : null;
+}
+
+void _lintCycles(Workspace ws, _Add add) {
+  // Tarjan-free: an issue is in a cycle if it can reach itself through blocked_by.
+  for (final start in ws.issues.values) {
+    final seen = <String>{};
+    final stack = [...ws.index.blockers(start)];
+    var cyclic = false;
+    while (stack.isNotEmpty && !cyclic) {
+      final b = stack.removeLast();
+      if (b.id == start.id) cyclic = true;
+      if (seen.add(b.id)) stack.addAll(ws.index.blockers(b));
+    }
+    if (cyclic) {
+      add(
+        'blocked-by-cycle',
+        '${start.id} is part of a blocked_by cycle',
+        start.path,
+        line: start.note.fields['blocked_by']?.startLine,
+      );
+    }
+  }
+}

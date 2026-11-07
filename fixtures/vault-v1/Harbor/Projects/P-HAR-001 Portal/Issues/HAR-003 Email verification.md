@@ -32,3 +32,4 @@ Email verification is needed.
 
 ## Log
 - 2026-11-03: created.
+- 2026-11-06 (agent, session har-m1-1): link expiry test green; In Review.

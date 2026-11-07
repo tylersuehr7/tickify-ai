@@ -58,10 +58,15 @@ final class WikiLink {
 }
 
 /// Every wikilink in Markdown [text], skipping fenced code (F-25) and inline code (F-29).
-List<WikiLink> linksIn(String text) {
-  final out = <WikiLink>[];
+List<WikiLink> linksIn(String text) => [for (final (_, l) in linksWithLines(text)) l];
+
+/// Like [linksIn], with each link's 0-based line.
+List<(int, WikiLink)> linksWithLines(String text) {
+  final out = <(int, WikiLink)>[];
   String? fence;
-  for (final line in text.split('\n')) {
+  final lines = text.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
     final t = line.trimLeft();
     if (fence != null) {
       if (t.startsWith(fence)) fence = null;
@@ -74,7 +79,7 @@ List<WikiLink> linksIn(String text) {
     final visible = line.replaceAll(_inlineCode, '');
     for (final m in _link.allMatches(visible)) {
       final l = WikiLink.parse(m[0]!);
-      if (l != null) out.add(l);
+      if (l != null) out.add((i, l));
     }
   }
   return out;

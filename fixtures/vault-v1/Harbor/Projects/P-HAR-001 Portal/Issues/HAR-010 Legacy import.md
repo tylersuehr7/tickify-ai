@@ -32,3 +32,4 @@ Legacy import is needed.
 
 ## Log
 - 2026-11-05: created by hand in OU812 style.
+- 2026-11-05: imported and checked by hand.
