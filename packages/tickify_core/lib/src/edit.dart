@@ -1,0 +1,473 @@
+import 'io.dart';
+import 'links.dart';
+import 'model.dart';
+import 'note.dart';
+import 'parse.dart';
+import 'problem.dart';
+import 'rules.dart';
+import 'text.dart';
+import 'workspace.dart';
+
+/// Time, injected (TDP TD-17). Dates and `claimed_at` are written in the clock's UTC offset.
+final class Clock {
+  /// The system clock, in the machine's time zone.
+  Clock.system() : this._(null, null);
+
+  /// A fixed instant, written in [offset] (tests).
+  Clock.fixed(DateTime instant, {Duration offset = Duration.zero}) : this._(instant.toUtc(), offset);
+
+  Clock._(this._fixed, this._offset);
+
+  final DateTime? _fixed;
+  final Duration? _offset;
+
+  /// The current instant.
+  DateTime now() => _fixed ?? DateTime.now();
+
+  Duration get _off => _offset ?? DateTime.now().timeZoneOffset;
+  DateTime get _local => now().toUtc().add(_off);
+
+  /// Today as `YYYY-MM-DD` (F-19).
+  String today() => _date(_local);
+
+  /// Now as ISO 8601 with offset, seconds precision (F-18), e.g. `2026-11-10T12:00:00-05:00`.
+  String isoNow() {
+    final l = _local;
+    final o = _off;
+    final sign = o.isNegative ? '-' : '+';
+    final h = o.inHours.abs().toString().padLeft(2, '0'), m = (o.inMinutes.abs() % 60).toString().padLeft(2, '0');
+    return '${_date(l)}T${_pad(l.hour)}:${_pad(l.minute)}:${_pad(l.second)}$sign$h:$m';
+  }
+
+  static String _pad(int v) => v.toString().padLeft(2, '0');
+  static String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${_pad(d.month)}-${_pad(d.day)}';
+}
+
+/// A semantic change (TDP §4.2.2): the only way the core changes a file.
+sealed class Edit {
+  const Edit();
+}
+
+/// Sets frontmatter [key] of [issue] to [value]. `status`, `priority`, `milestone`, `parent` and `type` keep the
+/// header line in sync; leaving `In Progress` releases the claim.
+final class SetProperty extends Edit {
+  /// Creates the edit.
+  const SetProperty(this.issue, this.key, this.value);
+
+  /// Issue ID.
+  final String issue;
+
+  /// Frontmatter key.
+  final String key;
+
+  /// New value: null, text, number or a `List` of text. For `parent`, an issue ID or link.
+  final Object? value;
+}
+
+/// Adds [item] to list [key] (`labels`, `blocked_by`, `waiting_on`, or a template list). For `blocked_by`, an issue ID
+/// or link.
+final class AddToList extends Edit {
+  /// Creates the edit.
+  const AddToList(this.issue, this.key, this.item);
+
+  /// Issue ID.
+  final String issue;
+
+  /// List key.
+  final String key;
+
+  /// The item.
+  final String item;
+}
+
+/// Removes [item] from list [key]. For `blocked_by`, an issue ID or link.
+final class RemoveFromList extends Edit {
+  /// Creates the edit.
+  const RemoveFromList(this.issue, this.key, this.item);
+
+  /// Issue ID.
+  final String issue;
+
+  /// List key.
+  final String key;
+
+  /// The item.
+  final String item;
+}
+
+/// Checks or unchecks criterion [index] (0-based).
+final class ToggleCriterion extends Edit {
+  /// Creates the edit.
+  const ToggleCriterion(this.issue, this.index, this.checked);
+
+  /// Issue ID.
+  final String issue;
+
+  /// 0-based criterion index.
+  final int index;
+
+  /// The new state.
+  final bool checked;
+}
+
+/// Appends a criterion (to `Exit criteria` for an epic).
+final class AddCriterion extends Edit {
+  /// Creates the edit.
+  const AddCriterion(this.issue, this.text);
+
+  /// Issue ID.
+  final String issue;
+
+  /// Criterion text.
+  final String text;
+}
+
+/// Appends a Log line authored by the actor (F-24).
+final class AppendLog extends Edit {
+  /// Creates the edit.
+  const AppendLog(this.issue, this.text);
+
+  /// Issue ID.
+  final String issue;
+
+  /// The text after the colon.
+  final String text;
+}
+
+/// Claims [issue] for the actor (F-18). Refused if another live claim holds it.
+final class ClaimIssue extends Edit {
+  /// Creates the edit.
+  const ClaimIssue(this.issue);
+
+  /// Issue ID.
+  final String issue;
+}
+
+/// Removes [issue]'s claim.
+final class ReleaseIssue extends Edit {
+  /// Creates the edit.
+  const ReleaseIssue(this.issue);
+
+  /// Issue ID.
+  final String issue;
+}
+
+/// Several edits as one step (bulk edit, one undo).
+final class Batch extends Edit {
+  /// Creates the edit.
+  const Batch(this.edits);
+
+  /// The edits, applied in order.
+  final List<Edit> edits;
+}
+
+/// Puts files back exactly as they were: the inverse of every plan. Each entry is guarded by the hash the file must
+/// still have, so a later change is never overwritten.
+final class RestoreFiles extends Edit {
+  /// Creates the edit.
+  const RestoreFiles(this.changes);
+
+  /// The file changes that restore the previous state.
+  final List<FileChange> changes;
+}
+
+/// One file change in a [Plan].
+sealed class FileChange {
+  const FileChange();
+
+  /// The path the change writes (its destination, for a move).
+  String get path;
+}
+
+/// Replaces [path]'s text, if its hash is still [baseHash].
+final class Patch extends FileChange {
+  /// Creates the change.
+  const Patch(this.path, this.baseHash, this.text);
+
+  @override
+  final String path;
+
+  /// The hash the file must have.
+  final String baseHash;
+
+  /// The new text.
+  final String text;
+}
+
+/// Creates [path], which must not exist.
+final class Create extends FileChange {
+  /// Creates the change.
+  const Create(this.path, this.text);
+
+  @override
+  final String path;
+
+  /// The text.
+  final String text;
+}
+
+/// Moves [from] to [path].
+final class Move extends FileChange {
+  /// Creates the change.
+  const Move(this.from, this.path);
+
+  /// The current path.
+  final String from;
+
+  @override
+  final String path;
+}
+
+/// What an edit becomes against the current files: the changes, and the edit that undoes them exactly.
+final class Plan {
+  /// Creates a plan.
+  const Plan(this.changes, this.inverse);
+
+  /// The file changes, in order.
+  final List<FileChange> changes;
+
+  /// Restores every touched file to its previous bytes.
+  final RestoreFiles inverse;
+}
+
+/// The result of [plan].
+sealed class PlanResult {
+  const PlanResult();
+}
+
+/// The edit is allowed; here is its plan.
+final class Planned extends PlanResult {
+  /// Creates the result.
+  const Planned(this.plan);
+
+  /// The plan.
+  final Plan plan;
+}
+
+/// The edit is refused; [problem] says why (a rule, a missing issue, unsupported YAML…).
+final class Rejected extends PlanResult {
+  /// Creates the result.
+  const Rejected(this.problem);
+
+  /// Why.
+  final Problem problem;
+}
+
+const _priorityNames = ['None', 'Urgent', 'High', 'Medium', 'Low'];
+const _standardOrder = [
+  'id', 'title', 'type', 'status', 'milestone', 'priority', 'labels', 'blocked_by', 'parent', 'waiting_on', //
+  'claimed_by', 'claimed_at', 'estimate', 'aliases', 'created', 'updated',
+];
+
+/// Plans [edit] as [actor] against [ws] (TDP TD-4): pure; nothing is written. Every issue it touches gets
+/// `updated` = today (F-34) and a header line that agrees with its frontmatter (F-21).
+PlanResult plan(Workspace ws, Edit edit, Actor actor, Clock clock) {
+  final p = _Planner(ws, actor, clock);
+  final problem = p.run(edit);
+  if (problem != null) return Rejected(problem);
+  return Planned(p.finish());
+}
+
+class _Planner {
+  _Planner(this.ws, this.actor, this.clock);
+
+  final Workspace ws;
+  final Actor actor;
+  final Clock clock;
+
+  /// Current texts of touched files, and their original texts.
+  final _texts = <String, String>{};
+  final _originals = <String, String>{};
+
+  Problem? run(Edit edit) {
+    switch (edit) {
+      case Batch(:final edits):
+        for (final e in edits) {
+          final p = run(e);
+          if (p != null) return p;
+        }
+        return null;
+      case RestoreFiles():
+        return _problem('not-plannable', 'RestoreFiles is applied directly, not planned', '');
+      case SetProperty(:final issue, :final key, :final value):
+        return _onIssue(issue, (i, n) => _setProperty(i, n, key, value));
+      case AddToList(:final issue, :final key, :final item):
+        return _onIssue(issue, (i, n) => _listOp(i, n, key, item, add: true));
+      case RemoveFromList(:final issue, :final key, :final item):
+        return _onIssue(issue, (i, n) => _listOp(i, n, key, item, add: false));
+      case ToggleCriterion(:final issue, :final index, :final checked):
+        return _onIssue(issue, (i, n) => toggleCriterion(n, index, checked));
+      case AddCriterion(:final issue, :final text):
+        return _onIssue(
+          issue,
+          (i, n) => addCriterion(n, text, section: i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria'),
+        );
+      case AppendLog(:final issue, :final text):
+        return _onIssue(issue, (i, n) => appendLog(n, '- ${clock.today()}${_author(i)}: $text'));
+      case ClaimIssue(:final issue):
+        return _onIssue(issue, (i, n) => _claim(i, n));
+      case ReleaseIssue(:final issue):
+        return _onIssue(issue, (i, n) => _release(n));
+    }
+  }
+
+  Plan finish() {
+    final changes = <FileChange>[];
+    final inverse = <FileChange>[];
+    for (final path in _texts.keys) {
+      final before = _originals[path]!, after = _texts[path]!;
+      if (before == after) continue;
+      changes.add(Patch(path, hashText(before), after));
+      inverse.add(Patch(path, hashText(after), before));
+    }
+    return Plan(changes, RestoreFiles(inverse));
+  }
+
+  Problem _problem(String code, String message, String path) => Problem(code, message, path: path);
+
+  /// Runs [op] on the issue's current text (with earlier steps of this plan applied), then stamps `updated` and
+  /// syncs the header line.
+  Problem? _onIssue(String id, TextResult Function(Issue i, Note n) op) {
+    final i = ws.issue(id);
+    if (i == null) return _problem('not-found', 'no issue $id', '');
+    _originals.putIfAbsent(i.path, () => i.note.text);
+    final note = parseNote(i.path, _texts[i.path] ?? i.note.text);
+    final r = op(i, note);
+    if (r is TextRefused) return r.problem;
+    var text = (r as TextOk).text;
+    if (text == note.text) {
+      _texts[i.path] = text;
+      return null;
+    }
+    final stamped = setField(parseNote(i.path, text), 'updated', clock.today(), order: _order(i));
+    if (stamped is TextRefused) return stamped.problem;
+    text = (stamped as TextOk).text;
+    final synced = _syncHeader(i, parseNote(i.path, text));
+    if (synced is TextRefused) return synced.problem;
+    _texts[i.path] = (synced as TextOk).text;
+    return null;
+  }
+
+  List<String> _order(Issue i) {
+    final template = i.projectId == null ? null : ws.project(i.projectId!)?.template;
+    if (template == null) return _standardOrder;
+    final order = <String>[..._standardOrder];
+    for (final s in template.properties) {
+      if (!order.contains(s.key)) order.insert(order.indexOf('estimate'), s.key);
+    }
+    return order;
+  }
+
+  TextResult _syncHeader(Issue i, Note n) {
+    final priority = n.integer('priority');
+    final name = priority != null && priority >= 0 && priority < 5 ? _priorityNames[priority] : '${n['priority']}';
+    String? milestoneLink;
+    final project = i.projectId == null ? null : ws.project(i.projectId!);
+    if (project != null) {
+      final m = project.milestones[n.string('milestone')];
+      milestoneLink = m == null ? n.headerLine?.milestone : pathLink(m.note.path, m.title);
+    }
+    String? parentLink;
+    final parent = n.string('parent');
+    if (parent != null) {
+      final p = ws.index.resolveIssue(parent, i.teamKey);
+      parentLink = p == null ? parent : issueLink(p.id, p.title);
+    }
+    final header = formatHeaderLine(
+      milestoneLink: milestoneLink,
+      priorityName: name,
+      parentLink: parentLink,
+      epic: n.string('type') == 'epic',
+    );
+    if (n.headerLine?.raw == header) return TextOk(n.text);
+    return setHeaderLine(n, header);
+  }
+
+  String _author(Issue i) {
+    final a = actor;
+    if (a is Agent) return ' (agent, session ${a.session})';
+    final lead = ws.team(i.teamKey)?.lead;
+    return a is Human && a.member != lead ? ' (${a.member})' : '';
+  }
+
+  TextResult _setProperty(Issue i, Note n, String key, Object? value) {
+    final team = ws.team(i.teamKey)!;
+    switch (key) {
+      case 'id' || 'title' || 'created' || 'updated':
+        return TextRefused(_problem('not-settable', '$key is changed by its own edit, not SetProperty', i.path));
+      case 'status':
+        final r = checkStatusChange(ws, i, '$value', actor);
+        if (r is Refused) return TextRefused(r.problem);
+        var t = setField(n, key, value, order: _order(i));
+        if (t is TextOk && i.status == 'In Progress' && value != 'In Progress') {
+          t = _release(parseNote(i.path, t.text));
+        }
+        return t;
+      case 'priority':
+        if (value is! int || value < 0 || value > 4) {
+          return TextRefused(_problem('priority-invalid', 'priority must be 0–4', i.path));
+        }
+      case 'milestone':
+        final project = i.projectId == null ? null : ws.project(i.projectId!);
+        if (value != null && (project == null || !project.milestones.containsKey(value))) {
+          return TextRefused(
+            _problem('milestone-unknown', '$value is not a milestone of ${i.projectId ?? 'Triage'}', i.path),
+          );
+        }
+      case 'parent':
+        if (value != null) {
+          final p = ws.index.resolveIssue('$value', i.teamKey);
+          if (p == null) return TextRefused(_problem('not-found', 'no issue $value in ${team.key}', i.path));
+          if (p.type != IssueType.epic) {
+            return TextRefused(_problem('parent-not-epic', '${p.id} is not an epic', i.path));
+          }
+          value = issueLink(p.id, p.title);
+        }
+      case 'type':
+        if (value != 'issue' && value != 'epic') {
+          return TextRefused(_problem('type-invalid', 'type must be issue or epic', i.path));
+        }
+    }
+    return setField(n, key, value, order: _order(i));
+  }
+
+  TextResult _listOp(Issue i, Note n, String key, String item, {required bool add}) {
+    final team = ws.team(i.teamKey)!;
+    var value = item;
+    if (key == 'blocked_by') {
+      final b = ws.index.resolveIssue(item, i.teamKey);
+      if (b == null) return TextRefused(_problem('not-found', 'no issue $item in ${team.key}', i.path));
+      if (add && b.id == i.id) return TextRefused(_problem('blocked-by-self', 'an issue cannot block itself', i.path));
+      value = issueLink(b.id, b.title);
+      if (!add) {
+        // Remove whichever written form points at it.
+        final written = n.list(key).where((raw) => ws.index.resolveIssue(raw, i.teamKey)?.id == b.id).firstOrNull;
+        if (written == null) return TextOk(n.text);
+        value = written;
+      }
+    } else if (add && key == 'labels' && !team.labels.contains(item)) {
+      return TextRefused(_problem('label-unknown', '"$item" is not one of ${team.key}\'s labels', i.path));
+    } else if (add && key == 'waiting_on' && !team.members.contains(item) && !team.agents.contains(item)) {
+      return TextRefused(_problem('member-unknown', '"$item" is not a member or agent of ${team.key}', i.path));
+    }
+    return add ? addListItem(n, key, value, order: _order(i)) : removeListItem(n, key, value);
+  }
+
+  TextResult _claim(Issue i, Note n) {
+    final by = switch (actor) {
+      final Agent a => a.claimId,
+      final Human h => h.member,
+    };
+    if (i.claim != null && i.claim!.by != by && isClaimLive(ws, i, clock.now())) {
+      return TextRefused(_problem('rule-claimed', '${i.id} is claimed by ${i.claim!.by}', i.path));
+    }
+    final t = setField(n, 'claimed_by', by, order: _order(i));
+    if (t is TextRefused) return t;
+    return setField(parseNote(i.path, (t as TextOk).text), 'claimed_at', clock.isoNow(), order: _order(i));
+  }
+
+  TextResult _release(Note n) {
+    final t = removeField(n, 'claimed_by');
+    return removeField(parseNote(n.path, (t as TextOk).text), 'claimed_at');
+  }
+}

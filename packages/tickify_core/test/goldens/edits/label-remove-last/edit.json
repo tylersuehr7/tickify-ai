@@ -1,0 +1,9 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "RemoveFromList",
+    "issue": "ORB-007",
+    "key": "labels",
+    "item": "core"
+  }
+}

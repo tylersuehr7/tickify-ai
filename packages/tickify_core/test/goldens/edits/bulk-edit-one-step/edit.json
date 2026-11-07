@@ -1,0 +1,26 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "Batch",
+    "edits": [
+      {
+        "type": "SetProperty",
+        "issue": "ORB-007",
+        "key": "status",
+        "value": "In Progress"
+      },
+      {
+        "type": "AddToList",
+        "issue": "ORB-008",
+        "key": "labels",
+        "item": "core"
+      },
+      {
+        "type": "SetProperty",
+        "issue": "ORB-008",
+        "key": "priority",
+        "value": 2
+      }
+    ]
+  }
+}

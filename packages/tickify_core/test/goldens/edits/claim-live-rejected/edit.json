@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-10T12:00:00-05:00",
+  "edit": {
+    "type": "ClaimIssue",
+    "issue": "ORB-004"
+  },
+  "actor": {
+    "agent": "claude",
+    "session": "tai-m2-1"
+  },
+  "expect": "rule-claimed"
+}

@@ -1,0 +1,10 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "SetProperty",
+    "issue": "HAR-009",
+    "key": "parent",
+    "value": "HAR-007"
+  },
+  "expect": "parent-not-epic"
+}

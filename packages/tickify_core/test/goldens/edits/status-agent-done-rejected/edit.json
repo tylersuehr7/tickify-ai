@@ -1,0 +1,14 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "SetProperty",
+    "issue": "ORB-003",
+    "key": "status",
+    "value": "Done"
+  },
+  "actor": {
+    "agent": "claude",
+    "session": "tai-m2-1"
+  },
+  "expect": "rule-forbidden-status"
+}
