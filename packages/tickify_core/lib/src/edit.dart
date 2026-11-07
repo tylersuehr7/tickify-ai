@@ -276,8 +276,8 @@ final class Planned extends PlanResult {
   final Plan plan;
 }
 
-/// The edit is refused; [problem] says why (a rule, a missing issue, unsupported YAML…).
-final class Rejected extends PlanResult {
+/// The edit is refused; [problem] says why (a rule, a missing issue, unsupported YAML, contention…).
+final class Rejected extends PlanResult implements ApplyResult {
   /// Creates the result.
   const Rejected(this.problem);
 
@@ -599,4 +599,126 @@ class _Planner {
     final t = removeField(n, 'claimed_by');
     return removeField(parseNote(n.path, (t as TextOk).text), 'claimed_at');
   }
+}
+
+/// The result of [apply] (TDP §4.2.2): [Applied], [Conflict] or [Rejected].
+sealed class ApplyResult {}
+
+/// Written. [workspace] is the workspace after the write.
+final class Applied implements ApplyResult {
+  /// Creates the result.
+  const Applied(this.plan, this.workspace);
+
+  /// The plan that was written (from the last attempt).
+  final Plan plan;
+
+  /// The workspace after the write.
+  final Workspace workspace;
+}
+
+/// Not written: another writer changed [key] of [path] too (PRD FI-3). [mine] is what this edit wanted, [theirs]
+/// what is there now.
+final class Conflict implements ApplyResult {
+  /// Creates the result.
+  const Conflict(this.path, this.key, this.mine, this.theirs);
+
+  /// The file.
+  final String path;
+
+  /// A frontmatter key, or `criterion N` (1-based).
+  final String key;
+
+  /// This edit's value.
+  final Object? mine;
+
+  /// The value now on disk.
+  final Object? theirs;
+}
+
+/// Plans [edit] and writes it (TDP TD-4, §3.2): each change with its base hash. When a file changed since it was
+/// read, the touched files are re-read; if the other writer changed something this edit also changes, the result
+/// is a [Conflict]; otherwise the edit (not the patch) is planned again, up to [maxRetries] times.
+Future<ApplyResult> apply(
+  VaultFs fs,
+  Workspace ws,
+  Edit edit,
+  Actor actor, {
+  required Clock clock,
+  int maxRetries = 3,
+}) async {
+  for (var attempt = 0; ; attempt++) {
+    final planned = edit is RestoreFiles
+        ? Planned(Plan(edit.changes, const RestoreFiles([])))
+        : plan(ws, edit, actor, clock);
+    if (planned is Rejected) return planned;
+    final p = (planned as Planned).plan;
+    var stale = false;
+    for (final c in p.changes) {
+      final ok = switch (c) {
+        Patch(:final path, :final baseHash, :final text) =>
+          await fs.writeAtomic(path, text, baseHash: baseHash) is Written,
+        Create(:final path, :final text) => await fs.createExclusive(path, text),
+        Move(:final from, :final path) => await _tryMove(fs, from, path),
+      };
+      if (!ok) {
+        stale = true;
+        break;
+      }
+    }
+    final fresh = await _refresh(fs, ws, p);
+    if (!stale) return Applied(p, fresh);
+    final conflict = _conflict(ws, fresh, p);
+    if (conflict != null) return conflict;
+    if (attempt >= maxRetries || edit is RestoreFiles) {
+      return Rejected(
+        Problem('contention', 'the file kept changing; tried ${attempt + 1} times', path: p.changes.first.path),
+      );
+    }
+    ws = fresh;
+  }
+}
+
+Future<bool> _tryMove(VaultFs fs, String from, String to) async {
+  try {
+    await fs.move(from, to);
+    return true;
+  } on Object {
+    return false;
+  }
+}
+
+/// [ws] with every path [p] touches re-read from [fs].
+Future<Workspace> _refresh(VaultFs fs, Workspace ws, Plan p) async {
+  final paths = <String>{
+    for (final c in p.changes)
+      ...switch (c) {
+        Move(:final from, :final path) => [from, path],
+        _ => [c.path],
+      },
+  };
+  var out = ws;
+  for (final path in paths) {
+    out = out.withText(path, await fs.read(path));
+  }
+  return out;
+}
+
+/// A conflict when another writer changed, between [before] and [now], a frontmatter key or criterion that [p]
+/// changes. `updated` never conflicts (every writer stamps it).
+Conflict? _conflict(Workspace before, Workspace now, Plan p) {
+  for (final c in p.changes.whereType<Patch>()) {
+    final old = before.notes[c.path], cur = now.notes[c.path];
+    if (old == null || cur == null) continue;
+    final mine = parseNote(c.path, c.text);
+    for (final key in {...old.fields.keys, ...mine.fields.keys}) {
+      if (key == 'updated') continue;
+      final wanted = '${mine[key]}', was = '${old[key]}', is_ = '${cur[key]}';
+      if (wanted != was && is_ != was && is_ != wanted) return Conflict(c.path, key, mine[key], cur[key]);
+    }
+    for (var k = 0; k < old.criteria.length && k < mine.criteria.length && k < cur.criteria.length; k++) {
+      final w = mine.criteria[k].checked, b = old.criteria[k].checked, n = cur.criteria[k].checked;
+      if (w != b && n != b && n != w) return Conflict(c.path, 'criterion ${k + 1}', w, n);
+    }
+  }
+  return null;
 }

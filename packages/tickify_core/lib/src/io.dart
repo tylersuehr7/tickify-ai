@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -120,7 +121,30 @@ final class LocalFs implements VaultFs {
 
   static int _counter = 0;
 
+  /// In-process queue per workspace root: the OS lock below excludes other processes, not other calls in this one.
+  static final _queues = <String, Future<void>>{};
+
   File _file(String path) => File(p.joinAll([root, ...path.split('/')]));
+
+  /// Runs [body] holding the workspace's write lock: an advisory `flock` on `<root>/.tickify-lock` (hidden, so F-4
+  /// ignores it) plus an in-process queue. TickifyAI writers exclude each other around check-and-rename; other
+  /// editors are still caught by the base-hash check. The OS releases the lock if the process dies.
+  Future<T> _locked<T>(Future<T> Function() body) async {
+    final previous = _queues[root] ?? Future<void>.value();
+    final done = Completer<void>();
+    _queues[root] = done.future;
+    await previous;
+    RandomAccessFile? raf;
+    try {
+      raf = await File(p.join(root, '.tickify-lock')).open(mode: FileMode.append);
+      await raf.lock(FileLock.blockingExclusive);
+      return await body();
+    } finally {
+      await raf?.unlock();
+      await raf?.close();
+      done.complete();
+    }
+  }
 
   @override
   Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash}) async {
@@ -134,8 +158,19 @@ final class LocalFs implements VaultFs {
     final tmp = File(p.join(f.parent.path, '.tickify-tmp-${p.basename(f.path)}.$pid-${_counter++}'));
     await tmp.writeAsString(text, flush: true);
     debugAfterTempWrite?.call();
-    await tmp.rename(f.path);
-    return Written(hashText(text));
+    return _locked(() async {
+      if (baseHash != null) {
+        // Check again under the lock, right before the rename: TickifyAI writers can't interleave here, and the
+        // window for other editors (TO-3) is the rename itself.
+        final again = await f.exists() ? hashText(utf8.decode(await f.readAsBytes(), allowMalformed: true)) : null;
+        if (again != baseHash) {
+          await tmp.delete();
+          return again == null ? const Missing() : Stale(again);
+        }
+      }
+      await tmp.rename(f.path);
+      return Written(hashText(text));
+    });
   }
 
   @override
@@ -152,7 +187,9 @@ final class LocalFs implements VaultFs {
   }
 
   @override
-  Future<void> move(String from, String to) async {
+  Future<void> move(String from, String to) => _locked(() => _move(from, to));
+
+  Future<void> _move(String from, String to) async {
     final src = _file(from), dst = _file(to);
     if (from == to) return;
     final caseOnly = from.toLowerCase() == to.toLowerCase();

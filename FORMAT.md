@@ -226,8 +226,9 @@ were.
 outside TickifyAI, and links rewritten in other notes because an issue was renamed or moved (FI-4); those notes
 weren't edited, only kept pointing at the right file.
 
-**F-35 Atomic writes.** Writers write `.tickify-tmp-<filename>` in the same folder, then rename it over the
-original. Readers ignore leftover temp files (F-4).
+**F-35 Atomic writes.** Writers write `.tickify-tmp-<filename>…` in the same folder, then rename it over the
+original. TickifyAI writers hold an advisory lock on `<workspace>/.tickify-lock` around the final check and rename, so
+they never interleave. Readers ignore leftover temp files and the lock file (F-4).
 
 ## 7. Compatibility
 
