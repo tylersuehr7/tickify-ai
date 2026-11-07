@@ -6,9 +6,11 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 
 import 'state/controller.dart';
+import 'state/nav.dart';
 import 'state/watcher.dart';
 import 'ui/tokens.dart';
 import 'ui/widgets.dart';
+import 'views/shell.dart';
 
 /// Env: `TICKIFY_OPEN=<folder>` opens it; `TICKIFY_BENCH=1` prints the load timings as JSON and exits.
 Future<void> main() async {
@@ -35,7 +37,17 @@ Future<void> main() async {
     );
     exit(0);
   }
-  runApp(TickifyApp(home: Home(controller: controller)));
+  final nav = Nav();
+  runApp(
+    TickifyApp(
+      home: Shell(
+        controller: controller,
+        nav: nav,
+        main: (context, target) =>
+            target is WorkspaceTarget ? Home(controller: controller) : placeholderMain(context, target),
+      ),
+    ),
+  );
   WorkspaceWatcher? watcher;
   // Reconcile on window focus (TD-11).
   AppLifecycleListener(onResume: () => watcher?.reconcile(), onShow: () => watcher?.reconcile());

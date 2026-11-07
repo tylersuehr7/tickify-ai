@@ -1,0 +1,143 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../state/controller.dart';
+import '../state/nav.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
+import 'sidebar.dart';
+
+/// The app shell: sidebar and main area, with the keyboard map (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes back,
+/// G then T opens the current team's Triage.
+class Shell extends StatefulWidget {
+  /// Creates the shell.
+  const Shell({super.key, required this.controller, required this.nav, required this.main});
+
+  /// App state.
+  final WorkspaceController controller;
+
+  /// Navigation.
+  final Nav nav;
+
+  /// Builds the main area for a target.
+  final Widget Function(BuildContext context, NavTarget target) main;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  var _highlight = 0;
+  Timer? _chord; // pending "G" of a G-chord
+  final _focus = FocusNode(debugLabel: 'shell');
+
+  @override
+  void dispose() {
+    _chord?.cancel();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  List<SidebarEntry> get _entries {
+    final ws = widget.controller.workspace;
+    return ws == null ? const [] : sidebarEntries(ws);
+  }
+
+  void _move(int delta) {
+    final e = _entries;
+    if (e.isEmpty) return;
+    var k = _highlight;
+    do {
+      k = (k + delta).clamp(0, e.length - 1);
+    } while (e[k].target == null && k > 0 && k < e.length - 1);
+    setState(() => _highlight = k);
+  }
+
+  void _open(int k) {
+    final e = _entries;
+    if (k < 0 || k >= e.length || e[k].target == null) return;
+    setState(() => _highlight = k);
+    widget.nav.go(e[k].target!);
+  }
+
+  String? _currentTeam() {
+    final e = _entries;
+    if (e.isEmpty) return null;
+    return e[_highlight.clamp(0, e.length - 1)].team ?? e.where((x) => x.team != null).firstOrNull?.team;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final k = event.logicalKey;
+    if (_chord != null) {
+      _chord!.cancel();
+      _chord = null;
+      if (k == LogicalKeyboardKey.keyT) {
+        final team = _currentTeam();
+        if (team != null) {
+          final i = _entries.indexWhere((x) => x.target == TriageTarget(team));
+          _open(i);
+        }
+        return KeyEventResult.handled;
+      }
+    }
+    if (k == LogicalKeyboardKey.keyJ || k == LogicalKeyboardKey.arrowDown) {
+      _move(1);
+    } else if (k == LogicalKeyboardKey.keyK || k == LogicalKeyboardKey.arrowUp) {
+      _move(-1);
+    } else if (k == LogicalKeyboardKey.enter) {
+      _open(_highlight);
+    } else if (k == LogicalKeyboardKey.escape) {
+      widget.nav.back();
+    } else if (k == LogicalKeyboardKey.keyG) {
+      _chord = Timer(const Duration(seconds: 1), () => _chord = null);
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([widget.controller, widget.nav]),
+        builder: (context, _) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
+            const TDivider(vertical: true),
+            Expanded(
+              child: widget.controller.workspace == null
+                  ? Center(
+                      child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim),
+                    )
+                  : ColoredBox(color: t.bg, child: widget.main(context, widget.nav.current)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A placeholder main area: the target's title.
+Widget placeholderMain(BuildContext context, NavTarget target) {
+  final label = switch (target) {
+    WorkspaceTarget() => 'Workspace',
+    TriageTarget(:final team) => '$team · Triage',
+    ProjectTarget(:final project) => project,
+    MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
+    IssueTarget(:final issue) => issue,
+  };
+  return Padding(
+    padding: const EdgeInsets.all(Tokens.s6),
+    child: TText(label, kind: TextKind.title),
+  );
+}
