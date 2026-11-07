@@ -1,0 +1,33 @@
+{
+  "ops": [
+    {
+      "op": "set",
+      "key": "claimed_by",
+      "value": "claude/tai-m2-1"
+    },
+    {
+      "op": "set",
+      "key": "claimed_at",
+      "value": "2026-11-07T18:00:00-05:00"
+    }
+  ],
+  "order": [
+    "id",
+    "title",
+    "type",
+    "status",
+    "milestone",
+    "priority",
+    "labels",
+    "blocked_by",
+    "parent",
+    "waiting_on",
+    "claimed_by",
+    "claimed_at",
+    "estimate",
+    "aliases",
+    "created",
+    "updated"
+  ],
+  "changes": []
+}

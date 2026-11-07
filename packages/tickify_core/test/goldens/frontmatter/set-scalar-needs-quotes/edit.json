@@ -1,0 +1,30 @@
+{
+  "ops": [
+    {
+      "op": "set",
+      "key": "milestone",
+      "value": "M1: draft"
+    }
+  ],
+  "order": [
+    "id",
+    "title",
+    "type",
+    "status",
+    "milestone",
+    "priority",
+    "labels",
+    "blocked_by",
+    "parent",
+    "waiting_on",
+    "claimed_by",
+    "claimed_at",
+    "estimate",
+    "aliases",
+    "created",
+    "updated"
+  ],
+  "changes": [
+    6
+  ]
+}

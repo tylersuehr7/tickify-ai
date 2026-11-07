@@ -1,0 +1,28 @@
+{
+  "ops": [
+    {
+      "op": "set",
+      "key": "schema",
+      "value": "x"
+    }
+  ],
+  "order": [
+    "id",
+    "title",
+    "type",
+    "status",
+    "milestone",
+    "priority",
+    "labels",
+    "blocked_by",
+    "parent",
+    "waiting_on",
+    "claimed_by",
+    "claimed_at",
+    "estimate",
+    "aliases",
+    "created",
+    "updated"
+  ],
+  "expect": "unsupported-yaml"
+}

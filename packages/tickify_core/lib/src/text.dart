@@ -1,0 +1,209 @@
+import 'note.dart';
+import 'problem.dart';
+
+/// The result of a text-level write: the new text, or a refusal (TDP TD-5).
+sealed class TextResult {
+  const TextResult();
+}
+
+/// The new text.
+final class TextOk extends TextResult {
+  /// Creates a result.
+  const TextOk(this.text);
+
+  /// The note's new text.
+  final String text;
+}
+
+/// Refused; nothing changes.
+final class TextRefused extends TextResult {
+  /// Creates a refusal.
+  const TextRefused(this.problem);
+
+  /// Why.
+  final Problem problem;
+}
+
+/// A note's text as lines, keeping its line ending, final newline and BOM (FORMAT.md F-33).
+final class Lines {
+  /// Splits [text] the same way `parseNote` does, so field spans and body line numbers index [lines] directly.
+  factory Lines.of(String text) {
+    final bom = text.startsWith('﻿');
+    var body = bom ? text.substring(1) : text;
+    final crlf = text.contains('\r\n');
+    final finalNewline = text.endsWith('\n');
+    if (finalNewline) body = body.substring(0, body.length - (body.endsWith('\r\n') ? 2 : 1));
+    final lines = [for (final l in body.split('\n')) l.endsWith('\r') ? l.substring(0, l.length - 1) : l];
+    return Lines._(lines, crlf ? '\r\n' : '\n', finalNewline, bom);
+  }
+
+  Lines._(this.lines, this.eol, this.finalNewline, this.bom);
+
+  /// The lines, without line endings. Mutable.
+  final List<String> lines;
+
+  /// `\n` or `\r\n`.
+  final String eol;
+
+  /// Whether the text ends with a line break.
+  final bool finalNewline;
+
+  /// Whether the text starts with a byte-order mark.
+  final bool bom;
+
+  /// Joins the lines back with the original line ending, final newline and BOM.
+  String get text => '${bom ? '﻿' : ''}${lines.join(eol)}${finalNewline ? eol : ''}';
+}
+
+enum _Shape { emptyValue, emptyList, scalar, quotedScalar, blockList, flowList, multiline, map }
+
+_Shape _shapeOf(List<String> lines, Field f) {
+  final first = lines[f.startLine];
+  final rest = first.substring(first.indexOf(':') + 1).trim();
+  final multi = f.endLine > f.startLine;
+  if (rest.isEmpty) {
+    if (!multi) return _Shape.emptyValue;
+    final items = lines.sublist(f.startLine + 1, f.endLine + 1);
+    return items.every((l) => RegExp(r'^\s*- ').hasMatch(l) || l.trim() == '-') ? _Shape.blockList : _Shape.map;
+  }
+  if (rest == '[]') return _Shape.emptyList;
+  if (rest.startsWith('[')) return _Shape.flowList;
+  if (rest.startsWith('{')) return _Shape.map;
+  if (rest.startsWith('|') || rest.startsWith('>') || multi) return _Shape.multiline;
+  if (rest.startsWith('"')) return _Shape.quotedScalar;
+  return _Shape.scalar;
+}
+
+final _reserved = RegExp(r'^(true|false|yes|no|on|off|null|~)$', caseSensitive: false);
+final _numeric = RegExp(r'^[-+]?(\d[\d_]*(\.\d*)?|\.\d+)([eE][-+]?\d+)?$|^0x[0-9a-fA-F]+$|^0o[0-7]+$');
+
+/// Whether a text value must be double-quoted to read back as the same string in YAML.
+bool needsQuotes(String s) =>
+    s.isEmpty ||
+    s != s.trim() ||
+    '[]{},#&*!|>\'"%@`'.contains(s[0]) ||
+    s.startsWith('- ') ||
+    s.startsWith('? ') ||
+    s.startsWith(': ') ||
+    s.contains(': ') ||
+    s.contains(' #') ||
+    s.endsWith(':') ||
+    _reserved.hasMatch(s) ||
+    _numeric.hasMatch(s);
+
+/// A YAML scalar for [v] as TickifyAI writes it: numbers and booleans plain, null empty, text plain unless
+/// [needsQuotes] or [quote], wikilinks always quoted (FORMAT.md F-14).
+String yamlScalar(Object? v, {bool quote = false}) {
+  if (v == null) return '';
+  if (v is num || v is bool) return '$v';
+  final s = '$v';
+  if (quote || s.startsWith('[[') || needsQuotes(s)) {
+    return '"${s.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+  }
+  return s;
+}
+
+TextRefused _refuse(Note n, String code, String message, {int? line}) =>
+    TextRefused(Problem(code, message, path: n.path, line: line));
+
+List<String> _keyLines(String key, Object? value, {bool quote = false}) {
+  if (value is List) {
+    if (value.isEmpty) return ['$key: []'];
+    return ['$key:', for (final v in value) '  - ${yamlScalar(v)}'];
+  }
+  final s = yamlScalar(value, quote: quote);
+  return [s.isEmpty ? '$key:' : '$key: $s'];
+}
+
+/// Sets frontmatter [key] to [value] (null, text, number, bool, or a `List` of text), changing only that key's
+/// lines. A missing key is inserted after the nearest key before it in [order], or at the end. Refuses
+/// (`unsupported-yaml`) when the current shape is one TickifyAI doesn't write (TDP TD-5), or the note has no
+/// frontmatter.
+TextResult setField(Note note, String key, Object? value, {List<String> order = const []}) {
+  if (note.frontmatterEnd == null) return _refuse(note, 'no-frontmatter', 'the note has no frontmatter');
+  final l = Lines.of(note.text);
+  final f = note.fields[key];
+  if (f == null) {
+    l.lines.insertAll(_insertAt(note, key, order), _keyLines(key, value));
+    return TextOk(l.text);
+  }
+  final shape = _shapeOf(l.lines, f);
+  final ok = switch (shape) {
+    _Shape.emptyValue || _Shape.emptyList => true,
+    _Shape.scalar || _Shape.quotedScalar => value is! List,
+    _Shape.blockList => value is List || value == null,
+    _Shape.flowList || _Shape.multiline || _Shape.map => false,
+  };
+  if (!ok) {
+    return _refuse(
+      note,
+      'unsupported-yaml',
+      '$key is written as ${shape.name}; TickifyAI only changes scalars and '
+          'block lists (edit it by hand)',
+      line: f.startLine,
+    );
+  }
+  final replacement = _keyLines(key, value, quote: shape == _Shape.quotedScalar && value is String);
+  l.lines.replaceRange(f.startLine, f.endLine + 1, replacement);
+  return TextOk(l.text);
+}
+
+/// Adds [item] to list [key] (block style; an empty or missing list becomes a block list). Adding an item already
+/// present changes nothing.
+TextResult addListItem(Note note, String key, String item, {List<String> order = const []}) {
+  final current = note.list(key);
+  if (current.contains(item)) return TextOk(note.text);
+  final f = note.fields[key];
+  if (f != null) {
+    final l = Lines.of(note.text);
+    if (_shapeOf(l.lines, f) == _Shape.blockList) {
+      l.lines.insert(f.endLine + 1, '  - ${yamlScalar(item)}');
+      return TextOk(l.text);
+    }
+  }
+  return setField(note, key, [...current, item], order: order);
+}
+
+/// Removes [item] from list [key]; the last item leaves `key: []`. Removing an absent item changes nothing.
+TextResult removeListItem(Note note, String key, String item) {
+  final current = note.list(key);
+  if (!current.contains(item)) return TextOk(note.text);
+  final f = note.fields[key]!;
+  final l = Lines.of(note.text);
+  if (_shapeOf(l.lines, f) == _Shape.blockList && current.length > 1) {
+    final index = current.indexOf(item);
+    final itemLines = [
+      for (var i = f.startLine + 1; i <= f.endLine; i++)
+        if (RegExp(r'^\s*- ').hasMatch(l.lines[i])) i,
+    ];
+    if (itemLines.length == current.length) {
+      l.lines.removeAt(itemLines[index]);
+      return TextOk(l.text);
+    }
+  }
+  return setField(note, key, [...current]..remove(item));
+}
+
+/// Removes frontmatter [key] and its lines. Removing an absent key changes nothing.
+TextResult removeField(Note note, String key) {
+  final f = note.fields[key];
+  if (f == null) return TextOk(note.text);
+  final l = Lines.of(note.text);
+  l.lines.removeRange(f.startLine, f.endLine + 1);
+  return TextOk(l.text);
+}
+
+int _insertAt(Note note, String key, List<String> order) {
+  final at = order.indexOf(key);
+  if (at >= 0) {
+    for (var i = at - 1; i >= 0; i--) {
+      final prev = note.fields[order[i]];
+      if (prev != null) return prev.endLine + 1;
+    }
+    for (var i = at + 1; i < order.length; i++) {
+      final next = note.fields[order[i]];
+      if (next != null) return next.startLine;
+    }
+  }
+  return note.frontmatterEnd!;
+}

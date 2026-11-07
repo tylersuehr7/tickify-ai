@@ -1,0 +1,37 @@
+{
+  "ops": [
+    {
+      "op": "remove",
+      "key": "labels",
+      "value": "core"
+    },
+    {
+      "op": "remove",
+      "key": "labels",
+      "value": "docs"
+    }
+  ],
+  "order": [
+    "id",
+    "title",
+    "type",
+    "status",
+    "milestone",
+    "priority",
+    "labels",
+    "blocked_by",
+    "parent",
+    "waiting_on",
+    "claimed_by",
+    "claimed_at",
+    "estimate",
+    "aliases",
+    "created",
+    "updated"
+  ],
+  "changes": [
+    8,
+    9,
+    10
+  ]
+}
