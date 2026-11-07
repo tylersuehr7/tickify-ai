@@ -1,0 +1,1 @@
+Not a note: readers skip non-.md files (F-4).

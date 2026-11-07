@@ -1,0 +1,26 @@
+filters:
+  and:
+    - file.inFolder("Harbor/Projects/P-HAR-001 Portal/Issues")
+views:
+  - type: table
+    name: M1
+    filters:
+      and:
+        - milestone == "M1"
+    order:
+      - file.name
+      - status
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: M2
+    filters:
+      and:
+        - milestone == "M2"
+    order:
+      - file.name
+      - status
+    sort:
+      - property: file.name
+        direction: ASC
