@@ -1,7 +1,7 @@
 # fixtures/
 
-- `vault-v1/` — a hand-designed, valid format v1 workspace (TAI-019). Its answers are in `vault-v1/EXPECTED.md`.
-  Never edit it without updating `EXPECTED.md`.
+- `vault-v1/` — a hand-designed, valid format v1 workspace (TAI-019). Its answers are in `EXPECTED-vault-v1.md`
+  (beside it, so the file isn't part of the workspace). Never edit one without the other.
 - `obsidian-writes/` — files as Obsidian itself writes them (TAI-020; needs Tyler at the keyboard).
 - `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule (TAI-026).
 

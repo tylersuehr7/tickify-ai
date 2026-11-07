@@ -1,0 +1,225 @@
+import 'problem.dart';
+
+/// What a note is, from its location and `type:` (FORMAT.md F-3).
+enum NoteKind {
+  /// The root `README.md` with `type: workspace` (F-1).
+  workspaceReadme,
+
+  /// `<Team>/README.md` with `type: team` (F-5).
+  teamReadme,
+
+  /// `<Team>/Projects/<P>/README.md` with `type: project` (F-7).
+  projectReadme,
+
+  /// A file under `Issues/` or `Triage/` (F-10, F-11).
+  issue,
+
+  /// A file under a project's `Milestones/` (F-27).
+  milestone,
+
+  /// A file under a `Templates/` folder: schema, not a note (F-9).
+  template,
+
+  /// A `Board.base` (F-32). Not Markdown; only its location is used in v1.
+  board,
+
+  /// Anything else: `Resources/`, other Markdown (F-6, F-8).
+  document,
+}
+
+/// One frontmatter key: its value as plain Dart data and its 0-based line span in the file (both inclusive).
+final class Field {
+  /// Creates a field.
+  const Field(this.key, this.value, this.startLine, this.endLine);
+
+  /// The key.
+  final String key;
+
+  /// `String`, `int`, `double`, `bool`, `null`, `List<Object?>` or `Map<String, Object?>`.
+  final Object? value;
+
+  /// First line of the key.
+  final int startLine;
+
+  /// Last line of the value.
+  final int endLine;
+}
+
+/// The header line under an issue's H1 (F-21), split into its parts. Raw text is kept; links are resolved later.
+final class HeaderLine {
+  /// Creates a header line.
+  const HeaderLine(this.line, this.raw, {this.milestone, this.priority, this.parent, this.epic = false});
+
+  /// 0-based line.
+  final int line;
+
+  /// The line as written.
+  final String raw;
+
+  /// The `**Milestone:**` part's value (a link), if present.
+  final String? milestone;
+
+  /// The `**Priority:**` part's name, if present.
+  final String? priority;
+
+  /// The `**Parent:**` part's value (a link), if present.
+  final String? parent;
+
+  /// Whether the line has the `**Epic**` part.
+  final bool epic;
+}
+
+/// A `##` section (F-22). [name] is canonical (`Tickets` becomes `Issues`, F-36); [alias] is true when it was.
+final class Section {
+  /// Creates a section.
+  const Section(this.name, this.line, {this.alias = false});
+
+  /// Canonical name.
+  final String name;
+
+  /// 0-based line of the heading.
+  final int line;
+
+  /// Whether the heading used a read-only alias (F-36).
+  final bool alias;
+}
+
+/// A criterion (F-23). [text] includes its indented continuation lines, joined with `\n`; [line] is the checkbox line
+/// and [endLine] its last continuation line.
+final class Criterion {
+  /// Creates a criterion.
+  const Criterion(this.checked, this.text, this.line, this.endLine, this.section);
+
+  /// Whether it is checked (`[x]` or `[X]`).
+  final bool checked;
+
+  /// The text after the checkbox, with continuation lines.
+  final String text;
+
+  /// 0-based line of the checkbox.
+  final int line;
+
+  /// 0-based last line belonging to it.
+  final int endLine;
+
+  /// `Acceptance criteria` or `Exit criteria`.
+  final String section;
+}
+
+/// A Log line (F-24). [author] is null for the team lead.
+final class LogEntry {
+  /// Creates a Log entry.
+  const LogEntry(this.date, this.author, this.session, this.text, this.line);
+
+  /// `YYYY-MM-DD`.
+  final String date;
+
+  /// A member, an agent, the word `agent`, or null (the lead).
+  final String? author;
+
+  /// The session ID, if given.
+  final String? session;
+
+  /// The text after the colon.
+  final String text;
+
+  /// 0-based line.
+  final int line;
+}
+
+/// A parsed note: everything a single file says on its own (TDP TD-3). Cross-file meaning comes later.
+final class Note {
+  /// Creates a note. Use `parseNote`.
+  const Note({
+    required this.path,
+    required this.text,
+    required this.hash,
+    required this.kind,
+    required this.fields,
+    required this.frontmatterEnd,
+    required this.h1,
+    required this.h1Line,
+    required this.headerLine,
+    required this.sections,
+    required this.criteria,
+    required this.log,
+    required this.listLinks,
+    required this.crlf,
+    required this.finalNewline,
+    required this.problems,
+  });
+
+  /// Workspace-relative path.
+  final String path;
+
+  /// The exact text read.
+  final String text;
+
+  /// `hashText(text)`.
+  final String hash;
+
+  /// What the note is.
+  final NoteKind kind;
+
+  /// Frontmatter keys in file order.
+  final Map<String, Field> fields;
+
+  /// 0-based line of the closing `---`, or null without frontmatter.
+  final int? frontmatterEnd;
+
+  /// The H1 text (after `# `), if any.
+  final String? h1;
+
+  /// 0-based line of the H1.
+  final int? h1Line;
+
+  /// The header line, if the line after the H1 is one.
+  final HeaderLine? headerLine;
+
+  /// `##` sections in order.
+  final List<Section> sections;
+
+  /// Criteria in order.
+  final List<Criterion> criteria;
+
+  /// Log lines in order.
+  final List<LogEntry> log;
+
+  /// Wikilinks in the `## Issues` list (an epic's children, F-26), as written.
+  final List<String> listLinks;
+
+  /// Whether lines end with CRLF (F-33).
+  final bool crlf;
+
+  /// Whether the text ends with a line break (F-33).
+  final bool finalNewline;
+
+  /// Parse problems (syntax only; lint adds meaning).
+  final List<Problem> problems;
+
+  /// A frontmatter value, or null.
+  Object? operator [](String key) => fields[key]?.value;
+
+  /// A text value: strings as-is, numbers as written, null when absent or empty.
+  String? string(String key) {
+    final v = this[key];
+    if (v == null) return null;
+    final s = v is String ? v : '$v';
+    return s.isEmpty ? null : s;
+  }
+
+  /// A list value as strings; a missing or empty value is an empty list; a scalar is a one-item list.
+  List<String> list(String key) {
+    final v = this[key];
+    if (v == null) return const [];
+    if (v is List) return [for (final e in v) '$e'];
+    final s = '$v';
+    return s.isEmpty ? const [] : [s];
+  }
+
+  /// An integer value, or null.
+  int? integer(String key) {
+    final v = this[key];
+    return v is int ? v : (v is String ? int.tryParse(v) : null);
+  }
+}

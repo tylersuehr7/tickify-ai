@@ -5,3 +5,6 @@ library;
 
 export 'src/format.dart';
 export 'src/io.dart';
+export 'src/note.dart';
+export 'src/parse.dart';
+export 'src/problem.dart';
