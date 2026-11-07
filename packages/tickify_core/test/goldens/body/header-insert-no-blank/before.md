@@ -1,0 +1,25 @@
+---
+id: T-004
+title: "Parse body"
+priority: 3
+---
+
+# T-004 Parse body
+## Why
+Because.
+
+## Acceptance criteria
+- [ ] First.
+- [X] Second
+  continues here.
+
+```md
+- [ ] fenced, not a criterion
+```
+
+## Log
+- 2026-11-04: created.
+- 2026-11-05 (agent, session s1): did things.
+
+## Notes
+After the Log.

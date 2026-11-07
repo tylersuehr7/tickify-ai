@@ -1,0 +1,10 @@
+{
+  "ops": [
+    {
+      "op": "criterion",
+      "value": "x",
+      "section": "Exit criteria"
+    }
+  ],
+  "expect": "no-section"
+}

@@ -1,0 +1,10 @@
+{
+  "ops": [
+    {
+      "op": "toggle",
+      "index": 5,
+      "checked": true
+    }
+  ],
+  "expect": "no-criterion"
+}

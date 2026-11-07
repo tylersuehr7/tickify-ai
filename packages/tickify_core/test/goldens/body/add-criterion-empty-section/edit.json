@@ -1,0 +1,10 @@
+{
+  "ops": [
+    {
+      "op": "criterion",
+      "value": "Only.",
+      "section": "Exit criteria"
+    }
+  ],
+  "changes": []
+}

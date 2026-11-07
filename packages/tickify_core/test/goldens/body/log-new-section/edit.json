@@ -1,0 +1,12 @@
+{
+  "ops": [
+    {
+      "op": "log",
+      "value": "- 2026-11-07: started."
+    }
+  ],
+  "changes": [
+    23
+  ],
+  "note": "A new ## Log section replaces trailing blank lines."
+}

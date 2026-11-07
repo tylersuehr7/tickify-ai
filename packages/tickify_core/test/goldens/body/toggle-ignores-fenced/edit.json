@@ -1,0 +1,18 @@
+{
+  "ops": [
+    {
+      "op": "toggle",
+      "index": 0,
+      "checked": true
+    },
+    {
+      "op": "toggle",
+      "index": 1,
+      "checked": false
+    }
+  ],
+  "changes": [
+    15,
+    16
+  ]
+}

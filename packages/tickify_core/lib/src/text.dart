@@ -207,3 +207,88 @@ int _insertAt(Note note, String key, List<String> order) {
   }
   return note.frontmatterEnd!;
 }
+
+// ---- Body (FORMAT.md F-20…F-24) -------------------------------------------------------------------------------
+
+/// The header line for an issue (F-21): Triage issues get only the priority; project issues the milestone link,
+/// the priority and then `**Epic**` or the parent link (if any).
+String formatHeaderLine({String? milestoneLink, required String priorityName, String? parentLink, bool epic = false}) {
+  if (milestoneLink == null) return '**Priority:** $priorityName';
+  final parts = ['**Milestone:** $milestoneLink', '**Priority:** $priorityName'];
+  if (epic) {
+    parts.add('**Epic**');
+  } else if (parentLink != null) {
+    parts.add('**Parent:** $parentLink');
+  }
+  return parts.join(' · ');
+}
+
+/// Replaces the header line with [header], or inserts it under the H1 when the note has none.
+TextResult setHeaderLine(Note note, String header) {
+  final l = Lines.of(note.text);
+  final h = note.headerLine;
+  if (h != null) {
+    l.lines[h.line] = header;
+    return TextOk(l.text);
+  }
+  final h1 = note.h1Line;
+  if (h1 == null) return _refuse(note, 'no-h1', 'the note has no H1 to put a header line under');
+  if (h1 + 1 < l.lines.length && l.lines[h1 + 1].trim().isEmpty) {
+    l.lines.insertAll(h1 + 2, [header, '']);
+  } else {
+    l.lines.insertAll(h1 + 1, ['', header, '']);
+  }
+  return TextOk(l.text);
+}
+
+/// Replaces the H1's text with [h1].
+TextResult setH1(Note note, String h1) {
+  if (note.h1Line == null) return _refuse(note, 'no-h1', 'the note has no H1');
+  final l = Lines.of(note.text);
+  l.lines[note.h1Line!] = '# $h1';
+  return TextOk(l.text);
+}
+
+/// Checks or unchecks criterion [index] (0-based, in note order). Only the box characters change (F-23).
+TextResult toggleCriterion(Note note, int index, bool checked) {
+  if (index < 0 || index >= note.criteria.length) {
+    return _refuse(note, 'no-criterion', 'there is no criterion ${index + 1} (the note has ${note.criteria.length})');
+  }
+  final c = note.criteria[index];
+  if (c.checked == checked) return TextOk(note.text);
+  final l = Lines.of(note.text);
+  final line = l.lines[c.line];
+  l.lines[c.line] = '${line.substring(0, 3)}${checked ? 'x' : ' '}${line.substring(4)}';
+  return TextOk(l.text);
+}
+
+/// Appends `- [ ] text` after the last criterion in [section] (`Acceptance criteria` or `Exit criteria`), or under
+/// the heading when the section has none. Refuses (`no-section`) when the section is missing.
+TextResult addCriterion(Note note, String text, {String section = 'Acceptance criteria'}) {
+  final s = note.sections.where((x) => x.name == section).firstOrNull;
+  if (s == null) return _refuse(note, 'no-section', 'the note has no ## $section');
+  final inSection = note.criteria.where((c) => c.section == section).toList();
+  final at = inSection.isEmpty ? s.line + 1 : inSection.last.endLine + 1;
+  final l = Lines.of(note.text)..lines.insert(at, '- [ ] ${_oneLine(text)}');
+  return TextOk(l.text);
+}
+
+/// Appends a Log line (F-24): after the last Log line, under `## Log` when it has none, or in a new `## Log` section
+/// at the end. Line breaks in [entry] become spaces; [entry] is the whole line (`- YYYY-MM-DD…: text`).
+TextResult appendLog(Note note, String entry) {
+  final line = _oneLine(entry);
+  final l = Lines.of(note.text);
+  final s = note.sections.where((x) => x.name == 'Log').firstOrNull;
+  if (s == null) {
+    while (l.lines.isNotEmpty && l.lines.last.trim().isEmpty) {
+      l.lines.removeLast();
+    }
+    l.lines.addAll(['', '## Log', line]);
+    return TextOk(l.text);
+  }
+  final at = note.log.isNotEmpty ? note.log.last.line + 1 : s.line + 1;
+  l.lines.insert(at, line);
+  return TextOk(l.text);
+}
+
+String _oneLine(String s) => s.replaceAll(RegExp(r'\s*\r?\n\s*'), ' ').trim();
