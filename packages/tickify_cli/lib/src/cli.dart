@@ -6,6 +6,8 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import 'read_commands.dart';
+
 /// CLI version.
 const cliVersion = '0.1.0';
 
@@ -205,8 +207,8 @@ Future<int> runCli(
   }
 }
 
-/// Every command. Filled in by later files.
-List<Command<int>> Function() commands = () => [VersionCommand(), InfoCommand()];
+/// Every command.
+List<Command<int>> commands() => [VersionCommand(), InfoCommand(), ListCommand(), ShowCommand(), LintCommand()];
 
 /// `tickify version`.
 class VersionCommand extends TickifyCommand {

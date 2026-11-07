@@ -1,0 +1,7 @@
+exit 0
+HAR-001  In Review   M1  High   [epic] Onboarding
+HAR-003  In Review   M1  Medium Email verification  #frontend #backend
+HAR-004  Todo        M1  Medium Document upload  #backend  (ready)  (claimed by claude/har-m1-2)
+HAR-005  Todo        M1  Medium Upload size limit  #backend
+HAR-007  Todo        M2  High   Priority queue  #backend  (ready)
+HAR-008  Todo        M2  Urgent Claim button  #frontend  (ready)

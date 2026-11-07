@@ -1,0 +1,30 @@
+exit 0
+HAR-001  In Review   M1  High   [epic] Onboarding
+HAR-002  Done        M1  Medium Sign-up form  #frontend
+HAR-003  In Review   M1  Medium Email verification  #frontend #backend
+HAR-004  Todo        M1  Medium Document upload  #backend  (ready)  (claimed by claude/har-m1-2)
+HAR-005  Todo        M1  Medium Upload size limit  #backend
+HAR-006  Backlog     M2  Medium [epic] Queue
+HAR-007  Todo        M2  High   Priority queue  #backend  (ready)
+HAR-008  Todo        M2  Urgent Claim button  #frontend  (ready)
+HAR-009  Backlog     M2  Low    Queue metrics  #backend
+HAR-010  Done        M2  Medium Legacy import  #backend
+ORB-001  In Progress M0  High   [epic] Foundations
+ORB-002  Done        M0  Medium Repo skeleton  #core
+ORB-003  In Review   M0  Medium Parse frontmatter  #core
+ORB-004  Todo        M0  Medium Parse body  #core  (ready)  (claimed by claude/orb-m0-3)
+ORB-005  Todo        M0  Medium Link resolver  #core
+ORB-006  Todo        M0  Medium Index  #core
+ORB-007  Todo        M0  Medium Lint  #core  (ready)
+ORB-008  Backlog     M0  Low    Docs pass  #docs
+ORB-009  Canceled    M0  Medium Old spike
+ORB-010  Backlog     M1  High   [epic] Writers
+ORB-011  Todo        M1  Medium Frontmatter writer  #core  (ready)  (claimed by claude/orb-m1-1)
+ORB-012  Todo        M1  Medium Body writer: sections and criteria  #core
+ORB-013  Todo        M1  Medium Atomic apply  #core  (ready)
+ORB-014  In Progress M1  Medium [epic] Guides
+ORB-015  In Progress M1  Medium Getting started  #docs  (claimed by claude/orb-d1-1)
+ORB-016  Todo        M1  Medium Format guide  #docs
+ORB-017  Todo        M1  Medium CLI guide  #docs
+ORB-018  Backlog     -   Urgent Crash on empty vault  #core
+ORB-019  Todo        -   None   Idea: dark theme  #app  (ready)

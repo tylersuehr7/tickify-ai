@@ -1,0 +1,10 @@
+exit 0
+ORB-001  In Progress M0  High   [epic] Foundations
+ORB-002  Done        M0  Medium Repo skeleton  #core
+ORB-003  In Review   M0  Medium Parse frontmatter  #core
+ORB-004  Todo        M0  Medium Parse body  #core  (ready)  (claimed by claude/orb-m0-3)
+ORB-005  Todo        M0  Medium Link resolver  #core
+ORB-006  Todo        M0  Medium Index  #core
+ORB-007  Todo        M0  Medium Lint  #core  (ready)
+ORB-008  Backlog     M0  Low    Docs pass  #docs
+ORB-009  Canceled    M0  Medium Old spike

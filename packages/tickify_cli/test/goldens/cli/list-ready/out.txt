@@ -1,0 +1,9 @@
+exit 0
+HAR-004  Todo        M1  Medium Document upload  #backend  (ready)  (claimed by claude/har-m1-2)
+HAR-007  Todo        M2  High   Priority queue  #backend  (ready)
+HAR-008  Todo        M2  Urgent Claim button  #frontend  (ready)
+ORB-004  Todo        M0  Medium Parse body  #core  (ready)  (claimed by claude/orb-m0-3)
+ORB-007  Todo        M0  Medium Lint  #core  (ready)
+ORB-011  Todo        M1  Medium Frontmatter writer  #core  (ready)  (claimed by claude/orb-m1-1)
+ORB-013  Todo        M1  Medium Atomic apply  #core  (ready)
+ORB-019  Todo        -   None   Idea: dark theme  #app  (ready)

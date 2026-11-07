@@ -1,0 +1,13 @@
+exit 0
+ORB-016 Format guide
+status: Todo · priority: Medium · P-ORB-002 M1
+path: Orbit/Projects/P-ORB-002 Docs/Issues/ORB-016 Format guide.md
+labels: docs
+parent: ORB-014
+blocked by ORB-003 (In Review) ✓
+blocked by ORB-015 (In Progress)
+ready: no
+criteria:
+  1. [ ] Explains every F-rule.
+log:
+  2026-11-07: created.

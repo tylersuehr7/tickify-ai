@@ -1,0 +1,6 @@
+exit 3
+warning: Harbor/Projects/P-HAR-001 Portal/Issues/HAR-004 Document upload.md:15: claim-stale: claim by claude/har-m1-2 is older than 4 h  (fixable)
+warning: Orbit/Projects/P-ORB-001 Engine/Issues/ORB-004 Parse body.md:15: claim-stale: claim by claude/orb-m0-3 is older than 8 h  (fixable)
+warning: Orbit/Projects/P-ORB-001 Engine/Issues/ORB-011 Frontmatter writer.md:14: claim-stale: claim by claude/orb-m1-1 is older than 8 h  (fixable)
+warning: Orbit/Projects/P-ORB-002 Docs/Issues/ORB-015 Getting started.md:14: claim-stale: claim by claude/orb-d1-1 is older than 8 h  (fixable)
+4 problems

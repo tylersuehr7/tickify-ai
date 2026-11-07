@@ -53,3 +53,30 @@ String fixtureCopy() {
   }
   return dst.path;
 }
+
+/// A temp workspace: fixtures/lint/_base with the overlay in fixtures/lint/[name] applied (`_delete.txt` removes).
+String lintFixtureCopy(String name) {
+  final lint = '${Directory.current.path}/../../fixtures/lint';
+  final dst = Directory.systemTemp.createTempSync('tks_lintcli_');
+  void copyTree(String src) {
+    final d = Directory(src);
+    if (!d.existsSync()) return;
+    for (final f in d.listSync(recursive: true).whereType<File>()) {
+      final rel = f.path.substring(src.length + 1);
+      if (rel == '_delete.txt') {
+        for (final line in f.readAsLinesSync().where((l) => l.isNotEmpty)) {
+          final t = File('${dst.path}/$line');
+          if (t.existsSync()) t.deleteSync();
+        }
+        continue;
+      }
+      File('${dst.path}/$rel')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(f.readAsBytesSync());
+    }
+  }
+
+  copyTree('$lint/_base');
+  copyTree('$lint/$name');
+  return dst.path;
+}
