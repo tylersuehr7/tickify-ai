@@ -5,6 +5,7 @@ import 'support/edits.dart';
 
 void main() {
   editGoldens('edits');
+  editGoldens('moves');
 
   test('Clock writes dates and timestamps in its offset', () {
     final c = Clock.fixed(DateTime.parse('2026-11-12T03:30:00Z'), offset: const Duration(hours: -5));

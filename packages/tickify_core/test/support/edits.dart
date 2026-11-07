@@ -15,6 +15,13 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'AppendLog' => AppendLog(j['issue']! as String, j['text']! as String),
   'ClaimIssue' => ClaimIssue(j['issue']! as String),
   'ReleaseIssue' => ReleaseIssue(j['issue']! as String),
+  'SetTitle' => SetTitle(j['issue']! as String, j['title']! as String),
+  'MoveIssue' => MoveIssue(
+    j['issue']! as String,
+    toProject: j['toProject'] as String?,
+    milestone: j['milestone'] as String?,
+    parent: j['parent'] as String?,
+  ),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };

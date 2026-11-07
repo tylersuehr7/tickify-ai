@@ -222,8 +222,9 @@ adds a view `M<n>` for a new milestone (P1) and never removes, reorders or edits
 untouched lines, line endings (LF or CRLF, as found) and the presence or absence of a final newline stay as they
 were.
 
-**F-34 Updated.** Every TickifyAI write to an issue sets `updated` to the current local date. Edits made outside
-TickifyAI are not stamped.
+**F-34 Updated.** Every TickifyAI edit to an issue sets `updated` to the current local date. Not stamped: edits made
+outside TickifyAI, and links rewritten in other notes because an issue was renamed or moved (FI-4); those notes
+weren't edited, only kept pointing at the right file.
 
 **F-35 Atomic writes.** Writers write `.tickify-tmp-<filename>` in the same folder, then rename it over the
 original. Readers ignore leftover temp files (F-4).

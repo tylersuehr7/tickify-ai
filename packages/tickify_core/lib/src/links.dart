@@ -85,6 +85,29 @@ List<(int, WikiLink)> linksWithLines(String text) {
   return out;
 }
 
+/// [text] with every link for which [rewrite] returns a new target rewritten in place: only the target part changes;
+/// `#heading`, `#^block`, `|alias` (or `\|alias`) and the embed `!` are kept. Fenced and inline code are untouched.
+String rewriteLinks(String text, String? Function(WikiLink link) rewrite) {
+  final byLine = <int, List<WikiLink>>{};
+  for (final (line, l) in linksWithLines(text)) {
+    (byLine[line] ??= []).add(l);
+  }
+  if (byLine.isEmpty) return text;
+  final lines = text.split('\n');
+  byLine.forEach((i, links) {
+    for (final l in links) {
+      final target = rewrite(l);
+      if (target == null) continue;
+      final open = l.embed ? 3 : 2;
+      final inner = l.raw.substring(open, l.raw.length - 2);
+      final cut = inner.indexOf(RegExp(r'#|\\?\|'));
+      final rest = cut < 0 ? '' : inner.substring(cut);
+      lines[i] = lines[i].replaceAll(l.raw, '${l.embed ? '!' : ''}[[$target$rest]]');
+    }
+  });
+  return lines.join('\n');
+}
+
 /// The title part of a filename (FORMAT.md F-11): unsafe characters become `-`, whitespace runs collapse.
 String sanitizeTitle(String title) => title.replaceAll(_titleUnsafe, '-').replaceAll(RegExp(r'\s+'), ' ').trim();
 

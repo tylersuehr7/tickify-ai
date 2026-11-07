@@ -152,6 +152,38 @@ final class ReleaseIssue extends Edit {
   final String issue;
 }
 
+/// Changes [issue]'s title: the `title`, H1 and filename change together and every link to it is rewritten (FI-4).
+final class SetTitle extends Edit {
+  /// Creates the edit.
+  const SetTitle(this.issue, this.title);
+
+  /// Issue ID.
+  final String issue;
+
+  /// The new title.
+  final String title;
+}
+
+/// Moves [issue] within its team (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both
+/// optional), or to Triage when [toProject] is null (no milestone, no parent, F-10). The ID never changes; links are
+/// rewritten.
+final class MoveIssue extends Edit {
+  /// Creates the edit.
+  const MoveIssue(this.issue, {this.toProject, this.milestone, this.parent});
+
+  /// Issue ID.
+  final String issue;
+
+  /// Target project ID, or null for Triage.
+  final String? toProject;
+
+  /// Milestone in the target project.
+  final String? milestone;
+
+  /// Epic in the target project (ID or link).
+  final String? parent;
+}
+
 /// Several edits as one step (bulk edit, one undo).
 final class Batch extends Edit {
   /// Creates the edit.
@@ -308,8 +340,18 @@ class _Planner {
         return _onIssue(issue, (i, n) => _claim(i, n));
       case ReleaseIssue(:final issue):
         return _onIssue(issue, (i, n) => _release(n));
+      case SetTitle(:final issue, :final title):
+        return _setTitle(issue, title);
+      case MoveIssue(:final issue, :final toProject, :final milestone, :final parent):
+        return _move(issue, toProject, milestone, parent);
     }
   }
+
+  /// Original path → new path, for renamed or moved issues.
+  final _moves = <String, String>{};
+
+  /// Issue ID → project it is moving to (null for Triage), for header sync.
+  final _targetProject = <String, String?>{};
 
   Plan finish() {
     final changes = <FileChange>[];
@@ -320,7 +362,15 @@ class _Planner {
       changes.add(Patch(path, hashText(before), after));
       inverse.add(Patch(path, hashText(after), before));
     }
-    return Plan(changes, RestoreFiles(inverse));
+    // Patches first, at the original paths; then moves. The inverse moves back first, then restores the texts.
+    _moves.forEach((from, to) {
+      if (from != to) changes.add(Move(from, to));
+    });
+    final back = [
+      for (final e in _moves.entries)
+        if (e.key != e.value) Move(e.value, e.key),
+    ];
+    return Plan(changes, RestoreFiles([...back.reversed, ...inverse]));
   }
 
   Problem _problem(String code, String message, String path) => Problem(code, message, path: path);
@@ -362,7 +412,8 @@ class _Planner {
     final priority = n.integer('priority');
     final name = priority != null && priority >= 0 && priority < 5 ? _priorityNames[priority] : '${n['priority']}';
     String? milestoneLink;
-    final project = i.projectId == null ? null : ws.project(i.projectId!);
+    final projectId = _targetProject.containsKey(i.id) ? _targetProject[i.id] : i.projectId;
+    final project = projectId == null ? null : ws.project(projectId);
     if (project != null) {
       final m = project.milestones[n.string('milestone')];
       milestoneLink = m == null ? n.headerLine?.milestone : pathLink(m.note.path, m.title);
@@ -381,6 +432,84 @@ class _Planner {
     );
     if (n.headerLine?.raw == header) return TextOk(n.text);
     return setHeaderLine(n, header);
+  }
+
+  Problem? _setTitle(String id, String title) {
+    final i = ws.issue(id);
+    if (i == null) return _problem('not-found', 'no issue $id', '');
+    final t = title.trim();
+    if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', i.path);
+    final p = _onIssue(id, (i, n) {
+      final r = setField(n, 'title', t, order: _order(i));
+      return r is TextOk ? setH1(parseNote(i.path, r.text), '${i.id} $t') : r;
+    });
+    if (p != null) return p;
+    final folder = i.path.substring(0, i.path.lastIndexOf('/'));
+    return _relocate(i, '$folder/${i.id} ${sanitizeTitle(t)}.md');
+  }
+
+  Problem? _move(String id, String? toProject, String? milestone, String? parent) {
+    final i = ws.issue(id);
+    if (i == null) return _problem('not-found', 'no issue $id', '');
+    final team = ws.team(i.teamKey)!;
+    final project = toProject == null ? null : ws.project(toProject);
+    if (toProject != null && project == null) return _problem('not-found', 'no project $toProject', i.path);
+    if (project != null && project.teamKey != i.teamKey) {
+      return _problem('cross-team-move', 'moving to another team is not in the MVP (TDP §5)', i.path);
+    }
+    if (milestone != null && (project == null || !project.milestones.containsKey(milestone))) {
+      return _problem('milestone-unknown', '$milestone is not a milestone of ${toProject ?? 'Triage'}', i.path);
+    }
+    String? parentLink;
+    if (parent != null) {
+      final e = ws.index.resolveIssue(parent, i.teamKey);
+      if (project == null || e == null || e.projectId != project.id) {
+        return _problem('not-found', 'no epic $parent in ${toProject ?? 'Triage'}', i.path);
+      }
+      if (e.type != IssueType.epic) return _problem('parent-not-epic', '${e.id} is not an epic', i.path);
+      parentLink = issueLink(e.id, e.title);
+    }
+    _targetProject[i.id] = project?.id;
+    final p = _onIssue(id, (i, n) {
+      final order = project == null ? _standardOrder : _order(i);
+      TextResult r;
+      if (project == null) {
+        r = removeField(n, 'milestone');
+        if (r is TextOk) r = removeField(parseNote(i.path, r.text), 'parent');
+      } else {
+        r = milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order);
+        if (r is TextOk) r = setField(parseNote(i.path, r.text), 'parent', parentLink, order: order);
+      }
+      return r;
+    });
+    if (p != null) return p;
+    final name = i.path.split('/').last;
+    final to = project == null ? '${team.folder}/Triage/$name' : '${project.folder}/Issues/$name';
+    return _relocate(i, to);
+  }
+
+  /// Records that [i] moves to [to] and rewrites every link that resolved to its old path (not via an alias).
+  Problem? _relocate(Issue i, String to) {
+    if (to == i.path) return null;
+    if (ws.notes.containsKey(to) && to.toLowerCase() != i.path.toLowerCase()) {
+      return _problem('path-taken', '$to already exists', i.path);
+    }
+    _moves[i.path] = to;
+    final newStem = to.substring(0, to.length - 3);
+    final newName = newStem.split('/').last;
+    for (final n in ws.notes.values.where((n) => n.kind != NoteKind.template)) {
+      final current = _texts[n.path] ?? n.text;
+      final rewritten = rewriteLinks(current, (l) {
+        final r = ws.resolver.resolve(l.target);
+        if (r is! Resolved || r.path != i.path || r.viaAlias) return null;
+        return l.target.contains('/') ? newStem : newName;
+      });
+      if (rewritten != current) {
+        _originals.putIfAbsent(n.path, () => n.text);
+        _texts[n.path] = rewritten;
+      }
+    }
+    return null;
   }
 
   String _author(Issue i) {
