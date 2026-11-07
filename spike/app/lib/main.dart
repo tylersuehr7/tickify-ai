@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tks_spike_core/spike_core.dart';
 
 import 'editor.dart';
+import 'multi.dart';
 
 final env = Platform.environment;
 final mainStart = DateTime.now().millisecondsSinceEpoch;
@@ -25,6 +26,10 @@ Future<void> main() async {
   mainStart; // force the lazy top-level initializer now
   WidgetsFlutterBinding.ensureInitialized();
   final root = env['TKS_WORKSPACE'] ?? '${Platform.environment['HOME']}/TopSecret/tickifyai/spike/out/v1';
+  if (env['TKS_MODE'] == 'multi') {
+    await runMulti();
+    return;
+  }
   if (env['TKS_MODE'] == 'editor') {
     runApp(const EditorSpikeApp());
     return;

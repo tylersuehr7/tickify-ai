@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   tks_spike_core:
     path: ../core
+  desktop_multi_window: ^0.3.1
 
 dev_dependencies:
   flutter_test:
