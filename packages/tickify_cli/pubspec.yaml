@@ -1,0 +1,13 @@
+name: tickify_cli
+description: The tickify command-line interface (TDP §4.2).
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.13.0
+executables:
+  tickify: tickify
+dependencies:
+  args: ^2.6.0
+  tickify_core: any
+dev_dependencies:
+  test: ^1.25.0

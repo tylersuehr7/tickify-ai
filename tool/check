@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Format, analyze and test every package, including the TD-2 boundary test. Run before every review.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+echo "== pub get";  dart pub get >/dev/null
+echo "== format";   dart format --output=none --set-exit-if-changed packages
+echo "== analyze";  dart analyze --fatal-infos packages
+for p in packages/*/; do echo "== test $p"; (cd "$p" && dart test --reporter failures-only); done
+echo "== check: all green"

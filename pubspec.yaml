@@ -1,0 +1,10 @@
+name: tickifyai_workspace
+description: TickifyAI pub workspace (TDP TD-1).
+publish_to: none
+environment:
+  sdk: ^3.13.0
+workspace:
+  - packages/tickify_core
+  - packages/tickify_cli
+dev_dependencies:
+  lints: ^6.0.0

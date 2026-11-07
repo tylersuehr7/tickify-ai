@@ -1,0 +1,6 @@
+/// TickifyAI core: reads, links, models, lints and edits format v1 workspaces.
+///
+/// Pure Dart: no Flutter, `dart:ui`, `dart:ffi` or native dependencies (TDP TD-2).
+library;
+
+export 'src/format.dart';
