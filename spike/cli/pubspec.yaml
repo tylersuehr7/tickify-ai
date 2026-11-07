@@ -1,0 +1,7 @@
+name: tks_spike_cli
+description: M0 spike CLI (TAI-009). Throwaway.
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  crypto: ^3.0.6
