@@ -6,5 +6,6 @@ environment:
 workspace:
   - packages/tickify_core
   - packages/tickify_cli
+  - apps/tickify_app
 dev_dependencies:
   lints: ^6.0.0
