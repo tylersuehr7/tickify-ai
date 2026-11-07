@@ -6,6 +6,8 @@ library;
 export 'src/format.dart';
 export 'src/io.dart';
 export 'src/links.dart';
+export 'src/model.dart';
 export 'src/note.dart';
 export 'src/parse.dart';
 export 'src/problem.dart';
+export 'src/workspace.dart';
