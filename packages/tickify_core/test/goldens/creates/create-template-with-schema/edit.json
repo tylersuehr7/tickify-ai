@@ -1,0 +1,15 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateIssue",
+    "team": "HAR",
+    "project": "P-HAR-001",
+    "title": "Queue filters",
+    "fields": {
+      "milestone": "M2",
+      "parent": "HAR-006",
+      "risk": "low",
+      "estimate": 0.5
+    }
+  }
+}

@@ -83,6 +83,8 @@ void main() {
             await fs.move(from, path);
           case Create(:final path, :final text):
             expect(await fs.createExclusive(path, text), isTrue);
+          case Delete(:final path, :final baseHash):
+            expect(await fs.delete(path, baseHash: baseHash), isA<Written>());
         }
       }
     }

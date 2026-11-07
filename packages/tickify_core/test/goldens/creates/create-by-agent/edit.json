@@ -1,0 +1,17 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateIssue",
+    "team": "ORB",
+    "project": "P-ORB-002",
+    "title": "API guide",
+    "fields": {
+      "milestone": "M1",
+      "parent": "ORB-014"
+    }
+  },
+  "actor": {
+    "agent": "claude",
+    "session": "tai-m2-1"
+  }
+}

@@ -184,6 +184,27 @@ final class MoveIssue extends Edit {
   final String? parent;
 }
 
+/// Creates an issue in [team] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the team's
+/// `Triage/` when [project] is null. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
+/// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the team's next free
+/// number (F-12), claimed with an exclusive create when applied.
+final class CreateIssue extends Edit {
+  /// Creates the edit.
+  const CreateIssue(this.team, this.title, {this.project, this.fields = const {}});
+
+  /// Team key.
+  final String team;
+
+  /// Project ID, or null for Triage.
+  final String? project;
+
+  /// The title.
+  final String title;
+
+  /// Frontmatter values.
+  final Map<String, Object?> fields;
+}
+
 /// Several edits as one step (bulk edit, one undo).
 final class Batch extends Edit {
   /// Creates the edit.
@@ -226,16 +247,34 @@ final class Patch extends FileChange {
   final String text;
 }
 
-/// Creates [path], which must not exist.
+/// Creates [path], which must not exist. With [unique], no file in [within] may start with it (an issue ID).
 final class Create extends FileChange {
   /// Creates the change.
-  const Create(this.path, this.text);
+  const Create(this.path, this.text, {this.unique, this.within = const []});
 
   @override
   final String path;
 
   /// The text.
   final String text;
+
+  /// A filename prefix that must be free in [within], e.g. `ORB-021 `.
+  final String? unique;
+
+  /// Folders searched for [unique]: the team's `Triage/` and every project's `Issues/`.
+  final List<String> within;
+}
+
+/// Deletes [path], if its hash is still [baseHash] (the inverse of [Create]).
+final class Delete extends FileChange {
+  /// Creates the change.
+  const Delete(this.path, this.baseHash);
+
+  @override
+  final String path;
+
+  /// The hash the file must have.
+  final String baseHash;
 }
 
 /// Moves [from] to [path].
@@ -344,11 +383,19 @@ class _Planner {
         return _setTitle(issue, title);
       case MoveIssue(:final issue, :final toProject, :final milestone, :final parent):
         return _move(issue, toProject, milestone, parent);
+      case CreateIssue(:final team, :final project, :final title, :final fields):
+        return _create(team, project, title, fields);
     }
   }
 
   /// Original path → new path, for renamed or moved issues.
   final _moves = <String, String>{};
+
+  /// New files: path → text.
+  final _creates = <String, String>{};
+
+  /// New issue ID → the folders its ID must be free in.
+  final _issueFolders = <String, List<String>>{};
 
   /// Issue ID → project it is moving to (null for Triage), for header sync.
   final _targetProject = <String, String?>{};
@@ -361,6 +408,11 @@ class _Planner {
       if (before == after) continue;
       changes.add(Patch(path, hashText(before), after));
       inverse.add(Patch(path, hashText(after), before));
+    }
+    for (final e in _creates.entries) {
+      final id = e.key.split('/').last.split(' ').first;
+      changes.add(Create(e.key, e.value, unique: '$id ', within: _issueFolders[id]!));
+      inverse.add(Delete(e.key, hashText(e.value)));
     }
     // Patches first, at the original paths; then moves. The inverse moves back first, then restores the texts.
     _moves.forEach((from, to) {
@@ -486,6 +538,173 @@ class _Planner {
     final name = i.path.split('/').last;
     final to = project == null ? '${team.folder}/Triage/$name' : '${project.folder}/Issues/$name';
     return _relocate(i, to);
+  }
+
+  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields) {
+    final team = ws.team(teamKey);
+    if (team == null) return _problem('not-found', 'no team $teamKey', '');
+    final project = projectId == null ? null : ws.project(projectId);
+    if (projectId != null && (project == null || project.teamKey != teamKey)) {
+      return _problem('not-found', 'no project $projectId in $teamKey', '');
+    }
+    final t = title.trim();
+    if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', '');
+    final id = nextIssueId(ws, teamKey, taken: _creates.keys.map((p) => p.split('/').last.split(' ').first));
+    final folder = project == null ? '${team.folder}/Triage' : '${project.folder}/Issues';
+    final path = '$folder/$id ${sanitizeTitle(t)}.md';
+    final order = project == null ? _standardOrder : _orderFor(project);
+    var text = project?.template == null ? _triageTemplate(teamKey) : _fromTemplate(project!.template!);
+    String? fail;
+    void set(String key, Object? value) {
+      if (fail != null) return;
+      final r = setField(parseNote(path, text), key, value, order: order);
+      if (r is TextRefused) {
+        fail = r.problem.message;
+      } else {
+        text = (r as TextOk).text;
+      }
+    }
+
+    set('id', id);
+    set('title', t);
+    final values = <String, Object?>{'status': 'Backlog', 'priority': 3, 'type': 'issue', ...fields};
+    for (final e in values.entries) {
+      var v = e.value;
+      switch (e.key) {
+        case 'id' || 'title' || 'created' || 'updated':
+          continue;
+        case 'status':
+          if (!team.statuses.contains(v)) {
+            return _problem('status-unknown', '"$v" is not one of $teamKey\'s statuses', path);
+          }
+        case 'milestone':
+          if (v != null && (project == null || !project.milestones.containsKey(v))) {
+            return _problem('milestone-unknown', '$v is not a milestone of ${projectId ?? 'Triage'}', path);
+          }
+        case 'parent':
+          if (v != null) {
+            final p = ws.index.resolveIssue('$v', teamKey);
+            if (p == null || p.projectId != projectId) {
+              return _problem('not-found', 'no epic $v in ${projectId ?? 'Triage'}', path);
+            }
+            if (p.type != IssueType.epic) return _problem('parent-not-epic', '${p.id} is not an epic', path);
+            v = issueLink(p.id, p.title);
+          }
+        case 'labels':
+          for (final l in (v as List? ?? const []).cast<String>()) {
+            if (!team.labels.contains(l)) {
+              return _problem('label-unknown', '"$l" is not one of $teamKey\'s labels', path);
+            }
+          }
+        case 'blocked_by':
+          final links = <String>[];
+          for (final raw in (v as List? ?? const []).cast<String>()) {
+            final b = ws.index.resolveIssue(raw, teamKey);
+            if (b == null) return _problem('not-found', 'no issue $raw in $teamKey', path);
+            links.add(issueLink(b.id, b.title));
+          }
+          v = links;
+        case 'priority':
+          if (v is! int || v < 0 || v > 4) return _problem('priority-invalid', 'priority must be 0–4', path);
+      }
+      set(e.key, v);
+    }
+    if (project == null) {
+      for (final k in ['milestone', 'parent']) {
+        final r = removeField(parseNote(path, text), k);
+        text = (r as TextOk).text;
+      }
+    } else if (!values.containsKey('milestone')) {
+      // The template's default milestone stays only if the project has it.
+      final m = parseNote(path, text).string('milestone');
+      if (m != null && !project.milestones.containsKey(m)) {
+        text = (removeField(parseNote(path, text), 'milestone') as TextOk).text;
+      }
+    }
+    set('created', clock.today());
+    set('updated', clock.today());
+    if (fail != null) return _problem('unsupported-yaml', fail!, path);
+    final h1 = setH1(parseNote(path, text), '$id $t');
+    if (h1 is TextRefused) return h1.problem;
+    text = (h1 as TextOk).text;
+    // The template's placeholder Log line becomes the creation line, attributed like any Log line.
+    final created = '- ${clock.today()}${_authorFor(team)}: created.';
+    text = text.contains('- YYYY-MM-DD: created.')
+        ? text.replaceFirst('- YYYY-MM-DD: created.', created)
+        : (appendLog(parseNote(path, text), created) as TextOk).text;
+    final header = _headerFor(parseNote(path, text), project, teamKey);
+    final synced = header == null ? TextOk(text) : setHeaderLine(parseNote(path, text), header);
+    if (synced is TextRefused) return synced.problem;
+    _creates[path] = (synced as TextOk).text;
+    _issueFolders[id] = [
+      '${team.folder}/Triage',
+      for (final p in ws.projects.values.where((p) => p.teamKey == teamKey)) '${p.folder}/Issues',
+    ];
+    return null;
+  }
+
+  String _fromTemplate(IssueTemplate t) {
+    final n = parseNote(t.path, '---\n${_templateFrontmatter(t)}---\n${t.body}');
+    return (removeField(n, 'schema') as TextOk).text;
+  }
+
+  String _templateFrontmatter(IssueTemplate t) {
+    final source = ws.notes[t.path]!;
+    final lines = source.text.split('\n');
+    return '${lines.sublist(1, source.frontmatterEnd!).join('\n')}\n';
+  }
+
+  String _triageTemplate(String teamKey) =>
+      '''---
+id: $teamKey-000
+title: ""
+type: issue
+status: Backlog
+priority: 3
+labels: []
+blocked_by: []
+waiting_on: []
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+---
+
+# $teamKey-000 Title
+
+**Priority:** Medium
+
+## Why
+
+## Acceptance criteria
+
+## Log
+- YYYY-MM-DD: created.
+''';
+
+  List<String> _orderFor(Project project) {
+    final order = <String>[..._standardOrder];
+    for (final s in project.template?.properties ?? const <PropertySpec>[]) {
+      if (!order.contains(s.key)) order.insert(order.indexOf('estimate'), s.key);
+    }
+    return order;
+  }
+
+  String? _headerFor(Note n, Project? project, String teamKey) {
+    final priority = n.integer('priority') ?? 3;
+    final m = project?.milestones[n.string('milestone')];
+    final parent = n.string('parent');
+    final p = parent == null ? null : ws.index.resolveIssue(parent, teamKey);
+    return formatHeaderLine(
+      milestoneLink: m == null ? null : pathLink(m.note.path, m.title),
+      priorityName: _priorityNames[priority.clamp(0, 4)],
+      parentLink: p == null ? parent : issueLink(p.id, p.title),
+      epic: n.string('type') == 'epic',
+    );
+  }
+
+  String _authorFor(Team team) {
+    final a = actor;
+    if (a is Agent) return ' (agent, session ${a.session})';
+    return a is Human && a.member != team.lead ? ' (${a.member})' : '';
   }
 
   /// Records that [i] moves to [to] and rewrites every link that resolved to its old path (not via an alias).
@@ -657,8 +876,14 @@ Future<ApplyResult> apply(
       final ok = switch (c) {
         Patch(:final path, :final baseHash, :final text) =>
           await fs.writeAtomic(path, text, baseHash: baseHash) is Written,
-        Create(:final path, :final text) => await fs.createExclusive(path, text),
+        Create(:final path, :final text, :final unique, :final within) => await fs.createExclusive(
+          path,
+          text,
+          unique: unique,
+          within: within,
+        ),
         Move(:final from, :final path) => await _tryMove(fs, from, path),
+        Delete(:final path, :final baseHash) => await fs.delete(path, baseHash: baseHash) is Written,
       };
       if (!ok) {
         stale = true;
@@ -721,4 +946,20 @@ Conflict? _conflict(Workspace before, Workspace now, Plan p) {
     }
   }
   return null;
+}
+
+/// The next free issue ID in [teamKey] (F-12): one more than the highest number among the team's issues, their
+/// `aliases` with the team's key, and [taken].
+String nextIssueId(Workspace ws, String teamKey, {Iterable<String> taken = const []}) {
+  final re = RegExp('^$teamKey-(\\d{3,})\$');
+  var max = 0;
+  for (final id in [
+    for (final i in ws.issues.values) ...[i.id, ...i.aliases],
+    for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) n.path.split('/').last.split(' ').first,
+    ...taken,
+  ]) {
+    final m = re.firstMatch(id);
+    if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
+  }
+  return '$teamKey-${(max + 1).toString().padLeft(3, '0')}';
 }

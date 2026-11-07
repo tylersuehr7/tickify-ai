@@ -22,6 +22,12 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     milestone: j['milestone'] as String?,
     parent: j['parent'] as String?,
   ),
+  'CreateIssue' => CreateIssue(
+    j['team']! as String,
+    j['title']! as String,
+    project: j['project'] as String?,
+    fields: (j['fields'] as Map<String, Object?>?) ?? const {},
+  ),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };
@@ -47,6 +53,9 @@ Map<String, String> applyInMemory(Map<String, String> files, List<FileChange> ch
         out[path] = text;
       case Move(:final from, :final path):
         out[path] = out.remove(from)!;
+      case Delete(:final path, :final baseHash):
+        expect(hashText(out[path] ?? ''), baseHash, reason: 'base hash of $path');
+        out.remove(path);
     }
   }
   return out;

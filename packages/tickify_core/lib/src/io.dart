@@ -39,12 +39,17 @@ abstract interface class VaultFs {
   /// result is [Stale] (or [Missing] if the file is gone). Without [baseHash] the file is created or replaced.
   Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash});
 
-  /// Creates [path] with [text] only if no file is there (TDP TD-7). Returns false if one is.
-  Future<bool> createExclusive(String path, String text);
+  /// Creates [path] with [text] only if no file is there (TDP TD-7) and, with [unique], no file in any of the
+  /// folders [within] has a name starting with [unique] (an issue ID is reserved, not just a filename). Returns
+  /// false otherwise.
+  Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []});
 
   /// Moves [from] to [to], creating folders. A rename that only changes case goes through a temporary name (R-5).
   /// Throws [StateError] if [to] is a different existing file.
   Future<void> move(String from, String to);
+
+  /// Deletes [path] if its hash is still [baseHash] (undoing a create). [Written] means deleted.
+  Future<WriteOutcome> delete(String path, {required String baseHash});
 }
 
 /// The outcome of [VaultFs.writeAtomic].
@@ -174,20 +179,40 @@ final class LocalFs implements VaultFs {
   }
 
   @override
-  Future<bool> createExclusive(String path, String text) async {
-    final f = _file(path);
-    await f.parent.create(recursive: true);
-    try {
-      await f.create(exclusive: true);
-    } on FileSystemException {
-      return false;
-    }
-    await f.writeAsString(text, flush: true);
-    return true;
-  }
+  Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []}) =>
+      _locked(() async {
+        final f = _file(path);
+        if (unique != null) {
+          for (final folder in within) {
+            final d = Directory(p.joinAll([root, ...folder.split('/')]));
+            if (!await d.exists()) continue;
+            await for (final e in d.list()) {
+              if (p.basename(e.path).startsWith(unique)) return false;
+            }
+          }
+        }
+        await f.parent.create(recursive: true);
+        try {
+          await f.create(exclusive: true);
+        } on FileSystemException {
+          return false;
+        }
+        await f.writeAsString(text, flush: true);
+        return true;
+      });
 
   @override
   Future<void> move(String from, String to) => _locked(() => _move(from, to));
+
+  @override
+  Future<WriteOutcome> delete(String path, {required String baseHash}) => _locked(() async {
+    final f = _file(path);
+    if (!await f.exists()) return const Missing();
+    final current = hashText(utf8.decode(await f.readAsBytes(), allowMalformed: true));
+    if (current != baseHash) return Stale(current);
+    await f.delete();
+    return Written(hashText(''));
+  });
 
   Future<void> _move(String from, String to) async {
     final src = _file(from), dst = _file(to);
@@ -243,11 +268,25 @@ final class MemoryFs implements VaultFs {
   }
 
   @override
-  Future<bool> createExclusive(String path, String text) async {
+  Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []}) async {
     beforeWrite?.call(path);
     if (_files.containsKey(path)) return false;
+    if (unique != null &&
+        _files.keys.any((k) => within.any((w) => k.startsWith('$w/') && k.split('/').last.startsWith(unique)))) {
+      return false;
+    }
     _files[path] = text;
     return true;
+  }
+
+  @override
+  Future<WriteOutcome> delete(String path, {required String baseHash}) async {
+    beforeWrite?.call(path);
+    final current = _files[path];
+    if (current == null) return const Missing();
+    if (hashText(current) != baseHash) return Stale(hashText(current));
+    _files.remove(path);
+    return Written(hashText(''));
   }
 
   @override
