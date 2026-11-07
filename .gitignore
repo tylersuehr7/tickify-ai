@@ -1,0 +1,5 @@
+.dart_tool/
+build/
+*.exe
+spike/out/
+.DS_Store
