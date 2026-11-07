@@ -17,12 +17,25 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - Tests first. Anything that changes how a file is written gets a before/after golden test (TD-14, PRD ED-0).
 - Performance claims are measured, not estimated; the number and how it was taken go in the issue's Log.
 
-## Working an issue
+## Working an issue (with the `tickify` CLI)
 
-1. Claim it: `claimed_by: claude/<session>`, `claimed_at` (ISO 8601), `status: In Progress`, bump `updated`.
-2. Work in ID order within the milestone; skip issues whose `blocked_by` isn't `In Review`/`Done`/`Canceled` or whose `waiting_on` isn't empty.
-3. Check off acceptance criteria with evidence in the Log: `- YYYY-MM-DD (agent, session <id>): …`.
-4. When every criterion is checked: `status: In Review`, remove `claimed_by`/`claimed_at`. Never set `Done`; Tyler does.
-5. Blocked on a decision: write the question in the Log, add `Tyler` to `waiting_on`, take the smallest reversible option if work can continue, and say so. Design decisions are Tyler's.
+Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`). Set who you are for the session:
+`export TICKIFY_AGENT=claude TICKIFY_SESSION=tai-m<N>-<k>`. Run commands from inside `~/TopSecret/LinearVault` (or pass
+`--workspace`). Every command takes `--json` and `--dry-run`; exit codes: 0 ok, 1 usage, 2 not found, 3 refused by a rule,
+4 conflict, 5 workspace.
 
-Until the `tickify` CLI exists (M3), edit issue files by hand in format v1: change only the lines you mean to, keep YAML lists in block style, quote wikilinks in YAML, keep the header line in sync. From M3 on, use `tickify`.
+1. Pick and claim: `tickify next --project P-TAI-001 [--milestone M<N>] --claim` (work order; skips blocked, claimed and
+   waiting issues), then `tickify set <ID> status "In Progress"`.
+2. Read it: `tickify show <ID>` (criteria are numbered; the Log has earlier sessions' state).
+3. Tests first, then the smallest implementation; `tool/check` green.
+4. Evidence: `tickify check <ID> <n>` per criterion met, `tickify log <ID> "<what changed, numbers, what's left>"` once per
+   session.
+5. Finish: `tickify set <ID> status "In Review"` (refused while a criterion is open; removes your claim). Never `Done`:
+   Tyler does that (refused for agents anyway).
+6. Blocked on a decision: `tickify log` the question, `tickify set <ID> waiting_on +Tyler`, take the smallest reversible
+   option if work can continue, and say so. Design decisions are Tyler's.
+7. Before ending the session: `tickify lint` must report no problems (fix with `tickify lint --fix` where offered).
+
+Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
+`tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
+`tickify release`. Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).
