@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 
 import 'state/controller.dart';
+import 'state/watcher.dart';
 import 'ui/tokens.dart';
 import 'ui/widgets.dart';
 
@@ -14,6 +16,15 @@ Future<void> main() async {
   final env = Platform.environment;
   final controller = WorkspaceController();
   final folder = env['TICKIFY_OPEN'] ?? controller.lastRoot();
+  if (env['TICKIFY_BENCH'] == 'watch' && folder != null) {
+    unawaited(
+      runZonedGuarded(() => _benchWatch(controller, folder, env['TICKIFY_BENCH_ISSUE']!), (e, s) {
+        stdout.writeln('TKS {"error": "${'$e'.replaceAll('"', "'")}"}');
+        exit(1);
+      }),
+    );
+    return;
+  }
   if (env['TICKIFY_BENCH'] == '1' && folder != null) {
     final sw = Stopwatch()..start();
     await controller.open(folder);
@@ -25,7 +36,17 @@ Future<void> main() async {
     exit(0);
   }
   runApp(TickifyApp(home: Home(controller: controller)));
+  WorkspaceWatcher? watcher;
+  // Reconcile on window focus (TD-11).
+  AppLifecycleListener(onResume: () => watcher?.reconcile(), onShow: () => watcher?.reconcile());
   if (folder != null) await controller.open(folder);
+  controller.addListener(() {
+    if (controller.root != null && watcher?.controller.root != controller.root) {
+      watcher?.stop();
+      watcher = WorkspaceWatcher(controller)..start();
+    }
+  });
+  if (controller.root != null) watcher = WorkspaceWatcher(controller)..start();
 }
 
 /// The M4 home until the shell lands (TAI-043): open a workspace and see what loaded.
@@ -80,4 +101,28 @@ class Home extends StatelessWidget {
       },
     );
   }
+}
+
+Future<void> _benchWatch(WorkspaceController controller, String folder, String id) async {
+  await controller.open(folder);
+  WorkspaceWatcher(controller).start();
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  for (var k = 0; k < 10; k++) {
+    final status = controller.workspace?.issue(id)?.status == 'Todo' ? 'Backlog' : 'Todo'; // always a real change
+    final done = Completer<void>();
+    void l() {
+      if (controller.workspace?.issue(id)?.status == status && !done.isCompleted) done.complete();
+    }
+
+    controller.addListener(l);
+    final sw = Stopwatch()..start();
+    final r = await Process.run('tickify', ['set', id, 'status', status, '--workspace', folder, '--as', 'Tyler']);
+    if (r.exitCode != 0) throw StateError('tickify failed: ${r.stdout}${r.stderr}');
+    final cli = sw.elapsedMicroseconds / 1000;
+    await done.future.timeout(const Duration(seconds: 5));
+    controller.removeListener(l);
+    stdout.writeln('TKS ${jsonEncode({'run': k, 'cli_ms': cli, 'visible_ms': sw.elapsedMicroseconds / 1000})}');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+  exit(0);
 }

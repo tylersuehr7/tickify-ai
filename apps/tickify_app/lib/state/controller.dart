@@ -47,7 +47,9 @@ class WorkspaceController extends ChangeNotifier {
 
   /// Opens [folder]: loads it in a background isolate (cache-backed) and remembers it.
   Future<void> open(String folder) async {
-    final r = p.normalize(p.absolute(folder));
+    // Resolve symlinks: FSEvents reports real paths (e.g. /private/var for /var), and the watcher compares against root.
+    final abs = p.normalize(p.absolute(folder));
+    final r = Directory(abs).existsSync() ? Directory(abs).resolveSymbolicLinksSync() : abs;
     loading = true;
     error = null;
     notifyListeners();
@@ -72,9 +74,19 @@ class WorkspaceController extends ChangeNotifier {
     if (root != null) await open(root!);
   }
 
-  /// Replaces the snapshot (the watcher, TAI-042).
+  /// The selected issue's ID. It survives reloads and snapshot replacements (PRD OB-4); views key rows by ID.
+  String? selectedIssue;
+
+  /// Selects [id] (null clears).
+  void select(String? id) {
+    selectedIssue = id;
+    notifyListeners();
+  }
+
+  /// Replaces the snapshot (the watcher, TAI-042). The selection is kept while its issue exists.
   void replace(Workspace ws) {
     workspace = ws;
+    if (selectedIssue != null && ws.issue(selectedIssue!) == null) selectedIssue = null;
     notifyListeners();
   }
 }
