@@ -1,0 +1,9 @@
+name: tks_spike_core
+description: M0 spike parser, index and SQLite cache (TAI-010), reused by the spike app (TAI-011). Throwaway.
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  crypto: ^3.0.8
+  sqlite3: ^3.9.0
+  yaml: ^3.1.4
