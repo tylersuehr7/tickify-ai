@@ -1,0 +1,134 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+/// Bump when parsed-note JSON or the parser changes: every cached note is then re-parsed.
+const cacheVersion = 2;
+
+/// `~/Library/Application Support/TickifyAI`.
+String appSupportDir() => p.join(Platform.environment['HOME']!, 'Library', 'Application Support', 'TickifyAI');
+
+/// The cache file for [root] (TDP TD-12): `<appSupport>/<sha1(root)>/cache.sqlite`.
+String cachePathFor(String root, {String? baseDir}) =>
+    p.join(baseDir ?? appSupportDir(), sha1.convert(utf8.encode(p.normalize(root))).toString(), 'cache.sqlite');
+
+/// What a load did.
+class LoadStats {
+  /// Creates stats.
+  const LoadStats({required this.ms, required this.parsed, required this.cached, required this.files});
+
+  /// Wall time in milliseconds.
+  final double ms;
+
+  /// Notes read and parsed.
+  final int parsed;
+
+  /// Notes taken from the cache.
+  final int cached;
+
+  /// Files listed.
+  final int files;
+
+  @override
+  String toString() => '${ms.toStringAsFixed(1)} ms: $parsed parsed, $cached cached, $files files';
+}
+
+/// A loaded workspace and how it was loaded.
+class Loaded {
+  /// Creates the result.
+  const Loaded(this.workspace, this.stats);
+
+  /// The workspace.
+  final Workspace workspace;
+
+  /// The stats.
+  final LoadStats stats;
+}
+
+/// Loads [root] using the cache at [cachePath]: notes whose path, mtime and size match a cached row are decoded, the
+/// rest read and parsed; changed rows are written back and vanished files dropped. Synchronous, for `Isolate.run`.
+Loaded loadWithCache(String root, String cachePath) {
+  final sw = Stopwatch()..start();
+  Directory(p.dirname(cachePath)).createSync(recursive: true);
+  final db = sqlite3.open(cachePath);
+  try {
+    db.execute('PRAGMA journal_mode = WAL');
+    db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
+    db.execute('CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, parsed TEXT)');
+    final version = db.select("SELECT value FROM meta WHERE key = 'version'").firstOrNull?['value'];
+    if (version != '$cacheVersion') {
+      db.execute('DELETE FROM notes');
+      db.execute("INSERT OR REPLACE INTO meta VALUES ('version', '$cacheVersion'), ('root', ?)", [root]);
+    }
+    final cached = <String, (int, int, String)>{
+      for (final r in db.select('SELECT path, mtime, size, parsed FROM notes'))
+        r['path'] as String: (r['mtime'] as int, r['size'] as int, r['parsed'] as String),
+    };
+    final notes = <String, Note>{};
+    final others = <String>[];
+    final fresh = <(String, int, int, Note)>[];
+    var files = 0, parsed = 0, fromCache = 0;
+    for (final (rel, file) in _walk(root)) {
+      files++;
+      if (!rel.endsWith('.md')) {
+        others.add(rel);
+        continue;
+      }
+      final st = file.statSync();
+      final mtime = st.modified.microsecondsSinceEpoch, size = st.size;
+      final c = cached.remove(rel);
+      if (c != null && c.$1 == mtime && c.$2 == size) {
+        notes[rel] = Note.fromJson(jsonDecode(c.$3) as Map<String, Object?>);
+        fromCache++;
+      } else {
+        final n = parseNote(rel, utf8.decode(file.readAsBytesSync(), allowMalformed: true));
+        notes[rel] = n;
+        fresh.add((rel, mtime, size, n));
+        parsed++;
+      }
+    }
+    if (fresh.isNotEmpty || cached.isNotEmpty) {
+      db.execute('BEGIN');
+      final put = db.prepare('INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)');
+      for (final (rel, mtime, size, n) in fresh) {
+        put.execute([rel, mtime, size, jsonEncode(n.toJson())]);
+      }
+      put.close();
+      final drop = db.prepare('DELETE FROM notes WHERE path = ?');
+      for (final gone in cached.keys) {
+        drop.execute([gone]);
+      }
+      drop.close();
+      db.execute('COMMIT');
+    }
+    others.sort();
+    final ws = Workspace.fromNotes(notes, others);
+    return Loaded(ws, LoadStats(ms: sw.elapsedMicroseconds / 1000, parsed: parsed, cached: fromCache, files: files));
+  } finally {
+    db.close();
+  }
+}
+
+/// Every non-excluded file under [root] (FORMAT.md F-4), with its `/`-separated relative path.
+List<(String, File)> _walk(String root) {
+  final out = <(String, File)>[];
+  final prefix = root.length + 1;
+  void walk(Directory d) {
+    for (final e in d.listSync(followLinks: false)) {
+      final name = p.basename(e.path);
+      if (name.startsWith('.')) continue;
+      if (e is Directory) {
+        walk(e);
+      } else if (e is File) {
+        out.add((e.path.substring(prefix), e));
+      }
+    }
+  }
+
+  walk(Directory(root));
+  return out;
+}

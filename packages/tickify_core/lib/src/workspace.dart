@@ -17,6 +17,9 @@ final class Workspace {
     _build();
   }
 
+  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12) and the other paths.
+  factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths) => Workspace._(notes, otherPaths);
+
   /// Markdown files that exist but weren't parsed (scoped loads, TD-9). They still resolve links and count for IDs.
   final Set<String> unparsed;
 

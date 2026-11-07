@@ -197,6 +197,97 @@ final class Note {
   /// Parse problems (syntax only; lint adds meaning).
   final List<Problem> problems;
 
+  /// The note as JSON-safe data, for the app's cache (TDP TD-12). [Note.fromJson] restores it exactly.
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'text': text,
+    'kind': kind.name,
+    'fields': [
+      for (final f in fields.values) [f.key, f.value, f.startLine, f.endLine],
+    ],
+    'fmEnd': frontmatterEnd,
+    'h1': h1,
+    'h1Line': h1Line,
+    'header': headerLine == null
+        ? null
+        : [
+            headerLine!.line,
+            headerLine!.raw,
+            headerLine!.milestone,
+            headerLine!.priority,
+            headerLine!.parent,
+            headerLine!.epic,
+          ],
+    'sections': [
+      for (final s in sections) [s.name, s.line, s.alias],
+    ],
+    'criteria': [
+      for (final c in criteria) [c.checked, c.text, c.line, c.endLine, c.section],
+    ],
+    'log': [
+      for (final l in log) [l.date, l.author, l.session, l.text, l.line],
+    ],
+    'listLinks': listLinks,
+    'crlf': crlf,
+    'finalNewline': finalNewline,
+    'problems': [
+      for (final p in problems) [p.code, p.message, p.line, p.severity.name],
+    ],
+  };
+
+  /// Restores a note from [toJson].
+  factory Note.fromJson(Map<String, Object?> j) {
+    final path = j['path']! as String;
+    final h = j['header'] as List?;
+    return Note(
+      path: path,
+      text: j['text']! as String,
+      kind: NoteKind.values.byName(j['kind']! as String),
+      fields: {
+        for (final f in (j['fields']! as List).cast<List<Object?>>())
+          f[0]! as String: Field(f[0]! as String, f[1], f[2]! as int, f[3]! as int),
+      },
+      frontmatterEnd: j['fmEnd'] as int?,
+      h1: j['h1'] as String?,
+      h1Line: j['h1Line'] as int?,
+      headerLine: h == null
+          ? null
+          : HeaderLine(
+              h[0]! as int,
+              h[1]! as String,
+              milestone: h[2] as String?,
+              priority: h[3] as String?,
+              parent: h[4] as String?,
+              epic: h[5]! as bool,
+            ),
+      sections: [
+        for (final s in (j['sections']! as List).cast<List<Object?>>())
+          Section(s[0]! as String, s[1]! as int, alias: s[2]! as bool),
+      ],
+      criteria: [
+        for (final c in (j['criteria']! as List).cast<List<Object?>>())
+          Criterion(c[0]! as bool, c[1]! as String, c[2]! as int, c[3]! as int, c[4]! as String),
+      ],
+      log: [
+        for (final l in (j['log']! as List).cast<List<Object?>>())
+          LogEntry(l[0]! as String, l[1] as String?, l[2] as String?, l[3]! as String, l[4]! as int),
+      ],
+      listLinks: (j['listLinks']! as List).cast<String>(),
+      crlf: j['crlf']! as bool,
+      finalNewline: j['finalNewline']! as bool,
+      problems: [
+        for (final p in (j['problems']! as List).cast<List<Object?>>())
+          Problem(
+            p[0]! as String,
+            p[1]! as String,
+            path: path,
+            line: p[2] as int?,
+            severity: Severity.values.byName(p[3]! as String),
+          ),
+      ],
+    );
+  }
+
   /// A frontmatter value, or null.
   Object? operator [](String key) => fields[key]?.value;
 
