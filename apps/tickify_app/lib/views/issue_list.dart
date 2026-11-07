@@ -1,0 +1,295 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../state/controller.dart';
+import '../state/nav.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
+import 'issue_query.dart';
+import 'shell_scope.dart';
+
+/// A list of issues (PRD UX-2, UX-4): a filter bar, then groups in work order. J/K move the selection, Enter opens.
+/// The scroll position is kept per [viewKey] across reloads.
+class IssueList extends StatefulWidget {
+  /// Creates a list.
+  const IssueList({
+    super.key,
+    required this.controller,
+    required this.nav,
+    required this.query,
+    required this.viewKey,
+    this.title,
+  });
+
+  /// App state.
+  final WorkspaceController controller;
+
+  /// Navigation (Enter opens an issue).
+  final Nav nav;
+
+  /// Which issues, how grouped.
+  final IssueQuery query;
+
+  /// Identifies the view for its options and scroll position.
+  final String viewKey;
+
+  /// A title above the filter bar.
+  final String? title;
+
+  @override
+  State<IssueList> createState() => _IssueListState();
+}
+
+class _IssueListState extends State<IssueList> {
+  late IssueQuery _q = widget.controller.viewOptions[widget.viewKey] ?? widget.query;
+  late final _scroll = ScrollController(initialScrollOffset: widget.controller.scrollOffsets[widget.viewKey] ?? 0);
+  ShellScope? _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.debugActiveScroll = _scroll;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = ShellScope.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scope?.keys.value = _onKey);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.scrollOffsets[widget.viewKey] = _scroll.hasClients ? _scroll.offset : 0;
+    if (_scope?.keys.value == _onKey) _scope?.keys.value = null;
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(IssueQuery q) {
+    setState(() => _q = q);
+    widget.controller.setViewOptions(widget.viewKey, q);
+  }
+
+  List<ListRow> _rows() {
+    final ws = widget.controller.workspace;
+    return ws == null ? const [] : listRows(ws, _q, DateTime.now());
+  }
+
+  KeyEventResult _onKey(LogicalKeyboardKey key) {
+    final rows = _rows();
+    final ids = [
+      for (final r in rows)
+        if (r is IssueRow) r.issue.id,
+    ];
+    if (ids.isEmpty) return KeyEventResult.ignored;
+    final current = ids.indexOf(widget.controller.selectedIssue ?? '');
+    if (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.arrowDown) {
+      _selectAndReveal(ids[(current + 1).clamp(0, ids.length - 1)], rows);
+    } else if (key == LogicalKeyboardKey.keyK || key == LogicalKeyboardKey.arrowUp) {
+      _selectAndReveal(ids[(current - 1).clamp(0, ids.length - 1)], rows);
+    } else if (key == LogicalKeyboardKey.enter && current >= 0) {
+      widget.nav.go(IssueTarget(ids[current]));
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _selectAndReveal(String id, List<ListRow> rows) {
+    widget.controller.select(id);
+    final index = rows.indexWhere((r) => r is IssueRow && r.issue.id == id);
+    if (!_scroll.hasClients || index < 0) return;
+    final top = index * Tokens.rowHeight, view = _scroll.position.viewportDimension;
+    if (top < _scroll.offset) {
+      _scroll.jumpTo(top);
+    } else if (top + Tokens.rowHeight > _scroll.offset + view) {
+      _scroll.jumpTo(top + Tokens.rowHeight - view);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final ws = widget.controller.workspace;
+        if (ws == null) return const SizedBox.shrink();
+        final rows = _rows();
+        final me = ws.teams.values.firstOrNull?.lead;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s3),
+                child: TText(widget.title!, kind: TextKind.title),
+              ),
+            _FilterBar(query: _q, me: me, onChanged: _setQuery, shown: rows.whereType<IssueRow>().length),
+            const TDivider(),
+            Expanded(
+              child: rows.isEmpty
+                  ? const Center(child: TText('No issues', kind: TextKind.dim))
+                  : ListView.builder(
+                      controller: _scroll,
+                      itemExtent: Tokens.rowHeight,
+                      itemCount: rows.length,
+                      itemBuilder: (context, k) => switch (rows[k]) {
+                        final GroupRow g => _GroupHeader(g),
+                        final IssueRow r => IssueRowView(
+                          ws: ws,
+                          issue: r.issue,
+                          selected: r.issue.id == widget.controller.selectedIssue,
+                          onTap: () => widget.controller.select(r.issue.id),
+                          onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
+                        ),
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({required this.query, required this.me, required this.onChanged, required this.shown});
+  final IssueQuery query;
+  final String? me;
+  final ValueChanged<IssueQuery> onChanged;
+  final int shown;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget toggle(String label, bool on, IssueQuery Function() next) =>
+        TButton(label, kind: on ? ButtonKind.primary : ButtonKind.ghost, onPressed: () => onChanged(next()));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6, vertical: Tokens.s3),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 220,
+            child: TInput(
+              placeholder: 'Filter by ID or title',
+              onChanged: (t) => onChanged(query.copyWith(text: t)),
+            ),
+          ),
+          const SizedBox(width: Tokens.s3),
+          toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
+          toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
+          toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
+          if (me != null)
+            toggle(
+              'Waiting on me',
+              query.waitingOn == me,
+              () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
+            ),
+          const Spacer(),
+          TText('$shown', kind: TextKind.small),
+          const SizedBox(width: Tokens.s3),
+          TButton(
+            'Group: ${query.groupBy.name}',
+            onPressed: () {
+              final all = GroupBy.values;
+              onChanged(query.copyWith(groupBy: all[(all.indexOf(query.groupBy) + 1) % all.length]));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.g);
+  final GroupRow g;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      color: t.surface,
+      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
+      child: Row(
+        children: [
+          if (g.status != null) ...[StatusIcon(g.status!), const SizedBox(width: Tokens.s3)],
+          TText(g.label, kind: TextKind.heading),
+          const SizedBox(width: Tokens.s3),
+          TText('${g.count}', kind: TextKind.small),
+        ],
+      ),
+    );
+  }
+}
+
+/// One issue row in the PRD layout: priority, ID, status, title, labels, milestone, criteria progress and markers.
+class IssueRowView extends StatelessWidget {
+  /// Creates a row.
+  const IssueRowView({
+    super.key,
+    required this.ws,
+    required this.issue,
+    required this.selected,
+    this.onTap,
+    this.onOpen,
+  });
+
+  /// The workspace (for readiness and blockers).
+  final Workspace ws;
+
+  /// The issue.
+  final Issue issue;
+
+  /// Whether it is selected.
+  final bool selected;
+
+  /// Click.
+  final VoidCallback? onTap;
+
+  /// Double click.
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final i = issue;
+    final crit = i.note.criteria;
+    final done = crit.where((c) => c.checked).length;
+    final blocked = isBlocked(ws, i);
+    final claimed = i.claim != null;
+    return GestureDetector(
+      onTap: onTap,
+      onDoubleTap: onOpen,
+      child: Container(
+        key: ValueKey('row-${i.id}'),
+        color: selected ? t.selected : null,
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
+        child: Row(
+          children: [
+            PriorityIcon(i.priority),
+            const SizedBox(width: Tokens.s3),
+            SizedBox(width: 72, child: TText(i.id, kind: TextKind.mono)),
+            StatusIcon(i.status),
+            const SizedBox(width: Tokens.s3),
+            if (i.type == IssueType.epic) ...[const TChip('epic'), const SizedBox(width: Tokens.s2)],
+            Expanded(child: TText(i.title)),
+            for (final l in i.labels.take(3)) ...[const SizedBox(width: Tokens.s2), TChip(l)],
+            if (blocked) ...[const SizedBox(width: Tokens.s3), TText('blocked', kind: TextKind.small, color: t.danger)],
+            if (i.waitingOn.isNotEmpty) ...[
+              const SizedBox(width: Tokens.s3),
+              TText('waiting', kind: TextKind.small, color: t.warning),
+            ],
+            if (claimed) ...[
+              const SizedBox(width: Tokens.s3),
+              TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
+            ],
+            SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),
+            SizedBox(width: 40, child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small)),
+          ],
+        ),
+      ),
+    );
+  }
+}

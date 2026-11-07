@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../views/issue_query.dart';
 import 'loader.dart';
 
 /// The app's single source of state (TDP TD-10): the current workspace snapshot, loaded in a background isolate
@@ -73,6 +74,18 @@ class WorkspaceController extends ChangeNotifier {
   Future<void> reload() async {
     if (root != null) await open(root!);
   }
+
+  /// Per-view display options (filters, grouping), by view key. Kept for the session.
+  final viewOptions = <String, IssueQuery>{};
+
+  /// Per-view scroll offsets, by view key (kept across reloads and navigation).
+  final scrollOffsets = <String, double>{};
+
+  /// The scroll controller of the list on screen (for the scroll benchmark).
+  ScrollController? debugActiveScroll;
+
+  /// Remembers [q] for [viewKey].
+  void setViewOptions(String viewKey, IssueQuery q) => viewOptions[viewKey] = q;
 
   /// The selected issue's ID. It survives reloads and snapshot replacements (PRD OB-4); views key rows by ID.
   String? selectedIssue;

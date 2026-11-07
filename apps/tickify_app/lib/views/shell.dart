@@ -7,6 +7,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'shell_scope.dart';
 import 'sidebar.dart';
 
 /// The app shell: sidebar and main area, with the keyboard map (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes back,
@@ -68,9 +69,14 @@ class _ShellState extends State<Shell> {
     return e[_highlight.clamp(0, e.length - 1)].team ?? e.where((x) => x.team != null).firstOrNull?.team;
   }
 
+  final _mainKeys = ValueNotifier<KeyEventResult Function(LogicalKeyboardKey key)?>(null);
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
+    // The main view (a list) gets first say, unless a G-chord is pending.
+    final main = _mainKeys.value;
+    if (_chord == null && main != null && main(k) == KeyEventResult.handled) return KeyEventResult.handled;
     if (_chord != null) {
       _chord!.cancel();
       _chord = null;
@@ -118,7 +124,16 @@ class _ShellState extends State<Shell> {
                   ? Center(
                       child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim),
                     )
-                  : ColoredBox(color: t.bg, child: widget.main(context, widget.nav.current)),
+                  : ShellScope(
+                      keys: _mainKeys,
+                      child: ColoredBox(
+                        color: t.bg,
+                        child: KeyedSubtree(
+                          key: ValueKey(widget.nav.current),
+                          child: widget.main(context, widget.nav.current),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),

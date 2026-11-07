@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'state/controller.dart';
@@ -10,6 +12,7 @@ import 'state/nav.dart';
 import 'state/watcher.dart';
 import 'ui/tokens.dart';
 import 'ui/widgets.dart';
+import 'views/main_views.dart';
 import 'views/shell.dart';
 
 /// Env: `TICKIFY_OPEN=<folder>` opens it; `TICKIFY_BENCH=1` prints the load timings as JSON and exits.
@@ -37,14 +40,57 @@ Future<void> main() async {
     );
     exit(0);
   }
+  if (env['TICKIFY_BENCH'] == 'scroll' && folder != null) {
+    final nav = Nav();
+    runApp(
+      TickifyApp(
+        home: Shell(
+          controller: controller,
+          nav: nav,
+          main: mainViews(controller, nav, () => Home(controller: controller)),
+        ),
+      ),
+    );
+    await controller.open(folder);
+    nav.go(ProjectTarget(env['TICKIFY_BENCH_PROJECT']!));
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    final timings = <FrameTiming>[];
+    void onTimings(List<FrameTiming> t) => timings.addAll(t);
+    SchedulerBinding.instance.addTimingsCallback(onTimings);
+    final sc = controller.debugActiveScroll!;
+    final max = sc.position.maxScrollExtent;
+    await sc.animateTo(max, duration: const Duration(seconds: 3), curve: Curves.linear);
+    await sc.animateTo(0, duration: const Duration(seconds: 3), curve: Curves.linear);
+    await sc.animateTo(max, duration: const Duration(milliseconds: 900), curve: Curves.easeOut);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    SchedulerBinding.instance.removeTimingsCallback(onTimings);
+    final hz = PlatformDispatcher.instance.views.first.display.refreshRate;
+    final budget = 1e6 / hz;
+    final build = timings.map((t) => t.buildDuration.inMicroseconds / 1000).toList()..sort();
+    final raster = timings.map((t) => t.rasterDuration.inMicroseconds / 1000).toList()..sort();
+    double pct(List<double> xs, double q) => xs[((xs.length - 1) * q).round()];
+    await Future<void>.delayed(const Duration(seconds: 3));
+    stdout.writeln(
+      'TKS ${jsonEncode({
+        'refresh_hz': hz,
+        'rows': controller.workspace!.issues.values.where((i) => i.projectId == env['TICKIFY_BENCH_PROJECT']).length,
+        'frames': timings.length,
+        'over_budget': timings.where((t) => t.buildDuration.inMicroseconds > budget || t.rasterDuration.inMicroseconds > budget).length,
+        'over_8_33ms': timings.where((t) => t.buildDuration.inMicroseconds > 8333 || t.rasterDuration.inMicroseconds > 8333).length,
+        'build_ms': {'p50': pct(build, .5), 'p99': pct(build, .99), 'max': build.last},
+        'raster_ms': {'p50': pct(raster, .5), 'p99': pct(raster, .99), 'max': raster.last},
+        'idle_rss_mb': ProcessInfo.currentRss / 1048576,
+      })}',
+    );
+    exit(0);
+  }
   final nav = Nav();
   runApp(
     TickifyApp(
       home: Shell(
         controller: controller,
         nav: nav,
-        main: (context, target) =>
-            target is WorkspaceTarget ? Home(controller: controller) : placeholderMain(context, target),
+        main: mainViews(controller, nav, () => Home(controller: controller)),
       ),
     ),
   );

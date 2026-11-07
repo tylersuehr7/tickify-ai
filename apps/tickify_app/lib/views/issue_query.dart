@@ -1,0 +1,183 @@
+import 'package:tickify_core/tickify_core.dart';
+
+/// How a list groups its issues.
+enum GroupBy {
+  /// By the team's statuses, in workflow order.
+  status,
+
+  /// By milestone number.
+  milestone,
+
+  /// Urgent, High, Medium, Low, None.
+  priority,
+
+  /// By label (an issue appears under each of its labels).
+  label,
+
+  /// By parent epic.
+  parent,
+
+  /// One flat list.
+  none,
+}
+
+/// Which issues a list shows and how (PRD UX-2, UX-4).
+class IssueQuery {
+  /// Creates a query.
+  const IssueQuery({
+    this.project,
+    this.milestone,
+    this.triageTeam,
+    this.groupBy = GroupBy.status,
+    this.text = '',
+    this.ready = false,
+    this.blocked = false,
+    this.claimed = false,
+    this.waitingOn,
+  });
+
+  /// Only this project.
+  final String? project;
+
+  /// Only this milestone of [project].
+  final String? milestone;
+
+  /// Only this team's Triage.
+  final String? triageTeam;
+
+  /// Grouping.
+  final GroupBy groupBy;
+
+  /// Case-insensitive match on ID or title.
+  final String text;
+
+  /// Only ready issues.
+  final bool ready;
+
+  /// Only issues with an unresolved blocker.
+  final bool blocked;
+
+  /// Only claimed issues.
+  final bool claimed;
+
+  /// Only issues waiting on this member.
+  final String? waitingOn;
+
+  /// A copy with some fields changed (pass [clearWaiting] to drop [waitingOn]).
+  IssueQuery copyWith({
+    GroupBy? groupBy,
+    String? text,
+    bool? ready,
+    bool? blocked,
+    bool? claimed,
+    String? waitingOn,
+    bool clearWaiting = false,
+  }) => IssueQuery(
+    project: project,
+    milestone: milestone,
+    triageTeam: triageTeam,
+    groupBy: groupBy ?? this.groupBy,
+    text: text ?? this.text,
+    ready: ready ?? this.ready,
+    blocked: blocked ?? this.blocked,
+    claimed: claimed ?? this.claimed,
+    waitingOn: clearWaiting ? null : (waitingOn ?? this.waitingOn),
+  );
+}
+
+/// A row of a list: a group header or an issue.
+sealed class ListRow {
+  const ListRow();
+}
+
+/// A group header with its issue count.
+final class GroupRow extends ListRow {
+  /// Creates a header.
+  const GroupRow(this.label, this.count, {this.status});
+
+  /// The group's name.
+  final String label;
+
+  /// Issues in it.
+  final int count;
+
+  /// The status, when grouped by status (for the icon).
+  final String? status;
+}
+
+/// An issue.
+final class IssueRow extends ListRow {
+  /// Creates an issue row.
+  const IssueRow(this.issue);
+
+  /// The issue.
+  final Issue issue;
+}
+
+/// Whether [i] has a blocker that isn't resolved.
+bool isBlocked(Workspace ws, Issue i) {
+  final blockers = ws.index.blockers(i);
+  return blockers.length < i.blockedBy.length || blockers.any((b) => !isResolved(ws, b));
+}
+
+/// The rows for [q] over [ws] at [now], issues in work order within each group.
+List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
+  final project = q.project == null ? null : ws.project(q.project!);
+  var issues = project != null
+      ? ws.index.workOrder(project, milestone: q.milestone)
+      : (ws.issues.values.where((i) => q.triageTeam == null || (i.inTriage && i.teamKey == q.triageTeam)).toList()
+          ..sort((a, b) => a.teamKey == b.teamKey ? a.number.compareTo(b.number) : a.teamKey.compareTo(b.teamKey)));
+  final text = q.text.trim().toLowerCase();
+  issues = [
+    for (final i in issues)
+      if ((text.isEmpty || i.id.toLowerCase().contains(text) || i.title.toLowerCase().contains(text)) &&
+          (!q.ready || isReady(ws, i, now)) &&
+          (!q.blocked || isBlocked(ws, i)) &&
+          (!q.claimed || isClaimLive(ws, i, now)) &&
+          (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)))
+        i,
+  ];
+  if (q.groupBy == GroupBy.none) return [for (final i in issues) IssueRow(i)];
+  final groups = <String, List<Issue>>{};
+  final order = <String, int>{};
+  final statusOf = <String, String>{};
+  void put(String key, int rank, Issue i, {String? status}) {
+    (groups[key] ??= []).add(i);
+    order[key] = rank;
+    if (status != null) statusOf[key] = status;
+  }
+
+  for (final i in issues) {
+    switch (q.groupBy) {
+      case GroupBy.status:
+        final statuses = ws.team(i.teamKey)?.statuses ?? const [];
+        final r = statuses.indexOf(i.status);
+        put(i.status, r < 0 ? 1 << 20 : r, i, status: i.status);
+      case GroupBy.milestone:
+        final m = i.projectId == null ? null : ws.project(i.projectId!)?.milestones[i.milestone];
+        put(m?.title ?? 'No milestone', m?.number ?? 1 << 20, i);
+      case GroupBy.priority:
+        const names = ['None', 'Urgent', 'High', 'Medium', 'Low'];
+        final p = i.priority.clamp(0, 4);
+        put(names[p], p == 0 ? 5 : p, i);
+      case GroupBy.label:
+        if (i.labels.isEmpty) put('No label', 1 << 20, i);
+        for (final l in i.labels) {
+          put(l, 0, i);
+        }
+      case GroupBy.parent:
+        final p = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
+        put(p == null ? 'No parent' : '${p.id} ${p.title}', p?.number ?? 1 << 20, i);
+      case GroupBy.none:
+        break;
+    }
+  }
+  final keys = groups.keys.toList()
+    ..sort((a, b) => order[a] != order[b] ? order[a]!.compareTo(order[b]!) : a.compareTo(b));
+  return [
+    for (final k in keys) ...[
+      GroupRow(k, groups[k]!.length, status: statusOf[k]),
+      for (final i in groups[k]!) IssueRow(i),
+    ],
+  ];
+}
