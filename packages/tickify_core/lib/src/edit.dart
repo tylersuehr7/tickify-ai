@@ -1004,6 +1004,8 @@ String nextIssueId(Workspace ws, String teamKey, {Iterable<String> taken = const
   for (final id in [
     for (final i in ws.issues.values) ...[i.id, ...i.aliases],
     for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) n.path.split('/').last.split(' ').first,
+    for (final path in ws.unparsed.where((p) => kindForPath(p) == NoteKind.issue))
+      path.split('/').last.split(' ').first,
     ...taken,
   ]) {
     final m = re.firstMatch(id);

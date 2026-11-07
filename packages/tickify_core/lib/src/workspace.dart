@@ -13,9 +13,12 @@ final _milestoneId = RegExp(r'^M(\d+)$');
 /// A whole workspace: typed teams, projects, milestones and issues, with every derived relationship (TDP TD-3).
 /// Immutable; [withText] returns an updated copy.
 final class Workspace {
-  Workspace._(this.notes, this.otherPaths) {
+  Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}]) {
     _build();
   }
+
+  /// Markdown files that exist but weren't parsed (scoped loads, TD-9). They still resolve links and count for IDs.
+  final Set<String> unparsed;
 
   /// Every parsed Markdown note by path (templates included; boards and attachments are in [otherPaths]).
   final Map<String, Note> notes;
@@ -56,7 +59,8 @@ final class Workspace {
     } else if (!others.contains(path)) {
       others.add(path);
     }
-    return Workspace._(notes, others..sort());
+    final unparsed = {...this.unparsed}..remove(path);
+    return Workspace._(notes, others..sort(), unparsed);
   }
 
   /// The issue with [id], or null.
@@ -238,7 +242,7 @@ final class Workspace {
     }
     this.issues = issues;
 
-    resolver = LinkResolver.fromNotes(notes.values, otherPaths);
+    resolver = LinkResolver.fromNotes(notes.values, [...otherPaths, ...unparsed]);
     index = Index._(this);
     this.problems = problems;
   }
@@ -327,11 +331,12 @@ final class Index {
 Future<Workspace> loadWorkspace(VaultFs fs) async {
   final notes = <String, Note>{};
   final others = <String>[];
-  for (final e in await fs.list()) {
-    if (e.path.endsWith('.md')) {
-      notes[e.path] = parseNote(e.path, (await fs.read(e.path))!);
+  for (final path in await fs.listPaths()) {
+    if (path.endsWith('.md')) {
+      final text = await fs.read(path);
+      if (text != null) notes[path] = parseNote(path, text);
     } else {
-      others.add(e.path);
+      others.add(path);
     }
   }
   return Workspace._(notes, others);
@@ -350,4 +355,111 @@ Workspace buildWorkspace(Map<String, String> files) {
     }
   }
   return Workspace._(notes, others..sort());
+}
+
+/// Loads only what a command needs (TDP TD-9): every path is listed (so links resolve and IDs stay unique), but only
+/// the workspace and team READMEs, the given [projects] (README, template, milestones, issues), the issues of the
+/// given [teams], and the issues named in [issues] are parsed; then the issues those reference through `blocked_by`
+/// and `parent` (and their projects' READMEs and milestones). With [bodies] false, issues are read for frontmatter
+/// only.
+Future<Workspace> loadScoped(
+  VaultFs fs, {
+  Set<String> issues = const {},
+  Set<String> projects = const {},
+  Set<String> teams = const {},
+  bool bodies = true,
+}) async {
+  final paths = await fs.listPaths();
+  final md = [
+    for (final p in paths)
+      if (p.endsWith('.md')) p,
+  ];
+  final others = [
+    for (final p in paths)
+      if (!p.endsWith('.md')) p,
+  ];
+  final notes = <String, Note>{};
+  Future<void> parse(String path) async {
+    if (notes.containsKey(path)) return;
+    final text = await fs.read(path);
+    if (text == null) return;
+    final kind = kindForPath(path);
+    notes[path] = parseNote(path, text, withBody: bodies || kind != NoteKind.issue);
+  }
+
+  // Phase 1: the workspace and team READMEs.
+  for (final path in md) {
+    final k = kindForPath(path);
+    if (k == NoteKind.workspaceReadme || k == NoteKind.teamReadme) await parse(path);
+  }
+  final teamFolder = {
+    for (final n in notes.values.where((n) => n.kind == NoteKind.teamReadme))
+      n.string('key') ?? '': n.path.split('/').first,
+  };
+  // Phase 2: the projects, teams and issues asked for.
+  final projectFolders = <String>{};
+  void addProjectOf(String path) {
+    final parts = path.split('/');
+    if (parts.length >= 4 && parts[1] == 'Projects') projectFolders.add(parts.sublist(0, 3).join('/'));
+  }
+
+  final issueIds = {...issues};
+  for (final path in md) {
+    final parts = path.split('/');
+    if (parts.length >= 3 && parts[1] == 'Projects') {
+      final id = parts[2].split(' ').first;
+      if (projects.contains(id)) projectFolders.add(parts.sublist(0, 3).join('/'));
+    }
+  }
+  final teamFolders = {for (final t in teams) ?teamFolder[t]};
+  for (final path in md) {
+    if (kindForPath(path) != NoteKind.issue) continue;
+    final id = path.split('/').last.split(' ').first;
+    final inProject = projectFolders.any((f) => path.startsWith('$f/'));
+    final inTeam = teamFolders.contains(path.split('/').first);
+    if (inProject || inTeam || issueIds.contains(id)) {
+      await parse(path);
+      addProjectOf(path);
+    }
+  }
+  Future<void> addProjects() async {
+    for (final path in md) {
+      if (projectFolders.any((f) => path.startsWith('$f/')) && kindForPath(path) != NoteKind.issue) await parse(path);
+    }
+  }
+
+  await addProjects();
+  // Phase 3: what the loaded issues point at.
+  final ws = Workspace._(notes, others, {
+    for (final p in md)
+      if (!notes.containsKey(p)) p,
+  });
+  final referenced = <String>{};
+  final issuePathById = <String, List<String>>{
+    for (final path in md)
+      if (kindForPath(path) == NoteKind.issue) path.split('/').last.split(' ').first: [],
+  };
+  for (final path in md) {
+    if (kindForPath(path) == NoteKind.issue) issuePathById[path.split('/').last.split(' ').first]!.add(path);
+  }
+  for (final i in ws.issues.values) {
+    for (final raw in [...i.blockedBy, ?i.parent]) {
+      final target = WikiLink.parse(raw)?.target ?? raw;
+      final r = ws.resolver.resolve(target);
+      if (r is Resolved && !notes.containsKey(r.path)) referenced.add(r.path);
+      for (final path in issuePathById[target.split(' ').first] ?? const <String>[]) {
+        if (!notes.containsKey(path)) referenced.add(path);
+      }
+    }
+  }
+  if (referenced.isEmpty) return ws;
+  for (final path in referenced) {
+    await parse(path);
+    addProjectOf(path);
+  }
+  await addProjects();
+  return Workspace._(notes, others, {
+    for (final p in md)
+      if (!notes.containsKey(p)) p,
+  });
 }

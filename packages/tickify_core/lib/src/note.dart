@@ -1,3 +1,4 @@
+import 'io.dart';
 import 'problem.dart';
 
 /// What a note is, from its location and `type:` (FORMAT.md F-3).
@@ -130,10 +131,9 @@ final class LogEntry {
 /// A parsed note: everything a single file says on its own (TDP TD-3). Cross-file meaning comes later.
 final class Note {
   /// Creates a note. Use `parseNote`.
-  const Note({
+  Note({
     required this.path,
     required this.text,
-    required this.hash,
     required this.kind,
     required this.fields,
     required this.frontmatterEnd,
@@ -155,8 +155,8 @@ final class Note {
   /// The exact text read.
   final String text;
 
-  /// `hashText(text)`.
-  final String hash;
+  /// `hashText(text)`, computed when first used (most loaded notes are never written).
+  late final String hash = hashText(text);
 
   /// What the note is.
   final NoteKind kind;

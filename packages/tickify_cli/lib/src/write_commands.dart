@@ -75,10 +75,11 @@ class NewCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final a = argResults!;
     final title = _args(this, 1, 'new takes one title')[0];
     final projectId = a['project'] as String?;
+    // A full load: the next ID must account for old IDs kept in `aliases` on issues in any team (F-12).
+    final ws = await c.load();
     if ((projectId == null) == !(a['triage'] as bool)) usageException('give --project or --triage');
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && project == null) throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound);
@@ -126,8 +127,16 @@ class SetCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final [id, key, raw] = _args(this, 3, 'set takes an issue ID, a key and a value');
+    final referenced = raw.startsWith('+')
+        ? raw.substring(1)
+        : raw.startsWith(removalMark)
+        ? raw.substring(removalMark.length)
+        : raw;
+    // A rename rewrites links anywhere, so it loads everything; other edits need the issue and what it names.
+    final ws = key == 'title'
+        ? await c.load()
+        : await c.loadFor(issues: {id, if (key == 'blocked_by' || key == 'parent') referenced});
     final i = _issue(ws, id);
     final template = i.projectId == null ? null : ws.project(i.projectId!)?.template;
     final isList = _listKeys.contains(key) || template?[key]?.type == PropertyType.list || i.note[key] is List;
@@ -215,8 +224,8 @@ class LogCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final [id, text] = _args(this, 2, 'log takes an issue ID and the text');
+    final ws = await c.loadFor(issues: {id});
     _issue(ws, id);
     return runEdit(c, ws, AppendLog(id, text), (after, plan) {
       final l = after.issue(id)!.note.log.last;
@@ -244,8 +253,8 @@ class CheckCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final [id, which] = _args(this, 2, 'check takes an issue ID and a criterion number or text');
+    final ws = await c.loadFor(issues: {id});
     final criteria = _issue(ws, id).note.criteria;
     var index = (int.tryParse(which) ?? 0) - 1;
     if (int.tryParse(which) == null) {
@@ -287,8 +296,8 @@ class AddCriterionCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final [id, text] = _args(this, 2, 'add-criterion takes an issue ID and the text');
+    final ws = await c.loadFor(issues: {id});
     _issue(ws, id);
     return runEdit(c, ws, AddCriterion(id, text), (after, plan) {
       final n = after.issue(id)!.note.criteria.length;
@@ -315,8 +324,8 @@ class ClaimCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final [id] = _args(this, 1, '$name takes one issue ID');
+    final ws = await c.loadFor(issues: {id});
     _issue(ws, id);
     return runEdit(c, ws, release ? ReleaseIssue(id) : ClaimIssue(id), (after, plan) {
       final cl = after.issue(id)!.claim;
@@ -346,9 +355,10 @@ class NextCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    var ws = await c.load();
     final a = argResults!;
     final projectId = a['project'] as String;
+    Future<Workspace> load() => c.loadFor(projects: {projectId}, bodies: false);
+    var ws = await load();
     for (var attempt = 0; attempt < 10; attempt++) {
       final project = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
       final i = nextIssue(ws, project, milestone: a['milestone'] as String?, now: c.clock.now());
@@ -371,7 +381,7 @@ class NextCommand extends TickifyCommand {
           }, '${i.id} ${i.title}\n${i.path}\nclaimed by ${claimed.claim?.by}');
           return Exit.ok;
         case Conflict() || Rejected(problem: Problem(code: 'rule-claimed' || 'contention')):
-          ws = await c.load(); // someone else got it first: look again
+          ws = await load(); // someone else got it first: look again
         case Rejected(:final problem):
           throw CliError.fromProblem(problem);
       }

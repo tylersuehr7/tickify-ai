@@ -67,7 +67,10 @@ final class CliError implements Exception {
 
 /// Everything a command needs: the workspace, who it acts as, the clock, and how to print.
 final class Ctx {
-  Ctx._(this.root, this.fs, this.actor, this.clock, this.json, this.dryRun, this._out);
+  Ctx._(this.root, this.fs, this.actor, this.clock, this.json, this.dryRun, this._out, this.fullLoad);
+
+  /// `TICKIFY_FULL_LOAD=1`: ignore scopes (to compare scoped and full answers).
+  final bool fullLoad;
 
   /// Absolute workspace root.
   final String root;
@@ -89,8 +92,16 @@ final class Ctx {
 
   final IOSink _out;
 
-  /// Loads the workspace.
+  /// Loads the whole workspace.
   Future<Workspace> load() => loadWorkspace(fs);
+
+  /// Loads only what a command needs (TD-9); see `loadScoped`.
+  Future<Workspace> loadFor({
+    Set<String> issues = const {},
+    Set<String> projects = const {},
+    Set<String> teams = const {},
+    bool bodies = true,
+  }) => fullLoad ? load() : loadScoped(fs, issues: issues, projects: projects, teams: teams, bodies: bodies);
 
   /// Prints [data] in the JSON envelope, or [text] for people.
   void ok(Object? data, String text) {
@@ -163,7 +174,16 @@ class _Runner extends CommandRunner<int> {
       );
     }
     final actor = resolveActor(g['as'] as String?, g['session'] as String?, env, clock);
-    return Ctx._(root, LocalFs(root), actor, clock, g['json'] as bool, g['dry-run'] as bool, out);
+    return Ctx._(
+      root,
+      LocalFs(root),
+      actor,
+      clock,
+      g['json'] as bool,
+      g['dry-run'] as bool,
+      out,
+      env['TICKIFY_FULL_LOAD'] == '1',
+    );
   }
 }
 
@@ -253,7 +273,7 @@ class InfoCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
+    final ws = await c.loadFor();
     final a = c.actor;
     final actor = switch (a) {
       Human(:final member) => {'kind': 'human', 'name': member},

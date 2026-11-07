@@ -1,6 +1,5 @@
 import 'package:yaml/yaml.dart';
 
-import 'io.dart';
 import 'note.dart';
 import 'problem.dart';
 
@@ -29,8 +28,9 @@ NoteKind kindForPath(String path) {
 }
 
 /// Reads one note (FORMAT.md F-9…F-28 for single files). Pure; never throws: anything it can't understand becomes a
-/// [Problem] on the result (TDP TD-3, TD-6).
-Note parseNote(String path, String text) {
+/// [Problem] on the result (TDP TD-3, TD-6). With [withBody] false only the frontmatter is read (scoped loads for
+/// commands that need no criteria or Log, TAI-038).
+Note parseNote(String path, String text, {bool withBody = true}) {
   final problems = <Problem>[];
   void problem(String code, String message, {int? line, Severity severity = Severity.error}) =>
       problems.add(Problem(code, message, path: path, line: line, severity: severity));
@@ -73,7 +73,7 @@ Note parseNote(String path, String text) {
   final log = <LogEntry>[];
   final listLinks = <String>[];
   final quiet = kind == NoteKind.template || kind == NoteKind.board; // F-9: placeholders aren't problems
-  if (kind != NoteKind.board) {
+  if (kind != NoteKind.board && withBody) {
     String? section;
     String? fence; // the fence marker that opened the current block: ``` or ~~~ (F-25)
     var expectHeader = false;
@@ -144,7 +144,6 @@ Note parseNote(String path, String text) {
   return Note(
     path: path,
     text: text,
-    hash: hashText(text),
     kind: kind,
     fields: fields,
     frontmatterEnd: fmEnd,
@@ -167,6 +166,12 @@ void _readFrontmatter(
   void Function(String code, String message, {int? line, Severity severity}) problem,
 ) {
   if (yaml.trim().isEmpty) return;
+  // Fast path for the shapes TickifyAI writes (TAI-038); anything else goes to package:yaml.
+  final fast = fastFrontmatter(yaml);
+  if (fast != null) {
+    fields.addAll(fast);
+    return;
+  }
   final YamlNode root;
   try {
     root = loadYamlNode(yaml);
@@ -235,4 +240,105 @@ HeaderLine _readHeader(
     }
   }
   return HeaderLine(line, raw, milestone: milestone, priority: priority, parent: parent, epic: epic);
+}
+
+final _key = RegExp(r'^([A-Za-z_][A-Za-z0-9_-]*):(?: (.*))?$');
+final _item = RegExp(r'^ +- (.*)$');
+final _int = RegExp(r'^[-+]?[0-9]+$');
+final _float = RegExp(r'^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$');
+
+/// Frontmatter fields read without package:yaml, for the shapes TickifyAI writes: `key: scalar`, `key:` (empty),
+/// `key: []`, and a block list of scalars; comment and blank lines are allowed between keys. Returns null (so the
+/// caller uses package:yaml) for anything else. Values are what package:yaml's core schema would give.
+Map<String, Field>? fastFrontmatter(String yaml) {
+  final lines = yaml.split('\n');
+  final out = <String, Field>{};
+  for (var i = 0; i < lines.length; i++) {
+    final l = lines[i];
+    if (l.trim().isEmpty || l.startsWith('#')) continue;
+    final m = _key.firstMatch(l);
+    if (m == null) return null;
+    final key = m[1]!;
+    if (out.containsKey(key)) return null;
+    final rest = (m[2] ?? '').trim();
+    if (rest.isEmpty) {
+      final items = <Object?>[];
+      var end = i;
+      while (end + 1 < lines.length) {
+        final next = lines[end + 1];
+        final im = _item.firstMatch(next);
+        if (im == null) {
+          if (next.startsWith(' ') || next.startsWith('\t')) return null; // a map or something else nested
+          break;
+        }
+        final v = _scalar(im[1]!.trim());
+        if (v == _bail) return null;
+        items.add(v);
+        end++;
+      }
+      out[key] = Field(key, items.isEmpty ? null : items, i + 1, end + 1);
+      i = end;
+    } else if (rest == '[]') {
+      out[key] = Field(key, <Object?>[], i + 1, i + 1);
+    } else {
+      final v = _scalar(rest);
+      if (v == _bail) return null;
+      out[key] = Field(key, v, i + 1, i + 1);
+    }
+  }
+  return out;
+}
+
+const _bail = Object();
+
+Object? _scalar(String s) {
+  if (s.isEmpty) return null;
+  final c = s[0];
+  if (c == '"') {
+    if (s.length < 2 || !s.endsWith('"')) return _bail;
+    final inner = s.substring(1, s.length - 1);
+    final b = StringBuffer();
+    for (var k = 0; k < inner.length; k++) {
+      final ch = inner[k];
+      if (ch == '"') return _bail;
+      if (ch != r'\') {
+        b.write(ch);
+        continue;
+      }
+      if (++k >= inner.length) return _bail;
+      switch (inner[k]) {
+        case '"' || r'\' || '/':
+          b.write(inner[k]);
+        case 'n':
+          b.write('\n');
+        case 't':
+          b.write('\t');
+        default:
+          return _bail;
+      }
+    }
+    return b.toString();
+  }
+  if (c == "'") {
+    if (s.length < 2 || !s.endsWith("'")) return _bail;
+    final inner = s.substring(1, s.length - 1);
+    if (inner.replaceAll("''", '').contains("'")) return _bail;
+    return inner.replaceAll("''", "'");
+  }
+  // Plain scalars: refuse anything with an indicator or a comment, which package:yaml reads differently.
+  if ('[]{},#&*!|>%@`?:-'.contains(c) || s.contains(': ') || s.contains(' #') || s.endsWith(':') || s.contains('\t')) {
+    if (!(c == '-' && _float.hasMatch(s))) return _bail;
+  }
+  switch (s) {
+    case 'null' || 'Null' || 'NULL' || '~':
+      return null;
+    case 'true' || 'True' || 'TRUE':
+      return true;
+    case 'false' || 'False' || 'FALSE':
+      return false;
+  }
+  if (_int.hasMatch(s)) return int.parse(s);
+  if (_float.hasMatch(s)) return double.parse(s);
+  if (s.startsWith('0x') || s.startsWith('0o') || s.startsWith('.')) return _bail;
+  return s;
 }

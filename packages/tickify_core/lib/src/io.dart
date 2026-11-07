@@ -30,6 +30,9 @@ abstract interface class VaultFs {
   /// excludes.
   Future<List<FileEntry>> list();
 
+  /// Like [list], paths only (no stat per file): what loading needs.
+  Future<List<String>> listPaths();
+
   /// The text of [path] (workspace-relative), or `null` if it doesn't exist. Malformed UTF-8 is replaced, never
   /// thrown.
   Future<String?> read(String path);
@@ -99,25 +102,51 @@ final class LocalFs implements VaultFs {
   /// Absolute, normalized workspace root.
   final String root;
 
+  // Reads use synchronous calls: Dart's async file operations cost tens of microseconds each, which dominated
+  // loading a 1,000-issue workspace (TAI-038). The API stays async.
   @override
   Future<List<FileEntry>> list() async {
     final out = <FileEntry>[];
-    await for (final e in Directory(root).list(recursive: true, followLinks: false)) {
-      if (e is! File) continue;
-      final rel = p.posix.joinAll(p.split(p.relative(e.path, from: root)));
-      if (isExcludedPath(rel)) continue;
-      final st = await e.stat();
+    for (final (rel, f) in _walk()) {
+      final st = f.statSync();
       out.add(FileEntry(rel, st.modified, st.size));
     }
-    out.sort((a, b) => a.path.compareTo(b.path));
+    return out;
+  }
+
+  @override
+  Future<List<String>> listPaths() async => [for (final (rel, _) in _walk()) rel];
+
+  List<(String, File)> _walk() {
+    final out = <(String, File)>[];
+    final prefix = root.length + 1;
+    void walk(Directory d) {
+      for (final e in d.listSync(followLinks: false)) {
+        final name = e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1);
+        if (name.startsWith('.')) continue;
+        if (e is Directory) {
+          walk(e);
+        } else if (e is File) {
+          final rel = Platform.pathSeparator == '/'
+              ? e.path.substring(prefix)
+              : p.posix.joinAll(p.split(e.path.substring(prefix)));
+          out.add((rel, e));
+        }
+      }
+    }
+
+    walk(Directory(root));
+    out.sort((a, b) => a.$1.compareTo(b.$1));
     return out;
   }
 
   @override
   Future<String?> read(String path) async {
-    final f = _file(path);
-    if (!await f.exists()) return null;
-    return utf8.decode(await f.readAsBytes(), allowMalformed: true);
+    try {
+      return utf8.decode(_file(path).readAsBytesSync(), allowMalformed: true);
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// Test hook: called after the temp file is written and before the rename (to simulate a crash there).
@@ -247,6 +276,9 @@ final class MemoryFs implements VaultFs {
 
   @override
   Future<String?> read(String path) async => _files[path];
+
+  @override
+  Future<List<String>> listPaths() async => [for (final e in await list()) e.path];
 
   /// Test hook: called with the path before each write is checked, so a test can change the file in between.
   @visibleForTesting

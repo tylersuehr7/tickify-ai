@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Release (AOT) build of the tickify CLI → build/tickify.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dart pub get >/dev/null
+mkdir -p build
+dart compile exe packages/tickify_cli/bin/tickify.dart -o build/tickify 2>&1 | tail -1

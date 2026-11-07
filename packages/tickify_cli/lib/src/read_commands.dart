@@ -61,9 +61,13 @@ class ListCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     final a = argResults!;
     final project = a['project'] as String?, team = a['team'] as String?, milestone = a['milestone'] as String?;
+    final ws = project != null
+        ? await c.loadFor(projects: {project}, bodies: false)
+        : team != null
+        ? await c.loadFor(teams: {team}, bodies: false)
+        : await c.load();
     if (project != null && ws.project(project) == null) {
       throw CliError('NOT_FOUND', 'no project $project', Exit.notFound);
     }
@@ -106,9 +110,10 @@ class ShowCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final ws = await c.load();
     if (argResults!.rest.length != 1) usageException('show takes one issue ID');
     final id = argResults!.rest.single;
+    // The whole team: `blocks` and `children` are reverse lookups.
+    final ws = await c.loadFor(teams: {id.split('-').first}, issues: {id});
     final i = ws.issue(id) ?? (throw CliError('NOT_FOUND', 'no issue $id', Exit.notFound));
     final now = c.clock.now();
     final blockers = [

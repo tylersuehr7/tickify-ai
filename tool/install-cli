@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Builds the release CLI (if needed) and symlinks it onto the PATH: tool/install-cli [bin-dir] (default ~/.local/bin).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -x build/tickify ] || tool/build-cli
+dir="${1:-$HOME/.local/bin}"
+mkdir -p "$dir"
+ln -sf "$PWD/build/tickify" "$dir/tickify"
+echo "installed: $dir/tickify -> $PWD/build/tickify"

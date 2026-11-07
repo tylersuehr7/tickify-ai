@@ -171,6 +171,9 @@ final class LinkResolver {
       _exact[stem] = path;
       _exactLower.putIfAbsent(stem.toLowerCase(), () => []).add(path);
       _stems.add((stem, path));
+      final name = stem.substring(stem.lastIndexOf('/') + 1);
+      (_byName[name] ??= []).add(path);
+      (_byNameLower[name.toLowerCase()] ??= []).add(path);
     }
     aliases.forEach((path, names) {
       for (final a in names) {
@@ -194,6 +197,8 @@ final class LinkResolver {
   final _stems = <(String, String)>[];
   final _alias = <String, List<String>>{};
   final _aliasLower = <String, List<String>>{};
+  final _byName = <String, List<String>>{};
+  final _byNameLower = <String, List<String>>{};
 
   /// Resolves [target] (the part of a link before `#` and `|`; `.md` optional).
   Resolution resolve(String target) {
@@ -223,6 +228,10 @@ final class LinkResolver {
   }
 
   List<String> _suffixMatches(String t, {required bool caseInsensitive}) {
+    // A bare name is a lookup; only partial paths (with `/`) scan.
+    if (!t.contains('/')) {
+      return List.of((caseInsensitive ? _byNameLower[t.toLowerCase()] : _byName[t]) ?? const <String>[]);
+    }
     final needle = caseInsensitive ? t.toLowerCase() : t;
     return [
       for (final (stem, path) in _stems)
