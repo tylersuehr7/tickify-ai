@@ -4,3 +4,4 @@
 library;
 
 export 'src/format.dart';
+export 'src/io.dart';
