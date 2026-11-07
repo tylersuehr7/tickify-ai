@@ -80,7 +80,7 @@ milestones, and their placeholder text (`YYYY-MM-DD`, `<KEY>-000`, `""`) is not 
 from the template's value (a list → list, an integer → number, a quoted or plain string → text, empty → text).
 An optional `schema:` map in the template's frontmatter overrides a type (`schema: {estimate: number}`); the
 `schema` key itself is not a property. The template's body (sections after the frontmatter) is the starting body
-of a new issue.
+of a new issue, except its criteria: those are examples, and a new issue starts with none.
 
 **F-10 Triage.** Issues in `<Team>/Triage/` follow every issue rule except: no `milestone`, no `parent`.
 

@@ -693,7 +693,19 @@ class _Planner {
 
   String _fromTemplate(IssueTemplate t) {
     final n = parseNote(t.path, '---\n${_templateFrontmatter(t)}---\n${t.body}');
-    return (removeField(n, 'schema') as TextOk).text;
+    final text = (removeField(n, 'schema') as TextOk).text;
+    // Criteria in a template are examples (F-9): a new issue starts with none; its real criteria are added after.
+    final withoutCriteria = parseNote(t.path, text);
+    final drop = {
+      for (final c in withoutCriteria.criteria)
+        for (var l = c.line; l <= c.endLine; l++) l,
+    };
+    if (drop.isEmpty) return text;
+    final lines = Lines.of(text);
+    for (final l in drop.toList()..sort((a, b) => b.compareTo(a))) {
+      lines.lines.removeAt(l);
+    }
+    return lines.text;
   }
 
   String _templateFrontmatter(IssueTemplate t) {

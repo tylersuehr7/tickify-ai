@@ -35,6 +35,27 @@ void main() {
     }
   });
 
+  test('criteria in the template are examples: a new issue starts with none (F-9)', () {
+    const t = 'Orbit/Projects/P-ORB-001 Engine/Templates/Issue.md';
+    final withExamples = files[t]!.replaceFirst(
+      '## Acceptance criteria\n',
+      '## Acceptance criteria\n- [ ] Observable, testable statements.\n- [x] Another example\n  continued.\n',
+    );
+    final ws = buildWorkspace({...files, t: withExamples});
+    expect(parseNote(t, withExamples).criteria.length, 2);
+    final clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
+    final p = (plan(
+      ws,
+      const CreateIssue('ORB', 'Fresh', project: 'P-ORB-001', fields: {'milestone': 'M1'}),
+      const Human('Tyler'),
+      clock,
+    ) as Planned).plan;
+    final created = parseNote(p.changes.single.path, (p.changes.single as Create).text);
+    expect(created.criteria, isEmpty);
+    expect(created.sections.map((s) => s.name), contains('Acceptance criteria'));
+    expect((p.changes.single as Create).text, isNot(contains('example')));
+  });
+
   test('8 processes creating 50 issues each: 400 files, 400 distinct IDs, no gaps', () async {
     final dir = Directory.systemTemp.createTempSync('tks_create_');
     addTearDown(() => dir.deleteSync(recursive: true));
