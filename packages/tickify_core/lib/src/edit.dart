@@ -205,6 +205,43 @@ final class CreateIssue extends Edit {
   final Map<String, Object?> fields;
 }
 
+/// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
+final class Touch extends Edit {
+  /// Creates the edit.
+  const Touch(this.issue);
+
+  /// Issue ID.
+  final String issue;
+}
+
+/// Rewrites [issue]'s frontmatter [key] in TickifyAI's form (the fix for `yaml-unquoted-link`).
+final class RequoteField extends Edit {
+  /// Creates the edit.
+  const RequoteField(this.issue, this.key);
+
+  /// Issue ID.
+  final String issue;
+
+  /// Frontmatter key.
+  final String key;
+}
+
+/// In the note at [path] (any kind), changes links whose target is [from] to target [to] (the fix for `link-case`
+/// and repairable `link-unresolved`). Doesn't stamp `updated`.
+final class RewriteLink extends Edit {
+  /// Creates the edit.
+  const RewriteLink(this.path, this.from, this.to);
+
+  /// The note.
+  final String path;
+
+  /// The target as written.
+  final String from;
+
+  /// The new target.
+  final String to;
+}
+
 /// Several edits as one step (bulk edit, one undo).
 final class Batch extends Edit {
   /// Creates the edit.
@@ -385,6 +422,17 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case Touch(:final issue):
+        return _onIssue(issue, (i, n) => TextOk(n.text), force: true);
+      case RequoteField(:final issue, :final key):
+        return _onIssue(issue, (i, n) => rewriteField(n, key, n[key]));
+      case RewriteLink(:final path, :final from, :final to):
+        final n = ws.notes[path];
+        if (n == null) return _problem('not-found', 'no note $path', path);
+        final current = _texts[path] ?? n.text;
+        _originals.putIfAbsent(path, () => n.text);
+        _texts[path] = rewriteLinks(current, (l) => l.target == from ? to : null);
+        return null;
     }
   }
 
@@ -429,7 +477,7 @@ class _Planner {
 
   /// Runs [op] on the issue's current text (with earlier steps of this plan applied), then stamps `updated` and
   /// syncs the header line.
-  Problem? _onIssue(String id, TextResult Function(Issue i, Note n) op) {
+  Problem? _onIssue(String id, TextResult Function(Issue i, Note n) op, {bool force = false}) {
     final i = ws.issue(id);
     if (i == null) return _problem('not-found', 'no issue $id', '');
     _originals.putIfAbsent(i.path, () => i.note.text);
@@ -437,7 +485,7 @@ class _Planner {
     final r = op(i, note);
     if (r is TextRefused) return r.problem;
     var text = (r as TextOk).text;
-    if (text == note.text) {
+    if (text == note.text && !force) {
       _texts[i.path] = text;
       return null;
     }

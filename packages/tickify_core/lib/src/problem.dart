@@ -1,3 +1,5 @@
+import 'edit.dart';
+
 /// How serious a [Problem] is.
 enum Severity {
   /// The note can't be read as intended.
@@ -14,7 +16,7 @@ enum Severity {
 /// rest (PRD LT-1).
 final class Problem {
   /// Creates a problem.
-  const Problem(this.code, this.message, {required this.path, this.line, this.severity = Severity.error});
+  const Problem(this.code, this.message, {required this.path, this.line, this.severity = Severity.error, this.fix});
 
   /// Stable kebab-case code, e.g. `yaml-invalid`.
   final String code;
@@ -30,6 +32,9 @@ final class Problem {
 
   /// How serious it is.
   final Severity severity;
+
+  /// The edit that fixes it, when the rule has exactly one right answer (PRD LT-3).
+  final Edit? fix;
 
   @override
   String toString() => '$path${line == null ? '' : ':${line! + 1}'}: $code: $message';

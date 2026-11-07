@@ -148,6 +148,15 @@ TextResult setField(Note note, String key, Object? value, {List<String> order = 
   return TextOk(l.text);
 }
 
+/// Rewrites frontmatter [key] as [value] in TickifyAI's form whatever its current shape (lint fixes only, e.g.
+/// re-quoting a recovered unquoted wikilink).
+TextResult rewriteField(Note note, String key, Object? value) {
+  final f = note.fields[key];
+  if (f == null) return setField(note, key, value);
+  final l = Lines.of(note.text)..lines.replaceRange(f.startLine, f.endLine + 1, _keyLines(key, value));
+  return TextOk(l.text);
+}
+
 /// Adds [item] to list [key] (block style; an empty or missing list becomes a block list). Adding an item already
 /// present changes nothing.
 TextResult addListItem(Note note, String key, String item, {List<String> order = const []}) {

@@ -1,3 +1,4 @@
+import 'edit.dart';
 import 'links.dart';
 import 'model.dart';
 import 'note.dart';
@@ -53,6 +54,14 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     _lintIssue(ws, i, now, add);
   }
   _lintCycles(ws, add);
+
+  for (var k = 0; k < out.length; k++) {
+    final fix = _fixFor(ws, out[k]);
+    if (fix != null) {
+      final p = out[k];
+      out[k] = Problem(p.code, p.message, path: p.path, line: p.line, severity: p.severity, fix: fix);
+    }
+  }
 
   out.sort((a, b) {
     final c = a.path.compareTo(b.path);
@@ -257,4 +266,46 @@ void _lintCycles(Workspace ws, _Add add) {
       );
     }
   }
+}
+
+/// The fix for [p] when its rule has exactly one right answer (PRD LT-3), else null.
+Edit? _fixFor(Workspace ws, Problem p) {
+  final issue = ws.issues.values.where((i) => i.path == p.path).firstOrNull;
+  String? rawLink() {
+    final end = p.message.indexOf(']]');
+    return end < 0 ? null : p.message.substring(0, end + 2);
+  }
+
+  switch (p.code) {
+    case 'filename-mismatch' || 'h1-mismatch' when issue != null:
+      return SetTitle(issue.id, issue.title);
+    case 'header-line-missing' || 'header-line-mismatch' || 'updated-stale' when issue != null:
+      return Touch(issue.id);
+    case 'yaml-unquoted-link' when issue != null:
+      return RequoteField(issue.id, p.message.substring(0, p.message.indexOf(':')));
+    case 'claim-stale' || 'claim-invalid' || 'claim-incomplete' when issue != null:
+      return ReleaseIssue(issue.id);
+    case 'triage-milestone' when issue != null:
+      return MoveIssue(issue.id);
+    case 'blocker-canceled' when issue != null:
+      return RemoveFromList(issue.id, 'blocked_by', p.message.split(' ').first);
+    case 'link-case':
+      final l = WikiLink.parse(rawLink() ?? '');
+      final r = l == null ? null : ws.resolver.resolve(l.target);
+      if (l == null || r is! Resolved) return null;
+      final stem = r.path.endsWith('.md') ? r.path.substring(0, r.path.length - 3) : r.path;
+      return RewriteLink(p.path, l.target, l.target.contains('/') ? stem : stem.split('/').last);
+    case 'link-unresolved':
+      // Repairable only when the link names an issue that still exists under its ID (F-15), e.g. after a rename
+      // that was interrupted between files.
+      final l = WikiLink.parse(rawLink() ?? '');
+      final source = ws.notes[p.path];
+      if (l == null || source == null) return null;
+      final id = l.target.split('/').last.split(' ').first;
+      final target = ws.issues[id];
+      if (target == null) return null;
+      final stem = target.path.substring(0, target.path.length - 3);
+      return RewriteLink(p.path, l.target, l.target.contains('/') ? stem : stem.split('/').last);
+  }
+  return null;
 }
