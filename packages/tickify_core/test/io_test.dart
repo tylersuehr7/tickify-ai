@@ -44,6 +44,51 @@ void contract(String name, Future<VaultFs> Function(Map<String, String> files) m
     test('reading a missing file gives null', () async {
       expect(await (await make(files)).read('nope/missing.md'), isNull);
     });
+
+    const path = 'A/README.md';
+    test('writeAtomic: written when the base hash matches', () async {
+      final fs = await make(files);
+      final r = await fs.writeAtomic(path, 'new\n', baseHash: hashText(files[path]!));
+      expect(r, isA<Written>().having((w) => w.hash, 'hash', hashText('new\n')));
+      expect(await fs.read(path), 'new\n');
+      expect((await fs.list()).where((e) => e.path.contains('.tickify-tmp-')), isEmpty);
+    });
+    test('writeAtomic: stale when the file changed, and the file is untouched', () async {
+      final fs = await make(files);
+      final r = await fs.writeAtomic(path, 'new\n', baseHash: hashText('something else'));
+      expect(r, isA<Stale>().having((s) => s.currentHash, 'current', hashText(files[path]!)));
+      expect(await fs.read(path), files[path]);
+    });
+    test('writeAtomic: missing when the file is gone; creates without a base hash', () async {
+      final fs = await make(files);
+      expect(await fs.writeAtomic('A/gone.md', 'x', baseHash: hashText('x')), isA<Missing>());
+      expect(await fs.writeAtomic('A/New/folder/n.md', 'n\n'), isA<Written>());
+      expect(await fs.read('A/New/folder/n.md'), 'n\n');
+    });
+    test('createExclusive refuses an existing file', () async {
+      final fs = await make(files);
+      expect(await fs.createExclusive(path, 'x'), isFalse);
+      expect(await fs.read(path), files[path]);
+      expect(await fs.createExclusive('A/Triage/A-002 B.md', 'b\n'), isTrue);
+      expect(await fs.read('A/Triage/A-002 B.md'), 'b\n');
+    });
+    test('move into a new folder, and refuse to overwrite', () async {
+      final fs = await make(files);
+      await fs.move(path, 'B/Moved/README.md');
+      expect(await fs.read(path), isNull);
+      expect(await fs.read('B/Moved/README.md'), files[path]);
+      expect(() => fs.move('README.md', 'B/Moved/README.md'), throwsStateError);
+    });
+    test('case-only move (R-5)', () async {
+      final fs = await make(files);
+      const from = 'A/Projects/P-A-001 X/Issues/A-001 Ünïcode títle.md';
+      const to = 'A/Projects/P-A-001 X/Issues/A-001 ÜNÏCODE títle.md';
+      await fs.move(from, to);
+      final listed = (await fs.list()).map((e) => e.path).toList();
+      expect(listed, contains(to));
+      expect(listed, isNot(contains(from)));
+      expect(await fs.read(to), 'héllo · wörld\n');
+    });
   });
 }
 
@@ -58,6 +103,20 @@ void main() {
         ..writeAsStringSync(e.value);
     }
     return LocalFs(dir.path);
+  });
+
+  test('a crash between the temp write and the rename leaves the original intact (R-8)', () async {
+    final dir = Directory.systemTemp.createTempSync('tks_crash_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/T/Issues/T-001 A.md')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('ORIGINAL\n');
+    final r = await Process.run(Platform.resolvedExecutable, ['run', 'test/support/crash_writer.dart', dir.path]);
+    expect(r.exitCode, 3, reason: '${r.stdout}${r.stderr}');
+    expect(File('${dir.path}/T/Issues/T-001 A.md').readAsStringSync(), 'ORIGINAL\n');
+    final leftovers = Directory('${dir.path}/T/Issues').listSync().map((e) => e.path.split('/').last).toList();
+    expect(leftovers.where((n) => n.startsWith('.tickify-tmp-')), hasLength(1)); // the crashed temp file
+    expect((await LocalFs(dir.path).list()).map((e) => e.path), ['T/Issues/T-001 A.md']); // ignored by list()
   });
 
   test('isExcludedPath follows F-4', () {

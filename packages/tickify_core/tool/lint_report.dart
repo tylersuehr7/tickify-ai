@@ -11,7 +11,7 @@ Future<void> main(List<String> args) async {
   final problems = lint(ws, now: DateTime.now());
   stdout.writeln(
     '${ws.notes.length} notes, ${ws.issues.length} issues, ${ws.teams.length} teams, '
-    '${ws.projects.length} projects; load ${loaded} ms, lint ${sw.elapsedMilliseconds - loaded} ms; '
+    '${ws.projects.length} projects; load $loaded ms, lint ${sw.elapsedMilliseconds - loaded} ms; '
     'writable: ${ws.info.writable}${ws.info.notWritableReason == null ? '' : ' (${ws.info.notWritableReason})'}',
   );
   stdout.writeln('${problems.length} problems');

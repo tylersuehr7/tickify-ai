@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 /// One file in a workspace listing. [path] is workspace-relative and `/`-separated.
@@ -31,6 +32,47 @@ abstract interface class VaultFs {
   /// The text of [path] (workspace-relative), or `null` if it doesn't exist. Malformed UTF-8 is replaced, never
   /// thrown.
   Future<String?> read(String path);
+
+  /// Writes [text] to [path] atomically (FORMAT.md F-35, TDP TD-4): a temp file in the same folder renamed over the
+  /// original. With [baseHash], only if the file's current hash equals it: otherwise nothing is written and the
+  /// result is [Stale] (or [Missing] if the file is gone). Without [baseHash] the file is created or replaced.
+  Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash});
+
+  /// Creates [path] with [text] only if no file is there (TDP TD-7). Returns false if one is.
+  Future<bool> createExclusive(String path, String text);
+
+  /// Moves [from] to [to], creating folders. A rename that only changes case goes through a temporary name (R-5).
+  /// Throws [StateError] if [to] is a different existing file.
+  Future<void> move(String from, String to);
+}
+
+/// The outcome of [VaultFs.writeAtomic].
+sealed class WriteOutcome {
+  const WriteOutcome();
+}
+
+/// Written; [hash] is the new text's hash.
+final class Written extends WriteOutcome {
+  /// Creates the outcome.
+  const Written(this.hash);
+
+  /// `hashText` of what was written.
+  final String hash;
+}
+
+/// Not written: the file changed since it was read. [currentHash] is its hash now.
+final class Stale extends WriteOutcome {
+  /// Creates the outcome.
+  const Stale(this.currentHash);
+
+  /// The file's hash now.
+  final String currentHash;
+}
+
+/// Not written: the file no longer exists.
+final class Missing extends WriteOutcome {
+  /// The single missing value.
+  const Missing();
 }
 
 /// Whether FORMAT.md F-4 excludes [path] (workspace-relative, `/`-separated): any folder or file whose name starts
@@ -67,9 +109,61 @@ final class LocalFs implements VaultFs {
 
   @override
   Future<String?> read(String path) async {
-    final f = File(p.joinAll([root, ...path.split('/')]));
+    final f = _file(path);
     if (!await f.exists()) return null;
     return utf8.decode(await f.readAsBytes(), allowMalformed: true);
+  }
+
+  /// Test hook: called after the temp file is written and before the rename (to simulate a crash there).
+  @visibleForTesting
+  void Function()? debugAfterTempWrite;
+
+  static int _counter = 0;
+
+  File _file(String path) => File(p.joinAll([root, ...path.split('/')]));
+
+  @override
+  Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash}) async {
+    final f = _file(path);
+    if (baseHash != null) {
+      if (!await f.exists()) return const Missing();
+      final current = hashText(utf8.decode(await f.readAsBytes(), allowMalformed: true));
+      if (current != baseHash) return Stale(current);
+    }
+    await f.parent.create(recursive: true);
+    final tmp = File(p.join(f.parent.path, '.tickify-tmp-${p.basename(f.path)}.$pid-${_counter++}'));
+    await tmp.writeAsString(text, flush: true);
+    debugAfterTempWrite?.call();
+    await tmp.rename(f.path);
+    return Written(hashText(text));
+  }
+
+  @override
+  Future<bool> createExclusive(String path, String text) async {
+    final f = _file(path);
+    await f.parent.create(recursive: true);
+    try {
+      await f.create(exclusive: true);
+    } on FileSystemException {
+      return false;
+    }
+    await f.writeAsString(text, flush: true);
+    return true;
+  }
+
+  @override
+  Future<void> move(String from, String to) async {
+    final src = _file(from), dst = _file(to);
+    if (from == to) return;
+    final caseOnly = from.toLowerCase() == to.toLowerCase();
+    if (!caseOnly && await dst.exists()) throw StateError('$to already exists');
+    await dst.parent.create(recursive: true);
+    if (caseOnly) {
+      final tmp = p.join(src.parent.path, '.tickify-tmp-move-$pid-${_counter++}');
+      await (await src.rename(tmp)).rename(dst.path);
+    } else {
+      await src.rename(dst.path);
+    }
   }
 }
 
@@ -91,4 +185,42 @@ final class MemoryFs implements VaultFs {
 
   @override
   Future<String?> read(String path) async => _files[path];
+
+  /// Test hook: called with the path before each write is checked, so a test can change the file in between.
+  @visibleForTesting
+  void Function(String path)? beforeWrite;
+
+  /// Replaces or removes a file directly, bypassing every check (tests use it to play another writer).
+  void put(String path, String? text) => text == null ? _files.remove(path) : _files[path] = text;
+
+  @override
+  Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash}) async {
+    beforeWrite?.call(path);
+    if (baseHash != null) {
+      final current = _files[path];
+      if (current == null) return const Missing();
+      if (hashText(current) != baseHash) return Stale(hashText(current));
+    }
+    _files[path] = text;
+    return Written(hashText(text));
+  }
+
+  @override
+  Future<bool> createExclusive(String path, String text) async {
+    beforeWrite?.call(path);
+    if (_files.containsKey(path)) return false;
+    _files[path] = text;
+    return true;
+  }
+
+  @override
+  Future<void> move(String from, String to) async {
+    if (from == to) return;
+    final text = _files[from];
+    if (text == null) throw StateError('$from does not exist');
+    if (from.toLowerCase() != to.toLowerCase() && _files.containsKey(to)) throw StateError('$to already exists');
+    _files
+      ..remove(from)
+      ..[to] = text;
+  }
 }
