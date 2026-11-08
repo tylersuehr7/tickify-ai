@@ -7,6 +7,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
+import 'pickers.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
@@ -175,9 +176,15 @@ class _Properties extends StatelessWidget {
       null => '—',
       _ => '$v',
     };
-    final rows = <(String, Widget)>[
+    final blockers = ws.index.blockers(i);
+    final template = project?.template?.properties ?? const <PropertySpec>[];
+    final extraKeys = <String>{for (final p in template) p.key, for (final k in n.fields.keys) k}
+      ..removeAll(_shownKeys);
+    // (label, property key it edits or null, value)
+    final rows = <(String, String?, Widget)>[
       (
         'Status',
+        'status',
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -189,6 +196,7 @@ class _Properties extends StatelessWidget {
       ),
       (
         'Priority',
+        'priority',
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -198,40 +206,65 @@ class _Properties extends StatelessWidget {
           ],
         ),
       ),
-      if (project != null) ('Project', TText('${project.id} ${project.title}')),
-      if (i.inTriage) ('Triage', TText(ws.team(i.teamKey)?.name ?? i.teamKey)),
-      ('Milestone', TText(i.milestone == null ? '—' : project?.milestones[i.milestone]?.title ?? i.milestone!)),
-      if (i.labels.isNotEmpty)
-        ('Labels', Wrap(spacing: Tokens.s2, runSpacing: Tokens.s2, children: [for (final l in i.labels) TChip(l)])),
-      if (i.parent != null)
-        ('Parent', parent == null ? TText(i.parent!, color: t.danger) : _IssueLink(issue: parent, onOpen: onOpen)),
-      if (i.waitingOn.isNotEmpty) ('Waiting on', TText(i.waitingOn.join(', '), color: t.warning)),
+      if (project != null) ('Project', null, TText('${project.id} ${project.title}')),
+      if (i.inTriage) ('Triage', null, TText(ws.team(i.teamKey)?.name ?? i.teamKey)),
+      (
+        'Milestone',
+        'milestone',
+        TText(i.milestone == null ? '—' : project?.milestones[i.milestone]?.title ?? i.milestone!),
+      ),
+      (
+        'Labels',
+        'labels',
+        i.labels.isEmpty
+            ? const TText('—')
+            : Wrap(spacing: Tokens.s2, runSpacing: Tokens.s2, children: [for (final l in i.labels) TChip(l)]),
+      ),
+      (
+        'Parent',
+        'parent',
+        i.parent == null
+            ? const TText('—')
+            : parent == null
+            ? TText(i.parent!, color: t.danger)
+            : TText('${parent.id} ${parent.title}', maxLines: 2),
+      ),
+      ('Blocked by', 'blocked_by', TText(blockers.isEmpty ? '—' : blockers.map((b) => b.id).join(', '), maxLines: 2)),
+      (
+        'Waiting on',
+        'waiting_on',
+        TText(i.waitingOn.isEmpty ? '—' : i.waitingOn.join(', '), color: i.waitingOn.isEmpty ? null : t.warning),
+      ),
       if (i.claim != null)
         (
           'Claim',
+          null,
           TText(
             '${i.claim!.by} · ${i.claim!.atRaw}${live ? '' : ' (stale)'}',
             color: live ? t.accent : t.textDim,
             maxLines: null,
           ),
         ),
-      for (final MapEntry(:key, :value) in n.fields.entries)
-        if (!_shownKeys.contains(key)) (key, TText(show(value.value), maxLines: null)),
-      ('Created', TText(n.string('created') ?? '—')),
-      ('Updated', TText(n.string('updated') ?? '—')),
+      for (final key in extraKeys) (key, key, TText(n.fields.containsKey(key) ? show(n[key]) : '—', maxLines: null)),
+      ('Created', null, TText(n.string('created') ?? '—')),
+      ('Updated', null, TText(n.string('updated') ?? '—')),
     ];
+    Widget value(String? key, Widget w) => key == null ? w : editable(context, i.id, key, w);
     if (compact) {
       return Wrap(
         spacing: Tokens.s5,
         runSpacing: Tokens.s3,
         children: [
-          for (final (label, value) in rows.take(5))
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TText('$label ', kind: TextKind.small),
-                value,
-              ],
+          for (final (label, key, w) in rows.take(5))
+            value(
+              key,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TText('$label ', kind: TextKind.small),
+                  w,
+                ],
+              ),
             ),
         ],
       );
@@ -239,16 +272,19 @@ class _Properties extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (label, value) in rows)
+        for (final (label, key, w) in rows)
           Padding(
             padding: const EdgeInsets.only(bottom: Tokens.s4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TText(label, kind: TextKind.small),
-                const SizedBox(height: Tokens.s2),
-                value,
-              ],
+            child: value(
+              key,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TText(label, kind: TextKind.small),
+                  const SizedBox(height: Tokens.s2),
+                  w,
+                ],
+              ),
             ),
           ),
         const SizedBox(height: Tokens.s4),

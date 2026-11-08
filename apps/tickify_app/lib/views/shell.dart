@@ -10,6 +10,8 @@ import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'conflict_dialog.dart';
 import 'palette.dart';
+import 'picker.dart';
+import 'pickers.dart';
 import 'shell_scope.dart';
 import 'sidebar.dart';
 
@@ -77,6 +79,25 @@ class _ShellState extends State<Shell> {
   /// The open palette, if any (Cmd+K, / or Cmd+F).
   PaletteMode? _palette;
 
+  /// The open property picker, if any (PRD ED-1).
+  PickerSpec? _picker;
+
+  /// The issue property keys act on: the issue page's, else the list's (or peek's) selection.
+  String? get _targetIssue => switch (widget.nav.current) {
+    IssueTarget(:final issue) => issue,
+    _ => widget.controller.selectedIssue,
+  };
+
+  void _openPicker(String issue, String key) {
+    final spec = pickerFor(widget.controller, issue, key);
+    if (spec != null) setState(() => _picker = spec);
+  }
+
+  void _closePicker() {
+    setState(() => _picker = null);
+    _focus.requestFocus();
+  }
+
   void _openPalette(PaletteMode? mode) {
     setState(() => _palette = widget.controller.workspace == null ? null : mode);
     if (_palette == null) _focus.requestFocus();
@@ -127,6 +148,15 @@ class _ShellState extends State<Shell> {
         return KeyEventResult.handled;
       }
     }
+    final label = k == LogicalKeyboardKey.keyP && HardwareKeyboard.instance.isShiftPressed ? 'Shift+P' : k.keyLabel;
+    final property = meta ? null : pickerKeys[label];
+    if (property != null) {
+      final issue = _targetIssue;
+      if (issue != null && widget.controller.workspace?.issue(issue) != null) {
+        _openPicker(issue, property);
+        return KeyEventResult.handled;
+      }
+    }
     if (k == LogicalKeyboardKey.keyJ || k == LogicalKeyboardKey.arrowDown) {
       _move(1);
     } else if (k == LogicalKeyboardKey.keyK || k == LogicalKeyboardKey.arrowUp) {
@@ -154,7 +184,13 @@ class _ShellState extends State<Shell> {
         listenable: Listenable.merge([widget.controller, widget.nav]),
         builder: (context, _) => Stack(
           children: [
-            Positioned.fill(child: _body(t)),
+            Positioned.fill(
+              child: ShellPickers(open: _openPicker, child: _body(t)),
+            ),
+            if (_picker case final spec?)
+              Positioned.fill(
+                child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
+              ),
             Positioned(
               left: 0,
               right: 0,
