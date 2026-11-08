@@ -6,6 +6,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'board.dart';
 import 'issue_query.dart';
 import 'shell_scope.dart';
 
@@ -128,25 +129,36 @@ class _IssueListState extends State<IssueList> {
               ),
             _FilterBar(query: _q, me: me, onChanged: _setQuery, shown: rows.whereType<IssueRow>().length),
             const TDivider(),
-            Expanded(
-              child: rows.isEmpty
-                  ? const Center(child: TText('No issues', kind: TextKind.dim))
-                  : ListView.builder(
-                      controller: _scroll,
-                      itemExtent: Tokens.rowHeight,
-                      itemCount: rows.length,
-                      itemBuilder: (context, k) => switch (rows[k]) {
-                        final GroupRow g => _GroupHeader(g),
-                        final IssueRow r => IssueRowView(
-                          ws: ws,
-                          issue: r.issue,
-                          selected: r.issue.id == widget.controller.selectedIssue,
-                          onTap: () => widget.controller.select(r.issue.id),
-                          onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
-                        ),
-                      },
-                    ),
-            ),
+            if (_q.board)
+              Expanded(
+                child: BoardView(
+                  ws: ws,
+                  columns: boardColumns(ws, _q, DateTime.now()),
+                  selected: widget.controller.selectedIssue,
+                  onSelect: widget.controller.select,
+                  onOpen: (id) => widget.nav.go(IssueTarget(id)),
+                ),
+              )
+            else
+              Expanded(
+                child: rows.isEmpty
+                    ? const Center(child: TText('No issues', kind: TextKind.dim))
+                    : ListView.builder(
+                        controller: _scroll,
+                        itemExtent: Tokens.rowHeight,
+                        itemCount: rows.length,
+                        itemBuilder: (context, k) => switch (rows[k]) {
+                          final GroupRow g => _GroupHeader(g),
+                          final IssueRow r => IssueRowView(
+                            ws: ws,
+                            issue: r.issue,
+                            selected: r.issue.id == widget.controller.selectedIssue,
+                            onTap: () => widget.controller.select(r.issue.id),
+                            onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
+                          ),
+                        },
+                      ),
+              ),
           ],
         );
       },
@@ -189,13 +201,17 @@ class _FilterBar extends StatelessWidget {
           const Spacer(),
           TText('$shown', kind: TextKind.small),
           const SizedBox(width: Tokens.s3),
-          TButton(
-            'Group: ${query.groupBy.name}',
-            onPressed: () {
-              final all = GroupBy.values;
-              onChanged(query.copyWith(groupBy: all[(all.indexOf(query.groupBy) + 1) % all.length]));
-            },
-          ),
+          TButton(query.board ? 'Board' : 'List', onPressed: () => onChanged(query.copyWith(board: !query.board))),
+          if (!query.board) ...[
+            const SizedBox(width: Tokens.s2),
+            TButton(
+              'Group: ${query.groupBy.name}',
+              onPressed: () {
+                final all = GroupBy.values;
+                onChanged(query.copyWith(groupBy: all[(all.indexOf(query.groupBy) + 1) % all.length]));
+              },
+            ),
+          ],
         ],
       ),
     );
@@ -259,35 +275,41 @@ class IssueRowView extends StatelessWidget {
     final done = crit.where((c) => c.checked).length;
     final blocked = isBlocked(ws, i);
     final claimed = i.claim != null;
-    return GestureDetector(
-      onTap: onTap,
-      onDoubleTap: onOpen,
-      child: Container(
-        key: ValueKey('row-${i.id}'),
-        color: selected ? t.selected : null,
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
-        child: Row(
-          children: [
-            PriorityIcon(i.priority),
-            const SizedBox(width: Tokens.s3),
-            SizedBox(width: 72, child: TText(i.id, kind: TextKind.mono)),
-            StatusIcon(i.status),
-            const SizedBox(width: Tokens.s3),
-            if (i.type == IssueType.epic) ...[const TChip('epic'), const SizedBox(width: Tokens.s2)],
-            Expanded(child: TText(i.title)),
-            for (final l in i.labels.take(3)) ...[const SizedBox(width: Tokens.s2), TChip(l)],
-            if (blocked) ...[const SizedBox(width: Tokens.s3), TText('blocked', kind: TextKind.small, color: t.danger)],
-            if (i.waitingOn.isNotEmpty) ...[
+    // Select on pointer down so a click doesn't wait out the double-click timeout.
+    return Listener(
+      onPointerDown: (_) => onTap?.call(),
+      child: GestureDetector(
+        onDoubleTap: onOpen,
+        child: Container(
+          key: ValueKey('row-${i.id}'),
+          color: selected ? t.selected : null,
+          padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
+          child: Row(
+            children: [
+              PriorityIcon(i.priority),
               const SizedBox(width: Tokens.s3),
-              TText('waiting', kind: TextKind.small, color: t.warning),
-            ],
-            if (claimed) ...[
+              SizedBox(width: 72, child: TText(i.id, kind: TextKind.mono)),
+              StatusIcon(i.status),
               const SizedBox(width: Tokens.s3),
-              TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
+              if (i.type == IssueType.epic) ...[const TChip('epic'), const SizedBox(width: Tokens.s2)],
+              Expanded(child: TText(i.title)),
+              for (final l in i.labels.take(3)) ...[const SizedBox(width: Tokens.s2), TChip(l)],
+              if (blocked) ...[
+                const SizedBox(width: Tokens.s3),
+                TText('blocked', kind: TextKind.small, color: t.danger),
+              ],
+              if (i.waitingOn.isNotEmpty) ...[
+                const SizedBox(width: Tokens.s3),
+                TText('waiting', kind: TextKind.small, color: t.warning),
+              ],
+              if (claimed) ...[
+                const SizedBox(width: Tokens.s3),
+                TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
+              ],
+              SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),
+              SizedBox(width: 40, child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small)),
             ],
-            SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),
-            SizedBox(width: 40, child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small)),
-          ],
+          ),
         ),
       ),
     );

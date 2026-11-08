@@ -34,7 +34,11 @@ class IssueQuery {
     this.blocked = false,
     this.claimed = false,
     this.waitingOn,
+    this.board = false,
   });
+
+  /// Show columns by status instead of a list (PRD UX-3).
+  final bool board;
 
   /// Only this project.
   final String? project;
@@ -72,6 +76,7 @@ class IssueQuery {
     bool? claimed,
     String? waitingOn,
     bool clearWaiting = false,
+    bool? board,
   }) => IssueQuery(
     project: project,
     milestone: milestone,
@@ -82,6 +87,7 @@ class IssueQuery {
     blocked: blocked ?? this.blocked,
     claimed: claimed ?? this.claimed,
     waitingOn: clearWaiting ? null : (waitingOn ?? this.waitingOn),
+    board: board ?? this.board,
   );
 }
 
@@ -179,5 +185,46 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
       GroupRow(k, groups[k]!.length, status: statusOf[k]),
       for (final i in groups[k]!) IssueRow(i),
     ],
+  ];
+}
+
+/// A board column: a status and its issues in work order. [known] is false for a status outside the team's list.
+class BoardColumn {
+  /// Creates a column.
+  const BoardColumn(this.status, this.issues, {this.known = true});
+
+  /// The status.
+  final String status;
+
+  /// Its issues.
+  final List<Issue> issues;
+
+  /// Whether the team defines this status.
+  final bool known;
+}
+
+/// Board columns for [q] (PRD UX-3): one per team status in workflow order, then any unknown statuses (TDP §5).
+List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
+  final issues = [
+    for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none), now))
+      if (r is IssueRow) r.issue,
+  ];
+  final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : q.triageTeam;
+  final statuses = ws.team(teamKey ?? '')?.statuses ?? const <String>[];
+  final unknown = {
+    for (final i in issues)
+      if (!statuses.contains(i.status)) i.status,
+  }.toList()..sort();
+  return [
+    for (final s in statuses)
+      BoardColumn(s, [
+        for (final i in issues)
+          if (i.status == s) i,
+      ]),
+    for (final s in unknown)
+      BoardColumn(s, [
+        for (final i in issues)
+          if (i.status == s) i,
+      ], known: false),
   ];
 }
