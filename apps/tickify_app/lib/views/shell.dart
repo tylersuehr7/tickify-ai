@@ -47,11 +47,18 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     widget.nav.addListener(_navigated);
+    widget.controller.editingTitle.addListener(_titleEditChanged);
+  }
+
+  /// The title field took focus with it when it closed: take it back.
+  void _titleEditChanged() {
+    if (widget.controller.editingTitle.value == null) _navigated();
   }
 
   @override
   void dispose() {
     widget.nav.removeListener(_navigated);
+    widget.controller.editingTitle.removeListener(_titleEditChanged);
     _chord?.cancel();
     _focus.dispose();
     super.dispose();
