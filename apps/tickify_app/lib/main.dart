@@ -15,11 +15,13 @@ import 'ui/widgets.dart';
 import 'views/main_views.dart';
 import 'views/shell.dart';
 
-/// Env: `TICKIFY_OPEN=<folder>` opens it; `TICKIFY_BENCH=1` prints the load timings as JSON and exits.
+/// Env: `TICKIFY_OPEN=<folder>` opens it; `TICKIFY_SUPPORT_DIR` replaces the support folder (cache, prefs).
+/// `TICKIFY_BENCH` modes print `TKS <json>` lines and exit (driven by `tool/bench-app.py`): `1` open timings, `watch`
+/// live reload from real `tickify set`s, `scroll` frame timings, `idle` memory once search and lint have settled.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final env = Platform.environment;
-  final controller = WorkspaceController();
+  final controller = WorkspaceController(supportDir: env['TICKIFY_SUPPORT_DIR']);
   final folder = env['TICKIFY_OPEN'] ?? controller.lastRoot();
   if (env['TICKIFY_BENCH'] == 'watch' && folder != null) {
     unawaited(
@@ -94,6 +96,10 @@ Future<void> main() async {
       ),
     ),
   );
+  if (env['TICKIFY_BENCH'] == 'idle' && folder != null) {
+    unawaited(_benchIdle(controller, nav, folder, env['TICKIFY_BENCH_PROJECT']!));
+    return;
+  }
   WorkspaceWatcher? watcher;
   // Reconcile on window focus (TD-11).
   AppLifecycleListener(onResume: () => watcher?.reconcile(), onShow: () => watcher?.reconcile());
@@ -159,6 +165,23 @@ class Home extends StatelessWidget {
       },
     );
   }
+}
+
+/// The app as used: shell, a project list on screen, the watcher running, search indexed and lint done; then idle.
+Future<void> _benchIdle(WorkspaceController controller, Nav nav, String folder, String project) async {
+  final sw = Stopwatch()..start();
+  await controller.open(folder);
+  WorkspaceWatcher(controller).start();
+  nav.go(ProjectTarget(project));
+  await controller.searchSynced;
+  await controller.problemsReady;
+  // Settled: the harness samples the footprint from outside after a while, then ends the process.
+  stdout.writeln(
+    'TKS ${jsonEncode({'settled_ms': sw.elapsedMilliseconds, 'issues': controller.workspace!.issues.length, 'problems': controller.problems?.length})}',
+  );
+  await stdout.flush();
+  await Future<void>.delayed(const Duration(minutes: 2));
+  exit(0);
 }
 
 Future<void> _benchWatch(WorkspaceController controller, String folder, String id) async {
