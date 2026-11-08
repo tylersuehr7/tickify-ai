@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import 'issue_list.dart';
+import 'issue_page.dart';
 import 'issue_query.dart';
-import 'shell.dart';
 
 /// The main area for each target. The workspace home is passed in; issue and milestone pages come later.
 Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav nav, Widget Function() home) =>
@@ -31,7 +31,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         title: '${c.workspace?.team(team)?.name ?? team} · Triage',
         query: IssueQuery(triageTeam: team, groupBy: GroupBy.priority),
       ),
-      IssueTarget() => placeholderMain(context, target),
+      IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
     };
 
 String _projectTitle(WorkspaceController c, String id) {

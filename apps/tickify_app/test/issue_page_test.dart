@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/ui/widgets.dart';
+import 'package:tickify_app/views/issue_page.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+void main() {
+  late String ws;
+  late Directory support;
+  late WorkspaceController c;
+  setUp(() {
+    ws = copyFixture();
+    support = Directory.systemTemp.createTempSync('tks_app_support_');
+    c = WorkspaceController(supportDir: support.path);
+  });
+  tearDown(() {
+    Directory(ws).deleteSync(recursive: true);
+    support.deleteSync(recursive: true);
+  });
+
+  test('the body leaves out the frontmatter, H1, header line and Log', () async {
+    final w = await loadWorkspace(LocalFs(ws));
+    final body = issueBody(w.issue('ORB-010')!.note);
+    expect(body, startsWith('## Goal\nDeliver writers.'));
+    expect(body, contains('## Issues\n1. [[ORB-011 Frontmatter writer]]'));
+    for (final gone in ['id: ORB-010', '# ORB-010 Writers', '**Milestone:**', '## Log', 'created.']) {
+      expect(body, isNot(contains(gone)), reason: gone);
+    }
+  });
+
+  Future<Nav> pumpShell(WidgetTester tester, NavTarget at, {Size size = const Size(1400, 900)}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => c.open(ws));
+    final nav = Nav()..go(at);
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return nav;
+  }
+
+  testWidgets('the issue page: body, properties, sub-issues, relations both ways, Activity', (tester) async {
+    final nav = await pumpShell(tester, const IssueTarget('ORB-010'));
+    expect(find.text('Deliver writers.'), findsOneWidget);
+    expect(find.text('Status'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('issue-properties')), matching: find.text('M1 Writers')),
+      findsOneWidget,
+    );
+    for (final id in ['ORB-011', 'ORB-012', 'ORB-013']) {
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('relations-Sub-issues')),
+          matching: find.byKey(ValueKey('open-$id')),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('relations-Blocked by')),
+        matching: find.byKey(const ValueKey('open-ORB-001')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('activity')), matching: find.text('2026-11-01')),
+      findsOneWidget,
+    );
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/issue_dark.png'));
+
+    // A wikilink in the body opens the issue it resolves to.
+    await tester.tap(find.byKey(const ValueKey('link-ORB-012 Body writer- sections and criteria')));
+    await tester.pumpAndSettle();
+    expect(nav.current, const IssueTarget('ORB-012'));
+
+    // The other direction: ORB-001 blocks ORB-010.
+    nav.go(const IssueTarget('ORB-001'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('relations-Blocks')),
+        matching: find.byKey(const ValueKey('open-ORB-010')),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('open-ORB-010')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-ORB-010')));
+    await tester.pumpAndSettle();
+    expect(nav.current, const IssueTarget('ORB-010'));
+  });
+
+  testWidgets('Activity marks agents and sessions', (tester) async {
+    await pumpShell(tester, const IssueTarget('ORB-003'));
+    final activity = find.byKey(const ValueKey('activity'));
+    expect(find.descendant(of: activity, matching: find.text('⚙ agent')), findsOneWidget);
+    expect(find.descendant(of: activity, matching: find.text('session orb-m0-2')), findsOneWidget);
+    expect(find.descendant(of: activity, matching: find.text('Tyler')), findsOneWidget); // no author: the lead
+  });
+
+  testWidgets('Space peeks the selected issue beside the list; J follows; Esc closes', (tester) async {
+    final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'), size: const Size(1600, 900));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    final peek = find.byKey(const ValueKey('peek'));
+    expect(peek, findsOneWidget);
+    expect(find.descendant(of: peek, matching: find.text('ORB-008')), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/peek_dark.png'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: peek, matching: find.text('ORB-004')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(peek, findsNothing);
+    expect(nav.current, const MilestoneTarget('P-ORB-001', 'M0')); // Esc closed the peek, it didn't go back
+  });
+
+  testWidgets('typing in the filter is not taken as shortcuts; Esc leaves the field', (tester) async {
+    await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
+    await tester.tap(find.byType(EditableText));
+    await tester.pump(kDoubleTapTimeout);
+    for (final k in [LogicalKeyboardKey.keyJ, LogicalKeyboardKey.space, LogicalKeyboardKey.keyK]) {
+      expect(await tester.sendKeyEvent(k), isFalse, reason: '$k');
+    }
+    expect(c.selectedIssue, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    expect(c.selectedIssue, 'ORB-008');
+  });
+}

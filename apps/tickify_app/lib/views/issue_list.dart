@@ -7,6 +7,7 @@ import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'board.dart';
+import 'issue_page.dart';
 import 'issue_query.dart';
 import 'shell_scope.dart';
 
@@ -47,6 +48,9 @@ class _IssueListState extends State<IssueList> {
   late final _scroll = ScrollController(initialScrollOffset: widget.controller.scrollOffsets[widget.viewKey] ?? 0);
   ShellScope? _scope;
 
+  /// Whether the peek panel shows the selected issue beside the list (UX-6).
+  bool _peek = false;
+
   @override
   void initState() {
     super.initState();
@@ -84,12 +88,18 @@ class _IssueListState extends State<IssueList> {
       for (final r in rows)
         if (r is IssueRow) r.issue.id,
     ];
+    if (key == LogicalKeyboardKey.escape && _peek) {
+      setState(() => _peek = false);
+      return KeyEventResult.handled;
+    }
     if (ids.isEmpty) return KeyEventResult.ignored;
     final current = ids.indexOf(widget.controller.selectedIssue ?? '');
     if (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.arrowDown) {
       _selectAndReveal(ids[(current + 1).clamp(0, ids.length - 1)], rows);
     } else if (key == LogicalKeyboardKey.keyK || key == LogicalKeyboardKey.arrowUp) {
       _selectAndReveal(ids[(current - 1).clamp(0, ids.length - 1)], rows);
+    } else if (key == LogicalKeyboardKey.space && current >= 0) {
+      setState(() => _peek = !_peek);
     } else if (key == LogicalKeyboardKey.enter && current >= 0) {
       widget.nav.go(IssueTarget(ids[current]));
     } else {
@@ -119,7 +129,7 @@ class _IssueListState extends State<IssueList> {
         if (ws == null) return const SizedBox.shrink();
         final rows = _rows();
         final me = ws.teams.values.firstOrNull?.lead;
-        return Column(
+        final list = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.title != null)
@@ -161,6 +171,30 @@ class _IssueListState extends State<IssueList> {
               ),
           ],
         );
+        final peek = _peek ? widget.controller.selectedIssue : null;
+        if (peek == null || ws.issue(peek) == null) return list;
+        final t = TickifyTheme.of(context);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: list),
+            Container(
+              key: const ValueKey('peek'),
+              width: 480,
+              decoration: BoxDecoration(
+                color: t.surface,
+                border: Border(left: BorderSide(color: t.border)),
+              ),
+              child: IssuePage(
+                controller: widget.controller,
+                nav: widget.nav,
+                id: peek,
+                peek: true,
+                onClose: () => setState(() => _peek = false),
+              ),
+            ),
+          ],
+        );
       },
     );
   }
@@ -189,16 +223,26 @@ class _FilterBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Tokens.s3),
-          toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
-          toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
-          toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
-          if (me != null)
-            toggle(
-              'Waiting on me',
-              query.waitingOn == me,
-              () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
+          // The toggles scroll sideways when the list is narrow (a peek panel open, a small window).
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
+                  toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
+                  toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
+                  if (me != null)
+                    toggle(
+                      'Waiting on me',
+                      query.waitingOn == me,
+                      () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
+                    ),
+                ],
+              ),
             ),
-          const Spacer(),
+          ),
           TText('$shown', kind: TextKind.small),
           const SizedBox(width: Tokens.s3),
           TButton(query.board ? 'Board' : 'List', onPressed: () => onChanged(query.copyWith(board: !query.board))),

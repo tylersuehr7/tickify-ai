@@ -74,6 +74,12 @@ class _ShellState extends State<Shell> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
+    // Typing in a text field (the filter) is the field's: only Esc, which hands focus back to the shell.
+    if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      if (k != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+      _focus.requestFocus();
+      return KeyEventResult.handled;
+    }
     // The main view (a list) gets first say, unless a G-chord is pending.
     final main = _mainKeys.value;
     if (_chord == null && main != null && main(k) == KeyEventResult.handled) return KeyEventResult.handled;

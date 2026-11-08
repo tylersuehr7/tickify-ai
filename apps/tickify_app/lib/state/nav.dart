@@ -69,6 +69,8 @@ final class IssueTarget extends NavTarget {
   bool operator ==(Object other) => other is IssueTarget && other.issue == issue;
   @override
   int get hashCode => issue.hashCode;
+  @override
+  String toString() => 'IssueTarget($issue)';
 }
 
 /// Navigation state with history (Esc goes back).
