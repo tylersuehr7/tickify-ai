@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -73,33 +74,71 @@ class IssuePage extends StatelessWidget {
         ],
       ),
       const SizedBox(height: Tokens.s3),
-      TText(i.title, kind: TextKind.title, maxLines: null),
+      ValueListenableBuilder(
+        valueListenable: controller.editingTitle,
+        builder: (context, editing, _) => editing == i.id && !peek
+            ? _TitleEditor(
+                key: ValueKey('title-editor-${i.id}'),
+                title: i.title,
+                onDone: (title) {
+                  controller.editingTitle.value = null;
+                  if (title != null && title.trim().isNotEmpty && title.trim() != i.title) {
+                    controller.apply(SetTitle(i.id, title.trim()));
+                  }
+                },
+              )
+            : GestureDetector(
+                key: const ValueKey('title'),
+                onTap: peek ? null : () => controller.editingTitle.value = i.id,
+                child: TText(i.title, kind: TextKind.title, maxLines: null),
+              ),
+      ),
     ],
   );
 
   Widget _main(BuildContext context, Workspace ws, Issue i) {
     final body = noteBody(i.note);
+    final sections = splitSections(body);
+    // The add field goes under the first section new criteria go to (a note may repeat the heading).
+    final addAt = sections.indexWhere((s) => s.$1 == _addSection(i));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (body.isNotEmpty)
-          MarkdownView(
-            body,
-            onLink: (t) => _followLink(ws, i, t),
-            linkable: (t) => _linkTarget(ws, i, t) != null,
-            embed: boardEmbeds(controller, nav, fromPath: i.path),
-          ),
+        for (final (k, (heading, text)) in sections.indexed)
+          if (heading != null && _criteriaSections(i).contains(heading)) ...[
+            MarkdownView('## $heading'),
+            _Criteria(controller: controller, issue: i, section: heading, addField: k == addAt),
+            if (withoutCriteria(text).trim().isNotEmpty)
+              MarkdownView(
+                withoutCriteria(text),
+                onLink: (t) => _followLink(ws, i, t),
+                linkable: (t) => _linkTarget(ws, i, t) != null,
+                embed: boardEmbeds(controller, nav, fromPath: i.path),
+              ),
+          ] else if ('${heading ?? ''}$text'.trim().isNotEmpty)
+            MarkdownView(
+              heading == null ? text : '## $heading\n$text',
+              onLink: (t) => _followLink(ws, i, t),
+              linkable: (t) => _linkTarget(ws, i, t) != null,
+              embed: boardEmbeds(controller, nav, fromPath: i.path),
+            ),
         _Relations(ws: ws, issue: i, onOpen: _open),
         const SizedBox(height: Tokens.s5),
         _Activity(
           ws: ws,
           issue: i,
+          onLog: (text) => controller.apply(AppendLog(i.id, text)),
           onLink: (t) => _followLink(ws, i, t),
           linkable: (t) => _linkTarget(ws, i, t) != null,
         ),
       ],
     );
   }
+
+  /// Sections drawn as criteria (clickable boxes, an add field): those holding criteria, plus the one new criteria go to.
+  static Set<String> _criteriaSections(Issue i) => {for (final c in i.note.criteria) c.section, _addSection(i)};
+
+  static String _addSection(Issue i) => i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria';
 
   Issue? _linkTarget(Workspace ws, Issue from, String target) =>
       ws.index.resolveIssue(target, from.teamKey, fromPath: from.path);
@@ -377,9 +416,10 @@ class _IssueLink extends StatelessWidget {
 
 /// The Log as Activity (UX-5): date, author (an agent badge for agents), session, text.
 class _Activity extends StatelessWidget {
-  const _Activity({required this.ws, required this.issue, this.onLink, this.linkable});
+  const _Activity({required this.ws, required this.issue, this.onLink, this.linkable, this.onLog});
   final Workspace ws;
   final Issue issue;
+  final ValueChanged<String>? onLog;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
 
@@ -415,6 +455,8 @@ class _Activity extends StatelessWidget {
               ],
             ),
           ),
+        if (onLog != null)
+          _SubmitField(key: const ValueKey('log-composer'), placeholder: 'Add to the Log…', onSubmit: onLog!),
       ],
     );
   }
@@ -424,4 +466,190 @@ class _Activity extends StatelessWidget {
     final agent = author == 'agent' || (team?.agents.contains(author) ?? false);
     return TChip(agent ? '⚙ $who' : who, color: agent ? t.info : null);
   }
+}
+
+/// A criteria section's other text: [text] without its criterion lines and their indented continuations.
+String withoutCriteria(String text) {
+  final out = <String>[];
+  var inCriterion = false;
+  for (final l in text.split('\n')) {
+    if (RegExp(r'^\s*[-*+] \[[ xX]\]').hasMatch(l)) {
+      inCriterion = true;
+      continue;
+    }
+    if (inCriterion && l.startsWith(RegExp(r'\s{2,}\S'))) continue;
+    inCriterion = false;
+    out.add(l);
+  }
+  return out.join('\n');
+}
+
+/// The body split at `## ` headings (outside fences): (heading or null for the text before the first, its text).
+List<(String?, String)> splitSections(String body) {
+  final out = <(String?, String)>[];
+  String? heading;
+  var lines = <String>[];
+  String? fence;
+  for (final l in body.split('\n')) {
+    final t = l.trimLeft();
+    if (fence != null) {
+      if (t.startsWith(fence)) fence = null;
+    } else if (t.startsWith('```') || t.startsWith('~~~')) {
+      fence = t.substring(0, 3);
+    } else if (l.startsWith('## ')) {
+      out.add((heading, lines.join('\n')));
+      heading = l.substring(3).trim();
+      lines = [];
+      continue;
+    }
+    lines.add(l);
+  }
+  out.add((heading, lines.join('\n')));
+  return out;
+}
+
+/// A criteria section (PRD ED-3, ED-9): a click toggles a criterion (that line only); the field appends one.
+class _Criteria extends StatelessWidget {
+  const _Criteria({required this.controller, required this.issue, required this.section, required this.addField});
+  final WorkspaceController controller;
+  final Issue issue;
+  final String section;
+  final bool addField;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final crit = [
+      for (final (k, c) in issue.note.criteria.indexed)
+        if (c.section == section) (k, c),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (k, c) in crit)
+          GestureDetector(
+            key: ValueKey('criterion-$k'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => controller.apply(ToggleCriterion(issue.id, k, !c.checked)),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: Tokens.s2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, right: Tokens.s3),
+                      child: TaskCheckBox(checked: c.checked),
+                    ),
+                    Expanded(
+                      child: MarkdownInline(
+                        c.text.replaceAll(RegExp(r'\n\s*'), ' '),
+                        style: c.checked ? t.body.copyWith(color: t.textDim) : t.body,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (addField)
+          Padding(
+            padding: const EdgeInsets.only(top: Tokens.s2, bottom: Tokens.s3),
+            child: _SubmitField(
+              key: const ValueKey('add-criterion'),
+              placeholder: 'Add a criterion…',
+              onSubmit: (text) => controller.apply(AddCriterion(issue.id, text)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A one-line field that submits on Enter, clears, and keeps focus (the Log composer, add criterion).
+class _SubmitField extends StatefulWidget {
+  const _SubmitField({super.key, required this.placeholder, required this.onSubmit});
+  final String placeholder;
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<_SubmitField> createState() => _SubmitFieldState();
+}
+
+class _SubmitFieldState extends State<_SubmitField> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TInput(
+    controller: _text,
+    focusNode: _focus,
+    placeholder: widget.placeholder,
+    onSubmitted: (v) {
+      if (v.trim().isNotEmpty) widget.onSubmit(v.trim());
+      _text.clear();
+      _focus.requestFocus();
+    },
+  );
+}
+
+/// The title as an inline field (ED-2): Enter saves (a rename, FI-4), Esc or leaving the field cancels.
+class _TitleEditor extends StatefulWidget {
+  const _TitleEditor({super.key, required this.title, required this.onDone});
+  final String title;
+  final ValueChanged<String?> onDone;
+
+  @override
+  State<_TitleEditor> createState() => _TitleEditorState();
+}
+
+class _TitleEditorState extends State<_TitleEditor> {
+  late final _text = TextEditingController(text: widget.title);
+  final _focus = FocusNode(debugLabel: 'title');
+  var _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.selection = TextSelection(baseOffset: 0, extentOffset: widget.title.length);
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _finish(null);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  void _finish(String? title) {
+    if (_done) return;
+    _done = true;
+    widget.onDone(title);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    onKeyEvent: (node, e) {
+      if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+        _finish(null);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: TInput(controller: _text, focusNode: _focus, onSubmitted: _finish),
+  );
 }

@@ -40,11 +40,24 @@ class _ShellState extends State<Shell> {
   final _focus = FocusNode(debugLabel: 'shell');
 
   @override
+  void initState() {
+    super.initState();
+    widget.nav.addListener(_navigated);
+  }
+
+  @override
   void dispose() {
+    widget.nav.removeListener(_navigated);
     _chord?.cancel();
     _focus.dispose();
     super.dispose();
   }
+
+  /// A field that had focus (the Log composer, a filter) goes away with the old view: take focus back, or the
+  /// next shortcut would go nowhere.
+  void _navigated() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !_focus.hasFocus) _focus.requestFocus();
+  });
 
   List<SidebarEntry> get _entries {
     final ws = widget.controller.workspace;
@@ -149,6 +162,14 @@ class _ShellState extends State<Shell> {
       }
     }
     final label = k == LogicalKeyboardKey.keyP && HardwareKeyboard.instance.isShiftPressed ? 'Shift+P' : k.keyLabel;
+    if (!meta && k == LogicalKeyboardKey.keyE) {
+      final issue = _targetIssue;
+      if (issue != null && widget.controller.workspace?.issue(issue) != null) {
+        if (widget.nav.current != IssueTarget(issue)) widget.nav.go(IssueTarget(issue));
+        widget.controller.editingTitle.value = issue;
+        return KeyEventResult.handled;
+      }
+    }
     final property = meta ? null : pickerKeys[label];
     if (property != null) {
       final issue = _targetIssue;

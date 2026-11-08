@@ -217,6 +217,9 @@ class WorkspaceController extends ChangeNotifier {
     return result;
   }
 
+  /// The issue whose title is being edited inline (E), if any.
+  final editingTitle = ValueNotifier<String?>(null);
+
   /// A same-key conflict waiting for a choice (PRD FI-3): the shell shows both values.
   final conflict = ValueNotifier<PendingConflict?>(null);
 

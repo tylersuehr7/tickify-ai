@@ -209,7 +209,7 @@ class _Renderer {
           )
         : Padding(
             padding: const EdgeInsets.only(top: 2, right: Tokens.s3),
-            child: _CheckBox(checked: checked),
+            child: TaskCheckBox(checked: checked),
           );
     return Padding(
       padding: EdgeInsets.only(left: depth * 18.0, bottom: Tokens.s1),
@@ -360,8 +360,12 @@ class _Renderer {
   }
 }
 
-class _CheckBox extends StatelessWidget {
-  const _CheckBox({required this.checked});
+/// A task-list checkbox, as drawn in Markdown and for criteria.
+class TaskCheckBox extends StatelessWidget {
+  /// Creates the box.
+  const TaskCheckBox({super.key, required this.checked});
+
+  /// Whether it is ticked.
   final bool checked;
 
   @override
