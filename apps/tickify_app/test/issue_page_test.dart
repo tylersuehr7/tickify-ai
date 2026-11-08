@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/state/controller.dart';
 import 'package:tickify_app/state/nav.dart';
 import 'package:tickify_app/ui/widgets.dart';
-import 'package:tickify_app/views/issue_page.dart';
 import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/markdown_view.dart';
 import 'package:tickify_app/views/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -21,7 +21,7 @@ void main() {
   setUp(() {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_');
-    c = WorkspaceController(supportDir: support.path);
+    c = WorkspaceController(supportDir: support.path)..pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
   });
   tearDown(() {
     Directory(ws).deleteSync(recursive: true);
@@ -30,7 +30,7 @@ void main() {
 
   test('the body leaves out the frontmatter, H1, header line and Log', () async {
     final w = await loadWorkspace(LocalFs(ws));
-    final body = issueBody(w.issue('ORB-010')!.note);
+    final body = noteBody(w.issue('ORB-010')!.note);
     expect(body, startsWith('## Goal\nDeliver writers.'));
     expect(body, contains('## Issues\n1. [[ORB-011 Frontmatter writer]]'));
     for (final gone in ['id: ORB-010', '# ORB-010 Writers', '**Milestone:**', '## Log', 'created.']) {

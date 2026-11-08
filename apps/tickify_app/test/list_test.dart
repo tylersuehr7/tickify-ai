@@ -103,6 +103,7 @@ void main() {
 
   testWidgets('J/K move the selection in the list, Enter opens the issue', (tester) async {
     final nav = await pumpShell(tester);
+    c.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     nav.go(const MilestoneTarget('P-ORB-001', 'M0'));
     await tester.pumpAndSettle();
     expect(find.text('Lint'), findsOneWidget);

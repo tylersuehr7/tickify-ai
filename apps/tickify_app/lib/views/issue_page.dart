@@ -5,6 +5,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'embeds.dart';
 import 'markdown_view.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
@@ -14,19 +15,6 @@ const _shownKeys = {
   'id', 'title', 'type', 'status', 'priority', 'milestone', 'labels', 'parent', 'waiting_on', 'blocked_by', //
   'claimed_by', 'claimed_at', 'created', 'updated',
 };
-
-/// The issue body without the frontmatter, H1, header line and Log (the Log is shown as Activity).
-String issueBody(Note n) {
-  final lines = n.text.replaceAll('\r\n', '\n').split('\n');
-  final skip = <int>{?n.h1Line, ?n.headerLine?.line};
-  final log = n.sections.where((s) => s.name == 'Log').firstOrNull;
-  final logEnd = log == null ? null : n.sections.where((s) => s.line > log.line).firstOrNull?.line ?? lines.length;
-  final start = n.frontmatterEnd == null ? 0 : n.frontmatterEnd! + 1;
-  return [
-    for (var k = start; k < lines.length; k++)
-      if (!skip.contains(k) && (log == null || k < log.line || k >= logEnd!)) lines[k],
-  ].join('\n').trim();
-}
 
 /// The issue page (PRD UX-5): body on the left, properties on the right, relations and Activity below the body.
 /// With [peek] it is one narrow column for the side panel beside a list (UX-6).
@@ -89,12 +77,17 @@ class IssuePage extends StatelessWidget {
   );
 
   Widget _main(BuildContext context, Workspace ws, Issue i) {
-    final body = issueBody(i.note);
+    final body = noteBody(i.note);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (body.isNotEmpty)
-          MarkdownView(body, onLink: (t) => _followLink(ws, i, t), linkable: (t) => _linkTarget(ws, i, t) != null),
+          MarkdownView(
+            body,
+            onLink: (t) => _followLink(ws, i, t),
+            linkable: (t) => _linkTarget(ws, i, t) != null,
+            embed: boardEmbeds(controller, nav, fromPath: i.path),
+          ),
         _Relations(ws: ws, issue: i, onOpen: _open),
         const SizedBox(height: Tokens.s5),
         _Activity(

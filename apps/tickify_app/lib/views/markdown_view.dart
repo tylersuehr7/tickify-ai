@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md;
+import 'package:tickify_core/tickify_core.dart';
 
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
@@ -14,9 +15,29 @@ class _WikiLinkSyntax extends md.InlineSyntax {
     final bar = raw.indexOf('|');
     final target = bar < 0 ? raw : raw.substring(0, bar);
     final shown = bar < 0 ? target.split('/').last : raw.substring(bar + 1);
-    parser.addNode(md.Element.text('wikilink', shown)..attributes['target'] = target);
+    final e = md.Element.text('wikilink', shown)..attributes['target'] = target;
+    if (match[0]!.startsWith('!')) e.attributes['embed'] = '1';
+    parser.addNode(e);
     return true;
   }
+}
+
+/// A note's body for reading: without the frontmatter, the H1, an issue's header line or a milestone's
+/// `**Project:**` line, and the Log (shown as Activity).
+String noteBody(Note n) {
+  final lines = n.text.replaceAll('\r\n', '\n').split('\n');
+  final skip = <int>{?n.h1Line, ?n.headerLine?.line};
+  if (n.h1Line != null) {
+    final k = lines.indexWhere((l) => l.trim().isNotEmpty, n.h1Line! + 1);
+    if (k >= 0 && lines[k].startsWith('**Project:**')) skip.add(k);
+  }
+  final log = n.sections.where((s) => s.name == 'Log').firstOrNull;
+  final logEnd = log == null ? null : n.sections.where((s) => s.line > log.line).firstOrNull?.line ?? lines.length;
+  final start = n.frontmatterEnd == null ? 0 : n.frontmatterEnd! + 1;
+  return [
+    for (var k = start; k < lines.length; k++)
+      if (!skip.contains(k) && (log == null || k < log.line || k >= logEnd!)) lines[k],
+  ].join('\n').trim();
 }
 
 /// Parses Markdown (GitHub flavour plus wikilinks) into nodes.
@@ -27,10 +48,14 @@ List<md.Node> parseMarkdown(String text) => md.Document(
 ).parseLines(text.split('\n'));
 
 /// Read-only Markdown (PRD UX-5): headings, paragraphs, lists and task lists, quotes, code, tables, rules.
-/// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere.
+/// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere. An embed (`![[…]]`) that
+/// [embed] builds a widget for is shown as that widget, as a block (OB-6: board embeds as issue lists).
 class MarkdownView extends StatelessWidget {
   /// Renders [text].
-  const MarkdownView(this.text, {super.key, this.onLink, this.linkable});
+  const MarkdownView(this.text, {super.key, this.onLink, this.linkable, this.embed});
+
+  /// Builds the widget for an embed target, or null to show it as a link.
+  final Widget? Function(String target)? embed;
 
   /// The Markdown.
   final String text;
@@ -44,7 +69,7 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final r = _Renderer(t, onLink, linkable);
+    final r = _Renderer(t, onLink, linkable, embed);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: r.blocks(parseMarkdown(text)));
   }
 }
@@ -79,10 +104,11 @@ class MarkdownInline extends StatelessWidget {
 }
 
 class _Renderer {
-  _Renderer(this.t, this.onLink, this.linkable);
+  _Renderer(this.t, this.onLink, this.linkable, [this.embed]);
   final Tokens t;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
+  final Widget? Function(String target)? embed;
 
   static const _headingSizes = {'h1': 20.0, 'h2': 16.0, 'h3': 14.0, 'h4': 13.0, 'h5': 13.0, 'h6': 13.0};
 
@@ -244,7 +270,37 @@ class _Renderer {
     );
   }
 
-  Widget _para(List<md.Node> nodes, TextStyle style) => Text.rich(TextSpan(children: inlines(nodes, style)));
+  /// Inline nodes as text, split around any embeds that [embed] builds (each shown as a block between the text).
+  Widget _para(List<md.Node> nodes, TextStyle style) {
+    final parts = <Widget>[];
+    var run = <md.Node>[];
+    void flush() {
+      if (run.any((n) => n is md.Element || n.textContent.trim().isNotEmpty)) {
+        parts.add(Text.rich(TextSpan(children: inlines(run, style))));
+      }
+      run = [];
+    }
+
+    for (final n in nodes) {
+      final w = n is md.Element && n.tag == 'wikilink' && n.attributes['embed'] != null
+          ? embed?.call(n.attributes['target']!)
+          : null;
+      if (w == null) {
+        run.add(n);
+      } else {
+        flush();
+        parts.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+            child: w,
+          ),
+        );
+      }
+    }
+    if (parts.isEmpty) return Text.rich(TextSpan(children: inlines(run, style)));
+    flush();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts);
+  }
 
   List<InlineSpan> inlines(List<md.Node> nodes, TextStyle style) {
     final out = <InlineSpan>[];

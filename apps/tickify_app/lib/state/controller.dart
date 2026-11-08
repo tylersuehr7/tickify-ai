@@ -81,6 +81,9 @@ class WorkspaceController extends ChangeNotifier {
   /// Per-view scroll offsets, by view key (kept across reloads and navigation).
   final scrollOffsets = <String, double>{};
 
+  /// The tab each page last showed, by view key (a milestone's Overview or Issues).
+  final pageTabs = <String, String>{};
+
   /// The scroll controller of the list on screen (for the scroll benchmark).
   ScrollController? debugActiveScroll;
 

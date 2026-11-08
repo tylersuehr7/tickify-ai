@@ -44,6 +44,7 @@ void main() {
     final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('ORB-008 '));
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
     await tester.runAsync(() => c.open(ws));
+    c.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
     await tester.pumpWidget(
       TickifyApp(

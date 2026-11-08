@@ -5,6 +5,7 @@ import '../state/nav.dart';
 import 'issue_list.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
+import 'milestone_page.dart';
 
 /// The main area for each target. The workspace home is passed in; issue and milestone pages come later.
 Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav nav, Widget Function() home) =>
@@ -17,12 +18,11 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         title: _projectTitle(c, project),
         query: IssueQuery(project: project),
       ),
-      MilestoneTarget(:final project, :final milestone) => IssueList(
+      MilestoneTarget(:final project, :final milestone) => MilestonePage(
         controller: c,
         nav: nav,
-        viewKey: 'milestone:$project:$milestone',
-        title: c.workspace?.project(project)?.milestones[milestone]?.title ?? milestone,
-        query: IssueQuery(project: project, milestone: milestone),
+        project: project,
+        milestone: milestone,
       ),
       TriageTarget(:final team) => IssueList(
         controller: c,
