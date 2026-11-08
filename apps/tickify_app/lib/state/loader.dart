@@ -81,13 +81,20 @@ Loaded loadWithCache(String root, String cachePath) {
         continue;
       }
       final st = file.statSync();
+      if (st.type == FileSystemEntityType.notFound) continue; // moved or deleted since the listing
       final mtime = st.modified.microsecondsSinceEpoch, size = st.size;
       final c = cached.remove(rel);
       if (c != null && c.$1 == mtime && c.$2 == size) {
         notes[rel] = Note.fromJson(jsonDecode(c.$3) as Map<String, Object?>);
         fromCache++;
       } else {
-        final n = parseNote(rel, utf8.decode(file.readAsBytesSync(), allowMalformed: true));
+        final List<int> bytes;
+        try {
+          bytes = file.readAsBytesSync();
+        } on FileSystemException {
+          continue; // moved or deleted since the listing; the watcher will catch up
+        }
+        final n = parseNote(rel, utf8.decode(bytes, allowMalformed: true));
         notes[rel] = n;
         fresh.add((rel, mtime, size, n));
         parsed++;

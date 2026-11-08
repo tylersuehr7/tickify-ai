@@ -27,12 +27,37 @@ class TickifyApp extends StatelessWidget {
           tokens: t,
           child: DefaultTextStyle(
             style: t.body,
-            child: ColoredBox(color: t.bg, child: home),
+            child: ColoredBox(
+              color: t.bg,
+              child: _OverlayRoot(home: home),
+            ),
           ),
         );
       },
     );
   }
+}
+
+/// Hosts [home] in an [Overlay], which drag and drop needs for the dragged item; rebuilds it when [home] changes.
+class _OverlayRoot extends StatefulWidget {
+  const _OverlayRoot({required this.home});
+  final Widget home;
+
+  @override
+  State<_OverlayRoot> createState() => _OverlayRootState();
+}
+
+class _OverlayRootState extends State<_OverlayRoot> {
+  late final _entry = OverlayEntry(builder: (_) => widget.home);
+
+  @override
+  void didUpdateWidget(_OverlayRoot old) {
+    super.didUpdateWidget(old);
+    if (old.home != widget.home) _entry.markNeedsBuild();
+  }
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }
 
 /// Text in one of the token styles.

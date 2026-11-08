@@ -147,6 +147,9 @@ class _IssueListState extends State<IssueList> {
                   selected: widget.controller.selectedIssue,
                   onSelect: widget.controller.select,
                   onOpen: (id) => widget.nav.go(IssueTarget(id)),
+                  onDrop: ws.info.writable
+                      ? (id, status) => widget.controller.apply(SetProperty(id, 'status', status))
+                      : null,
                 ),
               )
             else

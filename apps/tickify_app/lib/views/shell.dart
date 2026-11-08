@@ -10,6 +10,7 @@ import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
+import 'move_dialog.dart';
 import 'palette.dart';
 import 'picker.dart';
 import 'pickers.dart';
@@ -99,6 +100,14 @@ class _ShellState extends State<Shell> {
   /// Whether the create dialog is open (C, PRD UX-7).
   var _creating = false;
 
+  /// The issue the move dialog is moving, if open (PRD FI-4).
+  String? _moving;
+
+  void _closeMove() {
+    setState(() => _moving = null);
+    _focus.requestFocus();
+  }
+
   void _closeCreate() {
     setState(() => _creating = false);
     _focus.requestFocus();
@@ -111,6 +120,10 @@ class _ShellState extends State<Shell> {
   };
 
   void _openPicker(String issue, String key) {
+    if (key == 'move') {
+      if (widget.controller.workspace?.info.writable ?? false) setState(() => _moving = issue);
+      return;
+    }
     final spec = pickerFor(widget.controller, issue, key);
     if (spec != null) setState(() => _picker = spec);
   }
@@ -226,6 +239,10 @@ class _ShellState extends State<Shell> {
             Positioned.fill(
               child: ShellPickers(open: _openPicker, child: _body(t)),
             ),
+            if (_moving case final issue?)
+              Positioned.fill(
+                child: MoveDialog(controller: widget.controller, issue: issue, onClose: _closeMove),
+              ),
             if (_creating)
               Positioned.fill(
                 child: CreateDialog(controller: widget.controller, at: widget.nav.current, onClose: _closeCreate),
@@ -267,6 +284,7 @@ class _ShellState extends State<Shell> {
                           widget.nav,
                           openSearch: () =>
                               WidgetsBinding.instance.addPostFrameCallback((_) => _openPalette(PaletteMode.search)),
+                          move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
                         ),
                   onClose: () => _openPalette(null),
                 ),

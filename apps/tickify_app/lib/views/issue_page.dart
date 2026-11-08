@@ -245,8 +245,8 @@ class _Properties extends StatelessWidget {
           ],
         ),
       ),
-      if (project != null) ('Project', null, TText('${project.id} ${project.title}')),
-      if (i.inTriage) ('Triage', null, TText(ws.team(i.teamKey)?.name ?? i.teamKey)),
+      if (project != null) ('Project', 'move', TText('${project.id} ${project.title}')),
+      if (i.inTriage) ('Triage', 'move', TText(ws.team(i.teamKey)?.name ?? i.teamKey)),
       (
         'Milestone',
         'milestone',

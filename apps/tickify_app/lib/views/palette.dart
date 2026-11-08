@@ -301,7 +301,12 @@ class _Snippet extends StatelessWidget {
 
 /// The Cmd+K rows (UX-8): commands on the selected issue and app commands, then teams, projects, milestones, issues and
 /// docs, fuzzy-ranked against the query. An empty query lists the commands and the projects and milestones.
-List<PaletteItem> Function(String) paletteCommands(WorkspaceController c, Nav nav, {required VoidCallback openSearch}) {
+List<PaletteItem> Function(String) paletteCommands(
+  WorkspaceController c,
+  Nav nav, {
+  required VoidCallback openSearch,
+  void Function(String issue)? move,
+}) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
     IssueTarget(:final issue) => issue,
@@ -330,6 +335,8 @@ List<PaletteItem> Function(String) paletteCommands(WorkspaceController c, Nav na
         () => Clipboard.setData(ClipboardData(text: abs(issue.path))),
         id: 'copy-path',
       ),
+      if (move != null)
+        PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
       PaletteItem(
         'Commands',
         'Reveal ${issue.id} in Finder',

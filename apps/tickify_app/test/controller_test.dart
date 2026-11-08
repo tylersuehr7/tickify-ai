@@ -31,6 +31,18 @@ void main() {
     Directory(support).deleteSync(recursive: true);
   });
 
+  test('a file that can\'t be read during a load (moved, deleted, no permission) is skipped, not fatal', () async {
+    final f = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    Process.runSync('chmod', ['000', f.path]);
+    addTearDown(() => Process.runSync('chmod', ['644', f.path]));
+    final c = WorkspaceController(supportDir: support);
+    await c.open(ws);
+    expect(c.error, isNull);
+    expect(c.workspace!.issue('ORB-007'), isNull);
+    expect(c.workspace!.issue('ORB-008'), isNotNull);
+    await c.search?.close();
+  });
+
   test('cold open parses everything; warm open takes everything from the cache; both equal a direct load', () async {
     final direct = await loadWorkspace(LocalFs(ws));
     final c = WorkspaceController(supportDir: support);

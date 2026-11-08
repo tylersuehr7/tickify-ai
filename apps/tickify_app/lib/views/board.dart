@@ -15,6 +15,7 @@ class BoardView extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onOpen,
+    this.onDrop,
   });
 
   /// The workspace.
@@ -31,6 +32,9 @@ class BoardView extends StatelessWidget {
 
   /// Double click on a card.
   final ValueChanged<String> onOpen;
+
+  /// A card dropped on another column: (issue, status). Null makes the board read-only.
+  final void Function(String issue, String status)? onDrop;
 
   @override
   Widget build(BuildContext context) {
@@ -68,14 +72,41 @@ class BoardView extends StatelessWidget {
                     ),
                   ),
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: col.issues.length,
-                    itemBuilder: (context, k) => BoardCard(
-                      issue: col.issues[k],
-                      ws: ws,
-                      selected: col.issues[k].id == selected,
-                      onTap: () => onSelect(col.issues[k].id),
-                      onOpen: () => onOpen(col.issues[k].id),
+                  child: DragTarget<String>(
+                    key: ValueKey('drop-${col.status}'),
+                    onWillAcceptWithDetails: (d) => onDrop != null && ws.issue(d.data)?.status != col.status,
+                    onAcceptWithDetails: (d) => onDrop!(d.data, col.status),
+                    builder: (context, candidates, _) => Container(
+                      decoration: BoxDecoration(
+                        color: candidates.isNotEmpty ? t.selected.withValues(alpha: .5) : null,
+                        borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                      ),
+                      child: ListView.builder(
+                        itemCount: col.issues.length,
+                        itemBuilder: (context, k) {
+                          final i = col.issues[k];
+                          final card = BoardCard(
+                            issue: i,
+                            ws: ws,
+                            selected: i.id == selected,
+                            onTap: () => onSelect(i.id),
+                            onOpen: () => onOpen(i.id),
+                          );
+                          if (onDrop == null) return card;
+                          return Draggable<String>(
+                            data: i.id,
+                            feedback: SizedBox(
+                              width: 260,
+                              child: Opacity(
+                                opacity: .9,
+                                child: BoardCard(issue: i, ws: ws, selected: true),
+                              ),
+                            ),
+                            childWhenDragging: Opacity(opacity: .35, child: card),
+                            child: card,
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
