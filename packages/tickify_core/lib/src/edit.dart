@@ -927,7 +927,7 @@ Future<ApplyResult> apply(
 }) async {
   for (var attempt = 0; ; attempt++) {
     final planned = edit is RestoreFiles
-        ? Planned(Plan(edit.changes, const RestoreFiles([])))
+        ? Planned(Plan(edit.changes, invertChanges(ws, edit.changes)))
         : plan(ws, edit, actor, clock);
     if (planned is Rejected) return planned;
     final p = (planned as Planned).plan;
@@ -1006,6 +1006,130 @@ Conflict? _conflict(Workspace before, Workspace now, Plan p) {
     }
   }
   return null;
+}
+
+/// The changes that undo [changes] applied in order to [ws] (the inverse of a [RestoreFiles], so an undo can be
+/// redone). Patches and deletes of files [ws] doesn't hold as notes can't be inverted and are left out.
+RestoreFiles invertChanges(Workspace ws, List<FileChange> changes) {
+  final state = <String, String?>{};
+  String? textOf(String path) => state.containsKey(path) ? state[path] : ws.notes[path]?.text;
+  final inverse = <FileChange>[];
+  for (final c in changes) {
+    switch (c) {
+      case Patch(:final path, :final text):
+        final before = textOf(path);
+        if (before != null) inverse.add(Patch(path, hashText(text), before));
+        state[path] = text;
+      case Create(:final path, :final text):
+        inverse.add(Delete(path, hashText(text)));
+        state[path] = text;
+      case Delete(:final path):
+        final before = textOf(path);
+        if (before != null) inverse.add(Create(path, before));
+        state[path] = null;
+      case Move(:final from, :final path):
+        inverse.add(Move(path, from));
+        state[path] = textOf(from);
+        state[from] = null;
+    }
+  }
+  return RestoreFiles(inverse.reversed.toList());
+}
+
+/// Plans an undo (PRD FI-6) against [ws] as it is now. [inverse] is the inverse of what the app wrote and [written]
+/// the texts it wrote, by path. A file still exactly as written is restored byte for byte. A file changed since is
+/// merged line by line (diff3 of written → restore and written → now): `updated:` and the header line are taken
+/// from now and then re-derived, so they never conflict. A change to the same lines is refused, naming what changed.
+/// Files that were renamed, created or deleted by the edit must be unchanged.
+PlanResult planUndo(Workspace ws, RestoreFiles inverse, Map<String, String> written, Clock clock) {
+  final planner = _Planner(ws, const Human('undo'), clock);
+  final hasMove = inverse.changes.any((c) => c is Move);
+  // Paths as the inverse goes: an undone rename moves the file back before patching it at its old path.
+  final state = <String, String?>{};
+  String? textOf(String path) => state.containsKey(path) ? state[path] : ws.notes[path]?.text;
+  final out = <FileChange>[];
+  for (final c in inverse.changes) {
+    switch (c) {
+      case Patch(:final path, :final baseHash, :final text):
+        final now = textOf(path);
+        if (now == null) return Rejected(Problem('undo-gone', '$path no longer exists', path: path));
+        if (hashText(now) == baseHash) {
+          out.add(c);
+          state[path] = text;
+          continue;
+        }
+        final w = written[path];
+        if (w == null || hasMove) {
+          return Rejected(Problem('undo-changed', '$path changed since, so the rename can\'t be undone', path: path));
+        }
+        final merged = _mergeUndo(path, w, text, now);
+        if (merged is Problem) return Rejected(merged);
+        var result = merged as String;
+        final issue = ws.issues.values.where((i) => i.path == path).firstOrNull;
+        if (issue != null) {
+          planner._texts[path] = result;
+          final problem = planner._onIssue(issue.id, (i, n) => TextOk(n.text), force: true);
+          if (problem != null) return Rejected(problem);
+          result = planner._texts[path]!;
+        }
+        out.add(Patch(path, hashText(now), result));
+        state[path] = result;
+      case Delete(:final path, :final baseHash):
+        final now = textOf(path);
+        if (now == null) return Rejected(Problem('undo-gone', '$path no longer exists', path: path));
+        if (hashText(now) != baseHash) {
+          return Rejected(Problem('undo-changed', '$path changed since it was created', path: path));
+        }
+        out.add(c);
+        state[path] = null;
+      case Create(:final path, :final text):
+        if (textOf(path) != null) return Rejected(Problem('undo-exists', '$path exists again', path: path));
+        out.add(c);
+        state[path] = text;
+      case Move(:final from, :final path):
+        if (textOf(from) == null) return Rejected(Problem('undo-gone', '$from no longer exists', path: from));
+        out.add(c);
+        state[path] = textOf(from);
+        state[from] = null;
+    }
+  }
+  return Planned(Plan(out, invertChanges(ws, out)));
+}
+
+/// [now] with the change from [written] to [restore] taken back, or a [Problem] when [now] changed the same lines.
+Object _mergeUndo(String path, String written, String restore, String now) {
+  const updated = '\u0000updated', header = '\u0000header';
+  List<String> masked(Note n) {
+    final lines = n.text.split('\n');
+    final u = n.fields['updated'];
+    if (u != null) lines[u.startLine] = updated;
+    if (n.headerLine != null) lines[n.headerLine!.line] = header;
+    return lines;
+  }
+
+  final w = parseNote(path, written), r = parseNote(path, restore), n = parseNote(path, now);
+  switch (merge3(masked(w), masked(r), masked(n))) {
+    case MergeConflict(:final baseLine):
+      final field = w.fields.values.where((f) => f.startLine <= baseLine && baseLine <= f.endLine).firstOrNull;
+      final crit = w.criteria.indexWhere((c) => c.line <= baseLine && baseLine <= c.endLine);
+      final what = field != null
+          ? '${field.key} changed since (now ${n[field.key] ?? 'empty'})'
+          : crit >= 0
+          ? 'criterion ${crit + 1} changed since'
+          : 'line ${baseLine + 1} changed since';
+      return Problem('undo-conflict', 'can\'t undo: $what', path: path, line: baseLine);
+    case Merged(:final lines):
+      final nowLines = now.split('\n');
+      final u = n.fields['updated'], h = n.headerLine;
+      return [
+        for (final l in lines)
+          l == updated
+              ? (u != null ? nowLines[u.startLine] : written.split('\n')[w.fields['updated']!.startLine])
+              : l == header
+              ? (h != null ? nowLines[h.line] : written.split('\n')[w.headerLine!.line])
+              : l,
+      ].join('\n');
+  }
 }
 
 /// The next free issue ID in [teamKey] (F-12): one more than the highest number among the team's issues, their

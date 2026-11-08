@@ -301,3 +301,141 @@ TextResult appendLog(Note note, String entry) {
 }
 
 String _oneLine(String s) => s.replaceAll(RegExp(r'\s*\r?\n\s*'), ' ').trim();
+
+/// The result of [merge3].
+sealed class Merge3Result {
+  const Merge3Result();
+}
+
+/// Merged lines.
+final class Merged extends Merge3Result {
+  /// Creates the result.
+  const Merged(this.lines);
+
+  /// The merged lines.
+  final List<String> lines;
+}
+
+/// Both sides changed the same base lines differently; [baseLine] is the first such line (0-based, in base).
+final class MergeConflict extends Merge3Result {
+  /// Creates the result.
+  const MergeConflict(this.baseLine);
+
+  /// The first conflicting line of base.
+  final int baseLine;
+}
+
+/// A line-level three-way merge (diff3): the changes from [base] to [ours] and from [base] to [theirs], applied
+/// together. Changes that touch different base lines merge, even when adjacent; identical changes merge; two
+/// different changes to the same lines (or two different insertions at the same place) conflict. Large inputs
+/// (more than 4M line pairs) conflict rather than spend the time.
+Merge3Result merge3(List<String> base, List<String> ours, List<String> theirs) {
+  final a = _hunks(base, ours), b = _hunks(base, theirs);
+  if (a == null || b == null) return const MergeConflict(0);
+  final out = <String>[];
+  var pos = 0, i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    final ha = i < a.length ? a[i] : null, hb = j < b.length ? b[j] : null;
+    _Hunk next;
+    if (ha != null && hb != null && _overlap(ha, hb)) {
+      if (ha.start == hb.start && ha.end == hb.end && _same(ha.lines, hb.lines)) {
+        next = ha;
+        i++;
+        j++;
+      } else {
+        return MergeConflict(ha.start < hb.start ? ha.start : hb.start);
+      }
+    } else if (hb == null || (ha != null && (ha.start < hb.start || (ha.start == hb.start && ha.end <= hb.end)))) {
+      next = ha!;
+      i++;
+    } else {
+      next = hb;
+      j++;
+    }
+    out.addAll(base.sublist(pos, next.start));
+    out.addAll(next.lines);
+    pos = next.end;
+  }
+  out.addAll(base.sublist(pos));
+  return Merged(out);
+}
+
+/// Base lines [start, end) replaced by [lines].
+final class _Hunk {
+  const _Hunk(this.start, this.end, this.lines);
+  final int start, end;
+  final List<String> lines;
+}
+
+bool _same(List<String> x, List<String> y) {
+  if (x.length != y.length) return false;
+  for (var k = 0; k < x.length; k++) {
+    if (x[k] != y[k]) return false;
+  }
+  return true;
+}
+
+/// Whether two hunks touch the same base lines. Two insertions (empty ranges) overlap only at the same point; an
+/// insertion overlaps a replacement only strictly inside it.
+bool _overlap(_Hunk x, _Hunk y) {
+  final xi = x.start == x.end, yi = y.start == y.end;
+  if (xi && yi) return x.start == y.start;
+  if (xi) return x.start > y.start && x.start < y.end;
+  if (yi) return y.start > x.start && y.start < x.end;
+  return x.start < y.end && y.start < x.end;
+}
+
+/// The changes from [base] to [other] as hunks in base order, from a longest common subsequence of lines.
+List<_Hunk>? _hunks(List<String> base, List<String> other) {
+  // Trim the common prefix and suffix first: edits are small, files are not.
+  var pre = 0;
+  while (pre < base.length && pre < other.length && base[pre] == other[pre]) {
+    pre++;
+  }
+  var suf = 0;
+  while (suf < base.length - pre &&
+      suf < other.length - pre &&
+      base[base.length - 1 - suf] == other[other.length - 1 - suf]) {
+    suf++;
+  }
+  final x = base.sublist(pre, base.length - suf), y = other.sublist(pre, other.length - suf);
+  if (x.isEmpty && y.isEmpty) return const [];
+  if (x.length * y.length > 4000000) return null;
+  final n = x.length, m = y.length;
+  final lcs = List.generate(n + 1, (_) => List.filled(m + 1, 0));
+  for (var p = n - 1; p >= 0; p--) {
+    for (var q = m - 1; q >= 0; q--) {
+      lcs[p][q] = x[p] == y[q]
+          ? lcs[p + 1][q + 1] + 1
+          : (lcs[p + 1][q] >= lcs[p][q + 1] ? lcs[p + 1][q] : lcs[p][q + 1]);
+    }
+  }
+  final hunks = <_Hunk>[];
+  var p = 0, q = 0, hs = -1, hq = -1;
+  void close() {
+    if (hs >= 0) {
+      hunks.add(_Hunk(pre + hs, pre + p, y.sublist(hq, q)));
+      hs = -1;
+    }
+  }
+
+  while (p < n || q < m) {
+    if (p < n && q < m && x[p] == y[q]) {
+      close();
+      p++;
+      q++;
+    } else {
+      if (hs < 0) {
+        hs = p;
+        hq = q;
+      }
+      if (q < m && (p >= n || lcs[p][q + 1] >= lcs[p + 1][q])) {
+        q++;
+      } else {
+        p++;
+      }
+    }
+  }
+  close();
+  return hunks;
+}

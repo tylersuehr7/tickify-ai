@@ -33,6 +33,7 @@ typedef SearchRow = ({String path, String kind, String title, String text, int s
 class SearchIndex {
   /// Opens the index in the cache at [cachePath].
   SearchIndex(this.cachePath) : _db = sqlite3.open(cachePath) {
+    _db.execute('PRAGMA busy_timeout = 2000');
     _db.execute('PRAGMA journal_mode = WAL');
     _ensureSchema(_db);
   }

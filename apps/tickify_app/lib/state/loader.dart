@@ -56,8 +56,9 @@ Loaded loadWithCache(String root, String cachePath) {
   Directory(p.dirname(cachePath)).createSync(recursive: true);
   final db = sqlite3.open(cachePath);
   try {
+    // The busy timeout first: switching to WAL needs the file's lock too, and the search index may hold it.
+    db.execute('PRAGMA busy_timeout = 2000');
     db.execute('PRAGMA journal_mode = WAL');
-    db.execute('PRAGMA busy_timeout = 2000'); // the search index writes to the same file
     db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
     db.execute('CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, parsed TEXT)');
     final version = db.select("SELECT value FROM meta WHERE key = 'version'").firstOrNull?['value'];

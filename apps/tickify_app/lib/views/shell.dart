@@ -103,6 +103,10 @@ class _ShellState extends State<Shell> {
       _focus.requestFocus();
       return KeyEventResult.handled;
     }
+    if (meta && k == LogicalKeyboardKey.keyZ) {
+      unawaited(HardwareKeyboard.instance.isShiftPressed ? widget.controller.redo() : widget.controller.undo());
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.slash) {
       _openPalette(PaletteMode.search);
       return KeyEventResult.handled;
@@ -150,6 +154,12 @@ class _ShellState extends State<Shell> {
         builder: (context, _) => Stack(
           children: [
             Positioned.fill(child: _body(t)),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: Tokens.s6,
+              child: NoticeToast(notice: widget.controller.notice),
+            ),
             if (_palette case final mode?)
               Positioned.fill(
                 child: Palette(
@@ -205,6 +215,65 @@ class _ShellState extends State<Shell> {
       ),
     ],
   );
+}
+
+/// The last [Notice], shown for a few seconds at the bottom of the window.
+class NoticeToast extends StatefulWidget {
+  /// Creates the toast.
+  const NoticeToast({super.key, required this.notice});
+
+  /// The notice to show.
+  final ValueNotifier<Notice?> notice;
+
+  @override
+  State<NoticeToast> createState() => _NoticeToastState();
+}
+
+class _NoticeToastState extends State<NoticeToast> {
+  Notice? _shown;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.notice.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.notice.removeListener(_changed);
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  void _changed() {
+    _hide?.cancel();
+    setState(() => _shown = widget.notice.value);
+    _hide = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _shown = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final n = _shown;
+    if (n == null) return const SizedBox.shrink();
+    return Center(
+      child: Container(
+        key: const ValueKey('notice'),
+        constraints: const BoxConstraints(maxWidth: 560),
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.s5, vertical: Tokens.s3),
+        decoration: BoxDecoration(
+          color: t.raised,
+          border: Border.all(color: n.error ? t.danger : t.border),
+          borderRadius: BorderRadius.circular(Tokens.radiusLg),
+          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 4))],
+        ),
+        child: TText(n.text, color: n.error ? t.danger : null, maxLines: 2),
+      ),
+    );
+  }
 }
 
 /// The read-only banner (PRD WS-6, WS-7): this folder isn't a format v1 workspace, so TickifyAI won't write to it.

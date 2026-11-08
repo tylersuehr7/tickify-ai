@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
+import 'package:tickify_core/tickify_core.dart' as core show apply;
 
 import '../views/issue_query.dart';
 import 'loader.dart';
@@ -170,4 +171,152 @@ class WorkspaceController extends ChangeNotifier {
     if (selectedIssue != null && ws.issue(selectedIssue!) == null) selectedIssue = null;
     notifyListeners();
   }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Editing (TDP TD-10, PRD FI-3, FI-6).
+
+  /// Who the app's edits are made as: the lead (the first member) of the first team.
+  String? get me => workspace?.teams.values.firstOrNull?.lead;
+
+  /// The clock edits are stamped with (fixed in tests).
+  Clock clock = Clock.system();
+
+  final _undo = <_Step>[];
+  final _redo = <_Step>[];
+
+  /// Whether [undo] has something to undo.
+  bool get canUndo => _undo.isNotEmpty;
+
+  /// Whether [redo] has something to redo.
+  bool get canRedo => _redo.isNotEmpty;
+
+  /// The last result worth telling: an applied edit, an undo, a refusal. The shell shows it for a few seconds.
+  final notice = ValueNotifier<Notice?>(null);
+
+  /// Applies [edit] as [me] through core `apply` (base hashes, re-plan on stale, the workspace lock), updates the
+  /// snapshot without waiting for the watcher, and remembers the inverse for [undo]. Refusals and conflicts come back
+  /// to the caller and as a [notice]; nothing is written for them.
+  Future<ApplyResult> apply(Edit edit) async {
+    final ws = workspace, r = root, actor = me;
+    if (ws == null || r == null) throw StateError('no workspace open');
+    if (!ws.info.writable || actor == null) {
+      return _refuse(Problem('not-writable', ws.info.notWritableReason ?? 'this workspace has no team lead', path: ''));
+    }
+    final result = await core.apply(LocalFs(r), ws, edit, Human(actor), clock: clock);
+    switch (result) {
+      case Applied(:final plan):
+        _merge(result);
+        _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit)));
+        _redo.clear();
+        _say(describeEdit(edit));
+      case Rejected(:final problem):
+        _refuse(problem);
+      case Conflict(:final key, :final theirs):
+        _say('Not saved: $key was changed meanwhile (now ${theirs ?? 'empty'})', error: true);
+    }
+    return result;
+  }
+
+  /// Undoes the last edit (Cmd+Z). A file changed since is merged, or the undo is refused and stays on the stack.
+  /// Null when there is nothing to undo.
+  Future<ApplyResult?> undo() => _step(_undo, _redo, 'Undid');
+
+  /// Redoes the last undone edit (Cmd+Shift+Z), with the same merging as [undo].
+  Future<ApplyResult?> redo() => _step(_redo, _undo, 'Redid');
+
+  Future<ApplyResult?> _step(List<_Step> from, List<_Step> to, String verb) async {
+    final r = root, actor = me;
+    if (from.isEmpty || r == null || actor == null) return null;
+    final s = from.removeLast();
+    final fs = LocalFs(r);
+    // The snapshot can lag the disk by one watcher batch: read what the undo touches first.
+    var ws = workspace!;
+    for (final path in _paths(s.inverse.changes)) {
+      ws = ws.withText(path, await fs.read(path));
+    }
+    final planned = planUndo(ws, s.inverse, s.written, clock);
+    if (planned is Rejected) {
+      from.add(s);
+      return _refuse(planned.problem);
+    }
+    final result = await core.apply(
+      fs,
+      ws,
+      RestoreFiles((planned as Planned).plan.changes),
+      Human(actor),
+      clock: clock,
+    );
+    if (result case Applied(:final plan)) {
+      _merge(result);
+      to.add(_Step(plan.inverse, _written(plan), s.label));
+      _say('$verb: ${s.label}');
+    } else {
+      from.add(s);
+      if (result case Rejected(:final problem)) _refuse(problem);
+    }
+    return result;
+  }
+
+  /// Puts the files [result] wrote into the current snapshot (which the watcher may have moved on meanwhile).
+  void _merge(Applied result) {
+    var ws = workspace!;
+    for (final path in _paths(result.plan.changes)) {
+      ws = ws.withText(path, result.workspace.notes[path]?.text);
+    }
+    replace(ws);
+  }
+
+  static Iterable<String> _paths(List<FileChange> changes) => {
+    for (final c in changes) ...(c is Move ? [c.from, c.path] : [c.path]),
+  };
+
+  static Map<String, String> _written(Plan p) => {
+    for (final c in p.changes)
+      if (c case Patch(:final path, :final text) || Create(:final path, :final text)) path: text,
+  };
+
+  Rejected _refuse(Problem p) {
+    _say(p.message, error: true);
+    return Rejected(p);
+  }
+
+  void _say(String text, {bool error = false}) => notice.value = Notice(text, error: error);
 }
+
+/// Something to tell after an edit.
+class Notice {
+  /// Creates a notice.
+  const Notice(this.text, {this.error = false});
+
+  /// What happened.
+  final String text;
+
+  /// Whether it is a refusal or failure.
+  final bool error;
+}
+
+class _Step {
+  const _Step(this.inverse, this.written, this.label);
+  final RestoreFiles inverse;
+  final Map<String, String> written;
+  final String label;
+}
+
+/// A short description of [edit] for notices and the undo menu ("status of ORB-007 → In Review").
+String describeEdit(Edit edit) => switch (edit) {
+  SetProperty(:final issue, :final key, :final value) =>
+    '$key of $issue → ${value is List ? value.join(', ') : value ?? 'empty'}',
+  AddToList(:final issue, :final key, :final item) => '$item added to $key of $issue',
+  RemoveFromList(:final issue, :final key, :final item) => '$item removed from $key of $issue',
+  SetTitle(:final issue, :final title) => '$issue renamed to $title',
+  ToggleCriterion(:final issue, :final index, :final checked) =>
+    '${checked ? 'Checked' : 'Unchecked'} criterion ${index + 1} of $issue',
+  AddCriterion(:final issue) => 'Criterion added to $issue',
+  AppendLog(:final issue) => 'Log line added to $issue',
+  CreateIssue(:final team, :final title) => 'Created "$title" in $team',
+  MoveIssue(:final issue) => '$issue moved',
+  ClaimIssue(:final issue) => '$issue claimed',
+  ReleaseIssue(:final issue) => '$issue released',
+  Batch(:final edits) => '${edits.length} changes',
+  _ => 'Edit',
+};
