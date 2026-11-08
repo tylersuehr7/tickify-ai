@@ -8,6 +8,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'conflict_dialog.dart';
 import 'palette.dart';
 import 'shell_scope.dart';
 import 'sidebar.dart';
@@ -159,6 +160,21 @@ class _ShellState extends State<Shell> {
               right: 0,
               bottom: Tokens.s6,
               child: NoticeToast(notice: widget.controller.notice),
+            ),
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: widget.controller.conflict,
+                builder: (context, pending, _) => pending == null
+                    ? const SizedBox.shrink()
+                    : ConflictDialog(
+                        key: ObjectKey(pending),
+                        pending: pending,
+                        onResolve: (mine) {
+                          unawaited(widget.controller.resolveConflict(keepMine: mine));
+                          _focus.requestFocus();
+                        },
+                      ),
+              ),
             ),
             if (_palette case final mode?)
               Positioned.fill(

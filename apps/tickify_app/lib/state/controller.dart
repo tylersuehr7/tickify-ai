@@ -211,10 +211,26 @@ class WorkspaceController extends ChangeNotifier {
         _say(describeEdit(edit));
       case Rejected(:final problem):
         _refuse(problem);
-      case Conflict(:final key, :final theirs):
-        _say('Not saved: $key was changed meanwhile (now ${theirs ?? 'empty'})', error: true);
+      case Conflict():
+        conflict.value = PendingConflict(result, edit);
     }
     return result;
+  }
+
+  /// A same-key conflict waiting for a choice (PRD FI-3): the shell shows both values.
+  final conflict = ValueNotifier<PendingConflict?>(null);
+
+  /// Resolves [conflict]: keeping mine re-applies the edit on the file as it is now (other keys' changes stay);
+  /// keeping theirs leaves the file as the other writer left it. Either way the snapshot re-reads the file first.
+  Future<ApplyResult?> resolveConflict({required bool keepMine}) async {
+    final pending = conflict.value, r = root;
+    if (pending == null || r == null) return null;
+    conflict.value = null;
+    final path = pending.conflict.path;
+    replace(workspace!.withText(path, await LocalFs(r).read(path)));
+    if (keepMine) return apply(pending.edit);
+    _say('Kept theirs: ${pending.conflict.key} is ${showValue(pending.conflict.theirs)}');
+    return null;
   }
 
   /// Undoes the last edit (Cmd+Z). A file changed since is merged, or the undo is refused and stays on the stack.
@@ -282,6 +298,26 @@ class WorkspaceController extends ChangeNotifier {
 
   void _say(String text, {bool error = false}) => notice.value = Notice(text, error: error);
 }
+
+/// A [Conflict] and the edit that ran into it.
+class PendingConflict {
+  /// Creates the pending conflict.
+  const PendingConflict(this.conflict, this.edit);
+
+  /// Which key, both values.
+  final Conflict conflict;
+
+  /// What I asked for (re-applied on Keep mine).
+  final Edit edit;
+}
+
+/// A frontmatter value as shown to a person: lists joined, null as "empty".
+String showValue(Object? v) => switch (v) {
+  null => 'empty',
+  final List<Object?> l => l.isEmpty ? 'empty' : l.join(', '),
+  final bool b => b ? 'checked' : 'unchecked',
+  _ => '$v',
+};
 
 /// Something to tell after an edit.
 class Notice {
