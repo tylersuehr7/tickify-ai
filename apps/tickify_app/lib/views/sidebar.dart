@@ -30,9 +30,12 @@ class SidebarEntry {
 }
 
 /// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, projects and milestones.
-List<SidebarEntry> sidebarEntries(Workspace ws) {
+List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   const open = {'Backlog', 'Todo', 'In Progress', 'In Review'};
-  final out = <SidebarEntry>[SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true)];
+  final out = <SidebarEntry>[
+    SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
+    SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
+  ];
   for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
     out.add(SidebarEntry(t.name, null, header: true, team: t.key));
     out.add(

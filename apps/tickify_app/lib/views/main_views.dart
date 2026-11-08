@@ -7,6 +7,7 @@ import 'issue_list.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
 import 'milestone_page.dart';
+import 'problems_view.dart';
 
 /// The main area for each target. The workspace home is passed in; issue and milestone pages come later.
 Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav nav, Widget Function() home) =>
@@ -34,6 +35,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
       ),
       IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
       DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
+      ProblemsTarget() => ProblemsView(controller: c, nav: nav),
     };
 
 String _projectTitle(WorkspaceController c, String id) {

@@ -1,0 +1,131 @@
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/ui/widgets.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+void main() {
+  late String ws;
+  late Directory support;
+  late WorkspaceController c;
+  setUp(() {
+    ws = copyFixture();
+    support = Directory.systemTemp.createTempSync('tks_app_support_');
+    c = WorkspaceController(supportDir: support.path)..lintDelay = Duration.zero;
+  });
+  tearDown(() async {
+    await c.problemsReady;
+    await c.search?.close();
+    Directory(ws).deleteSync(recursive: true);
+    support.deleteSync(recursive: true);
+  });
+
+  test('lint runs in the background after open and follows changes on disk', () async {
+    await c.open(ws);
+    expect(c.problems, isNull);
+    await c.problemsReady;
+    final expected = lint(await loadWorkspace(LocalFs(ws)), now: DateTime.now());
+    expect(
+      c.problems!.map((p) => '${p.path}:${p.code}').toList()..sort(),
+      expected.map((p) => '${p.path}:${p.code}').toList()..sort(),
+    );
+    expect(c.problems, isEmpty); // vault-v1 lints clean
+    // An agent writes an unknown status; the watcher calls replace().
+    final w = c.workspace!;
+    final path = w.issue('ORB-007')!.path;
+    final text = File('$ws/$path').readAsStringSync().replaceFirst('status: Todo', 'status: Doing');
+    File('$ws/$path').writeAsStringSync(text);
+    c.replace(w.withText(path, text));
+    await c.problemsReady;
+    expect(c.problems!.where((p) => p.code == 'status-unknown').map((p) => p.path), [path]);
+  });
+
+  Future<Nav> pumpShell(WidgetTester tester, NavTarget at, {String? folder}) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await c.open(folder ?? ws);
+      await c.problemsReady;
+    });
+    final nav = Nav()..go(at);
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return nav;
+  }
+
+  testWidgets('the Problems view lists lint results by file; fix buttons are there but disabled', (tester) async {
+    // vault-v1 lints clean: break two files (an unknown status has no fix; a wrong H1 has one).
+    for (final (id, from, to) in [
+      ('ORB-007', 'status: Todo', 'status: Doing'),
+      ('ORB-007', '# ORB-007 ', '# ORB-007 Not '),
+      ('HAR-002', '# HAR-002 ', '# HAR-002 Not '),
+    ]) {
+      final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('/$id '));
+      f.writeAsStringSync(f.readAsStringSync().replaceFirst(from, to));
+    }
+    final nav = await pumpShell(tester, const ProblemsTarget());
+    final problems = c.problems!;
+    final list = find.descendant(of: find.byKey(const ValueKey('problems')), matching: find.byType(Scrollable)).first;
+    expect(problems, isNotEmpty);
+    expect(find.text('Problems (${problems.length})'), findsNothing); // the count is its own text in the sidebar
+    expect(find.text('${problems.length}'), findsWidgets);
+    final fixable = problems.firstWhere((p) => p.fix != null);
+    final row = find.byKey(ValueKey('problem-${fixable.path}-${fixable.code}-${fixable.line}'));
+    await tester.ensureVisible(row);
+    final fix = find.descendant(of: row, matching: find.byType(TButton));
+    expect(tester.widget<TButton>(fix).onPressed, isNull);
+    final unfixable = problems.where((p) => p.fix == null).firstOrNull;
+    if (unfixable != null) {
+      final r = find.byKey(ValueKey('problem-${unfixable.path}-${unfixable.code}-${unfixable.line}'));
+      await tester.ensureVisible(r);
+      expect(find.descendant(of: r, matching: find.byType(TButton)), findsNothing);
+    }
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('problems-file-${problems.first.path}')),
+      -200,
+      scrollable: list,
+    );
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/problems_dark.png'));
+    // A file header opens the note.
+    final issueProblem = problems.firstWhere((p) => c.workspace!.notes[p.path]?.kind == NoteKind.issue);
+    final header = find.byKey(ValueKey('problems-file-${issueProblem.path}'));
+    await tester.scrollUntilVisible(header, 200, scrollable: list);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(nav.current, isA<IssueTarget>());
+  });
+
+  testWidgets('a writable workspace has no banner', (tester) async {
+    await pumpShell(tester, const WorkspaceTarget());
+    expect(find.byKey(const ValueKey('read-only')), findsNothing);
+  });
+
+  testWidgets('a folder that is not a workspace opens read-only, saying why', (tester) async {
+    File('$ws/README.md').deleteSync();
+    await pumpShell(tester, const WorkspaceTarget());
+    expect(find.byKey(const ValueKey('read-only')), findsOneWidget);
+    expect(find.textContaining('not a TickifyAI workspace'), findsOneWidget);
+    expect(find.textContaining('TickifyAI will not write to this folder'), findsOneWidget);
+  });
+
+  testWidgets('a newer format opens read-only and says to update', (tester) async {
+    final readme = File('$ws/README.md');
+    readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 2'));
+    await pumpShell(tester, const WorkspaceTarget());
+    expect(find.textContaining('update TickifyAI'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/read_only_dark.png'));
+  });
+}

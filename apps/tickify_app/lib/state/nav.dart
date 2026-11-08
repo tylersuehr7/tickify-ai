@@ -74,6 +74,16 @@ final class IssueTarget extends NavTarget {
   String toString() => 'IssueTarget($issue)';
 }
 
+/// The Problems view (PRD LT-1).
+final class ProblemsTarget extends NavTarget {
+  /// The single value.
+  const ProblemsTarget();
+  @override
+  bool operator ==(Object other) => other is ProblemsTarget;
+  @override
+  int get hashCode => 1;
+}
+
 /// A note without a page of its own (a doc under `Resources/`, a README), shown read-only.
 final class DocTarget extends NavTarget {
   /// Creates the target.

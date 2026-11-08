@@ -152,5 +152,8 @@ void main() {
     expect(c.workspace!.issue('ORB-007')!.status, 'In Review');
     expect(c.selectedIssue, 'ORB-150');
     expect(tester.state<ScrollableState>(find.byType(Scrollable).last).position.pixels, 1500);
+    // replace() scheduled a lint run on a fake timer; unmount, then dispose to cancel it.
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
   });
 }

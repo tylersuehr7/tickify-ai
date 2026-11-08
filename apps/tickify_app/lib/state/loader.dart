@@ -57,6 +57,7 @@ Loaded loadWithCache(String root, String cachePath) {
   final db = sqlite3.open(cachePath);
   try {
     db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA busy_timeout = 2000'); // the search index writes to the same file
     db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
     db.execute('CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, parsed TEXT)');
     final version = db.select("SELECT value FROM meta WHERE key = 'version'").firstOrNull?['value'];
@@ -112,6 +113,11 @@ Loaded loadWithCache(String root, String cachePath) {
     db.close();
   }
 }
+
+/// Lint for [root] as it is on disk (PRD LT-1), for a background isolate: loads through the cache (re-parsing only
+/// files that changed, which also keeps the cache current), then runs every rule.
+List<Problem> lintFromDisk(String root, String cachePath, DateTime now) =>
+    lint(loadWithCache(root, cachePath).workspace, now: now);
 
 /// Every non-excluded file under [root] (FORMAT.md F-4), with its `/`-separated relative path.
 List<(String, File)> _walk(String root) {

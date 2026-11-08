@@ -76,7 +76,9 @@ List<(int, WikiLink)> linksWithLines(String text) {
       fence = t.substring(0, 3);
       continue;
     }
-    final visible = line.replaceAll(_inlineCode, '');
+    // Most lines have no link: skip the regexes for them (lint scans every line of every note).
+    if (!line.contains('[[')) continue;
+    final visible = line.contains('`') ? line.replaceAll(_inlineCode, '') : line;
     for (final m in _link.allMatches(visible)) {
       final l = WikiLink.parse(m[0]!);
       if (l != null) out.add((i, l));

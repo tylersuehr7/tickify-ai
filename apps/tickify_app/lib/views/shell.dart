@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
@@ -44,7 +45,7 @@ class _ShellState extends State<Shell> {
 
   List<SidebarEntry> get _entries {
     final ws = widget.controller.workspace;
-    return ws == null ? const [] : sidebarEntries(ws);
+    return ws == null ? const [] : sidebarEntries(ws, problems: widget.controller.problems?.length);
   }
 
   void _move(int delta) {
@@ -183,15 +184,56 @@ class _ShellState extends State<Shell> {
                 keys: _mainKeys,
                 child: ColoredBox(
                   color: t.bg,
-                  child: KeyedSubtree(
-                    key: ValueKey(widget.nav.current),
-                    child: widget.main(context, widget.nav.current),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.controller.workspace!.info case WorkspaceInfo(
+                        writable: false,
+                        :final notWritableReason,
+                      ))
+                        ReadOnlyBanner(reason: notWritableReason ?? 'this folder is not writable'),
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: ValueKey(widget.nav.current),
+                          child: widget.main(context, widget.nav.current),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
       ),
     ],
   );
+}
+
+/// The read-only banner (PRD WS-6, WS-7): this folder isn't a format v1 workspace, so TickifyAI won't write to it.
+class ReadOnlyBanner extends StatelessWidget {
+  /// Creates the banner.
+  const ReadOnlyBanner({super.key, required this.reason});
+
+  /// Why (from `WorkspaceInfo.notWritableReason`).
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      key: const ValueKey('read-only'),
+      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6, vertical: Tokens.s3),
+      decoration: BoxDecoration(
+        color: t.warning.withValues(alpha: .14),
+        border: Border(bottom: BorderSide(color: t.warning.withValues(alpha: .5))),
+      ),
+      child: Row(
+        children: [
+          TText('Read-only', color: t.warning),
+          const SizedBox(width: Tokens.s4),
+          Expanded(child: TText('$reason. TickifyAI will not write to this folder.', maxLines: null)),
+        ],
+      ),
+    );
+  }
 }
 
 /// A placeholder main area: the target's title.
@@ -203,6 +245,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
     IssueTarget(:final issue) => issue,
     DocTarget(:final path) => path,
+    ProblemsTarget() => 'Problems',
   };
   return Padding(
     padding: const EdgeInsets.all(Tokens.s6),

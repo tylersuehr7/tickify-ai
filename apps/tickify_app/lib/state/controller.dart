@@ -67,6 +67,8 @@ class WorkspaceController extends ChangeNotifier {
         search = SearchIndex(cache);
       }
       searchSynced = search!.sync(loaded.workspace);
+      problems = null;
+      _scheduleLint(Duration.zero);
       Directory(supportDir).createSync(recursive: true);
       File(_prefsPath).writeAsStringSync(jsonEncode({'lastWorkspace': r}));
     } on Object catch (e) {
@@ -84,6 +86,54 @@ class WorkspaceController extends ChangeNotifier {
 
   /// Per-view display options (filters, grouping), by view key. Kept for the session.
   final viewOptions = <String, IssueQuery>{};
+
+  /// Lint results for the workspace on disk (PRD LT-1), or null until the first run finishes. Runs in a background
+  /// isolate after [open] and [lintDelay] after the last [replace]; a result older than a newer run is dropped.
+  List<Problem>? problems;
+
+  /// How long after the last change lint waits (a burst of agent writes lints once).
+  Duration lintDelay = const Duration(milliseconds: 300);
+
+  /// Completes when the lint run that was pending at the time of the call is in.
+  Future<void> get problemsReady => _lintDone?.future ?? Future.value();
+
+  Timer? _lintTimer;
+  var _lintSeq = 0;
+  Completer<void>? _lintDone;
+
+  void _scheduleLint(Duration delay) {
+    final r = root;
+    if (r == null) return;
+    _lintTimer?.cancel();
+    if (_lintDone == null || _lintDone!.isCompleted) _lintDone = Completer<void>();
+    final done = _lintDone!;
+    _lintTimer = Timer(delay, () async {
+      final seq = ++_lintSeq;
+      final cache = cachePathFor(r, baseDir: supportDir);
+      final now = DateTime.now();
+      try {
+        final result = await _lintInIsolate(r, cache, now);
+        if (seq == _lintSeq && root == r) {
+          problems = result;
+          notifyListeners();
+        }
+      } on Object catch (e) {
+        if (Directory(r).existsSync()) debugPrint('lint failed: $e');
+      }
+      if (seq == _lintSeq && !done.isCompleted) done.complete();
+    });
+  }
+
+  // Static, so the isolate closure captures only its arguments (not the controller's completers).
+  static Future<List<Problem>> _lintInIsolate(String root, String cache, DateTime now) =>
+      Isolate.run(() => lintFromDisk(root, cache, now));
+
+  @override
+  void dispose() {
+    _lintTimer?.cancel();
+    unawaited(search?.close());
+    super.dispose();
+  }
 
   /// Full-text search over the open workspace (UX-10), kept current on open and on every [replace].
   SearchIndex? search;
@@ -116,6 +166,7 @@ class WorkspaceController extends ChangeNotifier {
   void replace(Workspace ws) {
     workspace = ws;
     if (search != null) searchSynced = search!.sync(ws);
+    _scheduleLint(lintDelay);
     if (selectedIssue != null && ws.issue(selectedIssue!) == null) selectedIssue = null;
     notifyListeners();
   }

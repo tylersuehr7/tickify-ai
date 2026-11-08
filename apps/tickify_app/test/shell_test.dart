@@ -29,6 +29,7 @@ void main() {
         .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
     expect(rows, [
       'Fixture workspace v1',
+      '  Problems',
       'Harbor',
       '  Triage (0)',
       '  P-HAR-001 Portal (8)',
@@ -58,7 +59,8 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Harbor's Triage (headers are skipped), J → Portal.
+    // Row 0 is the workspace; J → Problems, J → Harbor's Triage (headers are skipped), J → Portal.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
