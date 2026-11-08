@@ -13,6 +13,7 @@ class BoardView extends StatelessWidget {
     required this.ws,
     required this.columns,
     required this.selected,
+    this.checked = const {},
     required this.onSelect,
     required this.onOpen,
     this.onDrop,
@@ -26,6 +27,9 @@ class BoardView extends StatelessWidget {
 
   /// The selected issue.
   final String? selected;
+
+  /// The multi-selection (X).
+  final Set<String> checked;
 
   /// Click on a card.
   final ValueChanged<String> onSelect;
@@ -88,7 +92,7 @@ class BoardView extends StatelessWidget {
                           final card = BoardCard(
                             issue: i,
                             ws: ws,
-                            selected: i.id == selected,
+                            selected: i.id == selected || checked.contains(i.id),
                             onTap: () => onSelect(i.id),
                             onOpen: () => onOpen(i.id),
                           );

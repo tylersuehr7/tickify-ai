@@ -18,105 +18,153 @@ const pickerKeys = {
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
-/// The picker for property [key] of issue [id], or null (with a notice) when it doesn't apply. Built-in properties
-/// get their own pickers; any other key is a template property, edited by its kind ([propertyKind]).
-PickerSpec? pickerFor(WorkspaceController c, String id, String key) {
+/// The picker for property [key] of [ids] (one issue, or a multi-selection edited as one `Batch`, PRD UX-9), or
+/// null (with a notice) when it doesn't apply. Built-in properties get their own pickers; any other key is a template
+/// property of a single issue, edited by its kind ([propertyKind]).
+PickerSpec? pickerFor(WorkspaceController c, List<String> ids, String key) {
   final ws = c.workspace;
-  final i = ws?.issue(id);
-  if (ws == null || i == null) return null;
-  final team = ws.team(i.teamKey);
-  final project = i.projectId == null ? null : ws.project(i.projectId!);
-  Issue cur() => c.workspace?.issue(id) ?? i;
-  void set(Object? v) => c.apply(SetProperty(id, key, v));
-  void toggle(String item, bool on) => c.apply(on ? RemoveFromList(id, key, item) : AddToList(id, key, item));
-  String title(String what) => '$what · $id';
+  if (ws == null || ids.isEmpty || ids.any((id) => ws.issue(id) == null)) return null;
+  final first = ws.issue(ids.first)!;
+  final many = ids.length > 1;
+  PickerSpec? refuse(String why) {
+    c.notice.value = Notice(why, error: true);
+    return null;
+  }
+
+  if (ids.any((id) => ws.issue(id)!.teamKey != first.teamKey)) {
+    return refuse('The selected issues are in different teams');
+  }
+  final team = ws.team(first.teamKey);
+  List<Issue> cur() => [for (final id in ids) c.workspace?.issue(id) ?? ws.issue(id)!];
+  void run(List<Edit> edits) {
+    if (edits.isEmpty) return;
+    c.apply(edits.length == 1 ? edits.single : Batch(edits));
+  }
+
+  /// Sets a single-valued property on every issue whose value differs.
+  void set(Object? v, Object? Function(Issue i) now) => run([
+    for (final i in cur())
+      if (now(i) != v) SetProperty(i.id, key, v),
+  ]);
+
+  /// Toggles a list item: removes it from all when all have it, else adds it to those that don't.
+  void toggle(String item, bool Function(Issue i) has) {
+    final all = cur();
+    final everyone = all.every(has);
+    run([
+      for (final i in all)
+        if (everyone) RemoveFromList(i.id, key, item) else if (!has(i)) AddToList(i.id, key, item),
+    ]);
+  }
+
+  bool all(bool Function(Issue i) test) => cur().every(test);
+  final title = many ? '${ids.length} issues' : ids.single;
   switch (key) {
     case 'status':
       return PickerSpec(
-        title: title('Status'),
+        title: 'Status · $title',
         items: () => [
           for (final s in team?.statuses ?? const <String>[])
-            PickerItem(s, s, leading: StatusIcon(s), checked: cur().status == s),
+            PickerItem(s, s, leading: StatusIcon(s), checked: all((i) => i.status == s)),
         ],
-        choose: (it) => set(it.id),
+        choose: (it) => set(it.id, (i) => i.status),
       );
     case 'priority':
       return PickerSpec(
-        title: title('Priority'),
+        title: 'Priority · $title',
         items: () => [
           for (final (n, name) in _priorityNames.indexed)
-            PickerItem('$n', name, leading: PriorityIcon(n), checked: cur().priority == n),
+            PickerItem('$n', name, leading: PriorityIcon(n), checked: all((i) => i.priority == n)),
         ],
-        choose: (it) => set(int.parse(it.id)),
+        choose: (it) => set(int.parse(it.id), (i) => i.priority),
       );
     case 'milestone':
+      if (ids.any((id) => ws.issue(id)!.projectId != first.projectId)) {
+        return refuse('The selected issues are in different projects, which have different milestones');
+      }
+      final project = first.projectId == null ? null : ws.project(first.projectId!);
       if (project == null) {
-        c.notice.value = Notice('$id is in Triage, which has no milestones: move it to a project first', error: true);
-        return null;
+        return refuse(
+          '${many ? 'These issues are' : '${first.id} is'} in Triage, which has no milestones: move ${many ? 'them' : 'it'} to a project first',
+        );
       }
       return PickerSpec(
-        title: title('Milestone'),
+        title: 'Milestone · $title',
         items: () => [
-          PickerItem('none', 'No milestone', checked: cur().milestone == null),
-          for (final m in project.milestones.values) PickerItem(m.id, m.title, checked: cur().milestone == m.id),
+          PickerItem('none', 'No milestone', checked: all((i) => i.milestone == null)),
+          for (final m in project.milestones.values)
+            PickerItem(m.id, m.title, checked: all((i) => i.milestone == m.id)),
         ],
-        choose: (it) => set(it.id == 'none' ? null : it.id),
+        choose: (it) => set(it.id == 'none' ? null : it.id, (i) => i.milestone),
       );
     case 'parent':
-      final parentId = ws.index.resolveIssue(cur().parent ?? '', i.teamKey)?.id;
+      String? parentOf(Issue i) =>
+          i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey)?.id ?? i.parent;
       return PickerSpec(
-        title: title('Parent epic'),
+        title: 'Parent epic · $title',
         items: () => [
-          PickerItem('none', 'No parent', checked: cur().parent == null),
+          PickerItem('none', 'No parent', checked: all((i) => i.parent == null)),
           for (final e in ws.issues.values.where(
-            (e) => e.teamKey == i.teamKey && e.type == IssueType.epic && e.id != id,
+            (e) => e.teamKey == first.teamKey && e.type == IssueType.epic && !ids.contains(e.id),
           ))
-            PickerItem(e.id, '${e.id} ${e.title}', leading: StatusIcon(e.status), checked: e.id == parentId),
+            PickerItem(
+              e.id,
+              '${e.id} ${e.title}',
+              leading: StatusIcon(e.status),
+              checked: all((i) => parentOf(i) == e.id),
+            ),
         ],
-        choose: (it) => set(it.id == 'none' ? null : it.id),
+        choose: (it) => set(it.id == 'none' ? null : it.id, parentOf),
       );
     case 'labels':
       return PickerSpec(
-        title: title('Labels'),
+        title: 'Labels · $title',
         multi: true,
         items: () => [
-          for (final l in {...?team?.labels, ...cur().labels}) PickerItem(l, l, checked: cur().labels.contains(l)),
+          for (final l in {...?team?.labels, for (final i in cur()) ...i.labels})
+            PickerItem(l, l, checked: all((i) => i.labels.contains(l))),
         ],
-        choose: (it) => toggle(it.id, it.checked),
+        choose: (it) => toggle(it.id, (i) => i.labels.contains(it.id)),
       );
     case 'blocked_by':
+      Set<String> blockers(Issue i) => {for (final b in c.workspace!.index.blockers(i)) b.id};
       return PickerSpec(
-        title: title('Blocked by'),
+        title: 'Blocked by · $title',
         multi: true,
         items: () {
-          final now = c.workspace!;
-          final blockers = {for (final b in now.index.blockers(cur())) b.id};
-          final others = now.issues.values.where((o) => o.teamKey == i.teamKey && o.id != id).toList()
-            ..sort((a, b) => a.number.compareTo(b.number));
+          final others =
+              c.workspace!.issues.values.where((o) => o.teamKey == first.teamKey && !ids.contains(o.id)).toList()
+                ..sort((a, b) => a.number.compareTo(b.number));
           return [
             for (final o in others)
-              PickerItem(o.id, '${o.id} ${o.title}', leading: StatusIcon(o.status), checked: blockers.contains(o.id)),
+              PickerItem(
+                o.id,
+                '${o.id} ${o.title}',
+                leading: StatusIcon(o.status),
+                checked: all((i) => blockers(i).contains(o.id)),
+              ),
           ];
         },
-        choose: (it) => toggle(it.id, it.checked),
+        choose: (it) => toggle(it.id, (i) => blockers(i).contains(it.id)),
       );
     case 'waiting_on':
       return PickerSpec(
-        title: title('Waiting on'),
+        title: 'Waiting on · $title',
         multi: true,
         items: () => [
-          for (final p in {...?team?.members, ...?team?.agents, ...cur().waitingOn})
+          for (final p in {...?team?.members, ...?team?.agents, for (final i in cur()) ...i.waitingOn})
             PickerItem(
               p,
               p,
               detail: (team?.agents.contains(p) ?? false) ? 'agent' : null,
-              checked: cur().waitingOn.contains(p),
+              checked: all((i) => i.waitingOn.contains(p)),
             ),
         ],
-        choose: (it) => toggle(it.id, it.checked),
+        choose: (it) => toggle(it.id, (i) => i.waitingOn.contains(it.id)),
       );
   }
-  return _templateProperty(c, i, key);
+  if (many) return refuse('$key can be edited on one issue at a time');
+  return _templateProperty(c, first, key);
 }
 
 /// How a template property is edited (PRD ED-1, WS-5): format v1 infers text, number and list from the template;

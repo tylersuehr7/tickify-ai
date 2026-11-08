@@ -119,12 +119,29 @@ class _ShellState extends State<Shell> {
     _ => widget.controller.selectedIssue,
   };
 
+  /// What a picker key edits: the multi-selection (outside an issue page) if there is one, else [_targetIssue].
+  List<String> get _targets {
+    final c = widget.controller, ws = c.workspace;
+    if (ws != null && widget.nav.current is! IssueTarget && c.selection.isNotEmpty) {
+      return [
+        for (final id in c.selection)
+          if (ws.issue(id) != null) id,
+      ]..sort((a, b) => ws.issue(a)!.number.compareTo(ws.issue(b)!.number));
+    }
+    final one = _targetIssue;
+    return one != null && ws?.issue(one) != null ? [one] : const [];
+  }
+
   void _openPicker(String issue, String key) {
     if (key == 'move') {
       if (widget.controller.workspace?.info.writable ?? false) setState(() => _moving = issue);
       return;
     }
-    final spec = pickerFor(widget.controller, issue, key);
+    _openPickerFor([issue], key);
+  }
+
+  void _openPickerFor(List<String> ids, String key) {
+    final spec = pickerFor(widget.controller, ids, key);
     if (spec != null) setState(() => _picker = spec);
   }
 
@@ -203,9 +220,9 @@ class _ShellState extends State<Shell> {
     }
     final property = meta ? null : pickerKeys[label];
     if (property != null) {
-      final issue = _targetIssue;
-      if (issue != null && widget.controller.workspace?.issue(issue) != null) {
-        _openPicker(issue, property);
+      final ids = _targets;
+      if (ids.isNotEmpty) {
+        _openPickerFor(ids, property);
         return KeyEventResult.handled;
       }
     }

@@ -88,12 +88,26 @@ class _IssueListState extends State<IssueList> {
       for (final r in rows)
         if (r is IssueRow) r.issue.id,
     ];
+    final c = widget.controller;
+    if (key == LogicalKeyboardKey.escape && c.selection.isNotEmpty) {
+      c.clearSelection();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.escape && _peek) {
       setState(() => _peek = false);
       return KeyEventResult.handled;
     }
     if (ids.isEmpty) return KeyEventResult.ignored;
-    final current = ids.indexOf(widget.controller.selectedIssue ?? '');
+    final current = ids.indexOf(c.selectedIssue ?? '');
+    final hw = HardwareKeyboard.instance;
+    if (key == LogicalKeyboardKey.keyX && current >= 0) {
+      hw.isShiftPressed ? c.selectRange(ids, ids[current]) : c.toggleSelected(ids[current]);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyA && hw.isMetaPressed) {
+      c.selectAll(ids);
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyJ || key == LogicalKeyboardKey.arrowDown) {
       _selectAndReveal(ids[(current + 1).clamp(0, ids.length - 1)], rows);
     } else if (key == LogicalKeyboardKey.keyK || key == LogicalKeyboardKey.arrowUp) {
@@ -106,6 +120,17 @@ class _IssueListState extends State<IssueList> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// A click moves the cursor; with Shift it also selects the range from the anchor.
+  void _click(String id, List<ListRow> rows) {
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      widget.controller.selectRange([
+        for (final r in rows)
+          if (r is IssueRow) r.issue.id,
+      ], id);
+    }
+    widget.controller.select(id);
   }
 
   void _selectAndReveal(String id, List<ListRow> rows) {
@@ -137,7 +162,14 @@ class _IssueListState extends State<IssueList> {
                 padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s3),
                 child: TText(widget.title!, kind: TextKind.title),
               ),
-            _FilterBar(query: _q, me: me, onChanged: _setQuery, shown: rows.whereType<IssueRow>().length),
+            _FilterBar(
+              query: _q,
+              me: me,
+              onChanged: _setQuery,
+              shown: rows.whereType<IssueRow>().length,
+              selected: widget.controller.selection.length,
+              onClearSelection: widget.controller.clearSelection,
+            ),
             const TDivider(),
             if (_q.board)
               Expanded(
@@ -145,7 +177,8 @@ class _IssueListState extends State<IssueList> {
                   ws: ws,
                   columns: boardColumns(ws, _q, DateTime.now()),
                   selected: widget.controller.selectedIssue,
-                  onSelect: widget.controller.select,
+                  checked: widget.controller.selection,
+                  onSelect: (id) => _click(id, rows),
                   onOpen: (id) => widget.nav.go(IssueTarget(id)),
                   onDrop: ws.info.writable
                       ? (id, status) => widget.controller.apply(SetProperty(id, 'status', status))
@@ -166,7 +199,8 @@ class _IssueListState extends State<IssueList> {
                             ws: ws,
                             issue: r.issue,
                             selected: r.issue.id == widget.controller.selectedIssue,
-                            onTap: () => widget.controller.select(r.issue.id),
+                            checked: widget.controller.selection.contains(r.issue.id),
+                            onTap: () => _click(r.issue.id, rows),
                             onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
                           ),
                         },
@@ -204,11 +238,20 @@ class _IssueListState extends State<IssueList> {
 }
 
 class _FilterBar extends StatelessWidget {
-  const _FilterBar({required this.query, required this.me, required this.onChanged, required this.shown});
+  const _FilterBar({
+    required this.query,
+    required this.me,
+    required this.onChanged,
+    required this.shown,
+    this.selected = 0,
+    this.onClearSelection,
+  });
   final IssueQuery query;
   final String? me;
   final ValueChanged<IssueQuery> onChanged;
   final int shown;
+  final int selected;
+  final VoidCallback? onClearSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -246,6 +289,16 @@ class _FilterBar extends StatelessWidget {
               ),
             ),
           ),
+          if (selected > 0) ...[
+            TButton(
+              '$selected selected',
+              key: const ValueKey('selection-count'),
+              kind: ButtonKind.primary,
+              shortcut: 'esc',
+              onPressed: onClearSelection,
+            ),
+            const SizedBox(width: Tokens.s3),
+          ],
           TText('$shown', kind: TextKind.small),
           const SizedBox(width: Tokens.s3),
           TButton(query.board ? 'Board' : 'List', onPressed: () => onChanged(query.copyWith(board: !query.board))),
@@ -295,9 +348,13 @@ class IssueRowView extends StatelessWidget {
     required this.ws,
     required this.issue,
     required this.selected,
+    this.checked = false,
     this.onTap,
     this.onOpen,
   });
+
+  /// Whether it is in the multi-selection (X).
+  final bool checked;
 
   /// The workspace (for readiness and blockers).
   final Workspace ws;
@@ -329,10 +386,14 @@ class IssueRowView extends StatelessWidget {
         onDoubleTap: onOpen,
         child: Container(
           key: ValueKey('row-${i.id}'),
-          color: selected ? t.selected : null,
-          padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
+          decoration: BoxDecoration(
+            color: selected || checked ? t.selected : null,
+            border: Border(left: BorderSide(color: checked ? t.accent : const Color(0x00000000), width: 3)),
+          ),
+          padding: const EdgeInsets.only(left: Tokens.s6 - 3, right: Tokens.s6),
           child: Row(
             children: [
+              if (checked) ...[TText('✓', color: t.accent), const SizedBox(width: Tokens.s2)],
               PriorityIcon(i.priority),
               const SizedBox(width: Tokens.s3),
               SizedBox(width: 72, child: TText(i.id, kind: TextKind.mono)),

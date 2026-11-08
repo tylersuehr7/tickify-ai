@@ -163,9 +163,45 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Issues picked with X, Shift+X, Shift+click or Cmd+A (PRD UX-9); pickers then edit all of them as one step.
+  final selection = <String>{};
+  String? _anchor;
+
+  /// Toggles [id] in [selection] and makes it the anchor for ranges.
+  void toggleSelected(String id) {
+    if (!selection.remove(id)) selection.add(id);
+    _anchor = id;
+    notifyListeners();
+  }
+
+  /// Selects from the anchor (or the cursor) to [to] in [ids], the view's order.
+  void selectRange(List<String> ids, String to) {
+    final from = ids.indexOf(_anchor ?? selectedIssue ?? to), end = ids.indexOf(to);
+    if (end < 0) return;
+    final a = from < 0 ? end : from;
+    selection.addAll(ids.sublist(a < end ? a : end, (a < end ? end : a) + 1));
+    _anchor ??= to;
+    notifyListeners();
+  }
+
+  /// Selects every issue in [ids].
+  void selectAll(List<String> ids) {
+    selection.addAll(ids);
+    notifyListeners();
+  }
+
+  /// Empties [selection].
+  void clearSelection() {
+    if (selection.isEmpty) return;
+    selection.clear();
+    _anchor = null;
+    notifyListeners();
+  }
+
   /// Replaces the snapshot (the watcher, TAI-042). The selection is kept while its issue exists.
   void replace(Workspace ws) {
     workspace = ws;
+    selection.removeWhere((id) => ws.issue(id) == null);
     if (search != null) searchSynced = search!.sync(ws);
     _scheduleLint(lintDelay);
     if (selectedIssue != null && ws.issue(selectedIssue!) == null) selectedIssue = null;
