@@ -1,0 +1,302 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../state/controller.dart';
+import '../state/nav.dart';
+import '../ui/tokens.dart';
+import '../ui/widgets.dart';
+import 'picker.dart';
+
+const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
+
+/// Where a new issue goes by default: the view's project and milestone, or its team's Triage (PRD UX-7).
+({String team, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
+  Project? p(String id) => ws.project(id);
+  switch (at) {
+    case MilestoneTarget(:final project, :final milestone) when p(project) != null:
+      return (team: p(project)!.teamKey, project: project, milestone: milestone);
+    case ProjectTarget(:final project) when p(project) != null:
+      return (team: p(project)!.teamKey, project: project, milestone: null);
+    case TriageTarget(:final team):
+      return (team: team, project: null, milestone: null);
+    case IssueTarget(:final issue) when ws.issue(issue) != null:
+      final i = ws.issue(issue)!;
+      return (team: i.teamKey, project: i.projectId, milestone: i.milestone);
+    default:
+      final first = ws.projects.values.firstOrNull;
+      return first != null
+          ? (team: first.teamKey, project: first.id, milestone: null)
+          : (team: ws.teams.keys.first, project: null, milestone: null);
+  }
+}
+
+/// The create dialog (PRD UX-7): a title, then project (or Triage), milestone, priority and labels as chips that
+/// open pickers. Only what is chosen (or defaulted from the view) is sent; the template fills in the rest (F-9).
+/// Enter creates and selects the new issue; Esc closes.
+class CreateDialog extends StatefulWidget {
+  /// Creates the dialog.
+  const CreateDialog({super.key, required this.controller, required this.at, required this.onClose});
+
+  /// App state.
+  final WorkspaceController controller;
+
+  /// The view it was opened from (for defaults).
+  final NavTarget at;
+
+  /// Closes it.
+  final VoidCallback onClose;
+
+  @override
+  State<CreateDialog> createState() => _CreateDialogState();
+}
+
+class _CreateDialogState extends State<CreateDialog> {
+  final _title = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'create-title');
+  late String _team;
+  String? _project, _milestone, _error;
+  int? _priority;
+  final _labels = <String>[];
+  PickerSpec? _picker;
+  var _busy = false;
+
+  Workspace get _ws => widget.controller.workspace!;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = createDefaults(_ws, widget.at);
+    _team = d.team;
+    _project = d.project;
+    _milestone = d.milestone;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Project? get _proj => _project == null ? null : _ws.project(_project!);
+
+  void _pick(PickerSpec spec) => setState(() => _picker = spec);
+
+  void _closePicker() {
+    setState(() => _picker = null);
+    _focus.requestFocus();
+  }
+
+  PickerSpec _whereSpec() => PickerSpec(
+    title: 'Project',
+    items: () => [
+      for (final p in _ws.projects.values) PickerItem('p:${p.id}', '${p.id} ${p.title}', checked: _project == p.id),
+      for (final t in _ws.teams.values)
+        PickerItem('t:${t.key}', '${t.name} · Triage', checked: _project == null && _team == t.key),
+    ],
+    choose: (it) => setState(() {
+      if (it.id.startsWith('p:')) {
+        _project = it.id.substring(2);
+        _team = _ws.project(_project!)!.teamKey;
+      } else {
+        _project = null;
+        _team = it.id.substring(2);
+      }
+      _milestone = null;
+    }),
+  );
+
+  PickerSpec _milestoneSpec() => PickerSpec(
+    title: 'Milestone',
+    items: () => [
+      PickerItem('none', 'Template default', checked: _milestone == null),
+      for (final m in _proj?.milestones.values ?? const <Milestone>[])
+        PickerItem(m.id, m.title, checked: _milestone == m.id),
+    ],
+    choose: (it) => setState(() => _milestone = it.id == 'none' ? null : it.id),
+  );
+
+  PickerSpec _prioritySpec() => PickerSpec(
+    title: 'Priority',
+    items: () => [
+      for (final (n, name) in _priorityNames.indexed)
+        PickerItem('$n', name, leading: PriorityIcon(n), checked: _priority == n),
+    ],
+    choose: (it) => setState(() => _priority = int.parse(it.id)),
+  );
+
+  PickerSpec _labelsSpec() => PickerSpec(
+    title: 'Labels',
+    multi: true,
+    items: () => [
+      for (final l in _ws.team(_team)?.labels ?? const <String>[]) PickerItem(l, l, checked: _labels.contains(l)),
+    ],
+    choose: (it) => setState(() => it.checked ? _labels.remove(it.id) : _labels.add(it.id)),
+  );
+
+  Future<void> _create() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'A title is needed');
+      return;
+    }
+    if (_busy) return;
+    setState(() => _busy = true);
+    final r = await widget.controller.apply(
+      CreateIssue(
+        _team,
+        title,
+        project: _project,
+        fields: {
+          if (_milestone != null) 'milestone': _milestone,
+          if (_priority != null) 'priority': _priority,
+          if (_labels.isNotEmpty) 'labels': List.of(_labels),
+        },
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    switch (r) {
+      case Applied(:final plan):
+        final created = plan.changes.whereType<Create>().firstOrNull;
+        final id = created?.path.split('/').last.split(' ').first;
+        widget.onClose();
+        if (id != null) {
+          widget.controller.select(id);
+          widget.controller.notice.value = Notice('Created $id $title');
+        }
+      case Rejected(:final problem):
+        setState(() => _error = problem.message);
+      case Conflict():
+        setState(() => _error = 'The workspace changed meanwhile; try again');
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      widget.onClose();
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.enter && HardwareKeyboard.instance.isMetaPressed) {
+      _create();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final template = _proj?.template?.properties;
+    String dflt(String key) {
+      final v = template?.where((p) => p.key == key).firstOrNull?.defaultValue;
+      return v == null ? '' : ' (template: ${key == 'priority' && v is int && v < 5 ? _priorityNames[v] : v})';
+    }
+
+    Widget chip(String key, String label, PickerSpec Function() spec, {bool enabled = true}) => GestureDetector(
+      key: ValueKey('create-$key'),
+      onTap: enabled ? () => _pick(spec()) : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.s3, vertical: Tokens.s2),
+        decoration: BoxDecoration(
+          color: t.raised,
+          border: Border.all(color: t.border),
+          borderRadius: BorderRadius.circular(Tokens.radius),
+        ),
+        child: TText(label, color: enabled ? null : t.textFaint),
+      ),
+    );
+
+    final where = _proj != null ? '${_proj!.id} ${_proj!.title}' : '${_ws.team(_team)?.name ?? _team} · Triage';
+    final milestone = _milestone == null
+        ? 'Milestone${_proj == null ? ': none in Triage' : ': default${dflt('milestone')}'}'
+        : _proj!.milestones[_milestone]?.title ?? _milestone!;
+    final priority = _priority == null
+        ? 'Priority${dflt('priority').isEmpty ? '' : ':${dflt('priority')}'}'
+        : _priorityNames[_priority!];
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: widget.onClose,
+            child: ColoredBox(color: t.bg.withValues(alpha: .6)),
+          ),
+        ),
+        Align(
+          alignment: const Alignment(0, -.55),
+          child: Focus(
+            onKeyEvent: _onKey,
+            child: Container(
+              key: const ValueKey('create'),
+              width: 640,
+              padding: const EdgeInsets.all(Tokens.s5),
+              decoration: BoxDecoration(
+                color: t.surface,
+                border: Border.all(color: t.border),
+                borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const TText('New issue', kind: TextKind.small),
+                  const SizedBox(height: Tokens.s3),
+                  TInput(
+                    key: const ValueKey('create-title'),
+                    controller: _title,
+                    focusNode: _focus,
+                    placeholder: 'Issue title',
+                    onSubmitted: (_) {
+                      _focus.requestFocus(); // a single-line field drops focus on Enter; keep it in the dialog
+                      _create();
+                    },
+                    onChanged: (_) => setState(() => _error = null),
+                  ),
+                  const SizedBox(height: Tokens.s4),
+                  Wrap(
+                    spacing: Tokens.s2,
+                    runSpacing: Tokens.s2,
+                    children: [
+                      chip('where', where, _whereSpec),
+                      chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
+                      chip('priority', priority, _prioritySpec),
+                      chip('labels', _labels.isEmpty ? 'Labels' : _labels.join(', '), _labelsSpec),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Tokens.s3),
+                    TText(_error!, color: t.danger, maxLines: 2),
+                  ],
+                  const SizedBox(height: Tokens.s4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TButton('Cancel', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: widget.onClose),
+                      const SizedBox(width: Tokens.s2),
+                      TButton(
+                        'Create issue',
+                        kind: ButtonKind.primary,
+                        shortcut: '↵',
+                        onPressed: _busy ? null : _create,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_picker case final spec?)
+          Positioned.fill(
+            child: Picker(key: ObjectKey(spec), spec: spec, onClose: _closePicker),
+          ),
+      ],
+    );
+  }
+}

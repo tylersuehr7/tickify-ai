@@ -9,6 +9,7 @@ import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
 import 'conflict_dialog.dart';
+import 'create_dialog.dart';
 import 'palette.dart';
 import 'picker.dart';
 import 'pickers.dart';
@@ -95,6 +96,14 @@ class _ShellState extends State<Shell> {
   /// The open property picker, if any (PRD ED-1).
   PickerSpec? _picker;
 
+  /// Whether the create dialog is open (C, PRD UX-7).
+  var _creating = false;
+
+  void _closeCreate() {
+    setState(() => _creating = false);
+    _focus.requestFocus();
+  }
+
   /// The issue property keys act on: the issue page's, else the list's (or peek's) selection.
   String? get _targetIssue => switch (widget.nav.current) {
     IssueTarget(:final issue) => issue,
@@ -162,6 +171,15 @@ class _ShellState extends State<Shell> {
       }
     }
     final label = k == LogicalKeyboardKey.keyP && HardwareKeyboard.instance.isShiftPressed ? 'Shift+P' : k.keyLabel;
+    if (!meta && k == LogicalKeyboardKey.keyC && widget.controller.workspace != null) {
+      final info = widget.controller.workspace!.info;
+      if (!info.writable) {
+        widget.controller.notice.value = Notice(info.notWritableReason ?? 'This folder is read-only', error: true);
+      } else {
+        setState(() => _creating = true);
+      }
+      return KeyEventResult.handled;
+    }
     if (!meta && k == LogicalKeyboardKey.keyE) {
       final issue = _targetIssue;
       if (issue != null && widget.controller.workspace?.issue(issue) != null) {
@@ -208,6 +226,10 @@ class _ShellState extends State<Shell> {
             Positioned.fill(
               child: ShellPickers(open: _openPicker, child: _body(t)),
             ),
+            if (_creating)
+              Positioned.fill(
+                child: CreateDialog(controller: widget.controller, at: widget.nav.current, onClose: _closeCreate),
+              ),
             if (_picker case final spec?)
               Positioned.fill(
                 child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),

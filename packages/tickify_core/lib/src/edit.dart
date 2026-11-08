@@ -981,6 +981,14 @@ Future<Workspace> _refresh(VaultFs fs, Workspace ws, Plan p) async {
         _ => [c.path],
       },
   };
+  // A create that lost its ID to another writer: pick up the files that appeared in its folders since, or the
+  // re-plan would choose the same taken ID again.
+  final within = {for (final c in p.changes.whereType<Create>()) ...c.within};
+  if (within.isNotEmpty) {
+    for (final e in await fs.list()) {
+      if (!ws.notes.containsKey(e.path) && within.any((d) => e.path.startsWith('$d/'))) paths.add(e.path);
+    }
+  }
   var out = ws;
   for (final path in paths) {
     out = out.withText(path, await fs.read(path));
