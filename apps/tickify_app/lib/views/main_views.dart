@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'doc_page.dart';
 import 'issue_list.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
@@ -32,6 +33,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         query: IssueQuery(triageTeam: team, groupBy: GroupBy.priority),
       ),
       IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
+      DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
     };
 
 String _projectTitle(WorkspaceController c, String id) {

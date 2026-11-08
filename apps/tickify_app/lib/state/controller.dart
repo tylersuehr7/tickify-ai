@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -8,6 +9,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../views/issue_query.dart';
 import 'loader.dart';
+import 'search.dart';
 
 /// The app's single source of state (TDP TD-10): the current workspace snapshot, loaded in a background isolate
 /// through the cache (TD-12). Widgets listen and read slices.
@@ -60,6 +62,11 @@ class WorkspaceController extends ChangeNotifier {
       root = r;
       workspace = loaded.workspace;
       lastLoad = loaded.stats;
+      if (search?.cachePath != cache) {
+        unawaited(search?.close());
+        search = SearchIndex(cache);
+      }
+      searchSynced = search!.sync(loaded.workspace);
       Directory(supportDir).createSync(recursive: true);
       File(_prefsPath).writeAsStringSync(jsonEncode({'lastWorkspace': r}));
     } on Object catch (e) {
@@ -77,6 +84,12 @@ class WorkspaceController extends ChangeNotifier {
 
   /// Per-view display options (filters, grouping), by view key. Kept for the session.
   final viewOptions = <String, IssueQuery>{};
+
+  /// Full-text search over the open workspace (UX-10), kept current on open and on every [replace].
+  SearchIndex? search;
+
+  /// Completes when the search index has caught up with the last [open] or [replace].
+  Future<void> searchSynced = Future.value();
 
   /// Per-view scroll offsets, by view key (kept across reloads and navigation).
   final scrollOffsets = <String, double>{};
@@ -102,6 +115,7 @@ class WorkspaceController extends ChangeNotifier {
   /// Replaces the snapshot (the watcher, TAI-042). The selection is kept while its issue exists.
   void replace(Workspace ws) {
     workspace = ws;
+    if (search != null) searchSynced = search!.sync(ws);
     if (selectedIssue != null && ws.issue(selectedIssue!) == null) selectedIssue = null;
     notifyListeners();
   }

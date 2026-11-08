@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 /// Where the main area points.
 sealed class NavTarget {
@@ -71,6 +72,42 @@ final class IssueTarget extends NavTarget {
   int get hashCode => issue.hashCode;
   @override
   String toString() => 'IssueTarget($issue)';
+}
+
+/// A note without a page of its own (a doc under `Resources/`, a README), shown read-only.
+final class DocTarget extends NavTarget {
+  /// Creates the target.
+  const DocTarget(this.path);
+
+  /// Workspace-relative path.
+  final String path;
+  @override
+  bool operator ==(Object other) => other is DocTarget && other.path == path;
+  @override
+  int get hashCode => path.hashCode;
+  @override
+  String toString() => 'DocTarget($path)';
+}
+
+/// Where a note at [path] opens: its issue, milestone or project page, else as a doc.
+NavTarget targetForPath(Workspace ws, String path) {
+  switch (ws.notes[path]?.kind) {
+    case NoteKind.issue:
+      final i = ws.issues.values.where((i) => i.path == path).firstOrNull;
+      if (i != null) return IssueTarget(i.id);
+    case NoteKind.milestone:
+      for (final p in ws.projects.values) {
+        for (final m in p.milestones.values) {
+          if (m.note.path == path) return MilestoneTarget(p.id, m.id);
+        }
+      }
+    case NoteKind.projectReadme:
+      for (final p in ws.projects.values) {
+        if (p.readme.path == path) return ProjectTarget(p.id);
+      }
+    default:
+  }
+  return DocTarget(path);
 }
 
 /// Navigation state with history (Esc goes back).

@@ -365,7 +365,11 @@ class TInput extends StatefulWidget {
     this.autofocus = false,
     this.onSubmitted,
     this.onChanged,
+    this.focusNode,
   });
+
+  /// The field's focus node (one is made if null).
+  final FocusNode? focusNode;
 
   /// The text.
   final TextEditingController? controller;
@@ -388,7 +392,7 @@ class TInput extends StatefulWidget {
 
 class _TInputState extends State<TInput> {
   late final _controller = widget.controller ?? TextEditingController();
-  final _focus = FocusNode();
+  late final _focus = widget.focusNode ?? FocusNode();
 
   @override
   void initState() {
@@ -399,7 +403,7 @@ class _TInputState extends State<TInput> {
 
   @override
   void dispose() {
-    _focus.dispose();
+    if (widget.focusNode == null) _focus.dispose();
     if (widget.controller == null) _controller.dispose();
     super.dispose();
   }

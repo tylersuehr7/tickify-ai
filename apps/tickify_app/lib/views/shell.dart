@@ -7,6 +7,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
 import '../ui/widgets.dart';
+import 'palette.dart';
 import 'shell_scope.dart';
 import 'sidebar.dart';
 
@@ -71,13 +72,38 @@ class _ShellState extends State<Shell> {
 
   final _mainKeys = ValueNotifier<KeyEventResult Function(LogicalKeyboardKey key)?>(null);
 
+  /// The open palette, if any (Cmd+K, / or Cmd+F).
+  PaletteMode? _palette;
+
+  void _openPalette(PaletteMode? mode) {
+    setState(() => _palette = widget.controller.workspace == null ? null : mode);
+    if (_palette == null) _focus.requestFocus();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
+    final meta = HardwareKeyboard.instance.isMetaPressed;
+    if (meta && k == LogicalKeyboardKey.keyK) {
+      _openPalette(_palette == PaletteMode.commands ? null : PaletteMode.commands);
+      return KeyEventResult.handled;
+    }
+    if (_palette != null && k == LogicalKeyboardKey.escape) {
+      _openPalette(null);
+      return KeyEventResult.handled;
+    }
+    if (meta && k == LogicalKeyboardKey.keyF) {
+      _openPalette(PaletteMode.search);
+      return KeyEventResult.handled;
+    }
     // Typing in a text field (the filter) is the field's: only Esc, which hands focus back to the shell.
     if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
       if (k != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
       _focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.slash) {
+      _openPalette(PaletteMode.search);
       return KeyEventResult.handled;
     }
     // The main view (a list) gets first say, unless a G-chord is pending.
@@ -120,32 +146,52 @@ class _ShellState extends State<Shell> {
       onKeyEvent: _onKey,
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.controller, widget.nav]),
-        builder: (context, _) => Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        builder: (context, _) => Stack(
           children: [
-            Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
-            const TDivider(vertical: true),
-            Expanded(
-              child: widget.controller.workspace == null
-                  ? Center(
-                      child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim),
-                    )
-                  : ShellScope(
-                      keys: _mainKeys,
-                      child: ColoredBox(
-                        color: t.bg,
-                        child: KeyedSubtree(
-                          key: ValueKey(widget.nav.current),
-                          child: widget.main(context, widget.nav.current),
+            Positioned.fill(child: _body(t)),
+            if (_palette case final mode?)
+              Positioned.fill(
+                child: Palette(
+                  key: ValueKey(mode),
+                  mode: mode,
+                  results: mode == PaletteMode.search
+                      ? searchResults(widget.controller, widget.nav)
+                      : paletteCommands(
+                          widget.controller,
+                          widget.nav,
+                          openSearch: () =>
+                              WidgetsBinding.instance.addPostFrameCallback((_) => _openPalette(PaletteMode.search)),
                         ),
-                      ),
-                    ),
-            ),
+                  onClose: () => _openPalette(null),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+
+  Widget _body(Tokens t) => Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
+      const TDivider(vertical: true),
+      Expanded(
+        child: widget.controller.workspace == null
+            ? Center(child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim))
+            : ShellScope(
+                keys: _mainKeys,
+                child: ColoredBox(
+                  color: t.bg,
+                  child: KeyedSubtree(
+                    key: ValueKey(widget.nav.current),
+                    child: widget.main(context, widget.nav.current),
+                  ),
+                ),
+              ),
+      ),
+    ],
+  );
 }
 
 /// A placeholder main area: the target's title.
@@ -156,6 +202,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     ProjectTarget(:final project) => project,
     MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
     IssueTarget(:final issue) => issue,
+    DocTarget(:final path) => path,
   };
   return Padding(
     padding: const EdgeInsets.all(Tokens.s6),
