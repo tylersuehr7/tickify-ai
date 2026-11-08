@@ -46,7 +46,7 @@ class ProblemsView extends StatelessWidget {
           ),
         );
         for (final p in ps) {
-          rows.add(_ProblemRow(p));
+          rows.add(_ProblemRow(p, onFix: ws.info.writable && p.fix != null ? () => controller.apply(p.fix!) : null));
         }
       }
       final count = {for (final s in Severity.values) s: problems?.where((p) => p.severity == s).length ?? 0};
@@ -115,8 +115,9 @@ class _FileHeader extends StatelessWidget {
 }
 
 class _ProblemRow extends StatelessWidget {
-  const _ProblemRow(this.p);
+  const _ProblemRow(this.p, {this.onFix});
   final Problem p;
+  final VoidCallback? onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -139,8 +140,7 @@ class _ProblemRow extends StatelessWidget {
           Expanded(child: TText(p.message, maxLines: null)),
           if (p.fix != null) ...[
             const SizedBox(width: Tokens.s3),
-            // Applying fixes is M5 (PRD LT-3); until then the button says a fix exists.
-            const TButton('Fix', kind: ButtonKind.secondary, shortcut: 'M5'),
+            TButton('Fix', kind: ButtonKind.secondary, onPressed: onFix),
           ],
         ],
       ),

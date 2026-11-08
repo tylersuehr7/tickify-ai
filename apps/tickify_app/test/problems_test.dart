@@ -66,7 +66,9 @@ void main() {
     return nav;
   }
 
-  testWidgets('the Problems view lists lint results by file; fix buttons are there but disabled', (tester) async {
+  testWidgets('the Problems view lists lint results by file; fixable problems have an enabled Fix button (TAI-058)', (
+    tester,
+  ) async {
     // vault-v1 lints clean: break two files (an unknown status has no fix; a wrong H1 has one).
     for (final (id, from, to) in [
       ('ORB-007', 'status: Todo', 'status: Doing'),
@@ -86,7 +88,7 @@ void main() {
     final row = find.byKey(ValueKey('problem-${fixable.path}-${fixable.code}-${fixable.line}'));
     await tester.ensureVisible(row);
     final fix = find.descendant(of: row, matching: find.byType(TButton));
-    expect(tester.widget<TButton>(fix).onPressed, isNull);
+    expect(tester.widget<TButton>(fix).onPressed, isNotNull);
     final unfixable = problems.where((p) => p.fix == null).firstOrNull;
     if (unfixable != null) {
       final r = find.byKey(ValueKey('problem-${unfixable.path}-${unfixable.code}-${unfixable.line}'));

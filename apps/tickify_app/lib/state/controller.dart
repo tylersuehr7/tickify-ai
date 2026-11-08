@@ -111,7 +111,7 @@ class WorkspaceController extends ChangeNotifier {
     _lintTimer = Timer(delay, () async {
       final seq = ++_lintSeq;
       final cache = cachePathFor(r, baseDir: supportDir);
-      final now = DateTime.now();
+      final now = clock.now();
       try {
         final result = await _lintInIsolate(r, cache, now);
         if (seq == _lintSeq && root == r) {

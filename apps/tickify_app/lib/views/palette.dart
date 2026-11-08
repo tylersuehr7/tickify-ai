@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import '../state/search.dart';
@@ -323,37 +322,24 @@ List<PaletteItem> Function(String) paletteCommands(
         detail: issue.title,
         id: 'open-issue',
       ),
-      PaletteItem(
-        'Commands',
-        'Copy ID ${issue.id}',
-        () => Clipboard.setData(ClipboardData(text: issue.id)),
-        id: 'copy-id',
-      ),
-      PaletteItem(
-        'Commands',
-        'Copy file path of ${issue.id}',
-        () => Clipboard.setData(ClipboardData(text: abs(issue.path))),
-        id: 'copy-path',
-      ),
+      PaletteItem('Commands', 'Copy ID ${issue.id}', () => copyText(issue.id), id: 'copy-id'),
+      PaletteItem('Commands', 'Copy file path of ${issue.id}', () => copyText(abs(issue.path)), id: 'copy-path'),
       if (move != null)
         PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
-      PaletteItem(
-        'Commands',
-        'Reveal ${issue.id} in Finder',
-        () => Process.run('open', ['-R', abs(issue.path)]),
-        id: 'reveal',
-      ),
-      PaletteItem(
-        'Commands',
-        'Open ${issue.id} in Obsidian',
-        () => Process.run('open', ['obsidian://open?path=${Uri.encodeComponent(abs(issue.path))}']),
-        id: 'obsidian',
-      ),
+      PaletteItem('Commands', 'Reveal ${issue.id} in Finder', () => revealInFinder(abs(issue.path)), id: 'reveal'),
+      PaletteItem('Commands', 'Open ${issue.id} in Obsidian', () => openInObsidian(abs(issue.path)), id: 'obsidian'),
     ],
     PaletteItem('Commands', 'Search…', openSearch, detail: '/', id: 'search'),
     PaletteItem('Commands', 'Go back', nav.back, detail: 'esc', id: 'back'),
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
+    PaletteItem(
+      'Commands',
+      'Install Command Line Tool',
+      () => c.notice.value = Notice(describeInstall(installCli(bundled: bundledCli()))),
+      detail: 'tickify on the PATH',
+      id: 'install-cli',
+    ),
   ];
   final places = <PaletteItem>[
     for (final team in ws.teams.values)

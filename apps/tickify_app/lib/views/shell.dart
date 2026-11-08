@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import '../ui/tokens.dart';
@@ -201,6 +203,21 @@ class _ShellState extends State<Shell> {
       }
     }
     final label = k == LogicalKeyboardKey.keyP && HardwareKeyboard.instance.isShiftPressed ? 'Shift+P' : k.keyLabel;
+    if (k == LogicalKeyboardKey.keyO && !meta ||
+        (meta && HardwareKeyboard.instance.isShiftPressed && k == LogicalKeyboardKey.keyC)) {
+      final id = _targetIssue, ws = widget.controller.workspace, root = widget.controller.root;
+      final i = id == null ? null : ws?.issue(id);
+      if (i != null && root != null) {
+        if (k == LogicalKeyboardKey.keyO) {
+          unawaited(openInObsidian(p.join(root, i.path)));
+          widget.controller.notice.value = Notice('Opened ${i.id} in Obsidian');
+        } else {
+          unawaited(copyText(i.id));
+          widget.controller.notice.value = Notice('Copied ${i.id}');
+        }
+        return KeyEventResult.handled;
+      }
+    }
     if (!meta && k == LogicalKeyboardKey.keyC && widget.controller.workspace != null) {
       final info = widget.controller.workspace!.info;
       if (!info.writable) {
