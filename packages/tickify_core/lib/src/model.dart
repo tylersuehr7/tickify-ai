@@ -30,6 +30,9 @@ final class WorkspaceInfo {
 /// The project statuses a team has when its README names none (F-5 `project_statuses`).
 const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
 
+/// The milestone statuses a team has when its README names none (F-5 `milestone_statuses`, F-27).
+const defaultMilestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
+
 /// A team (F-5): a top-level folder whose README has `type: team`.
 final class Team {
   /// Creates a team.
@@ -48,6 +51,7 @@ final class Team {
     required this.readme,
     this.projectStatuses = defaultProjectStatuses,
     this.projectLabels = const [],
+    this.milestoneStatuses = defaultMilestoneStatuses,
     this.issueTemplate,
   });
 
@@ -95,6 +99,9 @@ final class Team {
 
   /// Labels its projects can carry (`project_labels`), apart from its issues' [labels].
   final List<String> projectLabels;
+
+  /// Its milestones' workflow, in order (`milestone_statuses`; [defaultMilestoneStatuses] when the README has none).
+  final List<String> milestoneStatuses;
 
   /// `Templates/Issue.md`: the template of its Triage issues and of each new project's issues, if it has one.
   final IssueTemplate? issueTemplate;
@@ -170,7 +177,7 @@ final class Milestone {
   /// `M<n> Name`.
   final String title;
 
-  /// `Planned`, `In Progress`, `In Review` or `Done`.
+  /// One of the team's milestone statuses (`Planned`, `In Progress`, `In Review`, `Done` by default).
   final String? status;
 
   /// The note.

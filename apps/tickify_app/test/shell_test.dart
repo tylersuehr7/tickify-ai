@@ -23,7 +23,7 @@ void main() {
     Directory(support).deleteSync(recursive: true);
   });
 
-  test('sidebar rows: the workspace, then Triage, Projects and Resources for each team, with counts', () async {
+  test('sidebar rows: the workspace, then Triage, Issues, Projects and Resources for each team, with counts', () async {
     await c.open(ws);
     final rows = sidebarEntries(c.workspace!)
         .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
@@ -34,10 +34,12 @@ void main() {
       '  Settings',
       'Harbor',
       '  Triage (0)',
+      '  Issues (8)',
       '  Projects (1)',
       '  Resources (0)',
       'Orbit',
       '  Triage (2)',
+      '  Issues (17)',
       '  Projects (2)',
       '  Resources (1)',
     ]);
@@ -57,8 +59,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Needs attention, Problems, Settings, Harbor's Triage (headers skipped), Projects.
-    for (var k = 0; k < 5; k++) {
+    // Row 0 is the workspace; J → Needs attention, Problems, Settings, Harbor's Triage (headers skipped), Issues,
+    // Projects.
+    for (var k = 0; k < 6; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

@@ -62,4 +62,50 @@ void main() {
     }
     expect(prompt, contains('tickify next --project ${p.id} --milestone M1 --claim --workspace "$root"'));
   });
+
+  group('write with AI', () {
+    test('an issue draft asks for each prose section and for criteria via the CLI, keeping the format', () {
+      final i = ws.issue('ORB-007')!;
+      final prompt = issueDraftPrompt(ws, i, root: root);
+      expect(prompt, startsWith('Write up issue ORB-007 "Lint"'));
+      expect(prompt, contains('File: $root/${i.path}'));
+      for (final s in ['Why', 'Scope', 'Notes']) {
+        expect(prompt, contains('`## $s`:'), reason: s);
+      }
+      expect(prompt, isNot(contains('`## Acceptance criteria`')));
+      expect(prompt, isNot(contains('`## Log`')));
+      expect(prompt, contains('tickify add-criterion ORB-007 "<criterion>" --workspace "$root"'));
+      expect(prompt, contains('Every LT-2 rule reports a coded problem.')); // kept, not duplicated
+      expect(prompt, contains('Keep the frontmatter'));
+      expect(prompt, contains('Don\'t start the work'));
+      // Neighbours in its milestone, so it doesn't overlap them.
+      final other = ws.index.workOrder(ws.project('P-ORB-001')!, milestone: i.milestone).firstWhere((x) => x != i);
+      expect(prompt, contains('- ${other.id} ${other.title} (${other.status})'));
+      expect(prompt, contains('tickify lint --workspace "$root"'));
+    });
+
+    test('a project draft writes its README under its headings, from its documents, milestones and issues', () {
+      final p = ws.project('P-ORB-001')!;
+      final prompt = projectDraftPrompt(ws, p, root: root);
+      expect(prompt, startsWith('Write the overview of project P-ORB-001 "${p.title}"'));
+      expect(prompt, contains('File: $root/${p.readme.path}'));
+      for (final m in p.milestones.values) {
+        expect(prompt, contains('- ${m.title} ('), reason: m.id);
+      }
+      expect(prompt, contains('Don\'t create milestones or issues'));
+    });
+
+    test('a milestone draft writes Goal, Exit criteria and Out of scope, and leaves the embed alone', () {
+      final p = ws.project('P-ORB-001')!, m = p.milestones['M1']!;
+      final prompt = milestoneDraftPrompt(ws, p, m, root: root);
+      expect(prompt, startsWith('Write up milestone ${m.title}'));
+      expect(prompt, contains('`## Goal`'));
+      expect(prompt, contains('`## Exit criteria`'));
+      expect(prompt, contains('Leave `## Issues`'));
+      for (final i in ws.index.workOrder(p, milestone: 'M1')) {
+        expect(prompt, contains('- ${i.id} ${i.title} (${i.status})'), reason: i.id);
+      }
+      expect(prompt, contains('M0')); // the other milestone, not to overlap
+    });
+  });
 }

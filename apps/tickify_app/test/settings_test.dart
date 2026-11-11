@@ -296,26 +296,27 @@ void main() {
   });
 
   group('about', () {
-    testWidgets('shows the version (a development build in tests), the format and the workspace', (tester) async {
+    testWidgets('shows the version and build from pubspec.yaml, the format and the workspace', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await openSettings(tester);
-      expect(find.text('Development build'), findsOneWidget);
+      await tester.pump();
+      final own = parsePubspecVersion(File('pubspec.yaml').readAsStringSync())!;
+      final about = find.byKey(const ValueKey('section-About'));
+      Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
+      expect(find.descendant(of: about, matching: find.text(own.version)), findsOneWidget);
+      expect(find.descendant(of: row('Version'), matching: find.text(own.version)), findsOneWidget);
+      expect(find.descendant(of: row('Build'), matching: find.text(own.build)), findsOneWidget);
       expect(find.text(c.root!), findsWidgets);
       expect(find.text('Install Command Line Tool'), findsOneWidget);
     });
 
-    test('the version and build come from the app bundle\'s Info.plist', () {
-      final app = temp();
-      Directory('$app/Contents/MacOS').createSync(recursive: true);
-      File('$app/Contents/Info.plist').writeAsStringSync('''
-<plist><dict>
-  <key>CFBundleShortVersionString</key>
-  <string>1.2.3</string>
-  <key>CFBundleVersion</key>
-  <string>42</string>
-</dict></plist>''');
-      expect(appVersion('$app/Contents/MacOS/tickify_app'), (version: '1.2.3', build: '42'));
-      expect(appVersion('${temp()}/MacOS/x'), isNull);
+    test('the version and build come from pubspec.yaml', () {
+      expect(parsePubspecVersion('name: x\nversion: 1.2.3+42\n'), (version: '1.2.3', build: '42'));
+      expect(parsePubspecVersion('version: "2.0.0"\n'), (version: '2.0.0', build: ''));
+      expect(parsePubspecVersion('name: x\n'), isNull);
+      // The bundled one is this package's own.
+      final own = parsePubspecVersion(File('pubspec.yaml').readAsStringSync())!;
+      expect(own.version, isNotEmpty);
     });
   });
 
@@ -326,14 +327,14 @@ void main() {
       return dir;
     }
 
-    testWidgets('a plain folder offers "Make TickifyAI workspace"; doing it writes README.md and asks for a team', (
+    testWidgets('a plain folder offers "Make it a workspace"; doing it writes README.md and asks for a team', (
       tester,
     ) async {
       final dir = plainFolder();
       final (:c, :nav, :ws, :settings) = await boot(tester, workspace: dir);
       expect(c.workspace!.info.writable, isFalse);
-      expect(find.byKey(const ValueKey('banner-init')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('home-init')));
+      expect(find.byKey(const ValueKey('start')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('banner-init')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('init-workspace')), findsOneWidget);
       final title = find.descendant(of: find.byKey(const ValueKey('init-title')), matching: find.byType(EditableText));
@@ -348,6 +349,7 @@ void main() {
       );
       expect(File('$dir/Ideas.md').readAsStringSync(), '# Ideas\n'); // untouched
       expect(find.byKey(const ValueKey('banner-init')), findsNothing);
+      expect(find.byKey(const ValueKey('start')), findsNothing, reason: 'a workspace: the shell');
       // The next step, making a team, is open (checked above).
       await tester.pump(const Duration(seconds: 5));
     });

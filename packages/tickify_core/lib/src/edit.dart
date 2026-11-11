@@ -123,6 +123,23 @@ final class AddCriterion extends Edit {
   final String text;
 }
 
+/// Replaces the prose of section `## [section]` of [issue] with [text] (F-22): Why, Scope, Out of scope, Notes… The
+/// rest of the file stays byte for byte. Criteria sections and the Log are refused (they have their own edits), as is
+/// text holding a `#` or `##` heading (it would split the section).
+final class SetSection extends Edit {
+  /// Creates the edit.
+  const SetSection(this.issue, this.section, this.text);
+
+  /// Issue ID.
+  final String issue;
+
+  /// The section's name, e.g. `Why`.
+  final String section;
+
+  /// The new Markdown, with `\n` line endings; surrounding blank lines are dropped.
+  final String text;
+}
+
 /// Appends a Log line authored by the actor (F-24).
 final class AppendLog extends Edit {
   /// Creates the edit.
@@ -296,9 +313,6 @@ String noteBodyText(Note n) {
   return text.split('\n').skip(end + 1).join('\n');
 }
 
-/// The statuses a milestone can have (F-27).
-const milestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
-
 /// Sets `status`, `target_date` or `labels` of [project] (F-7), in its README. A `target_date` of null clears it.
 /// Everything else about a project is set when it is created.
 final class SetProjectProperty extends Edit {
@@ -329,7 +343,7 @@ final class SetMilestoneProperty extends Edit {
   /// `status` or `target_date`.
   final String key;
 
-  /// A milestone status, a `YYYY-MM-DD` date, or null for `target_date`.
+  /// One of the team's milestone statuses, a `YYYY-MM-DD` date, or null for `target_date`.
   final Object? value;
 }
 
@@ -337,7 +351,7 @@ final class SetMilestoneProperty extends Edit {
 /// sections and the issues embed.
 final class CreateMilestone extends Edit {
   /// Creates the edit.
-  const CreateMilestone(this.project, this.name, {this.status = 'Planned', this.targetDate});
+  const CreateMilestone(this.project, this.name, {this.status, this.targetDate});
 
   /// Project ID.
   final String project;
@@ -345,8 +359,8 @@ final class CreateMilestone extends Edit {
   /// The name after `M<n>`.
   final String name;
 
-  /// One of [milestoneStatuses].
-  final String status;
+  /// One of the team's milestone statuses; the first of them when null.
+  final String? status;
 
   /// `YYYY-MM-DD`, if any.
   final String? targetDate;
@@ -373,9 +387,10 @@ final class RenameMilestone extends Edit {
 /// reorder them, not rename or remove them.
 const builtinStatuses = defaultTeamStatuses;
 
-/// Sets a team's `statuses` or `labels` (F-5) to [values], in that order. [renames] maps an old value to its new name:
-/// every issue of the team that has it is changed too. A status that is dropped must be unused; a label that is
-/// dropped is removed from the issues that have it. Built-in statuses ([builtinStatuses]) stay.
+/// Sets one of a team's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels` or
+/// `milestone_statuses`, to [values], in that order. [renames] maps an old value to its new name: every issue,
+/// project or milestone of the team that has it is changed too. A status that is dropped must be unused; a label that
+/// is dropped is removed from what has it. Built-in issue statuses ([builtinStatuses]) stay.
 final class SetTeamList extends Edit {
   /// Creates the edit.
   const SetTeamList(this.team, this.key, this.values, {this.renames = const {}});
@@ -383,7 +398,7 @@ final class SetTeamList extends Edit {
   /// Team key.
   final String team;
 
-  /// `statuses` or `labels`.
+  /// `statuses`, `labels`, `project_statuses`, `project_labels` or `milestone_statuses`.
   final String key;
 
   /// The new list.
@@ -705,6 +720,8 @@ class _Planner {
           issue,
           (i, n) => addCriterion(n, text, section: i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria'),
         );
+      case SetSection(:final issue, :final section, :final text):
+        return _onIssue(issue, (i, n) => setSectionText(n, section, text));
       case AppendLog(:final issue, :final text):
         return _onIssue(issue, (i, n) => appendLog(n, '- ${clock.today()}${_author(i)}: $text'));
       case ClaimIssue(:final issue):
@@ -1101,7 +1118,7 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final m = p.milestones[e.milestone];
     if (m == null) return _problem('not-found', 'no milestone ${e.milestone} in ${p.id}', '');
-    final bad = _checkNoteValue(m.note.path, e.key, e.value, milestoneStatuses, 'milestone');
+    final bad = _checkNoteValue(m.note.path, e.key, e.value, ws.team(p.teamKey)!.milestoneStatuses, 'milestone');
     return bad ?? _setNoteField(m.note.path, e.key, e.value, _milestoneOrder);
   }
 
@@ -1112,12 +1129,10 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', '');
-    if (!milestoneStatuses.contains(e.status)) {
-      return _problem(
-        'status-unknown',
-        '"${e.status}" is not a milestone status (${milestoneStatuses.join(', ')})',
-        '',
-      );
+    final statuses = ws.team(p.teamKey)!.milestoneStatuses;
+    final status = e.status ?? (statuses.isEmpty ? 'Planned' : statuses.first);
+    if (!statuses.contains(status)) {
+      return _problem('status-unknown', '"$status" is not a milestone status (${statuses.join(', ')})', '');
     }
     final target = e.targetDate;
     if (target != null && !_isoDate.hasMatch(target)) {
@@ -1141,7 +1156,7 @@ class _Planner {
       '---',
       'id: $id',
       'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
-      'status: ${e.status}',
+      'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'updated: ${clock.today()}',
       '---',
@@ -1201,7 +1216,8 @@ class _Planner {
 
   static const _teamOrder = [
     'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
-    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'members', 'agents', 'updated',
+    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'members', 'agents', //
+    'updated',
   ];
 
   Problem? _setTeamList(SetTeamList e) {
@@ -1210,11 +1226,12 @@ class _Planner {
     final team = ws.team(e.team);
     if (team == null) return _problem('not-found', 'no team ${e.team}', '');
     final path = team.readme.path;
-    const keys = ['statuses', 'labels', 'project_statuses', 'project_labels'];
+    const keys = ['statuses', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses'];
     if (!keys.contains(e.key)) return _problem('not-settable', '${e.key} is not set by this edit', path);
     final isStatus = e.key.endsWith('statuses');
     final forProjects = e.key.startsWith('project_');
-    final what = '${forProjects ? 'project ' : ''}${isStatus ? 'status' : 'label'}';
+    final forMilestones = e.key.startsWith('milestone_');
+    final what = '${forProjects ? 'project ' : (forMilestones ? 'milestone ' : '')}${isStatus ? 'status' : 'label'}';
     final values = [for (final v in e.values) v.replaceAll(RegExp(r'\s+'), ' ').trim()];
     if (values.any((v) => v.isEmpty)) return _problem('value-empty', 'a $what needs a name', path);
     final seen = <String>{};
@@ -1226,6 +1243,7 @@ class _Planner {
       'statuses' => team.statuses,
       'labels' => team.labels,
       'project_statuses' => team.projectStatuses,
+      'milestone_statuses' => team.milestoneStatuses,
       _ => team.projectLabels,
     };
     for (final MapEntry(key: from, value: to) in e.renames.entries) {
@@ -1238,6 +1256,7 @@ class _Planner {
         if (!kept.contains(v)) v,
     ];
     if (forProjects) return _setProjectList(e, team, values, dropped, path, isStatus);
+    if (forMilestones) return _setMilestoneStatuses(e, team, values, dropped, path);
     final issues = ws.issues.values.where((i) => i.teamKey == team.key).toList();
     if (isStatus) {
       for (final b in builtinStatuses.where(old.contains)) {
@@ -1337,6 +1356,29 @@ class _Planner {
             if (!dropped.contains(l)) e.renames[l] ?? l,
         ], _projectOrder);
       }
+      if (problem != null) return problem;
+    }
+    return _setNoteField(path, e.key, values, _teamOrder);
+  }
+
+  /// [SetTeamList] for `milestone_statuses`: the milestones of the team's projects follow renames; a dropped status
+  /// must be unused.
+  Problem? _setMilestoneStatuses(SetTeamList e, Team team, List<String> values, List<String> dropped, String path) {
+    final milestones = [for (final p in ws.projects.values.where((p) => p.teamKey == team.key)) ...p.milestones.values];
+    for (final d in dropped) {
+      final n = milestones.where((m) => m.status == d).length;
+      if (n > 0) {
+        return _problem(
+          'status-in-use',
+          '$n milestone${n == 1 ? ' is' : 's are'} "$d": move ${n == 1 ? 'it' : 'them'} first',
+          path,
+        );
+      }
+    }
+    for (final m in milestones) {
+      final to = e.renames[m.status];
+      if (to == null) continue;
+      final problem = _setNoteField(m.note.path, 'status', to, _milestoneOrder);
       if (problem != null) return problem;
     }
     return _setNoteField(path, e.key, values, _teamOrder);
@@ -1527,6 +1569,7 @@ class _Planner {
       ..._yamlList('labels', e.labels),
       ..._yamlList('project_statuses', defaultProjectStatuses),
       ..._yamlList('project_labels', const []),
+      ..._yamlList('milestone_statuses', defaultMilestoneStatuses),
       ..._yamlList('members', members),
       ..._yamlList('agents', e.agents),
       'updated: ${clock.today()}',

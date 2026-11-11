@@ -1,0 +1,9 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "SetSection",
+    "issue": "ORB-007",
+    "section": "Why",
+    "text": "Notes drift when Obsidian or an agent writes them.\n\nLint finds the drift before it breaks a reader.\n"
+  }
+}

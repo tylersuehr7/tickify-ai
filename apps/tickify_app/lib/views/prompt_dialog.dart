@@ -6,13 +6,18 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
+import '../state/prompts.dart';
 import 'authoring_dialogs.dart';
 import 'shell_scope.dart';
 
-/// "AI prompt": a pill with a sparkle that builds a prompt (on tap, from the files as they are now) and shows it.
+/// "AI prompt" / "Write with AI": a pill with a sparkle that builds a prompt (on tap, from the files as they are now)
+/// and shows it. A [PromptKind.draft] button is the quieter outline of the two.
 class AiPromptButton extends StatefulWidget {
   /// Creates the button; [title] names what the prompt is for, [build] makes it.
-  const AiPromptButton({super.key, required this.title, required this.build});
+  const AiPromptButton({super.key, required this.title, required this.build, this.kind = PromptKind.work});
+
+  /// Work the item, or write its content.
+  final PromptKind kind;
 
   /// "ORB-007 Frontmatter writer".
   final String title;
@@ -30,30 +35,34 @@ class _AiPromptButtonState extends State<AiPromptButton> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    final draft = widget.kind == PromptKind.draft;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
-        key: const ValueKey('ai-prompt'),
+        key: ValueKey(draft ? 'write-with-ai' : 'ai-prompt'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => ShellCommands.of(context)?.showPrompt(widget.title, widget.build()),
+        onTap: () => ShellCommands.of(context)?.showPrompt(widget.title, widget.build(), kind: widget.kind),
         child: AnimatedContainer(
           duration: TickityThemeTokens.quick,
           height: 28,
           padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3 + 2),
           decoration: BoxDecoration(
-            color: t.accent.withValues(alpha: _hover ? .2 : .12),
+            color: t.accent.withValues(alpha: _hover ? (draft ? .1 : .2) : (draft ? 0 : .12)),
             border: Border.all(color: t.accent.withValues(alpha: .35)),
             borderRadius: BorderRadius.circular(99),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox.square(dimension: 13, child: CustomPaint(painter: SparklePainter(t.accent))),
+              if (draft)
+                SizedBox.square(dimension: 13, child: CustomPaint(painter: PenPainter(t.accent)))
+              else
+                SizedBox.square(dimension: 13, child: CustomPaint(painter: SparklePainter(t.accent))),
               const SizedBox(width: TickityThemeTokens.s2 + 1),
               Text(
-                'AI prompt',
+                draft ? 'Write with AI' : 'AI prompt',
                 style: t.small.copyWith(fontSize: 12, color: t.accent, fontWeight: FontWeight.w600),
               ),
             ],
@@ -62,6 +71,53 @@ class _AiPromptButtonState extends State<AiPromptButton> {
       ),
     );
   }
+}
+
+/// A pen nib writing, with a spark: "Write with AI".
+class PenPainter extends CustomPainter {
+  /// Creates the painter.
+  PenPainter(this.color);
+
+  /// Stroke and fill color.
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    // A pencil at 45°, tip at the bottom left.
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .14, w * .86)
+        ..lineTo(w * .2, w * .62)
+        ..lineTo(w * .64, w * .18)
+        ..lineTo(w * .82, w * .36)
+        ..lineTo(w * .38, w * .8)
+        ..close(),
+      stroke,
+    );
+    canvas.drawLine(Offset(w * .54, w * .28), Offset(w * .72, w * .46), stroke);
+    // The spark.
+    final r = w * .14, at = Offset(w * .86, w * .12);
+    canvas.drawPath(
+      Path()
+        ..moveTo(at.dx, at.dy - r)
+        ..quadraticBezierTo(at.dx, at.dy, at.dx + r, at.dy)
+        ..quadraticBezierTo(at.dx, at.dy, at.dx, at.dy + r)
+        ..quadraticBezierTo(at.dx, at.dy, at.dx - r, at.dy)
+        ..quadraticBezierTo(at.dx, at.dy, at.dx, at.dy - r)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(PenPainter old) => old.color != color;
 }
 
 /// A sparkle: a four-point star with a small one beside it.
@@ -103,7 +159,11 @@ class PromptDialog extends StatelessWidget {
     required this.title,
     required this.text,
     required this.onClose,
+    this.kind = PromptKind.work,
   });
+
+  /// Work the item, or write its content.
+  final PromptKind kind;
 
   /// App state (for the "Copied" notice).
   final WorkspaceController controller;
@@ -128,7 +188,7 @@ class PromptDialog extends StatelessWidget {
     final t = TickifyTheme.of(context);
     final words = RegExp(r'\S+').allMatches(text).length;
     return DialogFrame(
-      title: 'AI prompt · $title',
+      title: '${kind == PromptKind.draft ? 'Write with AI' : 'AI prompt'} · $title',
       width: 720,
       onClose: onClose,
       onSubmit: _copy,
@@ -136,8 +196,11 @@ class PromptDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Everything an agent needs to work it: what it is, what it references (with paths it can open), and the '
-            'tickify workflow to follow.',
+            kind == PromptKind.draft
+                ? 'Asks an agent to draft this file\'s content from what it references (with paths it can open), '
+                      'without starting the work. Paste it into your agent, then review the draft here.'
+                : 'Everything an agent needs to work it: what it is, what it references (with paths it can open), and '
+                      'the tickify workflow to follow.',
             style: t.dim,
           ),
           const SizedBox(height: TickityThemeTokens.s4),

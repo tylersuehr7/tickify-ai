@@ -194,3 +194,274 @@ String milestonePrompt(Workspace ws, Project project, Milestone m, {String? root
     ..writeln('4. Blocked on a decision? Log the question, set `waiting_on`, and move to the next issue.');
   return out.toString().trim();
 }
+
+/// What a prompt asks of the agent: to work the item, or to write its content.
+enum PromptKind {
+  /// Do the work ("AI prompt").
+  work,
+
+  /// Draft the item's own text ("Write with AI").
+  draft,
+}
+
+/// The text of section `## [name]` of [n] (to the next `##`), trimmed; empty when there is none.
+String _section(Note n, String name) {
+  final s = n.sections.where((x) => x.name == name).firstOrNull;
+  if (s == null) return '';
+  final lines = n.text.replaceAll('\r\n', '\n').split('\n');
+  final next = n.sections.where((x) => x.line > s.line).firstOrNull?.line ?? lines.length;
+  return lines.sublist(s.line + 1, next).join('\n').trim();
+}
+
+/// What a well-written section of each common name holds.
+const _sectionGuide = {
+  'Why': 'the problem, who has it and what it costs them, and why it matters now (2-4 sentences)',
+  'Scope': 'a short list of what is in: the behaviour to build, concretely',
+  'Out of scope': 'what a reader might assume is included but is not, so nobody builds it',
+  'Notes': 'constraints, edge cases, prior decisions and pointers a builder needs (or leave it empty)',
+  'Goal': 'the outcome when this is done, for the user, in 2-3 sentences',
+  'Summary': 'leave it empty: it is written when the milestone ends',
+};
+
+String _guide(String heading) => _sectionGuide[heading] ?? 'what the heading asks for, briefly and concretely';
+
+/// The draft rules every "Write with AI" prompt ends with.
+String _draftRules(String? root) {
+  final ws = root == null ? '' : ' --workspace "$root"';
+  return '''
+## Rules
+- Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, FORMAT.md).
+- Keep every `##` heading; write under them. Keep text that is already good; improve the rest.
+- Be concrete and brief. Use the project's own words and terms; no filler, no marketing.
+- Don't start the work, and don't change status, priority, labels, dates or claims.
+- Unsure about something? Write your best draft and list your open questions at the end of your reply, not in the file.
+- Finish with `tickify lint$ws`: it must report no problems.''';
+}
+
+/// "Write with AI" for issue [i]: a prompt for an agent to draft its Why, Scope… and acceptance criteria from what it
+/// references (project, milestone, epic, neighbours), in its file.
+String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
+  final team = ws.team(i.teamKey);
+  final project = i.projectId == null ? null : ws.project(i.projectId!);
+  final milestone = project?.milestones[i.milestone];
+  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
+  final n = i.note;
+  final where = project == null ? '${team?.name ?? i.teamKey} Triage' : '${project.id} ${project.title}';
+  final wsArg = root == null ? '' : ' --workspace "$root"';
+  final prose = [
+    for (final s in n.sections)
+      if (!const {'Acceptance criteria', 'Exit criteria', 'Log', 'Issues'}.contains(s.name)) s.name,
+  ];
+  final body = noteBody(n).replaceAll(RegExp(r'\n## (Acceptance|Exit) criteria\n[\s\S]*?(?=\n## |$)'), '').trim();
+  final hasText = [for (final s in prose) _section(n, s)].any((t) => t.isNotEmpty);
+  final siblings = project == null
+      ? <Issue>[]
+      : [
+          for (final x in ws.index.workOrder(project, milestone: i.milestone))
+            if (x.id != i.id) x,
+        ];
+  final out = StringBuffer()
+    ..writeln('Write up issue ${i.id} "${i.title}" in $where, tracked in a TickifyAI workspace (an Obsidian vault of')
+    ..writeln('Markdown files${root == null ? '' : ' at $root'}). Draft its content in its file so that an engineer or')
+    ..writeln('an agent can pick it up cold: why it matters, what is in and out, and how we will know it is done.')
+    ..writeln()
+    ..writeln('## The issue')
+    ..writeln('File: ${_abs(root, i.path)}')
+    ..writeln(
+      [
+        'Status: ${i.status}',
+        'Priority: ${_priorities[i.priority.clamp(0, 4)]}',
+        if (milestone != null) 'Milestone: ${milestone.title}',
+        if (i.labels.isNotEmpty) 'Labels: ${i.labels.join(', ')}',
+        if (parent != null) 'Epic: ${parent.id} ${parent.title}',
+      ].join(' · '),
+    )
+    ..writeln()
+    ..writeln(hasText ? 'What it says now:' : 'It has only its title so far.');
+  if (hasText) out.writeln(body);
+  final context = <String>[
+    if (project != null) '- Project overview (the requirements): ${_abs(root, project.readme.path)}',
+    if (milestone != null) '- Milestone ${milestone.title}: ${_abs(root, milestone.note.path)}',
+    if (parent != null) '- Epic ${parent.id} ${parent.title}: ${_abs(root, parent.path)}',
+    ..._linked(ws, n, root, skip: {i.path, ?project?.readme.path, ?milestone?.note.path, ?parent?.path}),
+  ];
+  if (context.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln('## Read first (context: don\'t edit these)')
+      ..writeln(context.join('\n'));
+  }
+  if (siblings.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln(
+        '## Its neighbours${milestone == null ? ' in the project' : ' in ${milestone.title}'} (don\'t overlap them)',
+      );
+    for (final x in siblings.take(20)) {
+      out.writeln('- ${x.id} ${x.title} (${x.status})');
+    }
+  }
+  out
+    ..writeln()
+    ..writeln('## What to write')
+    ..writeln('Edit ${_abs(root, i.path)} in place:');
+  for (final s in prose) {
+    out.writeln('- `## $s`: ${_guide(s)}.');
+  }
+  final criteria = n.criteria;
+  out
+    ..writeln('- Acceptance criteria: 3-7, each one observable, testable outcome (not a task), added one by one with')
+    ..writeln('  `tickify add-criterion ${i.id} "<criterion>"$wsArg`.');
+  if (criteria.isNotEmpty) {
+    out.writeln('  It has these already; keep them and add only what is missing:');
+    for (final c in criteria) {
+      out.writeln('  - ${c.text.trim()}');
+    }
+  }
+  out
+    ..writeln()
+    ..write(_draftRules(root));
+  return out.toString().trim();
+}
+
+/// "Write with AI" for project [p]: a prompt for an agent to draft its overview (the README: the requirements) from
+/// its documents, milestones and issues.
+String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
+  final team = ws.team(p.teamKey);
+  final n = p.readme;
+  final headings = [for (final s in n.sections) s.name];
+  final body = noteBody(n).trim();
+  final docs = [
+    for (final d in ws.notes.values)
+      if (d.kind == NoteKind.document && d.path.startsWith('${p.folder}/Resources/')) d,
+  ]..sort((a, b) => a.path.compareTo(b.path));
+  final issues = ws.index.workOrder(p);
+  final hasText = body.replaceAll(RegExp(r'^#+ .*$', multiLine: true), '').trim().isNotEmpty;
+  final out = StringBuffer()
+    ..writeln('Write the overview of project ${p.id} "${p.title}" (team ${team?.name ?? p.teamKey}), tracked in a')
+    ..writeln(
+      'TickifyAI workspace (an Obsidian vault of Markdown files${root == null ? '' : ' at $root'}). The overview is',
+    )
+    ..writeln('the project\'s README: its requirements, what everyone reads before working on it.')
+    ..writeln()
+    ..writeln('## The project')
+    ..writeln('File: ${_abs(root, n.path)}')
+    ..writeln(
+      [
+        'Status: ${p.status ?? '—'}',
+        if (p.targetDate != null) 'Target: ${p.targetDate}',
+        if (p.labels.isNotEmpty) 'Labels: ${p.labels.join(', ')}',
+      ].join(' · '),
+    )
+    ..writeln()
+    ..writeln(hasText ? 'What it says now:' : 'It has only its template headings so far.');
+  if (hasText) out.writeln(_excerpt(body, max: 4000));
+  final context = <String>[
+    if (team != null) '- Team README (workflow, conventions): ${_abs(root, team.readme.path)}',
+    for (final d in docs) '- ${d.h1 ?? d.path.split('/').last}: ${_abs(root, d.path)}',
+  ];
+  if (context.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln('## Read first (context: don\'t edit these)')
+      ..writeln(context.join('\n'));
+  }
+  if (p.milestones.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln('## Milestones');
+    for (final m in p.milestones.values.toList()..sort((a, b) => a.number.compareTo(b.number))) {
+      out.writeln('- ${m.title} (${m.status ?? '—'}): ${_abs(root, m.note.path)}');
+    }
+  }
+  if (issues.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln('## Issues so far (${issues.length})');
+    for (final i in issues.take(25)) {
+      out.writeln('- ${i.id} ${i.title} (${i.status})');
+    }
+    if (issues.length > 25) out.writeln('- …and ${issues.length - 25} more');
+  }
+  out
+    ..writeln()
+    ..writeln('## What to write')
+    ..writeln('Edit the body of ${_abs(root, n.path)} in place, under its headings:');
+  if (headings.isEmpty) {
+    out.writeln(
+      '- It has none: use `## Problem`, `## Users`, `## Goals and success metrics`, `## Requirements`, '
+      '`## Non-goals`, `## Risks and open questions`.',
+    );
+  }
+  for (final h in headings) {
+    out.writeln('- `## $h`: ${_guide(h)}.');
+  }
+  out
+    ..writeln('- Requirements, not a task list: what and why, for whom, how success is measured, constraints, risks.')
+    ..writeln('- Don\'t create milestones or issues. If the overview implies some, list them at the end of your reply.')
+    ..writeln()
+    ..write(_draftRules(root));
+  return out.toString().trim();
+}
+
+/// "Write with AI" for milestone [m] of [project]: a prompt for an agent to draft its Goal, Exit criteria and Out of
+/// scope from the project overview and the milestone's issues.
+String milestoneDraftPrompt(Workspace ws, Project project, Milestone m, {String? root}) {
+  final n = m.note;
+  final issues = ws.index.workOrder(project, milestone: m.id);
+  final others = [
+    for (final x in project.milestones.values.toList()..sort((a, b) => a.number.compareTo(b.number)))
+      if (x.id != m.id) x,
+  ];
+  final out = StringBuffer()
+    ..writeln(
+      'Write up milestone ${m.title} of project ${project.id} ${project.title}, tracked in a TickifyAI workspace',
+    )
+    ..writeln(
+      '(an Obsidian vault of Markdown files${root == null ? '' : ' at $root'}). Draft its content in its file: the',
+    )
+    ..writeln('outcome it delivers, how we know it is done, and what it deliberately leaves out.')
+    ..writeln()
+    ..writeln('## The milestone')
+    ..writeln('File: ${_abs(root, n.path)} · Status: ${m.status ?? '—'}');
+  for (final s in const ['Goal', 'Out of scope']) {
+    final text = _section(n, s);
+    if (text.isNotEmpty) {
+      out
+        ..writeln()
+        ..writeln('Its $s now:')
+        ..writeln(text);
+    }
+  }
+  out
+    ..writeln()
+    ..writeln('## Read first (context: don\'t edit these)')
+    ..writeln('- Project overview (the requirements): ${_abs(root, project.readme.path)}');
+  if (others.isNotEmpty) {
+    out
+      ..writeln()
+      ..writeln('## The project\'s other milestones (don\'t overlap them)');
+    for (final x in others) {
+      out.writeln('- ${x.title} (${x.status ?? '—'}): ${_abs(root, x.note.path)}');
+    }
+  }
+  out
+    ..writeln()
+    ..writeln('## Its issues (${issues.length})');
+  if (issues.isEmpty) out.writeln('None yet.');
+  for (final i in issues) {
+    out.writeln('- ${i.id} ${i.title} (${i.status}): ${_abs(root, i.path)}');
+  }
+  out
+    ..writeln()
+    ..writeln('## What to write')
+    ..writeln('Edit ${_abs(root, n.path)} in place:')
+    ..writeln('- `## Goal`: ${_guide('Goal')}.')
+    ..writeln('- `## Exit criteria`: 3-6 `- [ ] ` lines, each an observable, checkable outcome. Keep the ones there.')
+    ..writeln('- `## Out of scope`: ${_guide('Out of scope')}.')
+    ..writeln('- Leave `## Issues` (an embed of the board) and `## Summary` as they are.')
+    ..writeln('- Don\'t create issues. If the goal needs issues it does not have, list them at the end of your reply.')
+    ..writeln()
+    ..write(_draftRules(root));
+  return out.toString().trim();
+}

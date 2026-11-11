@@ -373,7 +373,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('milestone-status-M1')));
       await tester.pumpAndSettle();
-      for (final s in milestoneStatuses) {
+      for (final s in defaultMilestoneStatuses) {
         expect(find.text(s), findsWidgets, reason: s);
       }
       await tester.tap(find.text('In Review').last);
@@ -469,7 +469,7 @@ void main() {
         final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
         expect(inSidebar, findsNothing, reason: gone);
       }
-      // Orbit's rows are 9 (Triage), 10 (Projects), 11 (Resources). A project page marks Projects.
+      // Orbit's rows are 10 (Triage), 11 (Issues), 12 (Projects), 13 (Resources). A project page marks Projects.
       Color? fill(int k) =>
           ((tester.widget(
                     find
@@ -478,14 +478,14 @@ void main() {
                   ) as AnimatedContainer).decoration
                   as BoxDecoration?)
               ?.color;
-      final unmarked = fill(10);
+      final unmarked = fill(12);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
-      expect(fill(10), isNot(unmarked));
+      expect(fill(12), isNot(unmarked));
       nav.go(const IssueTarget('ORB-019')); // a Triage issue marks Triage
       await tester.pumpAndSettle();
-      expect(fill(9), isNot(unmarked));
-      expect(fill(10), unmarked);
+      expect(fill(10), isNot(unmarked));
+      expect(fill(12), unmarked);
     });
 
     testWidgets('the search bar\'s keycap sits inside it, not the full height', (tester) async {

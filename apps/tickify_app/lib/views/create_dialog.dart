@@ -20,6 +20,9 @@ const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
       return (team: p(project)!.teamKey, project: project, milestone: null);
     case TriageTarget(:final team):
       return (team: team, project: null, milestone: null);
+    case TeamIssuesTarget(:final team) when ws.team(team) != null:
+      final first = ws.projects.values.where((p) => p.teamKey == team).firstOrNull;
+      return (team: team, project: first?.id, milestone: null);
     case IssueTarget(:final issue) when ws.issue(issue) != null:
       final i = ws.issue(issue)!;
       return (team: i.teamKey, project: i.projectId, milestone: i.milestone);

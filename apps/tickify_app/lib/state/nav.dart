@@ -29,6 +29,19 @@ final class TriageTarget extends NavTarget {
   int get hashCode => team.hashCode;
 }
 
+/// A team's issues: every issue of its projects and its Triage, except those still in the Triage status.
+final class TeamIssuesTarget extends NavTarget {
+  /// Creates the target.
+  const TeamIssuesTarget(this.team);
+
+  /// Team key.
+  final String team;
+  @override
+  bool operator ==(Object other) => other is TeamIssuesTarget && other.team == team;
+  @override
+  int get hashCode => Object.hash('issues', team);
+}
+
 /// A project.
 final class ProjectTarget extends NavTarget {
   /// Creates the target.
@@ -140,7 +153,7 @@ final class NeedsAttentionTarget extends NavTarget {
   int get hashCode => 3;
 }
 
-/// Settings: appearance for this Mac, workflow (statuses, labels) for this workspace, and the app's version.
+/// Settings: appearance for this computer, workflow (statuses, labels) for this workspace, and the app's version.
 final class SettingsTarget extends NavTarget {
   /// The single value.
   const SettingsTarget();

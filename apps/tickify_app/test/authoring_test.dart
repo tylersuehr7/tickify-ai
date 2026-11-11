@@ -422,7 +422,9 @@ void main() {
   });
 
   testWidgets('a read-only workspace shows documents but cannot edit them', (tester) async {
+    // A workspace from a newer TickifyAI opens read-only (a plain folder opens on the Start view instead).
     final dir = Directory.systemTemp.createTempSync('tks_ro_').path;
+    File('$dir/README.md').writeAsStringSync('---\ntype: workspace\nformat: 99\n---\n');
     File('$dir/notes.md').writeAsStringSync('# Just notes\n\nSome text.\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
     expect(c.workspace!.info.writable, isFalse);

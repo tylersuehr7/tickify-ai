@@ -56,6 +56,11 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # pubspec.yaml is bundled so Settings shows the version from it (lib/application/version.dart), on any platform.
+  assets:
+    - pubspec.yaml
+    - assets/suehr-studios-full-logo.svg
+
   # Inter (SIL Open Font License, assets/fonts/Inter-LICENSE.txt): the UI face; Inter Display for page titles.
   fonts:
     - family: Inter

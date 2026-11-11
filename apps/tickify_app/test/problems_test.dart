@@ -116,12 +116,12 @@ void main() {
     expect(find.byKey(const ValueKey('read-only')), findsNothing);
   });
 
-  testWidgets('a folder that is not a workspace opens read-only, saying why', (tester) async {
+  testWidgets('a folder that is not a workspace opens on the Start view, offering to make it one', (tester) async {
     File('$ws/README.md').deleteSync();
     await pumpShell(tester, const WorkspaceTarget());
     expect(find.byKey(const ValueKey('read-only')), findsOneWidget);
-    expect(find.textContaining('not a TickifyAI workspace'), findsOneWidget);
-    expect(find.textContaining('TickifyAI will not write to this folder'), findsOneWidget);
+    expect(find.textContaining('isn\'t a TickifyAI workspace yet', findRichText: true), findsOneWidget);
+    expect(find.byKey(const ValueKey('banner-init')), findsOneWidget);
   });
 
   testWidgets('a newer format opens read-only and says to update', (tester) async {

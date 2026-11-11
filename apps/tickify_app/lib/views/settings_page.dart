@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../application/settings.dart';
+import '../application/ui/flat_svg.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../application/version.dart';
@@ -15,7 +16,7 @@ import 'projects_page.dart' show statusGlyphFor, statusOf;
 import 'shell_scope.dart';
 import 'status_edit.dart';
 
-/// Settings: **Appearance** (theme and accent, for this Mac), **Workflow** (each team's statuses and labels, kept in
+/// Settings: **Appearance** (theme and accent, for this computer), **Workflow** (each team's statuses and labels, kept in
 /// its README), and **About** (version, build, the workspace).
 class SettingsPage extends StatefulWidget {
   /// Creates the page.
@@ -54,8 +55,9 @@ class _SettingsPageState extends State<SettingsPage> {
             TickityThemeTokens.s6 * 2,
           ),
           children: [
+            // A column of cards, centred in a wide window.
             Align(
-              alignment: Alignment.topLeft,
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(
@@ -64,7 +66,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const TText('Settings', kind: TextKind.title),
                     const SizedBox(height: TickityThemeTokens.s2),
                     Text(
-                      'Appearance is for this Mac. Workflow belongs to the workspace, in each team\'s README.',
+                      'Appearance is for this computer. Workflow belongs to the workspace, in each team\'s README.',
                       style: t.dim,
                     ),
                     if (settings != null) ...[
@@ -114,7 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               controller: widget.controller,
                               team: team,
                               writable: ws.info.writable,
-                              forProjects: false,
+                              kind: _StatusKind.issue,
                             ),
                           ),
                           const SizedBox(height: TickityThemeTokens.s5),
@@ -137,7 +139,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               controller: widget.controller,
                               team: team,
                               writable: ws.info.writable,
-                              forProjects: true,
+                              kind: _StatusKind.project,
                             ),
                           ),
                           const SizedBox(height: TickityThemeTokens.s5),
@@ -149,6 +151,17 @@ class _SettingsPageState extends State<SettingsPage> {
                               team: team,
                               writable: ws.info.writable,
                               forProjects: true,
+                            ),
+                          ),
+                          const SizedBox(height: TickityThemeTokens.s5),
+                          _Field(
+                            label: 'Milestone Statuses',
+                            hint: 'The milestone workflow, in order. Renaming one renames it on every milestone that has it.',
+                            child: _Statuses(
+                              controller: widget.controller,
+                              team: team,
+                              writable: ws.info.writable,
+                              kind: _StatusKind.milestone,
                             ),
                           ),
                           const SizedBox(height: TickityThemeTokens.s5),
@@ -172,6 +185,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: 'About',
                       children: [_About(controller: widget.controller)],
                     ),
+                    const SizedBox(height: TickityThemeTokens.s6 * 2),
+                    const _MadeBy(),
                   ],
                 ),
               ),
@@ -547,7 +562,15 @@ class _RowState extends State<_Row> {
             Expanded(child: widget.title),
             SizedBox(
               width: _countWidth,
-              child: widget.count == null ? null : Text(widget.count!, style: t.small.copyWith(color: t.textFaint)),
+              child: widget.count == null
+                  ? null
+                  : Text(
+                      widget.count!,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.small.copyWith(color: t.textFaint),
+                    ),
             ),
             SizedBox(
               width: _actionsWidth,
@@ -563,59 +586,91 @@ class _RowState extends State<_Row> {
   }
 }
 
-/// A team's statuses, for its issues (`statuses`) or its projects (`project_statuses`): add, move, rename, remove.
-/// Issues' six built-in statuses can be moved but not renamed or removed.
+/// Whose statuses a [_Statuses] table holds.
+enum _StatusKind {
+  issue('statuses', 'issue', 'status', ''),
+  project('project_statuses', 'project', 'pstatus', 'p-'),
+  milestone('milestone_statuses', 'milestone', 'mstatus', 'm-');
+
+  const _StatusKind(this.key, this.noun, this.rowPrefix, this.actionPrefix);
+
+  /// The team README key.
+  final String key;
+
+  /// What has them: issue, project, milestone.
+  final String noun;
+
+  /// Row keys: `status-Todo`, `pstatus-Live`, `mstatus-Planned`.
+  final String rowPrefix;
+
+  /// Action keys: `up-Todo`, `up-p-Live`, `up-m-Planned`.
+  final String actionPrefix;
+}
+
+/// A team's statuses, for its issues (`statuses`), projects (`project_statuses`) or milestones
+/// (`milestone_statuses`): add, move, rename, remove. Issues' six built-in statuses can be moved but not renamed or
+/// removed.
 class _Statuses extends StatelessWidget {
-  const _Statuses({required this.controller, required this.team, required this.writable, required this.forProjects});
+  const _Statuses({required this.controller, required this.team, required this.writable, required this.kind});
   final WorkspaceController controller;
   final Team team;
-  final bool writable, forProjects;
-
-  String get _key => forProjects ? 'project_statuses' : 'statuses';
+  final bool writable;
+  final _StatusKind kind;
 
   void _set(List<String> values, {Map<String, String> renames = const {}}) =>
-      controller.apply(SetTeamList(team.key, _key, values, renames: renames));
+      controller.apply(SetTeamList(team.key, kind.key, values, renames: renames));
 
   @override
   Widget build(BuildContext context) {
     final ws = controller.workspace!;
     final commands = ShellCommands.of(context);
-    final statuses = forProjects ? team.projectStatuses : team.statuses;
+    final statuses = switch (kind) {
+      _StatusKind.issue => team.statuses,
+      _StatusKind.project => team.projectStatuses,
+      _StatusKind.milestone => team.milestoneStatuses,
+    };
+    final projects = ws.projects.values.where((p) => p.teamKey == team.key);
+    final used = switch (kind) {
+      _StatusKind.issue => [for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) i.status],
+      _StatusKind.project => [for (final p in projects) statusOf(p)],
+      _StatusKind.milestone => [
+        for (final p in projects)
+          for (final m in p.milestones.values) ?m.status,
+      ],
+    };
     final uses = <String, int>{};
-    if (forProjects) {
-      for (final p in ws.projects.values.where((p) => p.teamKey == team.key)) {
-        uses[statusOf(p)] = (uses[statusOf(p)] ?? 0) + 1;
-      }
-    } else {
-      for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) {
-        uses[i.status] = (uses[i.status] ?? 0) + 1;
-      }
+    for (final s in used) {
+      uses[s] = (uses[s] ?? 0) + 1;
     }
-    final noun = forProjects ? 'project' : 'issue';
-    final prefix = forProjects ? 'pstatus' : 'status';
+    final a = kind.actionPrefix;
+    final locked = kind == _StatusKind.issue;
     return _Table(
       children: [
         for (final (k, s) in statuses.indexed)
           _Row(
-            key: ValueKey('$prefix-$s'),
-            leading: StatusIcon(forProjects ? statusGlyphFor(s) : s),
+            key: ValueKey('${kind.rowPrefix}-$s'),
+            leading: StatusIcon(switch (kind) {
+              _StatusKind.issue => s,
+              _StatusKind.project => statusGlyphFor(s),
+              _StatusKind.milestone => milestoneGlyphFor(s),
+            }),
             title: Row(
               children: [
                 Flexible(child: TText(s)),
-                if (!forProjects && builtinStatuses.contains(s)) ...[
+                if (locked && builtinStatuses.contains(s)) ...[
                   const SizedBox(width: TickityThemeTokens.s3),
                   const TChip('Built in'),
                 ],
               ],
             ),
-            count: (uses[s] ?? 0) == 0 ? 'unused' : '${uses[s]} $noun${uses[s] == 1 ? '' : 's'}',
+            count: (uses[s] ?? 0) == 0 ? 'unused' : '${uses[s]} ${kind.noun}${uses[s] == 1 ? '' : 's'}',
             last: !writable && k == statuses.length - 1,
             actions: !writable
                 ? const []
                 : [
                     _IconText(
                       '↑',
-                      key: ValueKey('up-${forProjects ? 'p-' : ''}$s'),
+                      key: ValueKey('up-$a$s'),
                       onTap: k == 0
                           ? null
                           : () => _set(
@@ -626,7 +681,7 @@ class _Statuses extends StatelessWidget {
                     ),
                     _IconText(
                       '↓',
-                      key: ValueKey('down-${forProjects ? 'p-' : ''}$s'),
+                      key: ValueKey('down-$a$s'),
                       onTap: k == statuses.length - 1
                           ? null
                           : () => _set(
@@ -635,10 +690,10 @@ class _Statuses extends StatelessWidget {
                                 ..insert(k + 1, s),
                             ),
                     ),
-                    if (forProjects || !builtinStatuses.contains(s)) ...[
+                    if (!locked || !builtinStatuses.contains(s)) ...[
                       _IconText(
                         'Rename',
-                        key: ValueKey('rename-${forProjects ? 'p-' : ''}$s'),
+                        key: ValueKey('rename-$a$s'),
                         onTap: () => commands?.pick(
                           nameSpec(
                             title: 'Rename status "$s"',
@@ -649,7 +704,7 @@ class _Statuses extends StatelessWidget {
                       ),
                       _IconText(
                         'Remove',
-                        key: ValueKey('remove-${forProjects ? 'p-' : ''}$s'),
+                        key: ValueKey('remove-$a$s'),
                         danger: true,
                         onTap: () => _set([...statuses]..removeAt(k)), // refused, with the count, while in use
                       ),
@@ -658,7 +713,11 @@ class _Statuses extends StatelessWidget {
           ),
         if (writable)
           _AddRow(
-            key: ValueKey('add-${forProjects ? 'project-' : ''}status'),
+            key: ValueKey(switch (kind) {
+              _StatusKind.issue => 'add-status',
+              _StatusKind.project => 'add-project-status',
+              _StatusKind.milestone => 'add-milestone-status',
+            }),
             placeholder: 'Add a status (it goes before the closing ones)',
             onAdd: (v) => _set([...statuses]..insert(insertAt(statuses), v)),
           ),
@@ -1046,7 +1105,6 @@ class _About extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final v = appVersion();
     final ws = controller.workspace;
     Widget row(String label, String value, {bool mono = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
@@ -1091,8 +1149,8 @@ class _About extends StatelessWidget {
           ],
         ),
         const SizedBox(height: TickityThemeTokens.s4),
-        row('Version', v == null ? 'Development build' : v.version, mono: true),
-        row('Build', v == null || v.build.isEmpty ? '—' : v.build, mono: true),
+        // From pubspec.yaml (bundled), so it is the same on every platform.
+        _Version(row: row),
         row(
           'Workspace format',
           '$formatVersion${ws?.info.format == null ? '' : ' (this workspace: ${ws!.info.format})'}',
@@ -1109,6 +1167,54 @@ class _About extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The version and build rows, filled in once the bundled pubspec.yaml is read.
+class _Version extends StatefulWidget {
+  const _Version({required this.row});
+  final Widget Function(String label, String value, {bool mono}) row;
+
+  @override
+  State<_Version> createState() => _VersionState();
+}
+
+class _VersionState extends State<_Version> {
+  var _v = appVersionNow;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_v == null) {
+      appVersion().then((v) {
+        if (mounted && v != null) setState(() => _v = v);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _v;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.row('Version', v == null ? '—' : v.version, mono: true),
+        widget.row('Build', v == null || v.build.isEmpty ? '—' : v.build, mono: true),
+      ],
+    );
+  }
+}
+
+/// The studio's mark at the foot of Settings: quiet, centred, in its own colour.
+class _MadeBy extends StatelessWidget {
+  const _MadeBy();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const ValueKey('made-by'),
+      children: [const Opacity(opacity: .92, child: FlatSvgImage('assets/suehr-studios-full-logo.svg', height: 36))],
     );
   }
 }

@@ -63,6 +63,18 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         team: t.key,
       ),
     );
+    out.add(
+      SidebarEntry(
+        'Issues',
+        TeamIssuesTarget(t.key),
+        depth: 1,
+        // As the Issues view opens: not in Triage, not closed.
+        count: ws.issues.values
+            .where((i) => i.teamKey == t.key && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status))
+            .length,
+        team: t.key,
+      ),
+    );
     out.add(SidebarEntry('Projects', TeamProjectsTarget(t.key), depth: 1, count: projects.length, team: t.key));
     out.add(
       SidebarEntry(
@@ -525,6 +537,16 @@ class _GlyphPainter extends CustomPainter {
             ..lineTo(left, bottom)
             ..lineTo(left + head, bottom + head),
           arrow,
+        );
+      case TeamIssuesTarget():
+        // An issue: a ring with a filled half, like a status in progress.
+        canvas.drawCircle(c, w / 2 - 1.2, stroke);
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy - w * .24)
+            ..arcTo(Rect.fromCircle(center: c, radius: w * .24), -1.5708, 3.1416, false)
+            ..close(),
+          Paint()..color = alert ?? color,
         );
       case TeamProjectsTarget():
         // Two stacked layers.

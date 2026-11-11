@@ -41,12 +41,73 @@ class WorkspaceController extends ChangeNotifier {
   /// The workspace opened last time, if it still exists.
   String? lastRoot() {
     try {
-      final j = jsonDecode(File(_prefsPath).readAsStringSync()) as Map<String, Object?>;
-      final r = j['lastWorkspace'] as String?;
+      final r = _prefs()['lastWorkspace'] as String?;
       return r != null && Directory(r).existsSync() ? r : null;
     } on Object {
       return null;
     }
+  }
+
+  Map<String, Object?> _prefs() {
+    try {
+      return jsonDecode(File(_prefsPath).readAsStringSync()) as Map<String, Object?>;
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Workspaces opened before, latest first, that still exist (at most [recentLimit]). Only real workspaces are
+  /// kept: a folder that was opened but never made one is not.
+  List<String> recentRoots() => [
+    for (final r in (_prefs()['recent'] as List?)?.whereType<String>() ?? const <String>[])
+      if (Directory(r).existsSync()) r,
+  ];
+
+  /// How many [recentRoots] are kept.
+  static const recentLimit = 6;
+
+  /// Remembers [r] as the last folder, and as the latest recent one when it is a workspace.
+  void _remember(String r, {required bool workspace}) {
+    final prefs = _prefs();
+    final recent = [
+      if (workspace) r,
+      for (final x in (prefs['recent'] as List?)?.whereType<String>() ?? const <String>[])
+        if (x != r || !workspace) x,
+    ].take(recentLimit).toList();
+    Directory(supportDir).createSync(recursive: true);
+    File(_prefsPath).writeAsStringSync(jsonEncode({...prefs, 'lastWorkspace': r, 'recent': recent}));
+  }
+
+  /// Drops [r] from [recentRoots].
+  void forgetRecent(String r) {
+    final prefs = _prefs();
+    final recent = [
+      for (final x in (prefs['recent'] as List?)?.whereType<String>() ?? const <String>[])
+        if (x != r) x,
+    ];
+    File(_prefsPath).writeAsStringSync(jsonEncode({...prefs, 'recent': recent}));
+    notifyListeners();
+  }
+
+  /// Makes a new workspace in [folder] (created when missing; it may already hold notes) titled after its name, and
+  /// opens it. A folder that is a workspace already is just opened. Returns why not, or null when it worked.
+  Future<String?> createWorkspace(String folder) async {
+    final dir = Directory(folder);
+    if (FileSystemEntity.typeSync(folder) == FileSystemEntityType.file) return '$folder is a file, not a folder';
+    try {
+      dir.createSync(recursive: true);
+    } on FileSystemException catch (e) {
+      return 'Could not make the folder: ${e.osError?.message ?? e.message}';
+    }
+    await open(folder);
+    final ws = workspace;
+    if (error != null || ws == null) return 'Could not open it: $error';
+    if (ws.info.writable) return null;
+    if (!ws.info.canInitialize) return ws.info.notWritableReason ?? 'This folder can\'t be made a workspace';
+    final r = await apply(InitWorkspace(p.basename(root ?? folder)));
+    if (r is! Applied) return r is Rejected ? r.problem.message : 'The folder changed meanwhile; try again';
+    await reload();
+    return null;
   }
 
   /// Opens [folder]: loads it in a background isolate (cache-backed) and remembers it.
@@ -70,8 +131,7 @@ class WorkspaceController extends ChangeNotifier {
       searchSynced = search!.sync(loaded.workspace);
       problems = null;
       _scheduleLint(Duration.zero);
-      Directory(supportDir).createSync(recursive: true);
-      File(_prefsPath).writeAsStringSync(jsonEncode({'lastWorkspace': r}));
+      _remember(r, workspace: loaded.workspace.info.format != null);
     } on Object catch (e) {
       error = e;
     } finally {
@@ -215,10 +275,10 @@ class WorkspaceController extends ChangeNotifier {
   String? get me => workspace?.teams.values.firstOrNull?.lead ?? userName ?? _systemUser;
 
   /// Who edits are made as when the workspace has no team to say (the first team's lead is then this person); the
-  /// macOS user when null.
+  /// system user when null.
   String? userName;
 
-  /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the macOS user.
+  /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the system user.
   static String? get _systemUser {
     final u = Platform.environment['TICKIFY_USER'] ?? Platform.environment['USER'];
     return u == null || u.isEmpty ? null : '${u[0].toUpperCase()}${u.substring(1)}';

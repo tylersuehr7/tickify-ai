@@ -31,7 +31,10 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
     case ProjectTarget(:final project) || MilestoneTarget(:final project):
       final p = ws.project(project);
       if (p != null) return '${p.folder}/Resources';
-    case TeamProjectsTarget(team: final k) || TeamResourcesTarget(team: final k) || TriageTarget(team: final k):
+    case TeamProjectsTarget(team: final k) ||
+        TeamResourcesTarget(team: final k) ||
+        TriageTarget(team: final k) ||
+        TeamIssuesTarget(team: final k):
       team = ws.team(k);
     case IssueTarget(:final issue):
       final i = ws.issue(issue);
@@ -723,12 +726,19 @@ class NewMilestoneDialog extends StatefulWidget {
 class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
   final _name = TextEditingController(), _date = TextEditingController();
   final _focus = FocusNode(debugLabel: 'milestone-name');
-  var _status = 'Planned';
+  String? _chosen;
   String? _error;
   PickerSpec? _picker;
   var _busy = false;
 
   Workspace get _ws => widget.controller.workspace!;
+
+  /// The project's team's milestone statuses.
+  List<String> get _statuses =>
+      _ws.team(_ws.project(widget.project)?.teamKey ?? '')?.milestoneStatuses ?? defaultMilestoneStatuses;
+
+  /// The chosen status, else the team's first.
+  String get _status => _chosen ?? (_statuses.isEmpty ? 'Planned' : _statuses.first);
 
   @override
   void initState() {
@@ -812,8 +822,8 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
                 onTap: () => setState(
                   () => _picker = PickerSpec(
                     title: 'Status',
-                    items: () => [for (final s in milestoneStatuses) PickerItem(s, s, checked: s == _status)],
-                    choose: (it) => setState(() => _status = it.id),
+                    items: () => [for (final s in _statuses) PickerItem(s, s, checked: s == _status)],
+                    choose: (it) => setState(() => _chosen = it.id),
                   ),
                 ),
               ),

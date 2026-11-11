@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 /// Which appearance the app uses.
 enum AppearanceMode {
-  /// Follow macOS.
+  /// Follow the system.
   system('System'),
 
   /// Always light.

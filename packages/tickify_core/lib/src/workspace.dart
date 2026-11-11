@@ -149,6 +149,9 @@ final class Workspace {
         readme: n,
         projectStatuses: n.fields.containsKey('project_statuses') ? n.list('project_statuses') : defaultProjectStatuses,
         projectLabels: n.list('project_labels'),
+        milestoneStatuses: n.fields.containsKey('milestone_statuses')
+            ? n.list('milestone_statuses')
+            : defaultMilestoneStatuses,
         issueTemplate: notes['$folder/Templates/Issue.md'] == null
             ? null
             : _template(notes['$folder/Templates/Issue.md']!),

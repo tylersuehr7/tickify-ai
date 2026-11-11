@@ -12,6 +12,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'RemoveFromList' => RemoveFromList(j['issue']! as String, j['key']! as String, j['item']! as String),
   'ToggleCriterion' => ToggleCriterion(j['issue']! as String, j['index']! as int, j['checked']! as bool),
   'AddCriterion' => AddCriterion(j['issue']! as String, j['text']! as String),
+  'SetSection' => SetSection(j['issue']! as String, j['section']! as String, j['text']! as String),
   'AppendLog' => AppendLog(j['issue']! as String, j['text']! as String),
   'ClaimIssue' => ClaimIssue(j['issue']! as String),
   'ReleaseIssue' => ReleaseIssue(j['issue']! as String),
@@ -61,7 +62,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'CreateMilestone' => CreateMilestone(
     j['project']! as String,
     j['name']! as String,
-    status: (j['status'] as String?) ?? 'Planned',
+    status: j['status'] as String?,
     targetDate: j['targetDate'] as String?,
   ),
   'RenameMilestone' => RenameMilestone(j['project']! as String, j['milestone']! as String, j['name']! as String),

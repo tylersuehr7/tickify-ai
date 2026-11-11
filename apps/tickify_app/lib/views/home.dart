@@ -9,8 +9,8 @@ import '../state/nav.dart';
 import 'projects_page.dart';
 import 'shell_scope.dart';
 
-/// The workspace home: what you can make, your teams, and the projects in flight. With no workspace it is the way to
-/// open one; with no team it points at making the first.
+/// The workspace home: what you can make, your teams, and the projects in flight. With no team it points at making
+/// the first. (With no workspace, the shell shows the Start view instead.)
 class Home extends StatelessWidget {
   /// Creates the home.
   const Home({super.key, required this.controller, required this.nav});
@@ -92,32 +92,12 @@ class Home extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      ws.info.canInitialize
-                                          ? 'This folder is not a TickifyAI workspace yet'
-                                          : 'Read-only',
-                                      style: t.heading,
-                                    ),
+                                    Text('Read-only', style: t.heading),
                                     const SizedBox(height: TickityThemeTokens.s2),
-                                    TText(
-                                      ws.info.canInitialize
-                                          ? 'You can browse it. To track work here, make it a workspace: TickifyAI adds two lines to README.md and changes nothing else.'
-                                          : '${ws.info.notWritableReason}.',
-                                      kind: TextKind.dim,
-                                      maxLines: 3,
-                                    ),
+                                    TText('${ws.info.notWritableReason}.', kind: TextKind.dim, maxLines: 3),
                                   ],
                                 ),
                               ),
-                              if (ws.info.canInitialize && commands?.initWorkspace != null) ...[
-                                const SizedBox(width: TickityThemeTokens.s5),
-                                TButton(
-                                  'Make TickifyAI workspace…',
-                                  key: const ValueKey('home-init'),
-                                  kind: ButtonKind.primary,
-                                  onPressed: commands!.initWorkspace,
-                                ),
-                              ],
                             ],
                           ),
                         ),

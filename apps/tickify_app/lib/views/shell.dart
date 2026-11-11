@@ -11,6 +11,7 @@ import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import '../state/prompts.dart';
 import 'authoring_dialogs.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
@@ -24,6 +25,7 @@ import 'prompt_dialog.dart';
 import 'shell_scope.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
+import 'start_view.dart';
 
 /// The app shell: sidebar and main area, with the keyboard map (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes back,
 /// G then T opens the current team's Triage.
@@ -140,7 +142,7 @@ class _ShellState extends State<Shell> {
   var _initing = false;
 
   /// The AI prompt being shown, if any.
-  ({String title, String text})? _prompt;
+  ({String title, String text, PromptKind kind})? _prompt;
 
   void _closePrompt() {
     setState(() => _prompt = null);
@@ -309,6 +311,11 @@ class _ShellState extends State<Shell> {
       if (k == LogicalKeyboardKey.escape) _closeMenu();
       return KeyEventResult.handled;
     }
+    // The Start view has its own few keys (⌘O, ⌘N, ⌘,); nothing to navigate, nothing to search yet.
+    if (showsStart(widget.controller)) {
+      if (_initing || _authoring != null || _picker != null) return KeyEventResult.ignored;
+      return _mainKeys.value?.call(k) ?? KeyEventResult.ignored;
+    }
     if (meta && k == LogicalKeyboardKey.keyN) {
       _openPalette(PaletteMode.commands, query: 'New ');
       return KeyEventResult.handled;
@@ -363,6 +370,7 @@ class _ShellState extends State<Shell> {
       _chord = null;
       final go = switch (k) {
         LogicalKeyboardKey.keyT => TriageTarget.new,
+        LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
         LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
         LogicalKeyboardKey.keyR => TeamResourcesTarget.new,
         _ => null,
@@ -451,7 +459,8 @@ class _ShellState extends State<Shell> {
                   newMilestone: ({project}) => _startNew(NewKind.milestone, project: project),
                   pick: (spec) => setState(() => _picker = spec),
                   initWorkspace: _openInit,
-                  showPrompt: (title, text) => setState(() => _prompt = (title: title, text: text)),
+                  showPrompt: (title, text, {kind = PromptKind.work}) =>
+                      setState(() => _prompt = (title: title, text: text, kind: kind)),
                   child: ShellPickers(open: _openPicker, child: _body(t)),
                 ),
               ),
@@ -512,6 +521,7 @@ class _ShellState extends State<Shell> {
                     controller: widget.controller,
                     title: pr.title,
                     text: pr.text,
+                    kind: pr.kind,
                     onClose: _closePrompt,
                   ),
                 ),
@@ -577,9 +587,10 @@ class _ShellState extends State<Shell> {
                             move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
                             create: (kind) =>
                                 WidgetsBinding.instance.addPostFrameCallback((_) => _startNew(kind, folder: null)),
-                            prompt: (title, text) => WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => setState(() => _prompt = (title: title, text: text)),
-                            ),
+                            prompt: (title, text, {kind = PromptKind.work}) =>
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => setState(() => _prompt = (title: title, text: text, kind: kind)),
+                                ),
                             shortcuts: () =>
                                 WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _shortcuts = true)),
                           ),
@@ -593,8 +604,20 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  /// The sidebar on the window frame, and the main view on a rounded canvas that floats beside it (Arc-style).
+  /// The sidebar on the window frame, and the main view on a rounded canvas that floats beside it (Arc-style); the
+  /// Start view, alone, until a workspace is open.
   Widget _body(TickityThemeTokens t) {
+    if (showsStart(widget.controller)) {
+      return ShellScope(
+        keys: _mainKeys,
+        child: StartView(
+          controller: widget.controller,
+          nav: widget.nav,
+          onInit: _openInit,
+          onCreated: () => _startNew(NewKind.team),
+        ),
+      );
+    }
     const inset = TickityThemeTokens.canvasInset;
     final radius = BorderRadius.circular(TickityThemeTokens.radiusCanvas);
     return Row(
@@ -855,6 +878,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
   final label = switch (target) {
     WorkspaceTarget() => 'Workspace',
     TriageTarget(:final team) => '$team · Triage',
+    TeamIssuesTarget(:final team) => '$team · Issues',
     TeamProjectsTarget(:final team) => '$team · Projects',
     TeamResourcesTarget(:final team) => '$team · Resources',
     ProjectTarget(:final project) => project,

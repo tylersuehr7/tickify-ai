@@ -70,6 +70,18 @@ class IssuePage extends StatelessWidget {
           TText(i.id, kind: TextKind.mono),
           if (i.type == IssueType.epic) ...[const SizedBox(width: TickityThemeTokens.s3), const TChip('epic')],
           const Spacer(),
+          if (!peek) ...[
+            AiPromptButton(
+              title: '${i.id} ${i.title}',
+              kind: PromptKind.draft,
+              build: () => issueDraftPrompt(
+                controller.workspace ?? ws,
+                controller.workspace?.issue(i.id) ?? i,
+                root: controller.root,
+              ),
+            ),
+            const SizedBox(width: TickityThemeTokens.s2),
+          ],
           if (!peek)
             AiPromptButton(
               title: '${i.id} ${i.title}',
@@ -127,7 +139,23 @@ class IssuePage extends StatelessWidget {
                 linkable: (t) => _linkTarget(ws, i, t) != null,
                 embed: boardEmbeds(controller, nav, fromPath: i.path),
               ),
-          ] else if ('${heading ?? ''}$text'.trim().isNotEmpty)
+          ] else if (heading != null && !_fixedSections.contains(heading))
+            // Why, Scope, Out of scope, Notes…: click to edit in place (just that section is written).
+            _ProseSection(
+              key: ValueKey('section-${i.id}-$heading'),
+              controller: controller,
+              issue: i.id,
+              heading: heading,
+              text: text,
+              writable: ws.info.writable && !peek,
+              render: (md) => MarkdownView(
+                md,
+                onLink: (t) => _followLink(ws, i, t),
+                linkable: (t) => _linkTarget(ws, i, t) != null,
+                embed: boardEmbeds(controller, nav, fromPath: i.path),
+              ),
+            )
+          else if ('${heading ?? ''}$text'.trim().isNotEmpty)
             MarkdownView(
               heading == null ? text : '## $heading\n$text',
               onLink: (t) => _followLink(ws, i, t),
@@ -146,6 +174,9 @@ class IssuePage extends StatelessWidget {
       ],
     );
   }
+
+  /// Sections that are not prose to edit: an epic's issue list (an embed).
+  static const _fixedSections = {'Issues'};
 
   /// Sections drawn as criteria (clickable boxes, an add field): those holding criteria, plus the one new criteria go to.
   static Set<String> _criteriaSections(Issue i) => {for (final c in i.note.criteria) c.section, _addSection(i)};
@@ -358,8 +389,6 @@ class _Properties extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: TickityThemeTokens.s4),
-        TText(i.path, kind: TextKind.small, maxLines: null),
       ],
     );
   }
@@ -592,6 +621,159 @@ class _Criteria extends StatelessWidget {
               key: const ValueKey('add-criterion'),
               placeholder: 'Add a criterion…',
               onSubmit: (text) => controller.apply(AddCriterion(issue.id, text)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A prose section of an issue (Why, Scope, Out of scope…): rendered, and on click its Markdown to edit in place.
+/// ⌘↵ or leaving the field saves (only that section is written, [SetSection]); Esc puts it back.
+class _ProseSection extends StatefulWidget {
+  const _ProseSection({
+    super.key,
+    required this.controller,
+    required this.issue,
+    required this.heading,
+    required this.text,
+    required this.writable,
+    required this.render,
+  });
+  final WorkspaceController controller;
+  final String issue, heading, text;
+  final bool writable;
+  final Widget Function(String markdown) render;
+
+  @override
+  State<_ProseSection> createState() => _ProseSectionState();
+}
+
+class _ProseSectionState extends State<_ProseSection> {
+  final _text = TextEditingController();
+  late final _focus = FocusNode(debugLabel: 'section-${widget.heading}', onKeyEvent: _onKey);
+  var _editing = false, _hover = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _editing) _finish(save: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    _text.text = widget.text.trim();
+    _text.selection = TextSelection.collapsed(offset: _text.text.length);
+    setState(() => _editing = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  void _finish({required bool save}) {
+    if (!_editing) return;
+    setState(() => _editing = false);
+    final next = _text.text.trim();
+    if (save && next != widget.text.trim()) {
+      widget.controller.apply(SetSection(widget.issue, widget.heading, next));
+    }
+    // Back to the shell's keys (J/K, Esc).
+    if (_focus.hasFocus) Focus.maybeOf(context, createDependency: false)?.requestFocus();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      _finish(save: false);
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.enter && HardwareKeyboard.instance.isMetaPressed) {
+      _finish(save: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final empty = widget.text.trim().isEmpty;
+    final Widget content;
+    if (_editing) {
+      content = Container(
+        key: ValueKey('section-editor-${widget.heading}'),
+        padding: const EdgeInsets.fromLTRB(
+          TickityThemeTokens.s3,
+          TickityThemeTokens.s3,
+          TickityThemeTokens.s3,
+          TickityThemeTokens.s2,
+        ),
+        decoration: BoxDecoration(
+          color: t.raised,
+          border: Border.all(color: t.accent),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+          boxShadow: [BoxShadow(color: t.accent.withValues(alpha: .18), spreadRadius: 3)],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TEditable(
+              controller: _text,
+              focusNode: _focus,
+              style: t.body.copyWith(height: 1.55),
+              maxLines: null,
+              minLines: 3,
+            ),
+            const SizedBox(height: TickityThemeTokens.s2),
+            Text('Markdown · ⌘↵ or click away to save · esc to cancel', style: t.small.copyWith(color: t.textFaint)),
+          ],
+        ),
+      );
+    } else if (empty) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
+        child: Text(
+          widget.writable ? 'Add ${widget.heading.toLowerCase()}…' : 'Nothing yet',
+          style: t.body.copyWith(color: t.textFaint),
+        ),
+      );
+    } else {
+      content = widget.render(widget.text);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.render('## ${widget.heading}'),
+        if (_editing || !widget.writable)
+          content
+        else
+          MouseRegion(
+            cursor: SystemMouseCursors.text,
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: GestureDetector(
+              key: ValueKey('section-edit-${widget.heading}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _start,
+              child: AnimatedContainer(
+                duration: TickityThemeTokens.quick,
+                // The hover wash reaches a little past the text, so the text itself does not move.
+                transform: Matrix4.translationValues(-TickityThemeTokens.s2, 0, 0),
+                padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s2),
+                decoration: BoxDecoration(
+                  color: _hover ? t.hover : null,
+                  borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+                ),
+                child: content,
+              ),
             ),
           ),
       ],

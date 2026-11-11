@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../state/prompts.dart';
 import 'picker.dart';
 
 /// Lets the main view take keys before the shell (a list takes J/K/Enter while it is shown).
@@ -57,7 +58,7 @@ class ShellCommands extends InheritedWidget {
   final VoidCallback? initWorkspace;
 
   /// Shows an AI prompt ([text]) for [title], to copy.
-  final void Function(String title, String text) showPrompt;
+  final void Function(String title, String text, {PromptKind kind}) showPrompt;
 
   /// The nearest commands, or null outside a shell.
   static ShellCommands? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellCommands>();

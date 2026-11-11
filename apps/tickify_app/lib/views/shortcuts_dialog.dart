@@ -26,6 +26,7 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('Next / previous row', 'J / K'),
       ('Open the highlighted row', '↵'),
       ('Go to Triage of the current team', 'G then T'),
+      ('Go to its Issues', 'G then I'),
       ('Go to its Projects', 'G then P'),
       ('Go to its Resources', 'G then R'),
     ],

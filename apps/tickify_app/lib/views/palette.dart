@@ -316,7 +316,7 @@ List<PaletteItem> Function(String) paletteCommands(
   void Function(String issue)? move,
   void Function(NewKind kind)? create,
   VoidCallback? shortcuts,
-  void Function(String title, String text)? prompt,
+  void Function(String title, String text, {PromptKind kind})? prompt,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -344,10 +344,18 @@ List<PaletteItem> Function(String) paletteCommands(
           detail: 'copy a prompt for an agent',
           id: 'ai-prompt',
         ),
+      if (prompt != null)
+        PaletteItem(
+          'Commands',
+          'Write ${issue.id} with AI',
+          () => prompt('${issue.id} ${issue.title}', issueDraftPrompt(ws, issue, root: c.root), kind: PromptKind.draft),
+          detail: 'a prompt for an agent to draft it',
+          id: 'write-with-ai',
+        ),
       PaletteItem('Commands', 'Copy file path of ${issue.id}', () => copyText(abs(issue.path)), id: 'copy-path'),
       if (move != null)
         PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
-      PaletteItem('Commands', 'Reveal ${issue.id} in Finder', () => revealInFinder(abs(issue.path)), id: 'reveal'),
+      PaletteItem('Commands', 'Show ${issue.id} in its folder', () => revealInFinder(abs(issue.path)), id: 'reveal'),
       PaletteItem('Commands', 'Open ${issue.id} in Obsidian', () => openInObsidian(abs(issue.path)), id: 'obsidian'),
     ],
     if (create != null) ...[
@@ -381,6 +389,8 @@ List<PaletteItem> Function(String) paletteCommands(
   final places = <PaletteItem>[
     for (final team in ws.teams.values)
       PaletteItem('Teams', '${team.name} · Triage', () => nav.go(TriageTarget(team.key)), id: 'triage-${team.key}'),
+    for (final team in ws.teams.values)
+      PaletteItem('Teams', '${team.name} · Issues', () => nav.go(TeamIssuesTarget(team.key)), id: 'issues-${team.key}'),
     for (final team in ws.teams.values) ...[
       PaletteItem(
         'Teams',

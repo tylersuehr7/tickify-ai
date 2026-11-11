@@ -44,13 +44,10 @@ class AllClear extends StatelessWidget {
             const SizedBox(height: TickityThemeTokens.s4),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4, vertical: TickityThemeTokens.s2),
-              decoration: BoxDecoration(
-                color: t.success.withValues(alpha: .1),
-                borderRadius: BorderRadius.circular(99),
-              ),
+              decoration: BoxDecoration(color: t.accent.withValues(alpha: .1), borderRadius: BorderRadius.circular(99)),
               child: Text(
                 '$files ${files == 1 ? 'file' : 'files'} checked',
-                style: t.small.copyWith(color: t.success, fontWeight: FontWeight.w600),
+                style: t.small.copyWith(color: t.accent, fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -67,7 +64,9 @@ class _AllClearPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
-    final green = t.success, teal = Color.lerp(t.success, t.info, .6)!;
+    // Everything follows the accent: the badge in it, the planets and sparkles in its neighbouring hues.
+    final green = t.accent, teal = _hue(t.accent, 34);
+    final warm = _hue(t.accent, -48), cool = _hue(t.accent, 70);
 
     // A soft glow.
     canvas.drawCircle(
@@ -98,9 +97,9 @@ class _AllClearPainter extends CustomPainter {
     // Planets on the rings.
     void dot(double radius, double angle, double r, Color color) =>
         canvas.drawCircle(c + Offset(math.cos(angle), math.sin(angle)) * radius, r, Paint()..color = color);
-    dot(62, -2.4, 4, t.accent);
-    dot(86, -0.55, 5, t.warning);
-    dot(86, 2.45, 3.5, t.info);
+    dot(62, -2.4, 4, teal);
+    dot(86, -0.55, 5, warm);
+    dot(86, 2.45, 3.5, cool);
     dot(62, 0.9, 3, green);
 
     // Sparkles: four-point stars.
@@ -115,10 +114,10 @@ class _AllClearPainter extends CustomPainter {
       canvas.drawPath(p, Paint()..color = color);
     }
 
-    sparkle(c + const Offset(-98, -44), 7, t.warning.withValues(alpha: .9));
-    sparkle(c + const Offset(104, 30), 6, t.accent.withValues(alpha: .9));
+    sparkle(c + const Offset(-98, -44), 7, warm.withValues(alpha: .9));
+    sparkle(c + const Offset(104, 30), 6, teal.withValues(alpha: .9));
     sparkle(c + const Offset(70, -70), 4, green);
-    sparkle(c + const Offset(-74, 64), 4.5, t.info);
+    sparkle(c + const Offset(-74, 64), 4.5, cool);
 
     // The badge: a rounded square with a gradient, a shadow, a highlight and a check.
     const side = 76.0;
@@ -160,6 +159,12 @@ class _AllClearPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+  }
+
+  /// [c] turned [degrees] round the colour wheel.
+  static Color _hue(Color c, double degrees) {
+    final h = HSLColor.fromColor(c);
+    return h.withHue((h.hue + degrees) % 360).toColor();
   }
 
   @override

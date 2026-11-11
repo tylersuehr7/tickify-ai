@@ -1,22 +1,27 @@
-import 'dart:io';
+import 'package:flutter/services.dart';
 
-import 'package:path/path.dart' as p;
+/// The app's version and build number, from `version:` in its `pubspec.yaml` (bundled as an asset, so this works the
+/// same on every platform), e.g. `1.2.3+42` → (version: `1.2.3`, build: `42`). Null when the line is missing.
+({String version, String build})? parsePubspecVersion(String pubspec) {
+  final m = RegExp(r'''^version:\s*["']?([^\s+"']+)(?:\+([^\s"']+))?''', multiLine: true).firstMatch(pubspec);
+  if (m == null) return null;
+  return (version: m[1]!, build: m[2] ?? '');
+}
 
-/// The app's version and build number from its bundle's `Info.plist` (`CFBundleShortVersionString`,
-/// `CFBundleVersion`, which `flutter build` fills from pubspec's `version:`), or null when not running from a bundle
-/// (tests, `flutter run` of a bare executable).
-({String version, String build})? appVersion([String? executable]) {
+({String version, String build})? _loaded;
+var _read = false;
+
+/// [parsePubspecVersion] of the bundled `pubspec.yaml`, once read (null before, or when it cannot be read).
+({String version, String build})? get appVersionNow => _loaded;
+
+/// Reads [appVersion] from the bundled `pubspec.yaml` (once).
+Future<({String version, String build})?> appVersion([AssetBundle? bundle]) async {
+  if (_read) return _loaded;
   try {
-    final exe = executable ?? Platform.resolvedExecutable;
-    final plist = File(p.join(p.dirname(p.dirname(exe)), 'Info.plist'));
-    if (!plist.existsSync()) return null;
-    final text = plist.readAsStringSync();
-    String? value(String key) =>
-        RegExp('<key>$key</key>\\s*<string>([^<]*)</string>').firstMatch(text)?.group(1)?.trim();
-    final version = value('CFBundleShortVersionString'), build = value('CFBundleVersion');
-    if (version == null) return null;
-    return (version: version, build: build ?? '');
+    _loaded = parsePubspecVersion(await (bundle ?? rootBundle).loadString('pubspec.yaml'));
+    _read = true;
   } on Object {
-    return null;
+    _loaded = null;
   }
+  return _loaded;
 }

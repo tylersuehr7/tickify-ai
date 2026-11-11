@@ -48,6 +48,25 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         query: IssueQuery(triageTeam: team, groupBy: GroupBy.none, triageStatusOnly: true),
         header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
         showCreated: true,
+        filters: false,
+      ),
+      TeamIssuesTarget(:final team) => IssueList(
+        controller: c,
+        nav: nav,
+        viewKey: 'issues:$team',
+        title: 'Issues',
+        subtitle: (n) => '${c.workspace?.team(team)?.name ?? team} · $n ${n == 1 ? 'issue' : 'issues'}',
+        actions: [
+          Builder(
+            builder: (context) => TButton(
+              'New issue',
+              kind: ButtonKind.primary,
+              shortcut: 'C',
+              onPressed: (c.workspace?.info.writable ?? false) ? ShellCommands.of(context)?.newIssue : null,
+            ),
+          ),
+        ],
+        query: IssueQuery(team: team, excludeStatuses: const {'Triage'}),
       ),
       IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
       DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
@@ -60,6 +79,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         title: 'Needs attention',
         subtitle: (n) => '$n in review · finished, waiting on you',
         query: const IssueQuery(statuses: {'In Review'}, groupBy: GroupBy.project),
+        filters: false,
         empty: const TEmptyState(
           title: 'Nothing waiting on you',
           message: 'When an agent finishes an issue and moves it to In Review, it shows up here for you to check.',

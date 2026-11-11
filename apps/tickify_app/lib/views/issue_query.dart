@@ -31,6 +31,8 @@ class IssueQuery {
     this.project,
     this.milestone,
     this.triageTeam,
+    this.team,
+    this.excludeStatuses = const {},
     this.groupBy = GroupBy.status,
     this.text = '',
     this.ready = false,
@@ -63,6 +65,12 @@ class IssueQuery {
 
   /// Only this team's Triage.
   final String? triageTeam;
+
+  /// Only this team's issues: its projects' and its Triage's.
+  final String? team;
+
+  /// Leave out issues in these statuses (a team's Issues: Triage).
+  final Set<String> excludeStatuses;
 
   /// Grouping.
   final GroupBy groupBy;
@@ -98,6 +106,8 @@ class IssueQuery {
     project: project,
     milestone: milestone,
     triageTeam: triageTeam,
+    team: team,
+    excludeStatuses: excludeStatuses,
     groupBy: groupBy ?? this.groupBy,
     text: text ?? this.text,
     ready: ready ?? this.ready,
@@ -165,7 +175,13 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
   final project = q.project == null ? null : ws.project(q.project!);
   var issues = project != null
       ? ws.index.workOrder(project, milestone: q.milestone)
-      : (ws.issues.values.where((i) => q.triageTeam == null || (i.inTriage && i.teamKey == q.triageTeam)).toList()
+      : (ws.issues.values
+            .where(
+              (i) =>
+                  (q.triageTeam == null || (i.inTriage && i.teamKey == q.triageTeam)) &&
+                  (q.team == null || i.teamKey == q.team),
+            )
+            .toList()
           ..sort((a, b) => a.teamKey == b.teamKey ? a.number.compareTo(b.number) : a.teamKey.compareTo(b.teamKey)));
   final text = q.text.trim().toLowerCase();
   issues = [
@@ -179,7 +195,8 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           (!q.triageStatusOnly ||
               i.status == 'Triage' ||
               !(ws.team(i.teamKey)?.statuses.contains('Triage') ?? false)) &&
-          (q.statuses == null || q.statuses!.contains(i.status)))
+          (q.statuses == null || q.statuses!.contains(i.status)) &&
+          !q.excludeStatuses.contains(i.status))
         i,
   ];
   if (q.groupBy == GroupBy.none) return [for (final i in issues) IssueRow(i)];
@@ -255,7 +272,7 @@ List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
     for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false, triageStatusOnly: false), now))
       if (r is IssueRow) r.issue,
   ];
-  final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : q.triageTeam;
+  final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : (q.triageTeam ?? q.team);
   final statuses = ws.team(teamKey ?? '')?.statuses ?? const <String>[];
   final unknown = {
     for (final i in issues)

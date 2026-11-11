@@ -33,7 +33,7 @@ PickerSpec milestoneStatusSpec(WorkspaceController c, Project p, Milestone m) =>
   items: () {
     final now = c.workspace?.project(p.id)?.milestones[m.id];
     return [
-      for (final s in milestoneStatuses)
+      for (final s in c.workspace?.team(p.teamKey)?.milestoneStatuses ?? defaultMilestoneStatuses)
         PickerItem(s, s, leading: StatusIcon(milestoneGlyphFor(s)), checked: now?.status == s),
     ];
   },

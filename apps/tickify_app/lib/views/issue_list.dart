@@ -29,6 +29,7 @@ class IssueList extends StatefulWidget {
     this.subtitle,
     this.actions = const [],
     this.empty,
+    this.filters = true,
   });
 
   /// App state.
@@ -61,13 +62,25 @@ class IssueList extends StatefulWidget {
   /// What an empty list shows ("No issues" when null).
   final Widget? empty;
 
+  /// Whether the bar has the state filters (Ready, Blocked, Claimed, Show closed, Waiting on me). Views that are a
+  /// filter already (Triage, Needs attention) leave them out.
+  final bool filters;
+
   @override
   State<IssueList> createState() => _IssueListState();
 }
 
 class _IssueListState extends State<IssueList> {
   // A list starts without its closed (Done, Canceled) issues; the footer says how many and shows them.
-  late IssueQuery _q = widget.controller.viewOptions[widget.viewKey] ?? widget.query.copyWith(hideClosed: true);
+  late IssueQuery _q = _start();
+
+  /// The view's last options (or the query without closed issues); without the filter chips, none of their filters.
+  IssueQuery _start() {
+    final q = widget.controller.viewOptions[widget.viewKey] ?? widget.query.copyWith(hideClosed: true);
+    if (widget.filters) return q;
+    return q.copyWith(ready: false, blocked: false, claimed: false, clearWaiting: true);
+  }
+
   late final _scroll = ScrollController(initialScrollOffset: widget.controller.scrollOffsets[widget.viewKey] ?? 0);
   ShellScope? _scope;
 
@@ -188,6 +201,7 @@ class _IssueListState extends State<IssueList> {
               ),
             _FilterBar(
               query: _q,
+              filters: widget.filters,
               me: me,
               onChanged: _setQuery,
               shown: rows.whereType<IssueRow>().length,
@@ -278,6 +292,7 @@ class _IssueListState extends State<IssueList> {
 class _FilterBar extends StatelessWidget {
   const _FilterBar({
     required this.query,
+    required this.filters,
     required this.me,
     required this.onChanged,
     required this.shown,
@@ -285,6 +300,7 @@ class _FilterBar extends StatelessWidget {
     this.onClearSelection,
   });
   final IssueQuery query;
+  final bool filters;
   final String? me;
   final ValueChanged<IssueQuery> onChanged;
   final int shown;
@@ -303,26 +319,30 @@ class _FilterBar extends StatelessWidget {
         children: [
           // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
           // The toggles scroll sideways when the list is narrow (a peek panel open, a small window).
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
-                  toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
-                  toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
-                  toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
-                  if (me != null)
-                    toggle(
-                      'Waiting on me',
-                      query.waitingOn == me,
-                      () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
-                    ),
-                ],
+          if (!filters)
+            const Spacer()
+          else
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
+                    toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
+                    toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
+                    toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
+                    if (me != null)
+                      toggle(
+                        'Waiting on me',
+                        query.waitingOn == me,
+                        () =>
+                            query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
           if (selected > 0) ...[
             TButton(
               '$selected selected',

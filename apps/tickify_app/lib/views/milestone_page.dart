@@ -143,6 +143,12 @@ class _MilestonePageState extends State<MilestonePage> {
                     const SizedBox(width: TickityThemeTokens.s3),
                     AiPromptButton(
                       title: m.title,
+                      kind: PromptKind.draft,
+                      build: () => milestoneDraftPrompt(ws, p, m, root: widget.controller.root),
+                    ),
+                    const SizedBox(width: TickityThemeTokens.s2),
+                    AiPromptButton(
+                      title: m.title,
                       build: () => milestonePrompt(ws, p, m, root: widget.controller.root),
                     ),
                     const SizedBox(width: TickityThemeTokens.s4),

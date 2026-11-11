@@ -127,10 +127,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(copied, text);
       expect(find.byKey(const ValueKey('prompt')), findsNothing);
-      // ignore: avoid_print
-      print(
-        'DBG notice=${c.notice.value?.text} toast=${find.descendant(of: find.byType(NoticeToast), matching: find.byType(Text)).evaluate().map((e) => (e.widget as Text).data).toList()}',
-      );
       expect(find.textContaining('Copied the prompt for ORB-011'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
     });

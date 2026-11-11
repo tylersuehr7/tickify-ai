@@ -55,6 +55,7 @@ README.md                                  type: workspace (F-1)
 | `labels` | list of text | no | `[]` | Issue labels |
 | `project_statuses` | list of text | no | `Backlog`, `Scoping`, `In Progress`, `Completed`, `Live`, `Canceled` | Project workflow, in order |
 | `project_labels` | list of text | no | `[]` | Project labels, apart from issue labels |
+| `milestone_statuses` | list of text | no | `Planned`, `In Progress`, `In Review`, `Done` | Milestone workflow, in order (F-27) |
 | `members` | list of text | yes | | The first member is the lead |
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
@@ -200,7 +201,7 @@ children.
 | --- | --- | --- | --- |
 | `id` | `M<n>` | yes | Equals the filename prefix; unique in the project |
 | `title` | text | yes | `M<n> <Name>` |
-| `status` | `Planned`, `In Progress`, `In Review`, `Done` | yes | |
+| `status` | one of the team's `milestone_statuses` (F-5) | yes | |
 | `target_date` | date | no | |
 | `updated` | date | no | |
 

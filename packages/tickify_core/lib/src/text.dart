@@ -282,6 +282,52 @@ TextResult addCriterion(Note note, String text, {String section = 'Acceptance cr
   return TextOk(l.text);
 }
 
+const _criteriaSectionNames = {'Acceptance criteria', 'Exit criteria'};
+
+/// Replaces the lines of section `## [section]` (up to the next `##` heading) with [text] (F-22). A blank line after
+/// the heading, and one before the next heading, are kept as the section had them. Criteria sections and `Log` are
+/// refused (`not-editable`), as is a missing section (`no-section`) or [text] with a `#`/`##` heading outside a fence
+/// (`heading-in-section`).
+TextResult setSectionText(Note note, String section, String text) {
+  if (_criteriaSectionNames.contains(section) || section == 'Log') {
+    return _refuse(note, 'not-editable', '## $section is changed with its own edits, not as prose');
+  }
+  final k = note.sections.indexWhere((x) => x.name == section);
+  if (k < 0) return _refuse(note, 'no-section', 'the note has no ## $section');
+  final fresh = text.replaceAll('\r\n', '\n').split('\n');
+  while (fresh.isNotEmpty && fresh.first.trim().isEmpty) {
+    fresh.removeAt(0);
+  }
+  while (fresh.isNotEmpty && fresh.last.trim().isEmpty) {
+    fresh.removeLast();
+  }
+  String? fence;
+  for (final l in fresh) {
+    final t = l.trimLeft();
+    if (fence != null) {
+      if (t.startsWith(fence)) fence = null;
+    } else if (t.startsWith('```') || t.startsWith('~~~')) {
+      fence = t.substring(0, 3);
+    } else if (l.startsWith('# ') || l.startsWith('## ')) {
+      return _refuse(note, 'heading-in-section', 'a section\'s text cannot hold a # or ## heading: "$l"');
+    }
+  }
+  final l = Lines.of(note.text);
+  final start = note.sections[k].line + 1;
+  final end = k + 1 < note.sections.length ? note.sections[k + 1].line : l.lines.length;
+  final old = l.lines.sublist(start, end);
+  final gapBefore = old.isNotEmpty && old.first.trim().isEmpty && old.any((x) => x.trim().isNotEmpty);
+  final last = end < l.lines.length;
+  final replacement = [
+    if (gapBefore && fresh.isNotEmpty) '',
+    ...fresh,
+    // A blank line before the next heading; at the end of the file, none.
+    if (last) '',
+  ];
+  l.lines.replaceRange(start, end, replacement);
+  return TextOk(l.text);
+}
+
 /// Appends a Log line (F-24): after the last Log line, under `## Log` when it has none, or in a new `## Log` section
 /// at the end. Line breaks in [entry] become spaces; [entry] is the whole line (`- YYYY-MM-DD…: text`).
 TextResult appendLog(Note note, String entry) {

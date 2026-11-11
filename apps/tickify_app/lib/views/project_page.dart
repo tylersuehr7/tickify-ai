@@ -5,12 +5,14 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import '../state/prompts.dart';
 import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
 import 'milestones_view.dart';
 import 'picker.dart';
 import 'projects_page.dart';
+import 'prompt_dialog.dart';
 import 'resources_view.dart';
 import 'shell_scope.dart';
 import 'status_edit.dart';
@@ -48,7 +50,14 @@ class ProjectPage extends StatelessWidget {
         final commands = ShellCommands.of(context);
         final writable = ws.info.writable;
         final action = switch (tab) {
-          ProjectTab.overview => null,
+          ProjectTab.overview => AiPromptButton(
+            title: '${p.id} ${p.title}',
+            kind: PromptKind.draft,
+            build: () {
+              final now = controller.workspace, latest = now?.project(p.id);
+              return projectDraftPrompt(now ?? ws, latest ?? p, root: controller.root);
+            },
+          ),
           ProjectTab.issues => TButton(
             'New issue',
             kind: ButtonKind.primary,
@@ -146,12 +155,10 @@ class ProjectPage extends StatelessWidget {
               ],
               selected: tab.index,
               onSelect: (k) => nav.setTab(project, ProjectTab.values[k]),
-              trailing: action == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
-                      child: action,
-                    ),
+              trailing: Padding(
+                padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
+                child: action,
+              ),
             ),
             Expanded(
               child: switch (tab) {
