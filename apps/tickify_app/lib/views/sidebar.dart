@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -30,9 +32,9 @@ class SidebarEntry {
   final String? team;
 }
 
-/// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, projects and milestones.
+/// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, Projects and Resources.
+/// Projects and milestones are not rows: they are reached from Projects (and the palette).
 List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
-  const open = {'Backlog', 'Todo', 'In Progress', 'In Review'};
   final out = <SidebarEntry>[
     SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
     SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
@@ -61,29 +63,6 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         team: t.key,
       ),
     );
-    for (final p in projects) {
-      final issues = ws.issues.values.where((i) => i.projectId == p.id).toList();
-      out.add(
-        SidebarEntry(
-          '${p.id} ${p.title}',
-          ProjectTarget(p.id),
-          depth: 2,
-          count: issues.where((i) => open.contains(i.status)).length,
-          team: t.key,
-        ),
-      );
-      for (final m in p.milestones.values) {
-        out.add(
-          SidebarEntry(
-            m.title,
-            MilestoneTarget(p.id, m.id),
-            depth: 3,
-            count: issues.where((i) => i.milestone == m.id && open.contains(i.status)).length,
-            team: t.key,
-          ),
-        );
-      }
-    }
   }
   return out;
 }
@@ -107,6 +86,7 @@ class Sidebar extends StatelessWidget {
     this.onNew,
     this.onNewTeam,
     this.onShortcuts,
+    this.onSettings,
   });
 
   /// The rows.
@@ -145,6 +125,9 @@ class Sidebar extends StatelessWidget {
   /// Opens the shortcuts sheet.
   final VoidCallback? onShortcuts;
 
+  /// Opens Settings.
+  final VoidCallback? onSettings;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -179,6 +162,7 @@ class Sidebar extends StatelessWidget {
           ),
           Expanded(
             child: ListView.builder(
+              key: const ValueKey('sidebar-list'),
               padding: const EdgeInsets.fromLTRB(
                 TickityThemeTokens.s3,
                 TickityThemeTokens.s4,
@@ -219,6 +203,7 @@ class Sidebar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: TickityThemeTokens.s2),
+                _GearButton(key: const ValueKey('sidebar-settings'), onTap: onSettings),
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
@@ -235,6 +220,76 @@ class Sidebar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The cog that opens Settings.
+class _GearButton extends StatefulWidget {
+  const _GearButton({super.key, required this.onTap});
+  final VoidCallback? onTap;
+
+  @override
+  State<_GearButton> createState() => _GearButtonState();
+}
+
+class _GearButtonState extends State<_GearButton> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: _hover ? t.hover : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+          ),
+          child: Center(
+            child: SizedBox.square(
+              dimension: 15,
+              child: CustomPaint(painter: _GearPainter(_hover ? t.textDim : t.textFaint)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GearPainter extends CustomPainter {
+  _GearPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.width / 2;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      canvas.drawLine(
+        c + Offset(math.cos(a), math.sin(a)) * (r * .62),
+        c + Offset(math.cos(a), math.sin(a)) * (r - .8),
+        stroke,
+      );
+    }
+    canvas.drawCircle(c, r * .58, stroke);
+    canvas.drawCircle(c, r * .22, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_GearPainter old) => old.color != color;
 }
 
 enum _Glyph { search, plus }
@@ -482,7 +537,7 @@ class _SidebarRowState extends State<_SidebarRow> {
   }
 }
 
-/// A 14px glyph for a sidebar target: inbox, projects, resources, project, milestone, problems.
+/// A 14px glyph for a sidebar target: inbox, projects, resources, problems.
 class _GlyphPainter extends CustomPainter {
   _GlyphPainter(this.target, this.color, {this.alert});
   final NavTarget target;
@@ -539,22 +594,6 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
-      case ProjectTarget():
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w - 3, w - 3), const Radius.circular(4)),
-          stroke,
-        );
-        canvas.drawCircle(c, 1.6, Paint()..color = color);
-      case MilestoneTarget():
-        canvas.drawPath(
-          Path()
-            ..moveTo(c.dx, 1.5)
-            ..lineTo(w - 1.5, c.dy)
-            ..lineTo(c.dx, w - 1.5)
-            ..lineTo(1.5, c.dy)
-            ..close(),
-          stroke,
-        );
       case ProblemsTarget():
         canvas.drawPath(
           Path()
@@ -572,4 +611,28 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlyphPainter old) => old.target != target || old.color != color || old.alert != alert;
+}
+
+/// The sidebar row a view belongs to: itself when it is a row, else its team's section (a project, milestone or
+/// project issue → Projects; a Triage issue → Triage; a document → Resources, or Projects for a project's).
+NavTarget sidebarSection(Workspace? ws, NavTarget at) {
+  if (ws == null) return at;
+  String? teamOfPath(String path) => ws.teams.values.where((t) => path.startsWith('${t.folder}/')).firstOrNull?.key;
+  switch (at) {
+    case ProjectTarget(:final project) || MilestoneTarget(:final project):
+      final p = ws.project(project);
+      return p == null ? at : TeamProjectsTarget(p.teamKey);
+    case IssueTarget(:final issue):
+      final i = ws.issue(issue);
+      if (i == null) return at;
+      return i.projectId == null ? TriageTarget(i.teamKey) : TeamProjectsTarget(i.teamKey);
+    case DocTarget(:final path):
+      final team = teamOfPath(path);
+      if (team == null) return at;
+      return path.startsWith('${ws.team(team)!.folder}/Resources/')
+          ? TeamResourcesTarget(team)
+          : TeamProjectsTarget(team);
+    default:
+      return at;
+  }
 }

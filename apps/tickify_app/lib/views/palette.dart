@@ -351,6 +351,7 @@ List<PaletteItem> Function(String) paletteCommands(
     if (shortcuts != null) PaletteItem('Commands', 'Keyboard shortcuts', shortcuts, detail: '?', id: 'shortcuts'),
     PaletteItem('Commands', 'Go back', nav.back, detail: 'esc', id: 'back'),
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
+    PaletteItem('Commands', 'Settings', () => nav.go(const SettingsTarget()), detail: '⌘,', id: 'settings'),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
     PaletteItem(
       'Commands',

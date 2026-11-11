@@ -30,6 +30,7 @@ class ShellCommands extends InheritedWidget {
     required this.newTeam,
     required this.newMilestone,
     required this.pick,
+    this.initWorkspace,
     required super.child,
   });
 
@@ -50,6 +51,9 @@ class ShellCommands extends InheritedWidget {
 
   /// Opens a picker (a status, a choice, a typed value) over the page.
   final void Function(PickerSpec spec) pick;
+
+  /// Offers to make the open folder a TickifyAI workspace (when it can be one).
+  final VoidCallback? initWorkspace;
 
   /// The nearest commands, or null outside a shell.
   static ShellCommands? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellCommands>();

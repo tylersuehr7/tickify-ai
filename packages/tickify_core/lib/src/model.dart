@@ -3,7 +3,13 @@ import 'note.dart';
 /// The workspace README's facts and whether TickifyAI may write (FORMAT.md F-1, F-2; PRD WS-6, WS-7).
 final class WorkspaceInfo {
   /// Creates the info.
-  const WorkspaceInfo({this.title, this.format, required this.writable, this.notWritableReason});
+  const WorkspaceInfo({
+    this.title,
+    this.format,
+    required this.writable,
+    this.notWritableReason,
+    this.canInitialize = false,
+  });
 
   /// `title` from the README.
   final String? title;
@@ -16,6 +22,9 @@ final class WorkspaceInfo {
 
   /// Why not, when [writable] is false.
   final String? notWritableReason;
+
+  /// Whether `InitWorkspace` can make this folder a workspace: it has no workspace README, or one without a format.
+  final bool canInitialize;
 }
 
 /// A team (F-5): a top-level folder whose README has `type: team`.

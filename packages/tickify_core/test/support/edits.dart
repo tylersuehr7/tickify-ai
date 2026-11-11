@@ -57,6 +57,13 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     targetDate: j['targetDate'] as String?,
   ),
   'RenameMilestone' => RenameMilestone(j['project']! as String, j['milestone']! as String, j['name']! as String),
+  'SetTeamList' => SetTeamList(
+    j['team']! as String,
+    j['key']! as String,
+    (j['values']! as List).cast<String>(),
+    renames: ((j['renames'] as Map?) ?? const {}).cast<String, String>(),
+  ),
+  'InitWorkspace' => InitWorkspace(j['title']! as String),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };

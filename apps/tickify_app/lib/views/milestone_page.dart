@@ -8,7 +8,6 @@ import '../state/nav.dart';
 import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
-import 'page_header.dart';
 import 'shell_scope.dart';
 import 'status_edit.dart';
 
@@ -88,10 +87,6 @@ class _MilestonePageState extends State<MilestonePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                BackLink(
-                  nav: widget.nav,
-                  padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
-                ),
                 Row(
                   children: [
                     Expanded(child: TText(m.title, kind: TextKind.title)),

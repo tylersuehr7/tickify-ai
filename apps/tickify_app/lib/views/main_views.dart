@@ -11,6 +11,8 @@ import 'problems_view.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
 import 'resources_view.dart';
+import 'settings_page.dart';
+import 'triage_quick_add.dart';
 
 /// The main area for each target. The workspace home is passed in; issue and milestone pages come later.
 Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav nav, Widget Function() home) =>
@@ -31,10 +33,12 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         viewKey: 'triage:$team',
         title: '${c.workspace?.team(team)?.name ?? team} · Triage',
         query: IssueQuery(triageTeam: team, groupBy: GroupBy.priority),
+        header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
       ),
       IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
       DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
       ProblemsTarget() => ProblemsView(controller: c, nav: nav),
+      SettingsTarget() => SettingsPage(controller: c, nav: nav),
     };
 
 /// A team's documents: what lives in its `Resources/`. A project's documents are on the project's own Resources tab;

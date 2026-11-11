@@ -86,6 +86,10 @@ class _CreateDialogState extends State<CreateDialog> {
 
   Project? get _proj => _project == null ? null : _ws.project(_project!);
 
+  /// Opened on a team's Triage: the issue is that team's Triage issue, so there is no team, project or milestone to
+  /// choose.
+  bool get _triage => widget.at is TriageTarget && widget.team == null;
+
   void _pick(PickerSpec spec) => setState(() => _picker = spec);
 
   void _closePicker() {
@@ -279,7 +283,7 @@ class _CreateDialogState extends State<CreateDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const TText('New issue', kind: TextKind.small),
+                  TText(_triage ? 'New issue · $teamLabel Triage' : 'New issue', kind: TextKind.small),
                   const SizedBox(height: TickityThemeTokens.s3),
                   TInput(
                     key: const ValueKey('create-title'),
@@ -297,9 +301,11 @@ class _CreateDialogState extends State<CreateDialog> {
                     spacing: TickityThemeTokens.s2,
                     runSpacing: TickityThemeTokens.s2,
                     children: [
-                      chip('team', teamLabel, _teamSpec),
-                      chip('project', projectLabel, _projectSpec),
-                      chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
+                      if (!_triage) ...[
+                        chip('team', teamLabel, _teamSpec),
+                        chip('project', projectLabel, _projectSpec),
+                      ],
+                      if (!_triage) chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
                       chip('priority', priority, _prioritySpec),
                       chip('labels', _labels.isEmpty ? 'Labels' : _labels.join(', '), _labelsSpec),
                     ],

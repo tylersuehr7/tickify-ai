@@ -38,7 +38,11 @@ void main() {
       ..add(support);
     final c = WorkspaceController(supportDir: support);
     lastController = c;
-    await tester.runAsync(() => c.open(ws));
+    await tester.runAsync(() async {
+      await c.open(ws);
+      // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
+      await c.problemsReady;
+    });
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
@@ -139,17 +143,13 @@ void main() {
   });
 
   group('back and forward', () {
-    testWidgets('a details page has a Back link; the sidebar arrows and Cmd+[ / Cmd+] go back and forward', (
-      tester,
-    ) async {
+    testWidgets('the sidebar arrows and Cmd+[ / Cmd+] go back and forward', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
       nav.go(const IssueTarget('ORB-003'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('back')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('back')));
+      await tester.tap(find.byKey(const ValueKey('nav-back')));
       await tester.pumpAndSettle();
       expect(nav.current, const ProjectTarget('P-ORB-001'));
 
@@ -171,9 +171,7 @@ void main() {
       expect(nav.canGoForward, isFalse);
     });
 
-    testWidgets('the Back link is on issues, milestones, documents and projects, and only when there is a before', (
-      tester,
-    ) async {
+    testWidgets('details pages have no Back link of their own: the shell\'s arrows do that', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       for (final target in const [
         IssueTarget('ORB-003'),
@@ -181,25 +179,12 @@ void main() {
         DocTarget('Orbit/Resources/Vision.md'),
         ProjectTarget('P-ORB-001'),
       ]) {
-        nav.go(const WorkspaceTarget());
-        await tester.pumpAndSettle();
         nav.go(target);
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('back')), findsOneWidget, reason: '$target');
+        expect(find.byKey(const ValueKey('back')), findsNothing, reason: '$target');
+        expect(find.text('Back'), findsNothing, reason: '$target');
       }
-      final fresh = Nav();
-      await tester.pumpWidget(
-        TickifyApp(
-          brightness: Brightness.dark,
-          home: Shell(
-            controller: c,
-            nav: fresh..go(const IssueTarget('ORB-003')),
-            main: mainViews(c, fresh, () => const SizedBox()),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('back')), findsOneWidget); // there is the home before it
+      expect(find.byKey(const ValueKey('nav-back')), findsOneWidget);
     });
   });
 
@@ -474,24 +459,144 @@ void main() {
     });
   });
 
-  testWidgets('goldens: the Milestones tab, a status picker, and the new-issue dialog\'s team and project', (
-    tester,
-  ) async {
-    final (:c, :nav, :ws) = await boot(tester);
-    Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+  group('sidebar rows and the search pill', () {
+    testWidgets('only Triage, Projects and Resources per team; inside a project its team\'s Projects is marked', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      for (final gone in ['P-ORB-001 Engine', 'M1 Writers', 'P-HAR-001 Portal']) {
+        final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
+        expect(inSidebar, findsNothing, reason: gone);
+      }
+      // Orbit's rows are 7 (Triage), 8 (Projects), 9 (Resources). A project page marks Projects.
+      Color? fill(int k) =>
+          ((tester.widget(
+                    find
+                        .descendant(of: find.byKey(ValueKey('sidebar-$k')), matching: find.byType(AnimatedContainer))
+                        .first,
+                  ) as AnimatedContainer).decoration
+                  as BoxDecoration?)
+              ?.color;
+      final unmarked = fill(8);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      expect(fill(8), isNot(unmarked));
+      nav.go(const IssueTarget('ORB-019')); // a Triage issue marks Triage
+      await tester.pumpAndSettle();
+      expect(fill(7), isNot(unmarked));
+      expect(fill(8), unmarked);
+    });
 
-    nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
-    await tester.pumpAndSettle();
-    await golden('project_milestones_dark');
-
-    await tester.tap(find.byKey(const ValueKey('project-status')));
-    await tester.pumpAndSettle();
-    await golden('project_status_dark');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.pumpAndSettle();
-    await golden('create_team_project_dark');
+    testWidgets('the search pill\'s keycap sits inside it, not the full height', (tester) async {
+      await boot(tester);
+      final pill = tester.getRect(find.byKey(const ValueKey('sidebar-search')));
+      final kbd = tester.getRect(
+        find.descendant(of: find.byKey(const ValueKey('sidebar-search')), matching: find.text('⌘K')),
+      );
+      expect(pill.height, 30);
+      expect(kbd.height, lessThan(pill.height - 10));
+      expect(kbd.center.dy, closeTo(pill.center.dy, 1));
+    });
   });
+
+  group('triage', () {
+    testWidgets('typing in Triage\'s top row and pressing Enter makes a Triage issue, and is ready for the next', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TriageTarget('HAR'));
+      await tester.pumpAndSettle();
+      expect(find.text('New issue in Harbor Triage'), findsOneWidget);
+      final input = field('triage-quick-add');
+      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
+      await tester.pump();
+      await tester.enterText(input, 'Billing is down');
+      await tester.pump();
+      expect(find.text('to add'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Billing is down'));
+      final first = c.workspace!.issues.values.firstWhere((i) => i.title == 'Billing is down');
+      expect((first.teamKey, first.projectId, first.inTriage), ('HAR', null, true));
+      expect(File('$ws/Harbor/Triage/${first.id} Billing is down.md').existsSync(), isTrue);
+      expect(c.selectedIssue, first.id);
+      expect((tester.widget(input) as EditableText).controller.text, '');
+      expect((tester.widget(input) as EditableText).focusNode.hasFocus, isTrue); // ready for the next
+
+      await tester.enterText(input, 'And the queue');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'And the queue'));
+      expect(c.workspace!.issues.values.where((i) => i.teamKey == 'HAR' && i.inTriage), hasLength(2));
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('an empty title makes nothing; Esc hands the keyboard back', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TriageTarget('HAR'));
+      await tester.pumpAndSettle();
+      final before = c.workspace!.issues.length;
+      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
+      await tester.enterText(field('triage-quick-add'), '   ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(c.workspace!.issues.length, before);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect((tester.widget(field('triage-quick-add')) as EditableText).focusNode.hasFocus, isFalse);
+    });
+
+    testWidgets('C on Triage opens the dialog without team, project or milestone: they are implied', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.keyC);
+      expect(find.text('New issue · Orbit Triage'), findsOneWidget);
+      for (final chip in ['team', 'project', 'milestone']) {
+        expect(find.byKey(ValueKey('create-$chip')), findsNothing, reason: chip);
+      }
+      expect(find.byKey(const ValueKey('create-priority')), findsOneWidget);
+    });
+
+    testWidgets('a read-only workspace has no quick add', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      File('$ws/README.md').writeAsStringSync('# Not a workspace any more\n');
+      await tester.runAsync(c.reload);
+      await tester.pumpAndSettle();
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(c.workspace!.info.writable, isFalse);
+      expect(find.byKey(const ValueKey('triage-quick-add')), findsNothing);
+      await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
+    });
+  });
+
+  testWidgets(
+    'goldens: the Milestones tab, a status picker, the new-issue dialog\'s team and project, Triage\'s quick add',
+    (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+
+      nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
+      await tester.pumpAndSettle();
+      await golden('project_milestones_dark');
+
+      await tester.tap(find.byKey(const ValueKey('project-status')));
+      await tester.pumpAndSettle();
+      await golden('project_status_dark');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pumpAndSettle();
+      await golden('create_team_project_dark');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
+      await tester.enterText(field('triage-quick-add'), 'Crash when the vault is empty');
+      await tester.pumpAndSettle();
+      await golden('triage_quick_add_dark');
+    },
+  );
 }

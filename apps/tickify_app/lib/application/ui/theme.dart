@@ -70,6 +70,28 @@ final class TickityThemeTokens {
   /// In review, info.
   final Color info;
 
+  /// These tokens with [color] as the accent (and the selection tint made from it).
+  TickityThemeTokens withAccent(Color color) => color == accent
+      ? this
+      : TickityThemeTokens(
+          brightness: brightness,
+          chrome: chrome,
+          bg: bg,
+          surface: surface,
+          raised: raised,
+          hover: hover,
+          selected: color.withValues(alpha: brightness == Brightness.dark ? .18 : .12),
+          border: border,
+          text: text,
+          textDim: textDim,
+          textFaint: textFaint,
+          accent: color,
+          danger: danger,
+          warning: warning,
+          success: success,
+          info: info,
+        );
+
   /// Spacing scale.
   static const double s1 = 2, s2 = 4, s3 = 8, s4 = 12, s5 = 16, s6 = 24;
 

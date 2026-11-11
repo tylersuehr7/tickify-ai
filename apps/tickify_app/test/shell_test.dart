@@ -23,34 +23,23 @@ void main() {
     Directory(support).deleteSync(recursive: true);
   });
 
-  test(
-    'sidebar rows: workspace, teams with Triage, Projects and Resources, projects and milestones, with counts',
-    () async {
-      await c.open(ws);
-      final rows = sidebarEntries(c.workspace!)
-          .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
-      expect(rows, [
-        'Fixture workspace v1',
-        '  Problems',
-        'Harbor',
-        '  Triage (0)',
-        '  Projects (1)',
-        '  Resources (0)',
-        '    P-HAR-001 Portal (8)',
-        '      M1 Onboarding (4)',
-        '      M2 Queue (4)',
-        'Orbit',
-        '  Triage (2)',
-        '  Projects (2)',
-        '  Resources (1)',
-        '    P-ORB-001 Engine (11)',
-        '      M0 Foundations (7)',
-        '      M1 Writers (4)',
-        '    P-ORB-002 Docs (4)',
-        '      M1 Guides (4)',
-      ]);
-    },
-  );
+  test('sidebar rows: the workspace, then Triage, Projects and Resources for each team, with counts', () async {
+    await c.open(ws);
+    final rows = sidebarEntries(c.workspace!)
+        .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
+    expect(rows, [
+      'Fixture workspace v1',
+      '  Problems',
+      'Harbor',
+      '  Triage (0)',
+      '  Projects (1)',
+      '  Resources (0)',
+      'Orbit',
+      '  Triage (2)',
+      '  Projects (2)',
+      '  Resources (1)',
+    ]);
+  });
 
   testWidgets('keyboard: J/K move, Enter opens, Esc goes back, G then T opens Triage', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
@@ -66,21 +55,20 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Problems, Harbor's Triage (headers are skipped), Projects, Resources, Portal.
-    for (var k = 0; k < 5; k++) {
+    // Row 0 is the workspace; J → Problems, Harbor's Triage (headers are skipped), Projects.
+    for (var k = 0; k < 3; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(nav.current, const ProjectTarget('P-HAR-001'));
-    expect(find.text('P-HAR-001'), findsOneWidget); // the main area's title
+    expect(nav.current, const TeamProjectsTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(nav.current, const MilestoneTarget('P-HAR-001', 'M1'));
+    expect(nav.current, const TeamResourcesTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(nav.current, const ProjectTarget('P-HAR-001'));
+    expect(nav.current, const TeamProjectsTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();

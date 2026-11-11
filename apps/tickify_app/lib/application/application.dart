@@ -1,37 +1,78 @@
 import 'package:flutter/widgets.dart';
 
 import '../application/ui/theme.dart';
+import 'settings.dart';
 
-/// The app root: a `WidgetsApp` (no Material) whose theme follows the macOS appearance unless [brightness] is given.
+/// The app root: a `WidgetsApp` (no Material) themed from [settings] (appearance, accent), unless [brightness] is
+/// given.
 final class TickifyApp extends StatelessWidget {
   /// Creates the app.
-  const TickifyApp({super.key, required this.home, this.brightness});
+  const TickifyApp({super.key, required this.home, this.brightness, this.settings});
 
   /// The first screen.
   final Widget home;
 
-  /// Force an appearance (tests); null follows the system.
+  /// Force an appearance (tests); null follows [settings] (and through it, the system).
   final Brightness? brightness;
+
+  /// Appearance and accent; defaults (in memory) when null.
+  final AppSettings? settings;
+
+  @override
+  Widget build(BuildContext context) => _Root(home: home, brightness: brightness, settings: settings);
+}
+
+class _Root extends StatefulWidget {
+  const _Root({required this.home, required this.brightness, required this.settings});
+  final Widget home;
+  final Brightness? brightness;
+  final AppSettings? settings;
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  late final _settings = widget.settings ?? AppSettings();
+
+  @override
+  void dispose() {
+    if (widget.settings == null) _settings.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return WidgetsApp(
       color: TickityThemeTokens.dark.accent,
       debugShowCheckedModeBanner: false,
-      builder: (context, _) {
-        final brightness = this.brightness ?? MediaQuery.platformBrightnessOf(context);
-        final theme = brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
-        return TickifyTheme(
-          tokens: theme,
-          child: DefaultTextStyle(
-            style: theme.body,
-            child: ColoredBox(
-              color: theme.chrome,
-              child: _OverlayRoot(home: home),
+      builder: (context, _) => ListenableBuilder(
+        listenable: _settings,
+        builder: (context, _) {
+          final brightness =
+              widget.brightness ??
+              switch (_settings.mode) {
+                AppearanceMode.light => Brightness.light,
+                AppearanceMode.dark => Brightness.dark,
+                AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
+              };
+          final base = brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
+          final theme = base.withAccent(_settings.accent.on(brightness));
+          return AppSettingsScope(
+            settings: _settings,
+            child: TickifyTheme(
+              tokens: theme,
+              child: DefaultTextStyle(
+                style: theme.body,
+                child: ColoredBox(
+                  color: theme.chrome,
+                  child: _OverlayRoot(home: widget.home),
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

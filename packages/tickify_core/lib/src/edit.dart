@@ -1,3 +1,4 @@
+import 'format.dart';
 import 'io.dart';
 import 'links.dart';
 import 'model.dart';
@@ -365,6 +366,42 @@ final class RenameMilestone extends Edit {
   final String name;
 }
 
+/// Statuses TickifyAI's rules give a meaning to (new issues start in Backlog, Todo is ready, leaving In Progress
+/// releases a claim, In Review checks criteria, Canceled and Done resolve): a team can reorder them, not rename or
+/// remove them.
+const builtinStatuses = defaultTeamStatuses;
+
+/// Sets a team's `statuses` or `labels` (F-5) to [values], in that order. [renames] maps an old value to its new name:
+/// every issue of the team that has it is changed too. A status that is dropped must be unused; a label that is
+/// dropped is removed from the issues that have it. Built-in statuses ([builtinStatuses]) stay.
+final class SetTeamList extends Edit {
+  /// Creates the edit.
+  const SetTeamList(this.team, this.key, this.values, {this.renames = const {}});
+
+  /// Team key.
+  final String team;
+
+  /// `statuses` or `labels`.
+  final String key;
+
+  /// The new list.
+  final List<String> values;
+
+  /// Old value → new value.
+  final Map<String, String> renames;
+}
+
+/// Makes the opened folder a TickifyAI workspace (F-1): `type: workspace` and `format` in its `README.md`, which is
+/// created when there is none. Nothing else changes. Refused for a folder that is a workspace already, one with a
+/// newer format, or whose README is another kind of note.
+final class InitWorkspace extends Edit {
+  /// Creates the edit.
+  const InitWorkspace(this.title);
+
+  /// The workspace's title.
+  final String title;
+}
+
 /// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
 final class Touch extends Edit {
   /// Creates the edit.
@@ -582,6 +619,10 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case SetTeamList():
+        return _setTeamList(edit);
+      case InitWorkspace():
+        return _initWorkspace(edit);
       case SetProjectProperty():
         return _setProjectProperty(edit);
       case SetMilestoneProperty():
@@ -1022,6 +1063,161 @@ class _Planner {
         _texts[i.path] = r.text;
       }
     }
+    return null;
+  }
+
+  static const _teamOrder = [
+    'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
+    'claim_ttl_hours', 'labels', 'members', 'agents', 'updated',
+  ];
+
+  Problem? _setTeamList(SetTeamList e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = ws.team(e.team);
+    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final path = team.readme.path;
+    final isStatus = e.key == 'statuses';
+    if (!isStatus && e.key != 'labels') return _problem('not-settable', '${e.key} is not set by this edit', path);
+    final what = isStatus ? 'status' : 'label';
+    final values = [for (final v in e.values) v.replaceAll(RegExp(r'\s+'), ' ').trim()];
+    if (values.any((v) => v.isEmpty)) return _problem('value-empty', 'a $what needs a name', path);
+    final seen = <String>{};
+    for (final v in values) {
+      if (!seen.add(v.toLowerCase())) return _problem('duplicate', '"$v" is in the list twice', path);
+    }
+    if (isStatus && values.isEmpty) return _problem('value-empty', 'a team needs statuses', path);
+    final old = isStatus ? team.statuses : team.labels;
+    for (final MapEntry(key: from, value: to) in e.renames.entries) {
+      if (!old.contains(from)) return _problem('not-found', '"$from" is not one of ${team.key}\'s ${e.key}', path);
+      if (!values.contains(to)) return _problem('not-found', '"$to" is not in the new list', path);
+    }
+    final kept = {...values, ...e.renames.keys};
+    final dropped = [
+      for (final v in old)
+        if (!kept.contains(v)) v,
+    ];
+    final issues = ws.issues.values.where((i) => i.teamKey == team.key).toList();
+    if (isStatus) {
+      for (final b in builtinStatuses.where(old.contains)) {
+        if (e.renames.containsKey(b) || dropped.contains(b)) {
+          return _problem('status-builtin', '"$b" is built in: TickifyAI\'s rules rely on it, so it stays', path);
+        }
+      }
+      for (final d in dropped) {
+        final n = issues.where((i) => i.status == d).length;
+        if (n > 0) {
+          return _problem(
+            'status-in-use',
+            '$n issue${n == 1 ? ' is' : 's are'} "$d": move ${n == 1 ? 'it' : 'them'} first',
+            path,
+          );
+        }
+      }
+    }
+    // The issues: renamed values follow; dropped labels go.
+    for (final i in issues) {
+      final Problem? p;
+      if (isStatus) {
+        final to = e.renames[i.status];
+        if (to == null) continue;
+        p = _onIssue(i.id, (i, n) => setField(n, 'status', to, order: _order(i)));
+      } else {
+        if (!i.labels.any((l) => e.renames.containsKey(l) || dropped.contains(l))) continue;
+        final labels = [
+          for (final l in i.labels)
+            if (!dropped.contains(l)) e.renames[l] ?? l,
+        ];
+        p = _onIssue(i.id, (i, n) => setField(n, 'labels', labels, order: _order(i)));
+      }
+      if (p != null) return p;
+    }
+    // The team README: the list, and the status lists that name renamed or dropped statuses.
+    var text = _texts[path] ?? team.readme.text;
+    TextResult set(String key, Object? value) => setField(parseNote(path, text), key, value, order: _teamOrder);
+    final updates = <String, Object?>{e.key: values};
+    if (isStatus) {
+      for (final (key, list) in [
+        ('resolves_blockers', team.resolvesBlockers),
+        ('agent_forbidden_statuses', team.agentForbiddenStatuses),
+      ]) {
+        if (team.readme.fields[key] == null) continue;
+        final next = [
+          for (final s in list)
+            if (!dropped.contains(s)) e.renames[s] ?? s,
+        ];
+        if (next.join('\n') != list.join('\n')) updates[key] = next;
+      }
+    }
+    updates['updated'] = clock.today();
+    for (final MapEntry(:key, :value) in updates.entries) {
+      final r = set(key, value);
+      if (r is TextRefused) return r.problem;
+      text = (r as TextOk).text;
+    }
+    _originals.putIfAbsent(path, () => team.readme.text);
+    _texts[path] = text;
+    return null;
+  }
+
+  Problem? _initWorkspace(InitWorkspace e) {
+    if (ws.info.writable) return _problem('already-workspace', 'this folder is a TickifyAI workspace already', '');
+    final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final quoted = '"${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+    final n = ws.notes['README.md'];
+    if (n == null) {
+      _extra.add(
+        Create(
+          'README.md',
+          [
+            '---',
+            'type: workspace',
+            'title: $quoted',
+            'format: $formatVersion',
+            'updated: ${clock.today()}',
+            '---',
+            '',
+            '# $title',
+            '',
+            'A TickifyAI workspace: each top-level folder with a team README is a team.',
+            '',
+          ].join('\n'),
+        ),
+      );
+      return null;
+    }
+    final type = n.string('type');
+    if (type != null && type != 'workspace') {
+      return _problem('not-convertible', 'README.md is a $type note, not a workspace README', 'README.md');
+    }
+    final format = n.integer('format');
+    if (format != null && format > formatVersion) {
+      return _problem(
+        'format-newer',
+        'format $format is newer than this TickifyAI supports: update TickifyAI',
+        'README.md',
+      );
+    }
+    String text;
+    if (n.frontmatterEnd == null) {
+      // No frontmatter: put it on top, every line of the README kept below it.
+      text =
+          '---\ntype: workspace\ntitle: $quoted\nformat: $formatVersion\nupdated: ${clock.today()}\n---\n\n${n.text}';
+    } else {
+      text = n.text;
+      for (final (k, v) in [
+        ('type', 'workspace'),
+        if (n.string('title') == null && title.isNotEmpty) ('title', title),
+        ('format', formatVersion),
+      ]) {
+        if (k == 'type' && type == 'workspace') continue;
+        final r = setField(parseNote('README.md', text), k, v, order: const ['type', 'title', 'format', 'updated']);
+        if (r is TextRefused) return r.problem;
+        text = (r as TextOk).text;
+      }
+    }
+    _originals.putIfAbsent('README.md', () => n.text);
+    _texts['README.md'] = text;
     return null;
   }
 

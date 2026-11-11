@@ -1,0 +1,365 @@
+import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/application/settings.dart';
+import 'package:tickify_app/application/ui/theme.dart';
+import 'package:tickify_app/application/version.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/views/home.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+/// Settings (appearance, workflow, about) and making a plain folder a workspace; against real files.
+void main() {
+  final temps = <String>[];
+  tearDown(() {
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+  String temp([String prefix = 'tks_']) => Directory.systemTemp.createTempSync(prefix).path..let(temps.add);
+
+  Future<({WorkspaceController c, Nav nav, String ws, AppSettings settings})> boot(
+    WidgetTester tester, {
+    String? workspace,
+    AppSettings? settings,
+  }) async {
+    tester.view.physicalSize = const Size(1600, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = workspace ?? copyFixture()
+      ..let(temps.add);
+    final c = WorkspaceController(supportDir: temp('tks_support_'))..userName = 'Tyler';
+    await tester.runAsync(() async {
+      await c.open(ws);
+      // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
+      await c.problemsReady;
+    });
+    final nav = Nav();
+    final s = settings ?? AppSettings();
+    await tester.pumpWidget(
+      TickifyApp(
+        settings: s,
+        home: Shell(
+          controller: c,
+          nav: nav,
+          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (c: c, nav: nav, ws: ws, settings: s);
+  }
+
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 240 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue, reason: 'it happened');
+  }
+
+  TickityThemeTokens tokens(WidgetTester tester) =>
+      TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
+
+  Finder pickerInput() =>
+      find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText));
+
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings')), findsOneWidget);
+  }
+
+  group('opening Settings', () {
+    testWidgets('Cmd+, the sidebar\'s gear and the palette all open it', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await openSettings(tester);
+      expect(nav.current, const SettingsTarget());
+      nav.go(const WorkspaceTarget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sidebar-settings')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const SettingsTarget());
+      nav.go(const WorkspaceTarget());
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byKey(const ValueKey('palette-commands')), matching: find.text('Settings')),
+      );
+      await tester.pumpAndSettle();
+      expect(nav.current, const SettingsTarget());
+    });
+  });
+
+  group('appearance', () {
+    testWidgets('Light and Dark override the system; the choice is saved and read back', (tester) async {
+      final file = '${temp()}/appearance.json';
+      final s = AppSettings(file: file);
+      await boot(tester, settings: s);
+      await openSettings(tester);
+      await tester.tap(find.byKey(const ValueKey('theme-dark')));
+      await tester.pumpAndSettle();
+      expect(tokens(tester).brightness, Brightness.dark);
+      await tester.tap(find.byKey(const ValueKey('theme-light')));
+      await tester.pumpAndSettle();
+      expect(tokens(tester).brightness, Brightness.light);
+      expect(AppSettings(file: file).mode, AppearanceMode.light);
+    });
+
+    testWidgets('an accent re-tints the app (and its selection) at once, and is saved', (tester) async {
+      final file = '${temp()}/appearance.json';
+      await boot(tester, settings: AppSettings(file: file)..mode = AppearanceMode.dark);
+      await openSettings(tester);
+      final blue = accentPresets.firstWhere((a) => a.id == 'blue');
+      expect(tokens(tester).accent, accentPresets.first.dark);
+      await tester.tap(find.byKey(const ValueKey('accent-blue')));
+      await tester.pumpAndSettle();
+      expect(tokens(tester).accent, blue.dark);
+      expect(tokens(tester).selected, blue.dark.withValues(alpha: .18));
+      expect(find.text('Blue'), findsOneWidget);
+      expect(AppSettings(file: file).accent.id, 'blue');
+    });
+
+    test('a damaged settings file means defaults', () {
+      final file = '${temp()}/appearance.json';
+      File(file).writeAsStringSync('{not json');
+      final s = AppSettings(file: file);
+      expect((s.mode, s.accent.id), (AppearanceMode.system, 'violet'));
+    });
+  });
+
+  group('workflow', () {
+    testWidgets(
+      'statuses: add one (before Done), rename it, move it, remove it; built-ins cannot be renamed or removed',
+      (tester) async {
+        final (:c, :nav, :ws, :settings) = await boot(tester);
+        await openSettings(tester);
+        final readme = File('$ws/Harbor/README.md'); // the first team (by name) is shown
+        expect(find.byKey(const ValueKey('status-In Progress')), findsOneWidget);
+        expect(find.text('Built in'), findsNWidgets(6));
+
+        await tester.enterText(
+          find.descendant(of: find.byKey(const ValueKey('add-status')), matching: find.byType(EditableText)),
+          'QA',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await until(tester, () => c.workspace!.teams['HAR']!.statuses.contains('QA'));
+        expect(c.workspace!.teams['HAR']!.statuses, [
+          'Backlog',
+          'Todo',
+          'In Progress',
+          'In Review',
+          'QA',
+          'Done',
+          'Canceled',
+        ]);
+        expect(readme.readAsStringSync(), contains('  - QA\n'));
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('rename-In Review')), findsNothing); // built in
+        expect(find.byKey(const ValueKey('remove-In Review')), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('up-QA')));
+        await until(tester, () => c.workspace!.teams['HAR']!.statuses.indexOf('QA') == 3);
+
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('rename-QA')));
+        await tester.pumpAndSettle();
+        await tester.enterText(pickerInput(), 'Testing');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await until(tester, () => c.workspace!.teams['HAR']!.statuses.contains('Testing'));
+
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-Testing'))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('remove-Testing')));
+        await until(tester, () => !c.workspace!.teams['HAR']!.statuses.contains('Testing'));
+        expect(c.workspace!.teams['HAR']!.statuses, defaultTeamStatuses);
+        await tester.pump(const Duration(seconds: 5));
+      },
+    );
+
+    testWidgets('a status in use cannot be removed: it says how many issues use it', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await tester.runAsync(() async {
+        await c.apply(
+          const SetTeamList('HAR', 'statuses', [
+            'Backlog',
+            'Todo',
+            'In Progress',
+            'QA',
+            'In Review',
+            'Done',
+            'Canceled',
+          ]),
+        );
+        await c.apply(const SetProperty('HAR-001', 'status', 'QA'));
+      });
+      await openSettings(tester);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('status-QA')), matching: find.text('1 issue')),
+        findsOneWidget,
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('remove-QA')));
+      await until(tester, () => c.notice.value?.text.contains('1 issue is "QA"') ?? false);
+      expect(c.workspace!.teams['HAR']!.statuses, contains('QA'));
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('labels: add, rename (issues follow), remove (from its issues); per team', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await openSettings(tester);
+      await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('label-app')), findsOneWidget);
+
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('add-label')), matching: find.byType(EditableText)),
+        'perf',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.teams['ORB']!.labels.contains('perf'));
+
+      await tester.tap(find.byKey(const ValueKey('label-app')));
+      await tester.pumpAndSettle();
+      await tester.enterText(pickerInput(), 'ui');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(tester, () => c.workspace!.teams['ORB']!.labels.contains('ui'));
+      expect(c.workspace!.issues.values.where((i) => i.labels.contains('app') && i.teamKey == 'ORB'), isEmpty);
+      final tagged = c.workspace!.issues.values.where((i) => i.labels.contains('ui')).length;
+      expect(tagged, greaterThan(0));
+
+      await tester.tap(find.byKey(const ValueKey('label-ui')));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove it (from $tagged issue${tagged == 1 ? '' : 's'})'), findsOneWidget);
+      await tester.tap(find.text('Remove it (from $tagged issue${tagged == 1 ? '' : 's'})'));
+      await until(tester, () => !c.workspace!.teams['ORB']!.labels.contains('ui'));
+      expect(c.workspace!.issues.values.where((i) => i.labels.contains('ui')), isEmpty);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a custom status shows as an accent ring, not as an error', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await tester.runAsync(
+        () => c.apply(
+          const SetTeamList('HAR', 'statuses', [
+            'Backlog',
+            'Todo',
+            'In Progress',
+            'QA',
+            'In Review',
+            'Done',
+            'Canceled',
+          ]),
+        ),
+      );
+      await openSettings(tester);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('status-QA')), matching: find.text('unused')),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('about', () {
+    testWidgets('shows the version (a development build in tests), the format and the workspace', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await openSettings(tester);
+      expect(find.text('Development build'), findsOneWidget);
+      expect(find.text(c.root!), findsWidgets);
+      expect(find.text('Install Command Line Tool'), findsOneWidget);
+    });
+
+    test('the version and build come from the app bundle\'s Info.plist', () {
+      final app = temp();
+      Directory('$app/Contents/MacOS').createSync(recursive: true);
+      File('$app/Contents/Info.plist').writeAsStringSync('''
+<plist><dict>
+  <key>CFBundleShortVersionString</key>
+  <string>1.2.3</string>
+  <key>CFBundleVersion</key>
+  <string>42</string>
+</dict></plist>''');
+      expect(appVersion('$app/Contents/MacOS/tickify_app'), (version: '1.2.3', build: '42'));
+      expect(appVersion('${temp()}/MacOS/x'), isNull);
+    });
+  });
+
+  group('making a workspace', () {
+    String plainFolder() {
+      final dir = temp('tks_plain_');
+      File('$dir/Ideas.md').writeAsStringSync('# Ideas\n');
+      return dir;
+    }
+
+    testWidgets('a plain folder offers "Make TickifyAI workspace"; doing it writes README.md and asks for a team', (
+      tester,
+    ) async {
+      final dir = plainFolder();
+      final (:c, :nav, :ws, :settings) = await boot(tester, workspace: dir);
+      expect(c.workspace!.info.writable, isFalse);
+      expect(find.byKey(const ValueKey('banner-init')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('home-init')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('init-workspace')), findsOneWidget);
+      final title = find.descendant(of: find.byKey(const ValueKey('init-title')), matching: find.byType(EditableText));
+      expect((tester.widget(title) as EditableText).controller.text, dir.split('/').last); // the folder's name
+      await tester.enterText(title, 'Side projects');
+      await tester.tap(find.text('Make workspace'));
+      await until(tester, () => find.byKey(const ValueKey('new-team')).evaluate().isNotEmpty);
+      expect(c.workspace!.info.writable, isTrue);
+      expect(
+        File('$dir/README.md').readAsStringSync(),
+        startsWith('---\ntype: workspace\ntitle: "Side projects"\nformat: 1\n'),
+      );
+      expect(File('$dir/Ideas.md').readAsStringSync(), '# Ideas\n'); // untouched
+      expect(find.byKey(const ValueKey('banner-init')), findsNothing);
+      // The next step, making a team, is open (checked above).
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a folder from a newer TickifyAI is read-only with no offer to convert it', (tester) async {
+      final dir = temp('tks_newer_');
+      File('$dir/README.md').writeAsStringSync('---\ntype: workspace\nformat: 99\n---\n');
+      await boot(tester, workspace: dir);
+      expect(find.byKey(const ValueKey('banner-init')), findsNothing);
+      expect(find.byKey(const ValueKey('home-init')), findsNothing);
+      expect(find.byKey(const ValueKey('home-read-only')), findsOneWidget);
+    });
+  });
+
+  testWidgets('golden: Settings', (tester) async {
+    await boot(tester, settings: AppSettings()..mode = AppearanceMode.dark);
+    await openSettings(tester);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/settings_dark.png'));
+  });
+}
+
+extension<T> on T {
+  void let(void Function(T) f) => f(this);
+}

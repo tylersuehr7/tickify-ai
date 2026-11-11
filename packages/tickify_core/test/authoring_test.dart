@@ -141,4 +141,99 @@ void main() {
     final after = run(const CreateProject('ORB', 'Telemetry'));
     expect(after['Orbit/Projects/P-ORB-003 Telemetry/README.md'], isNot(contains('lead')));
   });
+
+  group('InitWorkspace', () {
+    Map<String, String> init(Map<String, String> files, {String title = 'Notes'}) {
+      final ws = buildWorkspace(files);
+      final r = plan(ws, InitWorkspace(title), const Human('Tyler'), clock);
+      expect(r, isA<Planned>(), reason: r is Rejected ? '${r.problem}' : null);
+      return applyInMemory(files, (r as Planned).plan.changes);
+    }
+
+    test('a folder without a README gets one, and becomes a writable workspace', () {
+      final after = init({'Ideas/Plan.md': '# Plan\n'});
+      final ws = buildWorkspace(after);
+      expect(ws.info.writable, isTrue);
+      expect(ws.info.title, 'Notes');
+      expect(after['Ideas/Plan.md'], '# Plan\n'); // nothing else changes
+      expect(after['README.md'], startsWith('---\ntype: workspace\ntitle: "Notes"\nformat: 1\n'));
+    });
+
+    test('a README without frontmatter keeps every line; the frontmatter goes on top', () {
+      const readme = '# My vault\n\nThings I write.\n';
+      final after = init({'README.md': readme});
+      expect(after['README.md'], endsWith(readme));
+      expect(buildWorkspace(after).info.writable, isTrue);
+    });
+
+    test('a README with other frontmatter gets type and format, its keys untouched', () {
+      const readme = '---\ntags: [home]\n---\n\n# Home\n';
+      final after = init({'README.md': readme});
+      expect(after['README.md'], contains('tags: [home]'));
+      expect(after['README.md'], endsWith('\n# Home\n'));
+      expect(buildWorkspace(after).info.writable, isTrue);
+    });
+
+    test('a workspace README without a format gets one', () {
+      final after = init({'README.md': '---\ntype: workspace\n---\n\n# W\n'});
+      expect(buildWorkspace(after).info.writable, isTrue);
+    });
+
+    test('a newer format, or a README that is another kind of note, is refused', () {
+      for (final (readme, code) in [
+        ('---\ntype: workspace\nformat: 99\n---\n', 'format-newer'),
+        ('---\ntype: team\nkey: AB\n---\n', 'not-convertible'),
+      ]) {
+        final r = plan(buildWorkspace({'README.md': readme}), const InitWorkspace('x'), const Human('Tyler'), clock);
+        expect(r, isA<Rejected>().having((r) => r.problem.code, 'code', code), reason: readme);
+      }
+    });
+
+    test('only folders that can be made workspaces say so', () {
+      expect(buildWorkspace({'a.md': 'x'}).info.canInitialize, isTrue);
+      expect(buildWorkspace({'README.md': '---\ntype: workspace\nformat: 99\n---\n'}).info.canInitialize, isFalse);
+      expect(buildWorkspace(files).info.canInitialize, isFalse); // already one
+    });
+  });
+
+  group('SetTeamList', () {
+    test('a custom status can be renamed (its issues follow) and removed once nothing uses it', () {
+      var current = run(
+        const SetTeamList('ORB', 'statuses', ['Backlog', 'Todo', 'In Progress', 'QA', 'In Review', 'Done', 'Canceled']),
+      );
+      var ws = buildWorkspace(current);
+      // Put an issue in QA, then rename QA → Testing: the issue follows.
+      var p = (plan(ws, const SetProperty('ORB-003', 'status', 'QA'), const Human('Tyler'), clock) as Planned).plan;
+      current = applyInMemory(current, p.changes);
+      ws = buildWorkspace(current);
+      p = (plan(
+        ws,
+        const SetTeamList(
+          'ORB',
+          'statuses',
+          ['Backlog', 'Todo', 'In Progress', 'Testing', 'In Review', 'Done', 'Canceled'],
+          renames: {'QA': 'Testing'},
+        ),
+        const Human('Tyler'),
+        clock,
+      ) as Planned).plan;
+      current = applyInMemory(current, p.changes);
+      ws = buildWorkspace(current);
+      expect(ws.issue('ORB-003')!.status, 'Testing');
+      expect(ws.teams['ORB']!.statuses, contains('Testing'));
+      // In use: removing it is refused, naming how many issues.
+      final refused = plan(ws, const SetTeamList('ORB', 'statuses', defaultTeamStatuses), const Human('Tyler'), clock);
+      expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-in-use'));
+      expect((refused as Rejected).problem.message, contains('1 issue'));
+    });
+
+    test('renaming a label renames it on every issue that has it; lint stays clean', () {
+      final before = problemKeys(files);
+      final after = run(const SetTeamList('ORB', 'labels', ['core', 'ui', 'docs'], renames: {'app': 'ui'}));
+      final ws = buildWorkspace(after);
+      expect(ws.issues.values.where((i) => i.labels.contains('app')), isEmpty);
+      expect(ws.issues.values.where((i) => i.teamKey == 'ORB' && i.labels.contains('ui')), isNotEmpty);
+      expect(problemKeys(after).difference(before), isEmpty);
+    });
+  });
 }

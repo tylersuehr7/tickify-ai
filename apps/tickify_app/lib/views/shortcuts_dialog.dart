@@ -15,6 +15,8 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('New issue', 'C'),
       ('Go back', 'esc'),
       ('Undo / redo', '⌘Z / ⇧⌘Z'),
+      ('Back / forward', '⌘[ / ⌘]'),
+      ('Settings', '⌘,'),
       ('This list', '?'),
     ],
   ),

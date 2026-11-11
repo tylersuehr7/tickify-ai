@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'application/application.dart';
+import 'application/settings.dart';
 import 'state/controller.dart';
 import 'state/nav.dart';
 import 'state/watcher.dart';
@@ -88,6 +89,7 @@ Future<void> main() async {
   final nav = Nav();
   runApp(
     TickifyApp(
+      settings: AppSettings(file: '${controller.supportDir}/appearance.json'),
       home: Shell(
         controller: controller,
         nav: nav,

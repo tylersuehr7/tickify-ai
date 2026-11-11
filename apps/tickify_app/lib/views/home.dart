@@ -77,36 +77,80 @@ class Home extends StatelessWidget {
                     ],
                     if (ws != null) ...[
                       if (!ws.info.writable) ...[
-                        const SizedBox(height: TickityThemeTokens.s4),
-                        TText('Read-only: ${ws.info.notWritableReason}', kind: TextKind.dim, maxLines: 2),
-                      ],
-                      const SizedBox(height: TickityThemeTokens.s6),
-                      const _Heading('Make something'),
-                      Row(
-                        children: [
-                          for (final (k, a) in [
-                            ('New issue', 'Track a piece of work', 'C', commands?.newIssue),
-                            ('New project', 'A push toward a goal', null, () => commands?.newProject()),
-                            ('New document', 'Research, designs, decisions', null, () => commands?.newDocument()),
-                            ('New team', 'A product or area of work', null, commands?.newTeam),
-                          ].indexed) ...[
-                            if (k > 0) const SizedBox(width: TickityThemeTokens.s4),
-                            Expanded(
-                              child: _ActionCard(
-                                key: ValueKey('home-${a.$1.toLowerCase().replaceAll(' ', '-')}'),
-                                title: a.$1,
-                                hint: a.$2,
-                                shortcut: a.$3,
-                                onTap: writable && commands != null && (ws.teams.isNotEmpty || a.$1 == 'New team')
-                                    ? a.$4
-                                    : null,
-                                highlight: ws.teams.isEmpty && a.$1 == 'New team',
+                        const SizedBox(height: TickityThemeTokens.s5),
+                        Container(
+                          key: const ValueKey('home-read-only'),
+                          padding: const EdgeInsets.all(TickityThemeTokens.s5),
+                          decoration: BoxDecoration(
+                            color: t.warning.withValues(alpha: .08),
+                            border: Border.all(color: t.warning.withValues(alpha: .35)),
+                            borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ws.info.canInitialize
+                                          ? 'This folder is not a TickifyAI workspace yet'
+                                          : 'Read-only',
+                                      style: t.heading,
+                                    ),
+                                    const SizedBox(height: TickityThemeTokens.s2),
+                                    TText(
+                                      ws.info.canInitialize
+                                          ? 'You can browse it. To track work here, make it a workspace: TickifyAI adds two lines to README.md and changes nothing else.'
+                                          : '${ws.info.notWritableReason}.',
+                                      kind: TextKind.dim,
+                                      maxLines: 3,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                              if (ws.info.canInitialize && commands?.initWorkspace != null) ...[
+                                const SizedBox(width: TickityThemeTokens.s5),
+                                TButton(
+                                  'Make TickifyAI workspace…',
+                                  key: const ValueKey('home-init'),
+                                  kind: ButtonKind.primary,
+                                  onPressed: commands!.initWorkspace,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (ws.info.writable) ...[
+                        const SizedBox(height: TickityThemeTokens.s6),
+                        const _Heading('Make something'),
+                        Row(
+                          children: [
+                            for (final (k, a) in [
+                              ('New issue', 'Track a piece of work', 'C', commands?.newIssue),
+                              ('New project', 'A push toward a goal', null, () => commands?.newProject()),
+                              ('New document', 'Research, designs, decisions', null, () => commands?.newDocument()),
+                              ('New team', 'A product or area of work', null, commands?.newTeam),
+                            ].indexed) ...[
+                              if (k > 0) const SizedBox(width: TickityThemeTokens.s4),
+                              Expanded(
+                                child: _ActionCard(
+                                  key: ValueKey('home-${a.$1.toLowerCase().replaceAll(' ', '-')}'),
+                                  title: a.$1,
+                                  hint: a.$2,
+                                  shortcut: a.$3,
+                                  onTap: writable && commands != null && (ws.teams.isNotEmpty || a.$1 == 'New team')
+                                      ? a.$4
+                                      : null,
+                                  highlight: ws.teams.isEmpty && a.$1 == 'New team',
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      if (ws.teams.isEmpty)
+                        ),
+                      ],
+                      if (ws.teams.isEmpty && ws.info.writable)
                         Padding(
                           padding: const EdgeInsets.only(top: TickityThemeTokens.s5),
                           child: TText(
@@ -115,7 +159,7 @@ class Home extends StatelessWidget {
                             maxLines: 2,
                           ),
                         )
-                      else ...[
+                      else if (ws.teams.isNotEmpty) ...[
                         const SizedBox(height: TickityThemeTokens.s6),
                         const _Heading('Teams'),
                         Wrap(

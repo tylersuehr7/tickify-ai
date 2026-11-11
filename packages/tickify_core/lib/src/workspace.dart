@@ -96,9 +96,10 @@ final class Workspace {
     // Workspace (F-1, F-2).
     final root = notes['README.md'];
     if (root == null || root.kind != NoteKind.workspaceReadme) {
-      info = const WorkspaceInfo(
+      info = WorkspaceInfo(
         writable: false,
         notWritableReason: 'not a TickifyAI workspace: no README.md with type: workspace',
+        canInitialize: root == null || root.string('type') == null,
       );
     } else {
       final format = root.integer('format');
@@ -111,6 +112,7 @@ final class Workspace {
             : format > formatVersion
             ? 'format $format is newer than this TickifyAI supports ($formatVersion): update TickifyAI'
             : null,
+        canInitialize: format == null,
       );
     }
 

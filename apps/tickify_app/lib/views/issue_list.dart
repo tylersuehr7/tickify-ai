@@ -22,6 +22,7 @@ class IssueList extends StatefulWidget {
     required this.query,
     required this.viewKey,
     this.title,
+    this.header,
   });
 
   /// App state.
@@ -38,6 +39,9 @@ class IssueList extends StatefulWidget {
 
   /// A title above the filter bar.
   final String? title;
+
+  /// A row between the filter bar and the issues (Triage's quick add).
+  final Widget? header;
 
   @override
   State<IssueList> createState() => _IssueListState();
@@ -176,6 +180,7 @@ class _IssueListState extends State<IssueList> {
               onClearSelection: widget.controller.clearSelection,
             ),
             const TDivider(),
+            ?widget.header,
             if (_q.board)
               Expanded(
                 child: BoardView(

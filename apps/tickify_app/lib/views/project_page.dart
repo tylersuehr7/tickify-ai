@@ -9,7 +9,6 @@ import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
 import 'milestones_view.dart';
-import 'page_header.dart';
 import 'projects_page.dart';
 import 'resources_view.dart';
 import 'shell_scope.dart';
@@ -78,10 +77,6 @@ class ProjectPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  BackLink(
-                    nav: nav,
-                    padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
-                  ),
                   Row(
                     children: [
                       TText(p.id, kind: TextKind.mono),

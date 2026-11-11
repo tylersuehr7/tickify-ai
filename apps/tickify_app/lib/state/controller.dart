@@ -248,7 +248,8 @@ class WorkspaceController extends ChangeNotifier {
   Future<ApplyResult> apply(Edit edit, {bool history = true, bool announce = true}) async {
     final ws = workspace, r = root, actor = me;
     if (ws == null || r == null) throw StateError('no workspace open');
-    if (!ws.info.writable || actor == null) {
+    // A read-only folder takes one edit: the one that makes it a workspace.
+    if ((!ws.info.writable && edit is! InitWorkspace) || actor == null) {
       return _refuse(Problem('not-writable', ws.info.notWritableReason ?? 'this workspace has no team lead', path: ''));
     }
     final result = await core.apply(LocalFs(r), ws, edit, Human(actor), clock: clock);
@@ -414,6 +415,8 @@ String describeEdit(Edit edit) => switch (edit) {
     '${key == 'target_date' ? 'Target date' : 'Status'} of $milestone ($project) → ${value ?? 'none'}',
   CreateMilestone(:final name) => 'Created milestone $name',
   RenameMilestone(:final milestone, :final name) => '$milestone renamed to $name',
+  SetTeamList(:final team, :final key) => 'Updated the ${key == 'statuses' ? 'statuses' : 'labels'} of $team',
+  InitWorkspace() => 'This folder is now a TickifyAI workspace',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

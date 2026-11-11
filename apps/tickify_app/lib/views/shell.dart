@@ -14,6 +14,7 @@ import '../state/nav.dart';
 import 'authoring_dialogs.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
+import 'init_workspace_dialog.dart';
 import 'move_dialog.dart';
 import 'new_menu.dart';
 import 'palette.dart';
@@ -133,6 +134,20 @@ class _ShellState extends State<Shell> {
 
   /// Whether the keyboard shortcuts sheet is open (?).
   var _shortcuts = false;
+
+  /// Whether the make-it-a-workspace dialog is open.
+  var _initing = false;
+
+  void _openInit() {
+    if (widget.controller.workspace?.info.canInitialize ?? false) setState(() => _initing = true);
+  }
+
+  void _closeInit({bool done = false}) {
+    setState(() => _initing = false);
+    _focus.requestFocus();
+    // A new workspace has no team yet: the next step is to make one.
+    if (done) _startNew(NewKind.team);
+  }
 
   /// A team's `Resources` folder, for a document made from its "+" menu; null leaves it to the current view.
   String? _teamFolder(String? team) {
@@ -280,6 +295,10 @@ class _ShellState extends State<Shell> {
       _openPalette(PaletteMode.commands, query: 'New ');
       return KeyEventResult.handled;
     }
+    if (meta && k == LogicalKeyboardKey.comma) {
+      widget.nav.go(const SettingsTarget());
+      return KeyEventResult.handled;
+    }
     if (meta && k == LogicalKeyboardKey.bracketLeft) {
       widget.nav.back();
       return KeyEventResult.handled;
@@ -413,6 +432,7 @@ class _ShellState extends State<Shell> {
                   newTeam: () => _startNew(NewKind.team),
                   newMilestone: ({project}) => _startNew(NewKind.milestone, project: project),
                   pick: (spec) => setState(() => _picker = spec),
+                  initWorkspace: _openInit,
                   child: ShellPickers(open: _openPicker, child: _body(t)),
                 ),
               ),
@@ -465,6 +485,14 @@ class _ShellState extends State<Shell> {
               if (_picker case final spec?)
                 Positioned.fill(
                   child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
+                ),
+              if (_initing)
+                Positioned.fill(
+                  child: InitWorkspaceDialog(
+                    key: const ValueKey('init-workspace'),
+                    controller: widget.controller,
+                    onClose: _closeInit,
+                  ),
                 ),
               if (_shortcuts)
                 Positioned.fill(
@@ -542,7 +570,7 @@ class _ShellState extends State<Shell> {
           onBack: widget.nav.back,
           onForward: widget.nav.forward,
           entries: _entries,
-          current: widget.nav.current,
+          current: sidebarSection(widget.controller.workspace, widget.nav.current),
           highlight: _keyboardHighlight ? _highlight : -1,
           onOpen: (k) {
             _keyboardHighlight = false; // a click is not keyboard navigation
@@ -552,6 +580,7 @@ class _ShellState extends State<Shell> {
           onNew: (anchor, {team}) => team == null ? null : _openMenu(anchor, team),
           onNewTeam: () => _startNew(NewKind.team),
           onShortcuts: () => setState(() => _shortcuts = true),
+          onSettings: () => widget.nav.go(const SettingsTarget()),
         ),
         Expanded(
           child: Padding(
@@ -579,7 +608,10 @@ class _ShellState extends State<Shell> {
                               writable: false,
                               :final notWritableReason,
                             ))
-                              ReadOnlyBanner(reason: notWritableReason ?? 'this folder is not writable'),
+                              ReadOnlyBanner(
+                                reason: notWritableReason ?? 'this folder is not writable',
+                                onInit: widget.controller.workspace!.info.canInitialize ? _openInit : null,
+                              ),
                             Expanded(
                               child: KeyedSubtree(
                                 key: ValueKey(widget.nav.current),
@@ -660,10 +692,13 @@ class _NoticeToastState extends State<NoticeToast> {
 /// The read-only banner (PRD WS-6, WS-7): this folder isn't a format v1 workspace, so TickifyAI won't write to it.
 class ReadOnlyBanner extends StatelessWidget {
   /// Creates the banner.
-  const ReadOnlyBanner({super.key, required this.reason});
+  const ReadOnlyBanner({super.key, required this.reason, this.onInit});
 
   /// Why (from `WorkspaceInfo.notWritableReason`).
   final String reason;
+
+  /// Offers to make the folder a workspace, when it can be one.
+  final VoidCallback? onInit;
 
   @override
   Widget build(BuildContext context) {
@@ -680,6 +715,15 @@ class ReadOnlyBanner extends StatelessWidget {
           TText('Read-only', color: t.warning),
           const SizedBox(width: TickityThemeTokens.s4),
           Expanded(child: TText('$reason. TickifyAI will not write to this folder.', maxLines: null)),
+          if (onInit != null) ...[
+            const SizedBox(width: TickityThemeTokens.s4),
+            TButton(
+              'Make TickifyAI workspace…',
+              key: const ValueKey('banner-init'),
+              kind: ButtonKind.primary,
+              onPressed: onInit,
+            ),
+          ],
         ],
       ),
     );
@@ -698,6 +742,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     IssueTarget(:final issue) => issue,
     DocTarget(:final path) => path,
     ProblemsTarget() => 'Problems',
+    SettingsTarget() => 'Settings',
   };
   return Padding(
     padding: const EdgeInsets.all(TickityThemeTokens.s6),

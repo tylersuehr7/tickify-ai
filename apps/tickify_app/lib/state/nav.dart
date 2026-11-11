@@ -130,6 +130,16 @@ final class ProblemsTarget extends NavTarget {
   int get hashCode => 1;
 }
 
+/// Settings: appearance for this Mac, workflow (statuses, labels) for this workspace, and the app's version.
+final class SettingsTarget extends NavTarget {
+  /// The single value.
+  const SettingsTarget();
+  @override
+  bool operator ==(Object other) => other is SettingsTarget;
+  @override
+  int get hashCode => 2;
+}
+
 /// A note without a page of its own (a doc under `Resources/`, a README), shown read-only.
 final class DocTarget extends NavTarget {
   /// Creates the target.

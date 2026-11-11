@@ -35,7 +35,11 @@ void main() {
       ..add(ws)
       ..add(support);
     final c = WorkspaceController(supportDir: support);
-    await tester.runAsync(() => c.open(ws));
+    await tester.runAsync(() async {
+      await c.open(ws);
+      // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
+      await c.problemsReady;
+    });
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
