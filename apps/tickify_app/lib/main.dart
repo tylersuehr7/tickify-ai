@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tickify_app/application/application.dart';
 
 import 'state/controller.dart';
 import 'state/nav.dart';
