@@ -246,12 +246,26 @@ void main() {
 
     testWidgets('Triage is ungrouped at first; Group is a dropdown of every grouping', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
+      // ignore: avoid_print
+      print('MARK 1');
       nav.go(const TriageTarget('ORB'));
+      // ignore: avoid_print
+      print('MARK 2');
       await tester.pumpAndSettle();
+      // ignore: avoid_print
+      print('MARK 3');
       expect(find.text('Group: None'), findsOneWidget);
+      // ignore: avoid_print
+      print('MARK 4');
       await tester.tap(find.text('Group: None'));
+      // ignore: avoid_print
+      print('MARK 5');
       await tester.pumpAndSettle();
+      // ignore: avoid_print
+      print('MARK 6');
       final menu = find.byKey(const ValueKey('menu-Group'));
+      // ignore: avoid_print
+      print('MARK 7');
       for (final g in GroupBy.values) {
         expect(
           find.descendant(of: menu, matching: find.text(groupLabel(g))),
@@ -260,16 +274,36 @@ void main() {
         );
       }
       await tester.tap(find.byKey(const ValueKey('option-Priority')));
+      // ignore: avoid_print
+      print('MARK 8');
       await tester.pumpAndSettle();
+      // ignore: avoid_print
+      print('MARK 9');
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
+      // ignore: avoid_print
+      print('MARK 10');
       expect(find.text('Group: Priority'), findsOneWidget);
+      // ignore: avoid_print
+      print('MARK 11');
       // Esc closes it without choosing.
       await tester.tap(find.text('Group: Priority'));
+      // ignore: avoid_print
+      print('MARK 12');
       await tester.pumpAndSettle();
+      // ignore: avoid_print
+      print('MARK 13');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      // ignore: avoid_print
+      print('MARK 14');
       await tester.pumpAndSettle();
+      // ignore: avoid_print
+      print('MARK 15');
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
+      // ignore: avoid_print
+      print('MARK 16');
       expect(nav.current, const TriageTarget('ORB'));
+      // ignore: avoid_print
+      print('MARK 17');
     });
   });
 
