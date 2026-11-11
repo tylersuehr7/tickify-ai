@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/ui/gallery.dart';
-import 'package:tickify_app/ui/widgets.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/application/ui/gallery.dart';
+import 'package:tickify_app/application/ui/widgets.dart';
 
 void main() {
   for (final b in Brightness.values) {

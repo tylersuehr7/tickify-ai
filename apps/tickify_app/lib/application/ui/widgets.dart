@@ -217,10 +217,10 @@ class TChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3 - 2, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(10),
+        color: (color ?? t.textDim).withValues(alpha: color == null ? .12 : .14),
+        borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -233,7 +233,10 @@ class TChip extends StatelessWidget {
             ),
             const SizedBox(width: TickityThemeTokens.s2),
           ],
-          Text(label, style: t.small),
+          Text(
+            label,
+            style: t.small.copyWith(color: color ?? t.textDim, fontWeight: FontWeight.w500),
+          ),
         ],
       ),
     );
@@ -281,9 +284,13 @@ class _TButtonState extends State<TButton> {
     final t = TickifyTheme.of(context);
     final enabled = widget.onPressed != null;
     final (bg, fg, border) = switch (widget.kind) {
-      ButtonKind.primary => (t.accent, const Color(0xFFFFFFFF), t.accent),
-      ButtonKind.secondary => (_hover ? t.hover : t.raised, t.text, t.border),
-      ButtonKind.ghost => (_hover ? t.hover : const Color(0x00000000), t.textDim, const Color(0x00000000)),
+      ButtonKind.primary => (
+        _hover && enabled ? Color.lerp(t.accent, const Color(0xFFFFFFFF), .12)! : t.accent,
+        const Color(0xFFFFFFFF),
+        const Color(0x00000000),
+      ),
+      ButtonKind.secondary => (_hover && enabled ? Color.alphaBlend(t.hover, t.raised) : t.raised, t.text, t.border),
+      ButtonKind.ghost => (_hover && enabled ? t.hover : const Color(0x00000000), t.textDim, const Color(0x00000000)),
     };
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -293,13 +300,17 @@ class _TButtonState extends State<TButton> {
         onTap: widget.onPressed,
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
-          child: Container(
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4 - 2),
+          child: AnimatedContainer(
+            duration: TickityThemeTokens.quick,
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
             decoration: BoxDecoration(
               color: bg,
               border: Border.all(color: border),
               borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+              boxShadow: widget.kind == ButtonKind.primary
+                  ? [BoxShadow(color: t.accent.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 2))]
+                  : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -380,14 +391,16 @@ class _TInputState extends State<TInput> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
+    return AnimatedContainer(
+      duration: TickityThemeTokens.quick,
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4 - 1),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: t.raised,
         border: Border.all(color: _focus.hasFocus ? t.accent : t.border),
         borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+        boxShadow: _focus.hasFocus ? [BoxShadow(color: t.accent.withValues(alpha: .22), spreadRadius: 3)] : null,
       ),
       child: Stack(
         alignment: Alignment.centerLeft,
@@ -429,7 +442,7 @@ class TPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.raised,
         border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
+        borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg + 2),
       ),
       child: child,
     );

@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
+import '../state/nav.dart';
 import 'board.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';

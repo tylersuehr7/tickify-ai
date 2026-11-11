@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
+import '../state/nav.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
 import 'pickers.dart';

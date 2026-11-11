@@ -1,9 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
-import '../application/ui/widgets.dart';
+import '../state/nav.dart';
 
 /// One sidebar row.
 class SidebarEntry {
@@ -75,7 +74,8 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   return out;
 }
 
-/// The sidebar: rows with a keyboard highlight ([highlight]) and the current target marked.
+/// The sidebar: rows with a keyboard highlight ([highlight]) and the current target marked. It has no panel of its
+/// own: it sits straight on the window frame, and the content canvas floats beside it.
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
   const Sidebar({
@@ -100,42 +100,187 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return Container(
-      width: 248,
-      color: t.surface,
+    return SizedBox(
+      width: 240,
       child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s3),
+        padding: const EdgeInsets.fromLTRB(
+          TickityThemeTokens.s3,
+          TickityThemeTokens.titlebar,
+          TickityThemeTokens.s3,
+          TickityThemeTokens.s5,
+        ),
         itemCount: entries.length,
         itemBuilder: (context, k) {
           final e = entries[k];
-          final selected = e.target != null && e.target == current;
-          return GestureDetector(
+          return _SidebarRow(
+            key: ValueKey('sidebar-$k'),
+            entry: e,
+            selected: e.target != null && e.target == current,
+            highlighted: k == highlight,
+            first: k == 0,
             onTap: e.target == null ? null : () => onOpen(k),
-            child: Container(
-              key: ValueKey('sidebar-$k'),
-              height: e.header ? 30 : 26,
-              margin: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
-              padding: EdgeInsets.only(
-                left: TickityThemeTokens.s3 + e.depth * TickityThemeTokens.s4,
-                right: TickityThemeTokens.s3,
-              ),
-              decoration: BoxDecoration(
-                color: selected ? t.selected : (k == highlight ? t.hover : null),
-                border: k == highlight ? Border.all(color: t.accent.withValues(alpha: 0.6)) : null,
-                borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
-              ),
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  Expanded(child: TText(e.label, kind: e.header ? TextKind.heading : TextKind.body)),
-                  if (e.count != null && e.count! > 0) TText('${e.count}', kind: TextKind.small),
-                ],
-              ),
-            ),
           );
         },
       ),
     );
   }
+}
+
+class _SidebarRow extends StatefulWidget {
+  const _SidebarRow({
+    super.key,
+    required this.entry,
+    required this.selected,
+    required this.highlighted,
+    required this.first,
+    required this.onTap,
+  });
+
+  final SidebarEntry entry;
+  final bool selected, highlighted, first;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SidebarRow> createState() => _SidebarRowState();
+}
+
+class _SidebarRowState extends State<_SidebarRow> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final e = widget.entry;
+    final tappable = widget.onTap != null;
+    final bg = widget.selected
+        ? t.selected
+        : (_hover && tappable || widget.highlighted ? t.hover : const Color(0x00000000));
+    final label = e.header
+        ? t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: widget.first ? t.text : t.textFaint)
+        : t.body.copyWith(
+            color: widget.selected ? t.text : t.textDim,
+            fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+          );
+    final row = MouseRegion(
+      cursor: tappable ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          height: e.header ? 28 : 30,
+          padding: EdgeInsets.only(left: TickityThemeTokens.s3 + e.depth * 14, right: TickityThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: bg,
+            border: widget.highlighted ? Border.all(color: t.accent.withValues(alpha: 0.55), width: 1.5) : null,
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              if (!e.header && e.target != null) ...[
+                SizedBox.square(
+                  dimension: 14,
+                  child: CustomPaint(
+                    painter: _GlyphPainter(
+                      e.target!,
+                      widget.selected ? t.accent : t.textFaint,
+                      alert: e.target is ProblemsTarget && (e.count ?? 0) > 0 ? t.danger : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: TickityThemeTokens.s3),
+              ],
+              Expanded(
+                child: Text(e.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: label),
+              ),
+              if (e.count != null && e.count! > 0)
+                Text(
+                  '${e.count}',
+                  style: t.small.copyWith(
+                    color: widget.selected ? t.textDim : t.textFaint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // Team headers get air above them; the workspace title (the first row) does not.
+    return e.header && !widget.first
+        ? Padding(
+            padding: const EdgeInsets.only(top: TickityThemeTokens.s5),
+            child: row,
+          )
+        : row;
+  }
+}
+
+/// A 14px glyph for a sidebar target: inbox, project, milestone, problems, workspace.
+class _GlyphPainter extends CustomPainter {
+  _GlyphPainter(this.target, this.color, {this.alert});
+  final NavTarget target;
+  final Color color;
+  final Color? alert;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = alert ?? color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    final w = size.width, c = size.center(Offset.zero);
+    switch (target) {
+      case TriageTarget():
+        // An inbox tray.
+        canvas.drawPath(
+          Path()
+            ..moveTo(1.5, w * .55)
+            ..lineTo(w * .3, w * .55)
+            ..lineTo(w * .38, w * .75)
+            ..lineTo(w * .62, w * .75)
+            ..lineTo(w * .7, w * .55)
+            ..lineTo(w - 1.5, w * .55)
+            ..lineTo(w * .82, w * .2)
+            ..lineTo(w * .18, w * .2)
+            ..close(),
+          stroke,
+        );
+      case ProjectTarget():
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w - 3, w - 3), const Radius.circular(4)),
+          stroke,
+        );
+        canvas.drawCircle(c, 1.6, Paint()..color = color);
+      case MilestoneTarget():
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, 1.5)
+            ..lineTo(w - 1.5, c.dy)
+            ..lineTo(c.dx, w - 1.5)
+            ..lineTo(1.5, c.dy)
+            ..close(),
+          stroke,
+        );
+      case ProblemsTarget():
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, 1.5)
+            ..lineTo(w - 1.5, w - 2)
+            ..lineTo(1.5, w - 2)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(c.dx, w * .42), Offset(c.dx, w * .64), stroke);
+      default:
+        canvas.drawCircle(c, w / 2 - 1.5, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) => old.target != target || old.color != color || old.alert != alert;
 }

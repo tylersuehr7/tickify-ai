@@ -101,8 +101,8 @@ class _ConflictDialogState extends State<ConflictDialog> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.warning),
-                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
-                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusCanvas),
+                boxShadow: TickityThemeTokens.popoverShadow,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -3,12 +3,12 @@ import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import '../state/search.dart';
-import '../application/ui/theme.dart';
-import '../application/ui/widgets.dart';
 import 'fuzzy.dart';
 
 /// A palette row: a command or a place to go.
@@ -189,8 +189,8 @@ class _PaletteState extends State<Palette> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
-                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusCanvas),
+                boxShadow: TickityThemeTokens.popoverShadow,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

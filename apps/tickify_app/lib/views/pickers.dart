@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
 import 'picker.dart';
 
 /// The pickers the keyboard table opens (PRD ED-1, UX-9): key → property.

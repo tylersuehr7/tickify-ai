@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
+import '../state/nav.dart';
 
 /// The Problems view (PRD LT-1): lint results grouped by file, worst file first, each with severity, line, rule and
 /// message. Fix buttons are shown for fixable problems but stay disabled until editing lands (M5).

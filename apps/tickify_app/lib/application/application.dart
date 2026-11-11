@@ -26,7 +26,7 @@ final class TickifyApp extends StatelessWidget {
           child: DefaultTextStyle(
             style: theme.body,
             child: ColoredBox(
-              color: theme.bg,
+              color: theme.chrome,
               child: _OverlayRoot(home: home),
             ),
           ),

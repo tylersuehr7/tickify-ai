@@ -5,11 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../application/ui/theme.dart';
-import '../application/ui/widgets.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
 import 'move_dialog.dart';
@@ -336,39 +336,57 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  Widget _body(TickityThemeTokens t) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
-      const TDivider(vertical: true),
-      Expanded(
-        child: widget.controller.workspace == null
-            ? Center(child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim))
-            : ShellScope(
-                keys: _mainKeys,
-                child: ColoredBox(
-                  color: t.bg,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.controller.workspace!.info case WorkspaceInfo(
-                        writable: false,
-                        :final notWritableReason,
-                      ))
-                        ReadOnlyBanner(reason: notWritableReason ?? 'this folder is not writable'),
-                      Expanded(
-                        child: KeyedSubtree(
-                          key: ValueKey(widget.nav.current),
-                          child: widget.main(context, widget.nav.current),
+  /// The sidebar on the window frame, and the main view on a rounded canvas that floats beside it (Arc-style).
+  Widget _body(TickityThemeTokens t) {
+    const inset = TickityThemeTokens.canvasInset;
+    final radius = BorderRadius.circular(TickityThemeTokens.radiusCanvas);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, inset, inset, inset),
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: radius, boxShadow: TickityThemeTokens.canvasShadow),
+              child: Container(
+                key: const ValueKey('canvas'),
+                clipBehavior: Clip.antiAlias,
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: t.border),
+                ),
+                decoration: BoxDecoration(color: t.bg, borderRadius: radius),
+                child: widget.controller.workspace == null
+                    ? Center(
+                        child: TText(widget.controller.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim),
+                      )
+                    : ShellScope(
+                        keys: _mainKeys,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (widget.controller.workspace!.info case WorkspaceInfo(
+                              writable: false,
+                              :final notWritableReason,
+                            ))
+                              ReadOnlyBanner(reason: notWritableReason ?? 'this folder is not writable'),
+                            Expanded(
+                              child: KeyedSubtree(
+                                key: ValueKey(widget.nav.current),
+                                child: widget.main(context, widget.nav.current),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
               ),
-      ),
-    ],
-  );
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The last [Notice], shown for a few seconds at the bottom of the window.
@@ -417,12 +435,12 @@ class _NoticeToastState extends State<NoticeToast> {
       child: Container(
         key: const ValueKey('notice'),
         constraints: const BoxConstraints(maxWidth: 560),
-        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s5, vertical: TickityThemeTokens.s3),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6 - 4, vertical: TickityThemeTokens.s3 + 1),
         decoration: BoxDecoration(
-          color: t.raised,
-          border: Border.all(color: n.error ? t.danger : t.border),
-          borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
-          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 4))],
+          color: t.surface,
+          border: Border.all(color: n.error ? t.danger.withValues(alpha: .6) : t.border),
+          borderRadius: BorderRadius.circular(99),
+          boxShadow: TickityThemeTokens.popoverShadow,
         ),
         child: TText(n.text, color: n.error ? t.danger : null, maxLines: 2),
       ),

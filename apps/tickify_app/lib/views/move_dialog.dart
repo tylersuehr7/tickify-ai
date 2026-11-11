@@ -2,9 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
 import 'picker.dart';
 
 /// Moves an issue to another project of its team, or to the team's Triage (PRD FI-4): destination, then the
@@ -175,8 +175,8 @@ class _MoveDialogState extends State<MoveDialog> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
-                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusCanvas),
+                boxShadow: TickityThemeTokens.popoverShadow,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

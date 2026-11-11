@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/state/controller.dart';
 import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/ui/widgets.dart';
 import 'package:tickify_app/views/embeds.dart';
 import 'package:tickify_app/views/issue_list.dart';
 import 'package:tickify_app/views/main_views.dart';

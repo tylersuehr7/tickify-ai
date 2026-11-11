@@ -5,6 +5,7 @@ final class TickityThemeTokens {
   /// Creates tokens.
   const TickityThemeTokens({
     required this.brightness,
+    required this.chrome,
     required this.bg,
     required this.surface,
     required this.raised,
@@ -24,10 +25,13 @@ final class TickityThemeTokens {
   /// Light or dark.
   final Brightness brightness;
 
-  /// Window background.
+  /// The window frame the sidebar sits on and the canvas floats over (Arc-style).
+  final Color chrome;
+
+  /// The content canvas: the rounded sheet that holds the main view.
   final Color bg;
 
-  /// Sidebar and panels.
+  /// Popovers, dialogs and sticky bars: one step above the canvas.
   final Color surface;
 
   /// Cards, inputs, popovers.
@@ -69,8 +73,32 @@ final class TickityThemeTokens {
   /// Spacing scale.
   static const double s1 = 2, s2 = 4, s3 = 8, s4 = 12, s5 = 16, s6 = 24;
 
-  /// Corner radii.
-  static const double radius = 4, radiusLg = 6;
+  /// Corner radii: controls, cards and popovers.
+  static const double radius = 8, radiusLg = 12;
+
+  /// The canvas's corner radius.
+  static const double radiusCanvas = 16;
+
+  /// The gap between the canvas and the window edge.
+  static const double canvasInset = 8;
+
+  /// Room above the sidebar for the macOS window buttons.
+  static const double titlebar = 40;
+
+  /// Fast, subtle transitions (hover, focus).
+  static const Duration quick = Duration(milliseconds: 110);
+
+  /// Popover shadow: a tight contact shadow under a wide soft one.
+  static const List<BoxShadow> popoverShadow = [
+    BoxShadow(color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x55000000), blurRadius: 40, spreadRadius: -4, offset: Offset(0, 16)),
+  ];
+
+  /// Canvas shadow: lifts the sheet off the frame.
+  static const List<BoxShadow> canvasShadow = [
+    BoxShadow(color: Color(0x1F000000), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 6)),
+  ];
 
   /// Row height for dense lists.
   static const double rowHeight = 34;
@@ -78,20 +106,26 @@ final class TickityThemeTokens {
   static const _family = '.AppleSystemUIFont';
 
   /// Body text.
-  TextStyle get body =>
-      TextStyle(fontFamily: _family, fontSize: 13, height: 1.35, color: text, decoration: TextDecoration.none);
+  TextStyle get body => TextStyle(
+    fontFamily: _family,
+    fontSize: 13,
+    height: 1.38,
+    letterSpacing: -0.08,
+    color: text,
+    decoration: TextDecoration.none,
+  );
 
   /// Secondary body text.
   TextStyle get dim => body.copyWith(color: textDim);
 
   /// Small labels.
-  TextStyle get small => body.copyWith(fontSize: 11, color: textDim);
+  TextStyle get small => body.copyWith(fontSize: 11, letterSpacing: 0.05, color: textDim);
 
   /// Section titles.
-  TextStyle get heading => body.copyWith(fontSize: 15, fontWeight: FontWeight.w600);
+  TextStyle get heading => body.copyWith(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.2);
 
   /// Page titles.
-  TextStyle get title => body.copyWith(fontSize: 20, fontWeight: FontWeight.w600, height: 1.25);
+  TextStyle get title => body.copyWith(fontSize: 24, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.6);
 
   /// IDs and code.
   TextStyle get mono => body.copyWith(
@@ -101,42 +135,44 @@ final class TickityThemeTokens {
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
-  /// The dark appearance.
+  /// The dark appearance: a deep ink frame with a lighter canvas floating on it.
   static const dark = TickityThemeTokens(
     brightness: Brightness.dark,
-    bg: Color(0xFF101114),
-    surface: Color(0xFF16171B),
-    raised: Color(0xFF1C1D22),
-    hover: Color(0xFF202128),
-    selected: Color(0xFF26263A),
-    border: Color(0xFF2A2C33),
-    text: Color(0xFFE6E6E9),
-    textDim: Color(0xFF8A8F98),
-    textFaint: Color(0xFF5E626B),
-    accent: Color(0xFF7C6CF2),
-    danger: Color(0xFFEB5757),
-    warning: Color(0xFFF2C94C),
-    success: Color(0xFF4CB782),
-    info: Color(0xFF4FB0C6),
+    chrome: Color(0xFF0C0D12),
+    bg: Color(0xFF17181E),
+    surface: Color(0xFF1E1F26),
+    raised: Color(0xFF1E1F26),
+    hover: Color(0x0FFFFFFF),
+    selected: Color(0x2E8C7DFF),
+    border: Color(0x17FFFFFF),
+    text: Color(0xFFECECF0),
+    textDim: Color(0xFF9195A1),
+    textFaint: Color(0xFF626673),
+    accent: Color(0xFF8B7DFF),
+    danger: Color(0xFFF2635F),
+    warning: Color(0xFFF2C14E),
+    success: Color(0xFF51C58D),
+    info: Color(0xFF58BBD2),
   );
 
-  /// The light appearance.
+  /// The light appearance: a soft lavender frame with a white canvas.
   static const light = TickityThemeTokens(
     brightness: Brightness.light,
+    chrome: Color(0xFFE6E5F0),
     bg: Color(0xFFFFFFFF),
-    surface: Color(0xFFF7F7F8),
-    raised: Color(0xFFFFFFFF),
-    hover: Color(0xFFF0F0F2),
-    selected: Color(0xFFE9E7FB),
-    border: Color(0xFFE4E5E8),
-    text: Color(0xFF1B1C1F),
-    textDim: Color(0xFF6B6F76),
-    textFaint: Color(0xFFA0A4AB),
-    accent: Color(0xFF5E4FE0),
+    surface: Color(0xFFFFFFFF),
+    raised: Color(0xFFF6F6F9),
+    hover: Color(0x0D1B1C3F),
+    selected: Color(0x1F5E4FE0),
+    border: Color(0x14161830),
+    text: Color(0xFF1A1B22),
+    textDim: Color(0xFF686C78),
+    textFaint: Color(0xFFA2A6B1),
+    accent: Color(0xFF5B4BE0),
     danger: Color(0xFFD64545),
-    warning: Color(0xFFD9A400),
-    success: Color(0xFF2F9E6A),
-    info: Color(0xFF2B8FA8),
+    warning: Color(0xFFC99700),
+    success: Color(0xFF2A9962),
+    info: Color(0xFF2788A3),
   );
 }
 

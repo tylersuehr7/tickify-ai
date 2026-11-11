@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
+import '../state/nav.dart';
 import 'picker.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
@@ -238,8 +238,8 @@ class _CreateDialogState extends State<CreateDialog> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
-                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusCanvas),
+                boxShadow: TickityThemeTokens.popoverShadow,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

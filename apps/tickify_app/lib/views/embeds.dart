@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../state/controller.dart';
-import '../state/nav.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
+import '../state/controller.dart';
+import '../state/nav.dart';
 import 'issue_list.dart';
 
 /// The project and milestone a `Board.base#<view>` embed target points to (OB-6, TO-9), or null if it isn't one.
