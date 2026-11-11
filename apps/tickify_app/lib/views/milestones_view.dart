@@ -6,6 +6,7 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'empty_scene.dart';
 import 'milestone_page.dart';
 import 'shell_scope.dart';
 import 'status_edit.dart';
@@ -73,10 +74,12 @@ class _MilestonesViewState extends State<MilestonesView> {
         final commands = ShellCommands.of(context);
         final milestones = p.milestones.values.toList();
         if (milestones.isEmpty) {
-          return TEmptyState(
+          return EmptyScene(
+            key: const ValueKey('milestones-empty'),
+            kind: SceneKind.milestones,
             title: 'No milestones yet',
-            message: 'A milestone is a checkpoint inside a project, like "Public beta". Issues are grouped by it, and it tracks its own progress.',
-            action: ws.info.writable
+            message: 'A checkpoint inside the project, like "Public beta". Its issues are grouped under it, with its own progress.',
+            footer: ws.info.writable
                 ? TButton(
                     'New milestone',
                     kind: ButtonKind.primary,

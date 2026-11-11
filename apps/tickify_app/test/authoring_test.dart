@@ -107,7 +107,7 @@ void main() {
     expect(c.workspace!.teams['NEB']?.name, 'Nebula');
     expect(nav.current, const TeamProjectsTarget('NEB'));
     expect(find.text('Nebula'), findsWidgets); // the sidebar header and the page subtitle
-    expect(find.text('No projects in Nebula yet'), findsOneWidget);
+    expect(find.text('No projects yet'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
@@ -482,12 +482,15 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
-  testWidgets('an empty workspace: Home asks for a team, and the first team can be made', (tester) async {
+  testWidgets('an empty workspace: Home welcomes, asking for a team first, and the first team can be made', (
+    tester,
+  ) async {
     final dir = Directory.systemTemp.createTempSync('tks_empty_').path;
     File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 1\n---\n\n# Empty\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
     c.userName = 'Tyler'; // nobody to say who you are yet: the first team is yours
-    expect(find.textContaining('no teams yet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome')), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-team')), findsOneWidget);
     // Without a team there is nothing to file issues under: asking says why and offers the way out.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pumpAndSettle();
@@ -496,7 +499,8 @@ void main() {
     await tester.tap(find.text('Create team'));
     await settle(tester, () => c.workspace!.teams.containsKey('FIR'));
     expect(c.workspace!.teams['FIR']?.members, ['Tyler']);
-    expect(nav.current, const TeamProjectsTarget('FIR'));
+    // Made from Home: it stays there, where the welcome moves on to the next step.
+    expect(nav.current, const WorkspaceTarget());
     await tester.pump(const Duration(seconds: 5)); // the "Created team" toast goes away
   });
 

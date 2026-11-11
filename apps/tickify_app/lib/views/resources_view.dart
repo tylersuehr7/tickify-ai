@@ -10,6 +10,7 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'empty_scene.dart';
 import 'page_header.dart';
 import 'shell_scope.dart';
 
@@ -209,11 +210,12 @@ class _ResourcesViewState extends State<ResourcesView> {
             ],
             Expanded(
               child: all == 0
-                  ? TEmptyState(
-                      glyph: DocGlyph(color: t.textFaint, size: 32),
+                  ? EmptyScene(
+                      key: const ValueKey('resources-empty'),
+                      kind: SceneKind.documents,
                       title: 'No documents yet',
-                      message: 'Documents are Markdown notes: research, designs, decisions. Everything you write here is a plain .md file in your vault.',
-                      action: ws.info.writable && widget.createFolder.isNotEmpty ? newDoc : null,
+                      message: 'Research, designs, decisions: each document is a plain Markdown file in your vault.',
+                      footer: ws.info.writable && widget.createFolder.isNotEmpty ? newDoc : null,
                     )
                   : ListView(
                       key: const ValueKey('resources-list'),

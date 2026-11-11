@@ -172,13 +172,16 @@ void main() {
     final plain = temp();
     final c = WorkspaceController(supportDir: support);
     await c.open(plain);
+    await c.searchSynced; // the search index writes in the background: done before the folder is cleaned up
     expect(c.recentRoots(), isEmpty);
     expect(c.lastRoot(), plain, reason: 'it still reopens next time');
     final made = p.join(temp(), 'Fresh');
     expect(await c.createWorkspace(made), isNull);
+    await c.searchSynced;
     expect(c.recentRoots(), [made]);
     // A workspace already: just opened.
     expect(await c.createWorkspace(made), isNull);
+    await c.searchSynced;
     expect(File('$made/README.md').readAsStringSync().split('type: workspace').length, 2);
     expect(await c.createWorkspace('$made/README.md'), contains('is a file'));
   });

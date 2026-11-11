@@ -197,7 +197,7 @@ String milestonePrompt(Workspace ws, Project project, Milestone m, {String? root
 
 /// What a prompt asks of the agent: to work the item, or to write its content.
 enum PromptKind {
-  /// Do the work ("AI prompt").
+  /// Do the work ("Build with AI").
   work,
 
   /// Draft the item's own text ("Write with AI").

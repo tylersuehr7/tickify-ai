@@ -6,6 +6,7 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'empty_scene.dart';
 import 'page_header.dart';
 import 'shell_scope.dart';
 
@@ -165,13 +166,20 @@ class _ProjectsPageState extends State<ProjectsPage> {
             const TDivider(),
             Expanded(
               child: all.isEmpty
-                  ? TEmptyState(
-                      title: 'No projects in ${team.name} yet',
-                      message: 'A project is a push toward a goal, like "MVP" or "Scalability". It gets an overview document, a board, and its own issues and resources.',
-                      action: ws.info.writable ? newProject : null,
+                  ? EmptyScene(
+                      key: const ValueKey('projects-empty'),
+                      kind: SceneKind.projects,
+                      title: 'No projects yet',
+                      message: 'A project is a push toward a goal, like "MVP". It gets an overview, milestones, and its own issues.',
+                      footer: ws.info.writable ? newProject : null,
                     )
                   : shown.isEmpty
-                  ? const Center(child: TText('No projects match', kind: TextKind.dim))
+                  ? const EmptyScene(
+                      key: ValueKey('projects-none-match'),
+                      kind: SceneKind.projects,
+                      title: 'None in this status',
+                      message: 'No project is in this status right now. Pick another tab to see the rest.',
+                    )
                   : ListView(
                       key: const ValueKey('projects-list'),
                       padding: const EdgeInsets.symmetric(

@@ -10,7 +10,7 @@ import '../state/prompts.dart';
 import 'authoring_dialogs.dart';
 import 'shell_scope.dart';
 
-/// "AI prompt" / "Write with AI": a pill with a sparkle that builds a prompt (on tap, from the files as they are now)
+/// "Build with AI" / "Write with AI": a pill with a sparkle that builds a prompt (on tap, from the files as they are now)
 /// and shows it. A [PromptKind.draft] button is the quieter outline of the two.
 class AiPromptButton extends StatefulWidget {
   /// Creates the button; [title] names what the prompt is for, [build] makes it.
@@ -62,7 +62,7 @@ class _AiPromptButtonState extends State<AiPromptButton> {
                 SizedBox.square(dimension: 13, child: CustomPaint(painter: SparklePainter(t.accent))),
               const SizedBox(width: TickityThemeTokens.s2 + 1),
               Text(
-                draft ? 'Write with AI' : 'AI prompt',
+                draft ? 'Write with AI' : 'Build with AI',
                 style: t.small.copyWith(fontSize: 12, color: t.accent, fontWeight: FontWeight.w600),
               ),
             ],
@@ -188,7 +188,7 @@ class PromptDialog extends StatelessWidget {
     final t = TickifyTheme.of(context);
     final words = RegExp(r'\S+').allMatches(text).length;
     return DialogFrame(
-      title: '${kind == PromptKind.draft ? 'Write with AI' : 'AI prompt'} · $title',
+      title: '${kind == PromptKind.draft ? 'Write with AI' : 'Build with AI'} · $title',
       width: 720,
       onClose: onClose,
       onSubmit: _copy,

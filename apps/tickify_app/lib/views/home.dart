@@ -8,6 +8,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import 'projects_page.dart';
 import 'shell_scope.dart';
+import 'welcome.dart';
 
 /// The workspace home: what you can make, your teams, and the projects in flight. With no team it points at making
 /// the first. (With no workspace, the shell shows the Start view instead.)
@@ -35,6 +36,7 @@ class Home extends StatelessWidget {
         final ws = controller.workspace;
         final commands = ShellCommands.of(context);
         final writable = ws?.info.writable ?? false;
+        final welcome = ws != null && showsWelcome(ws);
         return ListView(
           key: const ValueKey('home'),
           padding: const EdgeInsets.all(TickityThemeTokens.s6 + 8),
@@ -48,21 +50,24 @@ class Home extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              TText(ws?.info.title ?? 'TickifyAI', kind: TextKind.title),
-                              if (controller.root != null) ...[
-                                const SizedBox(height: TickityThemeTokens.s2),
-                                TText(controller.root!, kind: TextKind.mono),
+                        if (welcome)
+                          const Spacer()
+                        else
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TText(ws?.info.title ?? 'TickifyAI', kind: TextKind.title),
+                                if (controller.root != null) ...[
+                                  const SizedBox(height: TickityThemeTokens.s2),
+                                  TText(controller.root!, kind: TextKind.mono),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
                         TButton(
                           ws == null ? 'Open workspace…' : 'Open another…',
-                          kind: ws == null ? ButtonKind.primary : ButtonKind.secondary,
+                          kind: ws == null ? ButtonKind.primary : (welcome ? ButtonKind.ghost : ButtonKind.secondary),
                           onPressed: controller.loading ? null : _pick,
                         ),
                       ],
@@ -102,7 +107,15 @@ class Home extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (ws.info.writable) ...[
+                      if (welcome) ...[
+                        const SizedBox(height: TickityThemeTokens.s4),
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 680),
+                            child: WorkspaceWelcome(ws: ws),
+                          ),
+                        ),
+                      ] else if (ws.info.writable) ...[
                         const SizedBox(height: TickityThemeTokens.s6),
                         const _Heading('Make something'),
                         Row(
@@ -130,16 +143,7 @@ class Home extends StatelessWidget {
                           ],
                         ),
                       ],
-                      if (ws.teams.isEmpty && ws.info.writable)
-                        Padding(
-                          padding: const EdgeInsets.only(top: TickityThemeTokens.s5),
-                          child: TText(
-                            'This workspace has no teams yet. Start by creating one: issues, projects and documents all belong to a team.',
-                            kind: TextKind.dim,
-                            maxLines: 2,
-                          ),
-                        )
-                      else if (ws.teams.isNotEmpty) ...[
+                      if (ws.teams.isNotEmpty && !welcome) ...[
                         const SizedBox(height: TickityThemeTokens.s6),
                         const _Heading('Teams'),
                         Wrap(

@@ -318,13 +318,15 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
     if (key.isEmpty) return setState(() => _error = 'A team needs a key, like ${suggestTeamKey(name, {'?'})}');
     if (_busy) return;
     setState(() => _busy = true);
+    // The first team, made from Home: stay there, where the welcome shows the next step.
+    final welcoming = widget.controller.workspace!.teams.isEmpty && widget.nav.current is WorkspaceTarget;
     final r = await widget.controller.apply(CreateTeam(key, name));
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {
       case Applied():
         widget.onClose();
-        widget.nav.go(TeamProjectsTarget(key));
+        if (!welcoming) widget.nav.go(TeamProjectsTarget(key));
         widget.controller.notice.value = Notice('Created team $name. Add its first project.');
       case Rejected(:final problem):
         setState(() => _error = problem.message);

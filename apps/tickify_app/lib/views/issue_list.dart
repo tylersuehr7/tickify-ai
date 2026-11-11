@@ -8,6 +8,7 @@ import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import 'board.dart';
+import 'empty_scene.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
 import 'page_header.dart';
@@ -59,7 +60,7 @@ class IssueList extends StatefulWidget {
   /// Buttons at the right of the title.
   final List<Widget> actions;
 
-  /// What an empty list shows ("No issues" when null).
+  /// What an empty list shows (an issues scene when null).
   final Widget? empty;
 
   /// Whether the bar has the state filters (Ready, Blocked, Claimed, Show closed, Waiting on me). Views that are a
@@ -228,7 +229,20 @@ class _IssueListState extends State<IssueList> {
             else
               Expanded(
                 child: rows.isEmpty
-                    ? widget.empty ?? const Center(child: TText('No issues', kind: TextKind.dim))
+                    ? widget.empty ??
+                          (_q.ready || _q.blocked || _q.claimed || _q.waitingOn != null
+                              ? const EmptyScene(
+                                  key: ValueKey('issues-empty'),
+                                  kind: SceneKind.issues,
+                                  title: 'Nothing matches',
+                                  message: 'No issue fits these filters. Turn one off to see more.',
+                                )
+                              : const EmptyScene(
+                                  key: ValueKey('issues-empty'),
+                                  kind: SceneKind.issues,
+                                  title: 'No issues here',
+                                  message: 'Track a piece of work: press C, or use New issue.',
+                                ))
                     : ListView.builder(
                         controller: _scroll,
                         itemExtent: TickityThemeTokens.rowHeight,

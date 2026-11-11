@@ -303,9 +303,9 @@ void main() {
       final own = parsePubspecVersion(File('pubspec.yaml').readAsStringSync())!;
       final about = find.byKey(const ValueKey('section-About'));
       Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
-      expect(find.descendant(of: about, matching: find.text(own.version)), findsOneWidget);
-      expect(find.descendant(of: row('Version'), matching: find.text(own.version)), findsOneWidget);
-      expect(find.descendant(of: row('Build'), matching: find.text(own.build)), findsOneWidget);
+      final shown = '${own.version} (${own.build})';
+      expect(find.descendant(of: about, matching: find.text(shown)), findsOneWidget);
+      expect(find.descendant(of: row('Version'), matching: find.text(shown)), findsOneWidget);
       expect(find.text(c.root!), findsWidgets);
       expect(find.text('Install Command Line Tool'), findsOneWidget);
     });

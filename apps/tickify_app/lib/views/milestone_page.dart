@@ -101,46 +101,62 @@ class _MilestonePageState extends State<MilestonePage> {
                   ],
                 ),
                 const SizedBox(height: TickityThemeTokens.s2),
+                // The milestone's facts at the left (they wrap when the page is narrow); the AI buttons at the right.
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ValueButton(
-                      key: const ValueKey('milestone-status'),
-                      label: m.status ?? 'No status',
-                      leading: StatusIcon(milestoneGlyphFor(m.status)),
-                      onTap: writable ? () => commands?.pick(milestoneStatusSpec(widget.controller, p, m)) : null,
+                    Expanded(
+                      child: Wrap(
+                        spacing: TickityThemeTokens.s2,
+                        runSpacing: TickityThemeTokens.s2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ValueButton(
+                            key: const ValueKey('milestone-status'),
+                            label: m.status ?? 'No status',
+                            leading: StatusIcon(milestoneGlyphFor(m.status)),
+                            onTap: writable ? () => commands?.pick(milestoneStatusSpec(widget.controller, p, m)) : null,
+                          ),
+                          ValueButton(
+                            key: const ValueKey('milestone-target'),
+                            label: date == null ? 'Set target date' : 'Target $date',
+                            faint: date == null,
+                            onTap: writable
+                                ? () => commands?.pick(
+                                    dateSpec(
+                                      title: 'Target date · ${m.id}',
+                                      current: date,
+                                      apply: (d) =>
+                                          widget.controller.apply(SetMilestoneProperty(p.id, m.id, 'target_date', d)),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          ValueButton(
+                            key: const ValueKey('milestone-rename'),
+                            label: 'Rename',
+                            faint: true,
+                            onTap: writable
+                                ? () => commands?.pick(
+                                    nameSpec(
+                                      title: 'Rename ${m.id}',
+                                      current: name,
+                                      apply: (n) => widget.controller.apply(RenameMilestone(p.id, m.id, n)),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          GestureDetector(
+                            onTap: () => widget.nav.go(ProjectTarget(p.id)),
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: TText('${p.id} ${p.title}', kind: TextKind.small),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: TickityThemeTokens.s2),
-                    ValueButton(
-                      key: const ValueKey('milestone-target'),
-                      label: date == null ? 'Set target date' : 'Target $date',
-                      faint: date == null,
-                      onTap: writable
-                          ? () => commands?.pick(
-                              dateSpec(
-                                title: 'Target date · ${m.id}',
-                                current: date,
-                                apply: (d) =>
-                                    widget.controller.apply(SetMilestoneProperty(p.id, m.id, 'target_date', d)),
-                              ),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: TickityThemeTokens.s2),
-                    ValueButton(
-                      key: const ValueKey('milestone-rename'),
-                      label: 'Rename',
-                      faint: true,
-                      onTap: writable
-                          ? () => commands?.pick(
-                              nameSpec(
-                                title: 'Rename ${m.id}',
-                                current: name,
-                                apply: (n) => widget.controller.apply(RenameMilestone(p.id, m.id, n)),
-                              ),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: TickityThemeTokens.s3),
+                    const SizedBox(width: TickityThemeTokens.s4),
                     AiPromptButton(
                       title: m.title,
                       kind: PromptKind.draft,
@@ -150,14 +166,6 @@ class _MilestonePageState extends State<MilestonePage> {
                     AiPromptButton(
                       title: m.title,
                       build: () => milestonePrompt(ws, p, m, root: widget.controller.root),
-                    ),
-                    const SizedBox(width: TickityThemeTokens.s4),
-                    GestureDetector(
-                      onTap: () => widget.nav.go(ProjectTarget(p.id)),
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: TText('${p.id} ${p.title}', kind: TextKind.small),
-                      ),
                     ),
                   ],
                 ),

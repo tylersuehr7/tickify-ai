@@ -560,25 +560,29 @@ class _RowState extends State<_Row> {
             widget.leading,
             const SizedBox(width: TickityThemeTokens.s4),
             Expanded(child: widget.title),
-            SizedBox(
-              width: _countWidth,
-              child: widget.count == null
-                  ? null
-                  : Text(
-                      widget.count!,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.small.copyWith(color: t.textFaint),
-                    ),
-            ),
+            // At the right edge: the actions (on hover), then the count; both right-aligned in columns of the same
+            // width on every row, so they line up down the table.
             SizedBox(
               width: _actionsWidth,
               child: Opacity(
                 opacity: _hover || widget.alwaysShowActions ? 1 : 0,
-                child: Row(children: widget.actions),
+                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: widget.actions),
               ),
             ),
+            if (widget.count != null) ...[
+              const SizedBox(width: TickityThemeTokens.s4),
+              SizedBox(
+                width: _countWidth,
+                child: Text(
+                  widget.count!,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: t.small.copyWith(color: t.textFaint),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -690,7 +694,11 @@ class _Statuses extends StatelessWidget {
                                 ..insert(k + 1, s),
                             ),
                     ),
-                    if (!locked || !builtinStatuses.contains(s)) ...[
+                    if (locked && builtinStatuses.contains(s))
+                      // Built in: no Rename or Remove, but their room is kept so the arrows line up with other rows.
+                      for (final label in const ['Rename', 'Remove'])
+                        IgnorePointer(child: Opacity(opacity: 0, child: _IconText(label)))
+                    else ...[
                       _IconText(
                         'Rename',
                         key: ValueKey('rename-$a$s'),
@@ -1198,10 +1206,7 @@ class _VersionState extends State<_Version> {
     final v = _v;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        widget.row('Version', v == null ? '—' : v.version, mono: true),
-        widget.row('Build', v == null || v.build.isEmpty ? '—' : v.build, mono: true),
-      ],
+      children: [widget.row('Version', v == null ? '–' : '${v.version} (${v.build})', mono: true)],
     );
   }
 }

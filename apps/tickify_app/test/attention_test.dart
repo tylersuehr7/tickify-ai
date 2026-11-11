@@ -149,7 +149,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI prompt for ORB-003'));
+      await tester.tap(find.text('Build ORB-003 with AI'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('prompt')), findsOneWidget);
     });
@@ -165,6 +165,12 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // The crumbs and their separators, in order, as one string.
+      String crumbsText() => tester
+          .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('path-crumbs')), matching: find.byType(Text)))
+          .map((t) => t.data ?? t.textSpan!.toPlainText())
+          .join();
+
       final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
       await at(const IssueTarget('ORB-003'));
       final bar = tester.getRect(find.byKey(const ValueKey('path-bar')));
@@ -175,16 +181,13 @@ void main() {
       await at(const DocTarget('Orbit/Resources/Vision.md'));
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
       expect(within('path-bar', find.text('Saved')), findsOneWidget);
-      final crumbs = tester.widget<Text>(find.byKey(const ValueKey('path-crumbs'))).textSpan!.toPlainText();
+      final crumbs = crumbsText();
       expect(crumbs, 'Orbit  ›  Resources  ›  Vision');
 
       nav.openProject('P-ORB-001');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const ValueKey('path-crumbs'))).textSpan!.toPlainText(),
-        endsWith('README'),
-      );
+      expect(crumbsText(), endsWith('README'));
     });
   });
 
@@ -241,31 +244,45 @@ void main() {
       expect(add.top, greaterThan(lastLabel.top));
     });
 
-    testWidgets('rows line up: counts and actions start at the same x on every row', (tester) async {
+    testWidgets('rows line up at the right: counts end at the row\'s edge, actions just left of them', (tester) async {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      // A status of your own (it can be renamed and removed) beside the built-in ones (they can't).
+      final statuses = c.workspace!.teams['ORB']!.statuses;
+      unawaited(c.apply(SetTeamList('ORB', 'statuses', [...statuses]..insert(statuses.indexOf('Done'), 'QA'))));
+      await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('QA'));
       await openSettings(tester, nav);
-      double countX(String key, String text) => tester.getRect(within(key, find.text(text))).left;
-      final unused = ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'].map((s) {
-        final row = find.byKey(ValueKey('status-$s'));
-        final count = find.descendant(
-          of: row,
+      Rect count(String row) => tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey(row)),
           matching: find.byWidgetPredicate(
-            (w) => w is Text && (w.data?.contains('issue') ?? false) || w is Text && w.data == 'unused',
+            (w) =>
+                w is Text &&
+                (w.data == 'unused' || RegExp(r'^\d+ (issue|project|milestone|label)').hasMatch(w.data ?? '')),
           ),
-        );
-        return tester.getRect(count.first).left;
-      }).toSet();
-      expect(unused, hasLength(1), reason: 'counts start at one x');
+        ),
+      );
+      final rows = ['status-Backlog', 'status-Todo', 'status-QA', 'status-Done', 'pstatus-Live', 'mstatus-Planned'];
+      for (final r in rows) {
+        final edge = tester.getRect(find.byKey(ValueKey(r))).right - 12; // the row's padding
+        expect(count(r).right, closeTo(edge, 1), reason: '$r: the count ends at the right edge');
+      }
       final ups = {
-        for (final s in ['Backlog', 'Done', 'Canceled']) tester.getRect(find.byKey(ValueKey('up-$s'))).left,
+        for (final s in ['Backlog', 'QA', 'Done', 'Canceled']) tester.getRect(find.byKey(ValueKey('up-$s'))).left,
       };
-      expect(ups, hasLength(1), reason: 'the arrows start at one x');
-      final edits = {
-        tester.getRect(find.byKey(const ValueKey('template-project-edit'))).left,
-        tester.getRect(find.byKey(const ValueKey('template-issue-edit'))).left,
-      };
-      expect(edits, hasLength(1), reason: 'template actions start at one x');
-      expect(countX('pstatus-Backlog', 'unused'), countX('pstatus-Live', 'unused'));
+      expect(ups, hasLength(1), reason: 'the arrows sit at one x, built in or not');
+      expect(
+        tester.getRect(find.byKey(const ValueKey('remove-QA'))).right,
+        lessThan(count('status-QA').left),
+        reason: 'actions end just left of the count',
+      );
+      // Each template row's last action (Reset when customized, else Edit or Customize) ends at one x.
+      double lastAction(String kind) {
+        final reset = find.byKey(ValueKey('template-$kind-reset'));
+        return tester.getRect(reset.evaluate().isEmpty ? find.byKey(ValueKey('template-$kind-edit')) : reset).right;
+      }
+
+      expect({lastAction('project'), lastAction('issue')}, hasLength(1), reason: 'template actions end at one x');
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('project statuses and labels are edited in Settings and used on the project', (tester) async {

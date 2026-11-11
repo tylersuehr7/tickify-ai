@@ -12,6 +12,7 @@ import 'markdown_view.dart';
 import 'path_bar.dart';
 import 'pickers.dart';
 import 'prompt_dialog.dart';
+import 'sidebar.dart' show issueSection;
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
@@ -198,9 +199,26 @@ class IssuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _columns(context, t, ws, i)),
-        PathBar(controller: controller, path: i.path),
+        PathBar(controller: controller, path: i.path, crumbs: _crumbs(ws, i)),
       ],
     );
+  }
+
+  /// Where the issue is in the app (not its file's folders: a Triage-folder issue moved to Backlog is in Issues).
+  List<Crumb> _crumbs(Workspace ws, Issue i) {
+    final team = ws.team(i.teamKey);
+    final project = i.projectId == null ? null : ws.project(i.projectId!);
+    final section = issueSection(ws, i);
+    return [
+      (label: team?.name ?? i.teamKey, onTap: null),
+      switch (section) {
+        TriageTarget() => (label: 'Triage', onTap: () => nav.go(section)),
+        TeamIssuesTarget() => (label: 'Issues', onTap: () => nav.go(section)),
+        _ => (label: 'Projects', onTap: () => nav.go(section)),
+      },
+      if (project != null) (label: '${project.id} ${project.title}', onTap: () => nav.go(ProjectTarget(project.id))),
+      (label: '${i.id} ${i.title}', onTap: null),
+    ];
   }
 
   Widget _columns(BuildContext context, TickityThemeTokens t, Workspace ws, Issue i) {

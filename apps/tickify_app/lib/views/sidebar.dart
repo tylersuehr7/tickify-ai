@@ -33,7 +33,7 @@ class SidebarEntry {
 }
 
 /// Whether a Triage issue is in the Triage view: in the Triage status when [t] has one, else not closed.
-bool _inTriageView(Team t, Issue i) =>
+bool inTriageView(Team t, Issue i) =>
     t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
 
 /// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, Projects and Resources.
@@ -59,7 +59,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         TriageTarget(t.key),
         depth: 1,
         // As the Triage view counts: in the Triage status when the team has one, else still open.
-        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && _inTriageView(t, i)).length,
+        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && inTriageView(t, i)).length,
         team: t.key,
       ),
     );
@@ -607,6 +607,14 @@ class _GlyphPainter extends CustomPainter {
   bool shouldRepaint(_GlyphPainter old) => old.target != target || old.color != color || old.alert != alert;
 }
 
+/// Where an issue lives in the app: its project's team's Projects; for a Triage issue, Triage while it is in the
+/// Triage view, else the team's Issues (a Triage-folder issue moved on to Backlog is listed there).
+NavTarget issueSection(Workspace ws, Issue i) {
+  if (i.projectId != null) return TeamProjectsTarget(i.teamKey);
+  final team = ws.team(i.teamKey);
+  return team != null && inTriageView(team, i) ? TriageTarget(i.teamKey) : TeamIssuesTarget(i.teamKey);
+}
+
 /// The sidebar row a view belongs to: itself when it is a row, else its team's section (a project, milestone or
 /// project issue → Projects; a Triage issue → Triage; a document → Resources, or Projects for a project's).
 NavTarget sidebarSection(Workspace? ws, NavTarget at) {
@@ -618,8 +626,7 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
       return p == null ? at : TeamProjectsTarget(p.teamKey);
     case IssueTarget(:final issue):
       final i = ws.issue(issue);
-      if (i == null) return at;
-      return i.projectId == null ? TriageTarget(i.teamKey) : TeamProjectsTarget(i.teamKey);
+      return i == null ? at : issueSection(ws, i);
     case DocTarget(:final path):
       final team = teamOfPath(path);
       if (team == null) return at;

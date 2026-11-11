@@ -607,17 +607,41 @@ class _ShellState extends State<Shell> {
   /// The sidebar on the window frame, and the main view on a rounded canvas that floats beside it (Arc-style); the
   /// Start view, alone, until a workspace is open.
   Widget _body(TickityThemeTokens t) {
-    if (showsStart(widget.controller)) {
-      return ShellScope(
-        keys: _mainKeys,
-        child: StartView(
-          controller: widget.controller,
-          nav: widget.nav,
-          onInit: _openInit,
-          onCreated: () => _startNew(NewKind.team),
-        ),
-      );
-    }
+    final start = showsStart(widget.controller);
+    // Opening a workspace from the Start view: the Start view zooms past and fades, the workspace settles in.
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 560),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, a) {
+        final leavingStart = child.key == const ValueKey('start-layer');
+        return FadeTransition(
+          opacity: a,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: leavingStart ? 1.06 : .97, end: 1).animate(a),
+            child: child,
+          ),
+        );
+      },
+      child: start
+          ? KeyedSubtree(
+              key: const ValueKey('start-layer'),
+              child: ShellScope(
+                keys: _mainKeys,
+                child: StartView(
+                  controller: widget.controller,
+                  nav: widget.nav,
+                  onInit: _openInit,
+                  onCreated: () => _startNew(NewKind.team),
+                ),
+              ),
+            )
+          : KeyedSubtree(key: const ValueKey('shell-layer'), child: _workspaceBody(t)),
+    );
+  }
+
+  /// The sidebar and the canvas.
+  Widget _workspaceBody(TickityThemeTokens t) {
     const inset = TickityThemeTokens.canvasInset;
     final radius = BorderRadius.circular(TickityThemeTokens.radiusCanvas);
     return Row(

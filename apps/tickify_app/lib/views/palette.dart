@@ -339,7 +339,7 @@ List<PaletteItem> Function(String) paletteCommands(
       if (prompt != null)
         PaletteItem(
           'Commands',
-          'AI prompt for ${issue.id}',
+          'Build ${issue.id} with AI',
           () => prompt('${issue.id} ${issue.title}', issuePrompt(ws, issue, root: c.root)),
           detail: 'copy a prompt for an agent',
           id: 'ai-prompt',

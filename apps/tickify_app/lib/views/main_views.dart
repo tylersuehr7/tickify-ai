@@ -4,6 +4,7 @@ import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import 'doc_page.dart';
+import 'empty_scene.dart';
 import 'issue_list.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
@@ -49,6 +50,12 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
         showCreated: true,
         filters: false,
+        empty: const EmptyScene(
+          key: ValueKey('triage-empty'),
+          kind: SceneKind.triage,
+          title: 'Triage is clear',
+          message: 'New issues land here first. Add one above, or press C, then sort it into a project.',
+        ),
       ),
       TeamIssuesTarget(:final team) => IssueList(
         controller: c,
@@ -80,9 +87,11 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         subtitle: (n) => '$n in review · finished, waiting on you',
         query: const IssueQuery(statuses: {'In Review'}, groupBy: GroupBy.project),
         filters: false,
-        empty: const TEmptyState(
+        empty: const EmptyScene(
+          key: ValueKey('attention-empty'),
+          kind: SceneKind.rest,
           title: 'Nothing waiting on you',
-          message: 'When an agent finishes an issue and moves it to In Review, it shows up here for you to check.',
+          message: 'When an agent finishes an issue and moves it to In Review, it lands here for you to check.',
         ),
       ),
     };

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
+import '../application/ui/motion.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../application/version.dart';
@@ -21,10 +22,6 @@ bool showsStart(WorkspaceController c) {
   final ws = c.workspace;
   return ws == null || (!ws.info.writable && ws.info.canInitialize);
 }
-
-/// Whether the backdrop drifts: not under `flutter test` (an endless animation never settles), not with reduced motion.
-bool _ambientMotion(BuildContext context) =>
-    !Platform.environment.containsKey('FLUTTER_TEST') && !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
 /// The first thing you see: open a workspace, make one, or reopen a recent one, over a slowly drifting backdrop. When
 /// the open folder isn't a workspace yet, a banner offers to make it one. No sidebar and no search: there is nothing
@@ -69,7 +66,7 @@ class _StartViewState extends State<StartView> with TickerProviderStateMixin {
     super.didChangeDependencies();
     _scope = ShellScope.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scope?.keys.value = _onKey);
-    if (_ambientMotion(context)) {
+    if (ambientMotion(context)) {
       if (!_ambient.isAnimating) _ambient.repeat();
     } else {
       _ambient.stop();
@@ -496,7 +493,7 @@ class _ActionCardState extends State<_ActionCard> {
                           ? LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [t.accent, _hue(t.accent, 36)],
+                              colors: [t.accent, hueShift(t.accent, 36)],
                             )
                           : null,
                       color: widget.primary ? null : t.accent.withValues(alpha: .14),
@@ -934,12 +931,6 @@ class _VersionLineState extends State<_VersionLine> {
   );
 }
 
-/// [c] turned [degrees] round the colour wheel.
-Color _hue(Color c, double degrees) {
-  final h = HSLColor.fromColor(c);
-  return h.withHue((h.hue + degrees) % 360).toColor();
-}
-
 /// Soft blobs of the accent and its neighbouring hues, drifting slowly.
 class _Backdrop extends CustomPainter {
   _Backdrop(this.t, this.motion) : super(repaint: motion);
@@ -953,8 +944,13 @@ class _Backdrop extends CustomPainter {
     final r = math.max(size.width, size.height);
     final blobs = [
       (Offset(.28 + .06 * math.cos(a), .3 + .05 * math.sin(a)), .55, t.accent, dark ? .2 : .16),
-      (Offset(.74 + .05 * math.sin(a + 1), .36 + .07 * math.cos(a + 1)), .5, _hue(t.accent, 48), dark ? .14 : .12),
-      (Offset(.55 + .07 * math.cos(a + 2.4), .82 + .04 * math.sin(a + 2.4)), .6, _hue(t.accent, -52), dark ? .12 : .1),
+      (Offset(.74 + .05 * math.sin(a + 1), .36 + .07 * math.cos(a + 1)), .5, hueShift(t.accent, 48), dark ? .14 : .12),
+      (
+        Offset(.55 + .07 * math.cos(a + 2.4), .82 + .04 * math.sin(a + 2.4)),
+        .6,
+        hueShift(t.accent, -52),
+        dark ? .12 : .1,
+      ),
     ];
     for (final (at, radius, color, alpha) in blobs) {
       final c = Offset(at.dx * size.width, at.dy * size.height);
