@@ -4,7 +4,6 @@ id: P-ORB-003
 title: "Telemetry: v2"
 team: ORB
 status: Active
-lead: Sam
 target_date: 2027-03-31
 repos: []
 updated: 2026-11-12

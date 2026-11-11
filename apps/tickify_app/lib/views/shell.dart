@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -112,17 +113,23 @@ class _ShellState extends State<Shell> {
   /// The open palette, if any (Cmd+K, / or Cmd+F).
   PaletteMode? _palette;
 
+  /// What the open palette's input starts with.
+  var _paletteQuery = '';
+
   /// The open property picker, if any (PRD ED-1).
   PickerSpec? _picker;
 
   /// Whether the create dialog is open (C, PRD UX-7).
   var _creating = false;
 
+  /// The team the create dialog starts in, when it came from a team's "+".
+  String? _creatingIn;
+
   /// The New menu, if open: where it hangs, and the team it is scoped to.
   ({Rect anchor, String? team})? _menu;
 
   /// The team, project or document dialog that is open, with where it starts.
-  ({NewKind kind, String? team, String? folder})? _authoring;
+  ({NewKind kind, String? team, String? folder, String? project})? _authoring;
 
   /// Whether the keyboard shortcuts sheet is open (?).
   var _shortcuts = false;
@@ -141,10 +148,7 @@ class _ShellState extends State<Shell> {
     _focus.requestFocus();
   }
 
-  /// Where ⌘N hangs the New menu: under the sidebar's "+" button.
-  static final _menuHome = Rect.fromLTWH(202, TickityThemeTokens.titlebar, 30, 30);
-
-  void _openMenu([Rect? anchor, String? team]) => setState(() => _menu = (anchor: anchor ?? _menuHome, team: team));
+  void _openMenu(Rect anchor, String team) => setState(() => _menu = (anchor: anchor, team: team));
 
   void _closeMenu() {
     setState(() => _menu = null);
@@ -174,27 +178,37 @@ class _ShellState extends State<Shell> {
         'Create a team first: issues and projects belong to one',
         error: true,
       );
-      setState(() => _authoring = (kind: NewKind.team, team: null, folder: null));
+      setState(() => _authoring = (kind: NewKind.team, team: null, folder: null, project: null));
       return true;
     }
     return false;
   }
 
-  void _newIssue() {
+  void _newIssue({String? team}) {
     if (_cannotMake()) return;
     setState(() {
       _menu = null;
+      _creatingIn = team;
       _creating = true;
     });
   }
 
   /// Opens the dialog for [kind]: the same from the menu, the palette, a page's button or a key.
-  void _startNew(NewKind kind, {String? team, String? folder}) {
-    if (kind == NewKind.issue) return _newIssue();
+  void _startNew(NewKind kind, {String? team, String? folder, String? project}) {
+    if (kind == NewKind.issue) return _newIssue(team: team);
     if (_cannotMake(needsTeam: kind != NewKind.team)) return;
+    final ws = widget.controller.workspace!;
+    var inProject = project;
+    if (kind == NewKind.milestone) {
+      inProject ??= projectInView(ws, widget.nav.current)?.id;
+      if (inProject == null) {
+        widget.controller.notice.value = const Notice('Open a project first: milestones belong to one', error: true);
+        return;
+      }
+    }
     setState(() {
       _menu = null;
-      _authoring = (kind: kind, team: team, folder: folder);
+      _authoring = (kind: kind, team: team, folder: folder, project: inProject);
     });
   }
 
@@ -240,8 +254,11 @@ class _ShellState extends State<Shell> {
     _focus.requestFocus();
   }
 
-  void _openPalette(PaletteMode? mode) {
-    setState(() => _palette = widget.controller.workspace == null ? null : mode);
+  void _openPalette(PaletteMode? mode, {String query = ''}) {
+    setState(() {
+      _palette = widget.controller.workspace == null ? null : mode;
+      _paletteQuery = query;
+    });
     if (_palette == null) _focus.requestFocus();
   }
 
@@ -260,7 +277,15 @@ class _ShellState extends State<Shell> {
       return KeyEventResult.handled;
     }
     if (meta && k == LogicalKeyboardKey.keyN) {
-      _openMenu();
+      _openPalette(PaletteMode.commands, query: 'New ');
+      return KeyEventResult.handled;
+    }
+    if (meta && k == LogicalKeyboardKey.bracketLeft) {
+      widget.nav.back();
+      return KeyEventResult.handled;
+    }
+    if (meta && k == LogicalKeyboardKey.bracketRight) {
+      widget.nav.forward();
       return KeyEventResult.handled;
     }
     if (meta && k == LogicalKeyboardKey.keyK) {
@@ -366,118 +391,139 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    return Focus(
-      focusNode: _focus,
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([widget.controller, widget.nav]),
-        builder: (context, _) => Stack(
-          children: [
-            Positioned.fill(
-              child: ShellCommands(
-                newIssue: _newIssue,
-                newProject: ({team}) => _startNew(NewKind.project, team: team),
-                newDocument: ({folder}) => _startNew(NewKind.document, folder: folder),
-                newTeam: () => _startNew(NewKind.team),
-                child: ShellPickers(open: _openPicker, child: _body(t)),
-              ),
-            ),
-            if (_moving case final issue?)
+    return Listener(
+      // The mouse's back and forward buttons.
+      onPointerDown: (e) {
+        if (e.buttons & kBackMouseButton != 0) widget.nav.back();
+        if (e.buttons & kForwardMouseButton != 0) widget.nav.forward();
+      },
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([widget.controller, widget.nav]),
+          builder: (context, _) => Stack(
+            children: [
               Positioned.fill(
-                child: MoveDialog(controller: widget.controller, issue: issue, onClose: _closeMove),
-              ),
-            if (_creating)
-              Positioned.fill(
-                child: CreateDialog(controller: widget.controller, at: widget.nav.current, onClose: _closeCreate),
-              ),
-            if (_authoring case final a?)
-              Positioned.fill(
-                child: switch (a.kind) {
-                  NewKind.team => NewTeamDialog(
-                    key: const ValueKey('new-team'),
-                    controller: widget.controller,
-                    nav: widget.nav,
-                    onClose: _closeAuthoring,
-                  ),
-                  NewKind.project => NewProjectDialog(
-                    key: const ValueKey('new-project'),
-                    controller: widget.controller,
-                    nav: widget.nav,
-                    team: a.team ?? _currentTeam(),
-                    onClose: _closeAuthoring,
-                  ),
-                  NewKind.document => NewDocumentDialog(
-                    key: const ValueKey('new-document'),
-                    controller: widget.controller,
-                    nav: widget.nav,
-                    folder: a.folder,
-                    onClose: _closeAuthoring,
-                  ),
-                  NewKind.issue => const SizedBox.shrink(),
-                },
-              ),
-            if (_picker case final spec?)
-              Positioned.fill(
-                child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
-              ),
-            if (_shortcuts)
-              Positioned.fill(
-                child: ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _closeShortcuts),
-              ),
-            if (_menu case final m?)
-              Positioned.fill(
-                child: NewMenu(
-                  anchor: m.anchor,
-                  teamName: m.team == null ? null : widget.controller.workspace?.team(m.team!)?.name,
-                  hasTeams: widget.controller.workspace?.teams.isNotEmpty ?? false,
-                  onClose: _closeMenu,
-                  onPick: (kind) => _startNew(kind, team: m.team, folder: _teamFolder(m.team)),
+                child: ShellCommands(
+                  newIssue: _newIssue,
+                  newProject: ({team}) => _startNew(NewKind.project, team: team),
+                  newDocument: ({folder}) => _startNew(NewKind.document, folder: folder),
+                  newTeam: () => _startNew(NewKind.team),
+                  newMilestone: ({project}) => _startNew(NewKind.milestone, project: project),
+                  pick: (spec) => setState(() => _picker = spec),
+                  child: ShellPickers(open: _openPicker, child: _body(t)),
                 ),
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: TickityThemeTokens.s6,
-              child: NoticeToast(notice: widget.controller.notice),
-            ),
-            Positioned.fill(
-              child: ValueListenableBuilder(
-                valueListenable: widget.controller.conflict,
-                builder: (context, pending, _) => pending == null
-                    ? const SizedBox.shrink()
-                    : ConflictDialog(
-                        key: ObjectKey(pending),
-                        pending: pending,
-                        onResolve: (mine) {
-                          unawaited(widget.controller.resolveConflict(keepMine: mine));
-                          _focus.requestFocus();
-                        },
-                      ),
+              if (_moving case final issue?)
+                Positioned.fill(
+                  child: MoveDialog(controller: widget.controller, issue: issue, onClose: _closeMove),
+                ),
+              if (_creating)
+                Positioned.fill(
+                  child: CreateDialog(
+                    controller: widget.controller,
+                    at: widget.nav.current,
+                    team: _creatingIn,
+                    onClose: _closeCreate,
+                  ),
+                ),
+              if (_authoring case final a?)
+                Positioned.fill(
+                  child: switch (a.kind) {
+                    NewKind.team => NewTeamDialog(
+                      key: const ValueKey('new-team'),
+                      controller: widget.controller,
+                      nav: widget.nav,
+                      onClose: _closeAuthoring,
+                    ),
+                    NewKind.project => NewProjectDialog(
+                      key: const ValueKey('new-project'),
+                      controller: widget.controller,
+                      nav: widget.nav,
+                      team: a.team ?? _currentTeam(),
+                      onClose: _closeAuthoring,
+                    ),
+                    NewKind.document => NewDocumentDialog(
+                      key: const ValueKey('new-document'),
+                      controller: widget.controller,
+                      nav: widget.nav,
+                      folder: a.folder,
+                      onClose: _closeAuthoring,
+                    ),
+                    NewKind.milestone => NewMilestoneDialog(
+                      key: const ValueKey('new-milestone'),
+                      controller: widget.controller,
+                      nav: widget.nav,
+                      project: a.project!,
+                      onClose: _closeAuthoring,
+                    ),
+                    NewKind.issue => const SizedBox.shrink(),
+                  },
+                ),
+              if (_picker case final spec?)
+                Positioned.fill(
+                  child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
+                ),
+              if (_shortcuts)
+                Positioned.fill(
+                  child: ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _closeShortcuts),
+                ),
+              if (_menu case final m?)
+                Positioned.fill(
+                  child: NewMenu(
+                    anchor: m.anchor,
+                    teamName: m.team == null ? null : widget.controller.workspace?.team(m.team!)?.name,
+                    onClose: _closeMenu,
+                    onPick: (kind) => _startNew(kind, team: m.team, folder: _teamFolder(m.team)),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: TickityThemeTokens.s6,
+                child: NoticeToast(notice: widget.controller.notice),
               ),
-            ),
-            if (_palette case final mode?)
               Positioned.fill(
-                child: Palette(
-                  key: ValueKey(mode),
-                  mode: mode,
-                  results: mode == PaletteMode.search
-                      ? searchResults(widget.controller, widget.nav)
-                      : paletteCommands(
-                          widget.controller,
-                          widget.nav,
-                          openSearch: () =>
-                              WidgetsBinding.instance.addPostFrameCallback((_) => _openPalette(PaletteMode.search)),
-                          move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
-                          create: (kind) =>
-                              WidgetsBinding.instance.addPostFrameCallback((_) => _startNew(kind, folder: null)),
-                          shortcuts: () =>
-                              WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _shortcuts = true)),
+                child: ValueListenableBuilder(
+                  valueListenable: widget.controller.conflict,
+                  builder: (context, pending, _) => pending == null
+                      ? const SizedBox.shrink()
+                      : ConflictDialog(
+                          key: ObjectKey(pending),
+                          pending: pending,
+                          onResolve: (mine) {
+                            unawaited(widget.controller.resolveConflict(keepMine: mine));
+                            _focus.requestFocus();
+                          },
                         ),
-                  onClose: () => _openPalette(null),
                 ),
               ),
-          ],
+              if (_palette case final mode?)
+                Positioned.fill(
+                  child: Palette(
+                    key: ValueKey((mode, _paletteQuery)),
+                    mode: mode,
+                    initialQuery: _paletteQuery,
+                    results: mode == PaletteMode.search
+                        ? searchResults(widget.controller, widget.nav)
+                        : paletteCommands(
+                            widget.controller,
+                            widget.nav,
+                            openSearch: () =>
+                                WidgetsBinding.instance.addPostFrameCallback((_) => _openPalette(PaletteMode.search)),
+                            move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
+                            create: (kind) =>
+                                WidgetsBinding.instance.addPostFrameCallback((_) => _startNew(kind, folder: null)),
+                            shortcuts: () =>
+                                WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _shortcuts = true)),
+                          ),
+                    onClose: () => _openPalette(null),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -491,6 +537,10 @@ class _ShellState extends State<Shell> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Sidebar(
+          canBack: widget.nav.canGoBack,
+          canForward: widget.nav.canGoForward,
+          onBack: widget.nav.back,
+          onForward: widget.nav.forward,
           entries: _entries,
           current: widget.nav.current,
           highlight: _keyboardHighlight ? _highlight : -1,
@@ -499,7 +549,7 @@ class _ShellState extends State<Shell> {
             _open(k);
           },
           onSearch: () => _openPalette(PaletteMode.commands),
-          onNew: (anchor, {team}) => _openMenu(anchor, team),
+          onNew: (anchor, {team}) => team == null ? null : _openMenu(anchor, team),
           onNewTeam: () => _startNew(NewKind.team),
           onShortcuts: () => setState(() => _shortcuts = true),
         ),

@@ -1,0 +1,10 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateMilestone",
+    "project": "P-ORB-001",
+    "name": "Beta: public",
+    "status": "In Progress",
+    "targetDate": "2027-02-01"
+  }
+}

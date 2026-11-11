@@ -37,7 +37,8 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
       ProblemsTarget() => ProblemsView(controller: c, nav: nav),
     };
 
-/// A team's documents: its own `Resources/`, then each project's, grouped.
+/// A team's documents: what lives in its `Resources/`. A project's documents are on the project's own Resources tab;
+/// projects, milestones and issues are never listed here.
 Widget _teamResources(WorkspaceController c, Nav nav, String key) {
   final ws = c.workspace, team = ws?.team(key);
   if (ws == null || team == null) return const SizedBox.shrink();
@@ -47,9 +48,6 @@ Widget _teamResources(WorkspaceController c, Nav nav, String key) {
     title: 'Resources',
     subtitle: '${team.name} · documents',
     createFolder: '${team.folder}/Resources',
-    groups: [
-      DocGroup(team.name, '${team.folder}/Resources'),
-      for (final p in ws.projects.values.where((p) => p.teamKey == key)) DocGroup('${p.id} ${p.title}', p.folder),
-    ],
+    groups: [DocGroup('', '${team.folder}/Resources')],
   );
 }

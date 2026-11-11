@@ -42,7 +42,7 @@ void main() {
         'Orbit',
         '  Triage (2)',
         '  Projects (2)',
-        '  Resources (2)',
+        '  Resources (1)',
         '    P-ORB-001 Engine (11)',
         '      M0 Foundations (7)',
         '      M1 Writers (4)',

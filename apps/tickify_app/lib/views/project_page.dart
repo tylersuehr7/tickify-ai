@@ -8,12 +8,16 @@ import '../state/nav.dart';
 import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
+import 'milestones_view.dart';
+import 'page_header.dart';
 import 'projects_page.dart';
 import 'resources_view.dart';
 import 'shell_scope.dart';
+import 'status_edit.dart';
 
-/// A project's page: its facts, then tabs. **Overview** is the project's README as an editable Markdown document (the
-/// requirements), **Issues** the list and board, **Resources** the project's documents.
+/// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
+/// README as an editable Markdown document (the requirements), **Issues** the list and board, **Milestones** where
+/// they are made and managed, **Resources** the project's documents.
 class ProjectPage extends StatelessWidget {
   /// Creates the page.
   const ProjectPage({super.key, required this.controller, required this.nav, required this.project});
@@ -38,22 +42,46 @@ class ProjectPage extends StatelessWidget {
         final progress = projectProgress(ws, p);
         final issues = ws.issues.values.where((i) => i.projectId == p.id).length;
         final docs = ws.notes.values
-            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${p.folder}/'))
+            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${p.folder}/Resources/'))
             .length;
         final commands = ShellCommands.of(context);
+        final writable = ws.info.writable;
+        final action = switch (tab) {
+          ProjectTab.overview => null,
+          ProjectTab.issues => TButton(
+            'New issue',
+            kind: ButtonKind.primary,
+            shortcut: 'C',
+            onPressed: writable ? commands?.newIssue : null,
+          ),
+          ProjectTab.milestones => TButton(
+            'New milestone',
+            kind: ButtonKind.primary,
+            onPressed: writable ? () => commands?.newMilestone(project: p.id) : null,
+          ),
+          ProjectTab.resources => TButton(
+            'New document',
+            kind: ButtonKind.primary,
+            onPressed: writable ? () => commands?.newDocument(folder: '${p.folder}/Resources') : null,
+          ),
+        };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 TickityThemeTokens.s6,
-                TickityThemeTokens.s5 + 4,
-                TickityThemeTokens.s6,
                 TickityThemeTokens.s4,
+                TickityThemeTokens.s6,
+                TickityThemeTokens.s3,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  BackLink(
+                    nav: nav,
+                    padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
+                  ),
                   Row(
                     children: [
                       TText(p.id, kind: TextKind.mono),
@@ -66,13 +94,29 @@ class ProjectPage extends StatelessWidget {
                   const SizedBox(height: TickityThemeTokens.s3),
                   Row(
                     children: [
-                      StatusIcon(statusGlyphFor(statusOf(p))),
-                      const SizedBox(width: TickityThemeTokens.s3),
-                      TText(statusOf(p), kind: TextKind.dim),
-                      if (p.lead != null) ...[const _Dot(), TText('Lead ${p.lead}', kind: TextKind.dim)],
-                      if (p.targetDate != null) ...[const _Dot(), TText('Target ${p.targetDate}', kind: TextKind.dim)],
+                      ValueButton(
+                        key: const ValueKey('project-status'),
+                        label: statusOf(p),
+                        leading: StatusIcon(statusGlyphFor(statusOf(p))),
+                        onTap: writable ? () => commands?.pick(projectStatusSpec(controller, p)) : null,
+                      ),
+                      const SizedBox(width: TickityThemeTokens.s2),
+                      ValueButton(
+                        key: const ValueKey('project-target'),
+                        label: p.targetDate == null ? 'Set target date' : 'Target ${p.targetDate}',
+                        faint: p.targetDate == null,
+                        onTap: writable
+                            ? () => commands?.pick(
+                                dateSpec(
+                                  title: 'Target date · ${p.id}',
+                                  current: p.targetDate,
+                                  apply: (d) => controller.apply(SetProjectProperty(p.id, 'target_date', d)),
+                                ),
+                              )
+                            : null,
+                      ),
                       if (progress.total > 0) ...[
-                        const _Dot(),
+                        const SizedBox(width: TickityThemeTokens.s5),
                         TProgress(progress.done / progress.total, width: 64),
                         const SizedBox(width: TickityThemeTokens.s3),
                         TText('${progress.done}/${progress.total} done', kind: TextKind.dim),
@@ -86,21 +130,17 @@ class ProjectPage extends StatelessWidget {
               tabs: [
                 const TTab('Overview'),
                 TTab('Issues', count: issues),
+                TTab('Milestones', count: p.milestones.length),
                 TTab('Resources', count: docs),
               ],
               selected: tab.index,
               onSelect: (k) => nav.setTab(project, ProjectTab.values[k]),
-              trailing: tab == ProjectTab.issues
-                  ? Padding(
+              trailing: action == null
+                  ? null
+                  : Padding(
                       padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
-                      child: TButton(
-                        'New issue',
-                        kind: ButtonKind.primary,
-                        shortcut: 'C',
-                        onPressed: ws.info.writable ? commands?.newIssue : null,
-                      ),
-                    )
-                  : null,
+                      child: action,
+                    ),
             ),
             Expanded(
               child: switch (tab) {
@@ -119,11 +159,17 @@ class ProjectPage extends StatelessWidget {
                   viewKey: 'project:${p.id}',
                   query: IssueQuery(project: p.id),
                 ),
+                ProjectTab.milestones => MilestonesView(
+                  key: ValueKey('milestones-${p.id}'),
+                  controller: controller,
+                  nav: nav,
+                  project: p.id,
+                ),
                 ProjectTab.resources => ResourcesView(
                   key: ValueKey('resources-${p.id}'),
                   controller: controller,
                   nav: nav,
-                  groups: [DocGroup('', p.folder)],
+                  groups: [DocGroup('', '${p.folder}/Resources')],
                   createFolder: '${p.folder}/Resources',
                 ),
               },
@@ -131,23 +177,6 @@ class ProjectPage extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
-      child: Container(
-        width: 3,
-        height: 3,
-        decoration: BoxDecoration(color: t.textFaint, shape: BoxShape.circle),
-      ),
     );
   }
 }

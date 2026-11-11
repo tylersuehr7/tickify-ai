@@ -1,0 +1,497 @@
+import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/views/home.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+/// Navigation and management: back/forward, the team "+" menu, the new-issue dialog's team and project, project and
+/// milestone status, dates and names, the Milestones tab; against real files.
+void main() {
+  final temps = <String>[];
+  tearDown(() {
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+
+  WorkspaceController? lastController;
+
+  Future<({WorkspaceController c, Nav nav, String ws})> boot(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = copyFixture();
+    final support = Directory.systemTemp.createTempSync('tks_support_').path;
+    temps
+      ..add(ws)
+      ..add(support);
+    final c = WorkspaceController(supportDir: support);
+    lastController = c;
+    await tester.runAsync(() => c.open(ws));
+    final nav = Nav();
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(
+          controller: c,
+          nav: nav,
+          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (c: c, nav: nav, ws: ws);
+  }
+
+  /// Waits (in real time, since writes are real) until [done], then the frames it causes.
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 240 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue, reason: 'it happened; last notice: ${lastController?.notice.value?.text}');
+  }
+
+  Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
+
+  Future<void> key(WidgetTester tester, LogicalKeyboardKey k, {bool meta = false, bool shift = false}) async {
+    if (meta) await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(k);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    if (meta) await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+  }
+
+  group('sidebar', () {
+    testWidgets('has search and no global "+"; a team\'s "+" offers issue, project and document, never a team', (
+      tester,
+    ) async {
+      await boot(tester);
+      expect(find.byKey(const ValueKey('sidebar-search')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sidebar-new')), findsNothing);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-2')))); // Harbor's header
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
+      await tester.pumpAndSettle();
+      for (final k in ['issue', 'project', 'document']) {
+        expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
+      }
+      expect(find.byKey(const ValueKey('new-team')), findsNothing);
+    });
+
+    testWidgets('New issue from a team\'s "+" starts in that team, in its Triage', (tester) async {
+      await boot(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-2'))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('new-issue')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-team')), matching: find.text('Harbor')),
+        findsOneWidget,
+      );
+      expect(find.text('No project (Triage)'), findsOneWidget);
+    });
+
+    testWidgets('Cmd+N opens the palette on "New": issue, project, document, team', (tester) async {
+      await boot(tester);
+      await key(tester, LogicalKeyboardKey.keyN, meta: true);
+      final palette = find.byKey(const ValueKey('palette-commands'));
+      for (final item in ['New issue', 'New project…', 'New document…', 'New team…']) {
+        expect(
+          find.descendant(of: palette, matching: find.text(item)),
+          findsOneWidget,
+          reason: item,
+        );
+      }
+      expect(find.descendant(of: palette, matching: find.text('Go back')), findsNothing); // only what starts with New
+      expect(find.descendant(of: palette, matching: find.text('New milestone…')), findsNothing); // no project in view
+    });
+
+    testWidgets('the team dialog has no Members field', (tester) async {
+      await boot(tester);
+      await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('team-members')), findsNothing);
+      expect(find.text('Members'), findsNothing);
+    });
+  });
+
+  group('back and forward', () {
+    testWidgets('a details page has a Back link; the sidebar arrows and Cmd+[ / Cmd+] go back and forward', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      nav.go(const IssueTarget('ORB-003'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('back')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('back')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const ProjectTarget('P-ORB-001'));
+
+      await tester.tap(find.byKey(const ValueKey('nav-forward')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const IssueTarget('ORB-003'));
+
+      await tester.tap(find.byKey(const ValueKey('nav-back')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const ProjectTarget('P-ORB-001'));
+      await key(tester, LogicalKeyboardKey.bracketRight, meta: true);
+      expect(nav.current, const IssueTarget('ORB-003'));
+      await key(tester, LogicalKeyboardKey.bracketLeft, meta: true);
+      expect(nav.current, const ProjectTarget('P-ORB-001'));
+
+      // Going somewhere new forgets what was ahead.
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(nav.canGoForward, isFalse);
+    });
+
+    testWidgets('the Back link is on issues, milestones, documents and projects, and only when there is a before', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      for (final target in const [
+        IssueTarget('ORB-003'),
+        MilestoneTarget('P-ORB-001', 'M1'),
+        DocTarget('Orbit/Resources/Vision.md'),
+        ProjectTarget('P-ORB-001'),
+      ]) {
+        nav.go(const WorkspaceTarget());
+        await tester.pumpAndSettle();
+        nav.go(target);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('back')), findsOneWidget, reason: '$target');
+      }
+      final fresh = Nav();
+      await tester.pumpWidget(
+        TickifyApp(
+          brightness: Brightness.dark,
+          home: Shell(
+            controller: c,
+            nav: fresh..go(const IssueTarget('ORB-003')),
+            main: mainViews(c, fresh, () => const SizedBox()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('back')), findsOneWidget); // there is the home before it
+    });
+  });
+
+  group('new issue: team and project', () {
+    Future<void> openCreate(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create')), findsOneWidget);
+    }
+
+    Future<void> pick(WidgetTester tester, String chip) async {
+      await tester.tap(find.byKey(ValueKey('create-$chip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('picker')), findsOneWidget);
+    }
+
+    testWidgets('the project choice is the chosen team\'s; another team clears the project; Any team shows all', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      await openCreate(tester);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-project')), matching: find.text('P-ORB-001 Engine')),
+        findsOneWidget,
+      );
+
+      await pick(tester, 'project'); // Orbit's team: only Orbit's projects
+      final picker = find.byKey(const ValueKey('picker'));
+      expect(find.descendant(of: picker, matching: find.text('P-ORB-002 Docs')), findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.text('P-HAR-001 Portal')), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      await pick(tester, 'team');
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Harbor')));
+      await tester.pumpAndSettle();
+      // Another team: the project is cleared, and the choice is now Harbor's.
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-project')), matching: find.text('No project (Triage)')),
+        findsOneWidget,
+      );
+      await pick(tester, 'project');
+      expect(find.descendant(of: picker, matching: find.text('P-HAR-001 Portal')), findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.text('P-ORB-001 Engine')), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      await pick(tester, 'team');
+      await tester.tap(find.text('Any team'));
+      await tester.pumpAndSettle();
+      await pick(tester, 'project'); // every project, with its team
+      for (final p in ['P-HAR-001 Portal', 'P-ORB-001 Engine', 'P-ORB-002 Docs']) {
+        expect(
+          find.descendant(of: picker, matching: find.text(p)),
+          findsOneWidget,
+          reason: p,
+        );
+      }
+      await tester.tap(find.descendant(of: picker, matching: find.text('P-ORB-002 Docs'))); // a project sets its team
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-team')), matching: find.text('Orbit')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no team and no project: it says so instead of guessing', (tester) async {
+      await boot(tester);
+      await openCreate(tester);
+      await pick(tester, 'team');
+      await tester.tap(find.text('Any team'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('create-title'), 'Orphan');
+      await tester.tap(find.text('Create issue'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Choose a team'), findsOneWidget);
+      expect(find.byKey(const ValueKey('create')), findsOneWidget);
+    });
+  });
+
+  group('resources', () {
+    testWidgets('a team\'s Resources are only its documents: no project documents, no project headings', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TeamResourcesTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
+      expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
+      final list = find.byKey(const ValueKey('resources-list'));
+      expect(find.descendant(of: list, matching: find.text('P-ORB-001 Engine')), findsNothing);
+      expect(find.descendant(of: list, matching: find.text('P-ORB-002 Docs')), findsNothing);
+    });
+
+    testWidgets('a project\'s Resources tab has its own documents and its New document button in the tab bar', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.openProject('P-ORB-001', tab: ProjectTab.resources);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsOneWidget);
+      expect(find.text('New document'), findsOneWidget);
+      final tabs = tester.getRect(find.byKey(const ValueKey('tab-Resources')));
+      final button = tester.getRect(find.text('New document'));
+      expect((button.center.dy - tabs.center.dy).abs(), lessThan(2), reason: 'level with the tabs');
+    });
+  });
+
+  group('projects', () {
+    testWidgets('a project\'s status is changed from its page', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-status')));
+      await tester.pumpAndSettle();
+      for (final s in projectStatuses) {
+        expect(find.text(s), findsWidgets, reason: s);
+      }
+      await tester.tap(find.text('Paused'));
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.status == 'Paused');
+      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(), contains('status: Paused'));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('project-status')), matching: find.text('Paused')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('the target date is typed in, checked, and can be cleared', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-target')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        'next week',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Use YYYY-MM-DD, like 2027-03-31'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        '2027-03-31',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.targetDate == '2027-03-31');
+      expect(find.text('Target 2027-03-31'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('projects have no lead: not in the list, the page, the dialog or the file', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TeamProjectsTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lead'), findsNothing);
+      await tester.tap(find.text('New project'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('project-lead')), findsNothing);
+      await tester.enterText(field('project-title'), 'Telemetry');
+      await tester.tap(find.text('Create project'));
+      await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
+      expect(File('$ws/Orbit/Projects/P-ORB-003 Telemetry/README.md').readAsStringSync(), isNot(contains('lead')));
+      expect(find.textContaining('Lead'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('milestones', () {
+    testWidgets('the Milestones tab lists them with status, progress and date; a status is changed from the list', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tab-Milestones')), findsOneWidget);
+      expect(find.byKey(const ValueKey('milestone-M0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('milestone-M1')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('milestone-M1')), matching: find.text('2026-12-01')),
+        findsOneWidget,
+      ); // M1's target date
+
+      await tester.tap(find.byKey(const ValueKey('milestone-status-M1')));
+      await tester.pumpAndSettle();
+      for (final s in milestoneStatuses) {
+        expect(find.text(s), findsWidgets, reason: s);
+      }
+      await tester.tap(find.text('In Review').last);
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.status == 'In Review');
+      expect(nav.current, const ProjectTarget('P-ORB-001')); // changing a status did not open the milestone
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('New milestone makes M2 and opens it', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New milestone'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('milestone-name'), 'Telemetry');
+      await tester.enterText(field('milestone-date'), 'soon');
+      await tester.pumpAndSettle();
+      expect(find.text('Use YYYY-MM-DD, like 2027-03-31'), findsOneWidget);
+      await tester.enterText(field('milestone-date'), '2027-02-01');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create milestone'));
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones.containsKey('M2'));
+      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M2 Telemetry.md').existsSync(), isTrue);
+      expect(nav.current, const MilestoneTarget('P-ORB-001', 'M2'));
+      expect(find.text('Target 2027-02-01'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a project with no milestones says what they are and offers the first', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.openProject('P-HAR-001', tab: ProjectTab.milestones);
+      await tester.pumpAndSettle();
+      // Harbor's project has milestones; make an empty one.
+      final r = await tester.runAsync(() => c.apply(const CreateProject('ORB', 'Fresh')));
+      expect(r, isA<Applied>());
+      nav.openProject('P-ORB-003', tab: ProjectTab.milestones);
+      await tester.pumpAndSettle();
+      expect(find.text('No milestones yet'), findsOneWidget);
+      expect(find.text('New milestone'), findsWidgets);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('the milestone page changes status, target date and name', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('milestone-status')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done').last);
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.status == 'Done');
+
+      await tester.tap(find.byKey(const ValueKey('milestone-target')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        '2027-05-01',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(
+        tester,
+        () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.note.string('target_date') == '2027-05-01',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('milestone-rename')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        'Serializers',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.title == 'M1 Serializers');
+      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M1 Serializers.md').existsSync(), isTrue);
+      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M1 Writers.md').existsSync(), isFalse);
+      expect(find.text('M1 Serializers'), findsWidgets);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('New milestone from the palette needs a project in view', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.keyK, meta: true);
+      expect(find.text('New milestone…'), findsOneWidget);
+    });
+  });
+
+  testWidgets('goldens: the Milestones tab, a status picker, and the new-issue dialog\'s team and project', (
+    tester,
+  ) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+
+    nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
+    await tester.pumpAndSettle();
+    await golden('project_milestones_dark');
+
+    await tester.tap(find.byKey(const ValueKey('project-status')));
+    await tester.pumpAndSettle();
+    await golden('project_status_dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    await golden('create_team_project_dark');
+  });
+}

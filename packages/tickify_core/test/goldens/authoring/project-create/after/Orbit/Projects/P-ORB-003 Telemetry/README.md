@@ -4,7 +4,6 @@ id: P-ORB-003
 title: "Telemetry"
 team: ORB
 status: Planning
-lead: Tyler
 target_date:
 repos: []
 updated: 2026-11-12

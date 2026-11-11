@@ -237,16 +237,13 @@ final class CreateTeam extends Edit {
 /// scaffolded as a product requirements outline), a `Board.base` and a `Templates/Issue.md`.
 final class CreateProject extends Edit {
   /// Creates the edit.
-  const CreateProject(this.team, this.title, {this.lead, this.status = 'Planning', this.targetDate});
+  const CreateProject(this.team, this.title, {this.status = 'Planning', this.targetDate});
 
   /// Team key.
   final String team;
 
   /// The project's title.
   final String title;
-
-  /// A member of the team; the team's lead when null.
-  final String? lead;
 
   /// One of [projectStatuses].
   final String status;
@@ -271,7 +268,7 @@ final class CreateDocument extends Edit {
   final String? body;
 }
 
-/// Replaces everything after the frontmatter of the document, team README or project README at [path] with [body]
+/// Replaces everything after the frontmatter of the document, milestone, team README or project README at [path] with [body]
 /// (what [noteBodyText] returns, edited). The frontmatter's bytes are untouched (F-33). With [baseHash], the edit is
 /// refused (`note-changed`) when the note is no longer the one the body was read from.
 final class WriteBody extends Edit {
@@ -294,6 +291,78 @@ String noteBodyText(Note n) {
   final text = n.text.replaceAll('\r\n', '\n');
   if (end == null) return text;
   return text.split('\n').skip(end + 1).join('\n');
+}
+
+/// The statuses a milestone can have (F-27).
+const milestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
+
+/// Sets `status` or `target_date` of [project] (F-7), in its README. A `target_date` of null clears it. Everything
+/// else about a project is set when it is created.
+final class SetProjectProperty extends Edit {
+  /// Creates the edit.
+  const SetProjectProperty(this.project, this.key, this.value);
+
+  /// Project ID.
+  final String project;
+
+  /// `status` or `target_date`.
+  final String key;
+
+  /// A project status, a `YYYY-MM-DD` date, or null for `target_date`.
+  final Object? value;
+}
+
+/// Sets `status` or `target_date` of milestone [milestone] of [project] (F-27). A `target_date` of null clears it.
+final class SetMilestoneProperty extends Edit {
+  /// Creates the edit.
+  const SetMilestoneProperty(this.project, this.milestone, this.key, this.value);
+
+  /// Project ID.
+  final String project;
+
+  /// Milestone ID, e.g. `M2`.
+  final String milestone;
+
+  /// `status` or `target_date`.
+  final String key;
+
+  /// A milestone status, a `YYYY-MM-DD` date, or null for `target_date`.
+  final Object? value;
+}
+
+/// Creates the next milestone of [project] (F-27, F-28): `M<n> <name>.md` in its `Milestones/`, with the standard
+/// sections and the issues embed.
+final class CreateMilestone extends Edit {
+  /// Creates the edit.
+  const CreateMilestone(this.project, this.name, {this.status = 'Planned', this.targetDate});
+
+  /// Project ID.
+  final String project;
+
+  /// The name after `M<n>`.
+  final String name;
+
+  /// One of [milestoneStatuses].
+  final String status;
+
+  /// `YYYY-MM-DD`, if any.
+  final String? targetDate;
+}
+
+/// Renames milestone [milestone] of [project] to `M<n> <name>`: its title, heading and file name, and every link to
+/// it (including the milestone link in the header line of each of its issues).
+final class RenameMilestone extends Edit {
+  /// Creates the edit.
+  const RenameMilestone(this.project, this.milestone, this.name);
+
+  /// Project ID.
+  final String project;
+
+  /// Milestone ID.
+  final String milestone;
+
+  /// The new name after `M<n>`.
+  final String name;
 }
 
 /// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
@@ -513,6 +582,14 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case SetProjectProperty():
+        return _setProjectProperty(edit);
+      case SetMilestoneProperty():
+        return _setMilestoneProperty(edit);
+      case CreateMilestone():
+        return _createMilestone(edit);
+      case RenameMilestone():
+        return _renameMilestone(edit);
       case CreateTeam():
         return _createTeam(edit);
       case CreateProject():
@@ -797,6 +874,157 @@ class _Planner {
     return null;
   }
 
+  /// Sets [key] of the note at [path] and stamps `updated`.
+  Problem? _setNoteField(String path, String key, Object? value, List<String> order) {
+    final n = ws.notes[path];
+    if (n == null) return _problem('not-found', 'no note $path', path);
+    var text = _texts[path] ?? n.text;
+    for (final (k, v) in [(key, value), ('updated', clock.today())]) {
+      final r = setField(parseNote(path, text), k, v, order: order);
+      if (r is TextRefused) return r.problem;
+      text = (r as TextOk).text;
+    }
+    _originals.putIfAbsent(path, () => n.text);
+    _texts[path] = text;
+    return null;
+  }
+
+  static final _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  /// Checks a `status` / `target_date` value for [path]'s kind; null when fine.
+  Problem? _checkNoteValue(String path, String key, Object? value, List<String> statuses, String what) {
+    switch (key) {
+      case 'status':
+        if (value is! String || !statuses.contains(value)) {
+          return _problem('status-unknown', '"$value" is not a $what status (${statuses.join(', ')})', path);
+        }
+      case 'target_date':
+        if (value != null && (value is! String || !_isoDate.hasMatch(value))) {
+          return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$value"', path);
+        }
+      default:
+        return _problem('not-settable', '$key of a $what is not changed by this edit', path);
+    }
+    return null;
+  }
+
+  static const _projectOrder = ['type', 'id', 'title', 'team', 'status', 'target_date', 'repos', 'updated'];
+  static const _milestoneOrder = ['id', 'title', 'status', 'target_date', 'updated'];
+
+  Problem? _setProjectProperty(SetProjectProperty e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final p = ws.project(e.project);
+    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
+    final bad = _checkNoteValue(p.readme.path, e.key, e.value, projectStatuses, 'project');
+    return bad ?? _setNoteField(p.readme.path, e.key, e.value, _projectOrder);
+  }
+
+  Problem? _setMilestoneProperty(SetMilestoneProperty e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final p = ws.project(e.project);
+    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
+    final m = p.milestones[e.milestone];
+    if (m == null) return _problem('not-found', 'no milestone ${e.milestone} in ${p.id}', '');
+    final bad = _checkNoteValue(m.note.path, e.key, e.value, milestoneStatuses, 'milestone');
+    return bad ?? _setNoteField(m.note.path, e.key, e.value, _milestoneOrder);
+  }
+
+  Problem? _createMilestone(CreateMilestone e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final p = ws.project(e.project);
+    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
+    final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', '');
+    if (!milestoneStatuses.contains(e.status)) {
+      return _problem(
+        'status-unknown',
+        '"${e.status}" is not a milestone status (${milestoneStatuses.join(', ')})',
+        '',
+      );
+    }
+    final target = e.targetDate;
+    if (target != null && !_isoDate.hasMatch(target)) {
+      return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
+    }
+    final folder = '${p.folder}/Milestones';
+    final re = RegExp('^${RegExp.escape(folder)}/M(\\d+) ');
+    var max = -1;
+    for (final m in p.milestones.values) {
+      if (m.number > max) max = m.number;
+    }
+    for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed, for (final c in _extra) c.path]) {
+      final m = re.firstMatch(path);
+      if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
+    }
+    final id = 'M${max + 1}';
+    final title = '$id $name';
+    final path = '$folder/$id ${sanitizeTitle(name)}.md';
+    if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
+    final text = [
+      '---',
+      'id: $id',
+      'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
+      'status: ${e.status}',
+      'target_date:${target == null ? '' : ' $target'}',
+      'updated: ${clock.today()}',
+      '---',
+      '',
+      '# $title',
+      '',
+      '**Project:** ${pathLink(p.readme.path, '${p.id} ${p.title}')}',
+      '',
+      '## Goal',
+      '',
+      '## Exit criteria',
+      '- [ ] Every issue in the milestone is In Review or Done.',
+      '',
+      '## Out of scope',
+      '',
+      '## Issues',
+      '![[${p.folder}/Board.base#$id]]',
+      '',
+      '## Summary',
+      '',
+    ].join('\n');
+    _extra.add(Create(path, text));
+    return null;
+  }
+
+  Problem? _renameMilestone(RenameMilestone e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final p = ws.project(e.project);
+    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
+    final m = p.milestones[e.milestone];
+    if (m == null) return _problem('not-found', 'no milestone ${e.milestone} in ${p.id}', '');
+    final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', m.note.path);
+    final title = '${m.id} $name';
+    final path = m.note.path;
+    final problem = _setNoteField(path, 'title', title, _milestoneOrder);
+    if (problem != null) return problem;
+    final h1 = setH1(parseNote(path, _texts[path]!), title);
+    if (h1 is TextRefused) return h1.problem;
+    _texts[path] = (h1 as TextOk).text;
+    final moved = _relocatePath(path, '${p.folder}/Milestones/${m.id} ${sanitizeTitle(name)}.md');
+    if (moved != null) return moved;
+    // The header line of each issue in it shows the milestone's title as the link's alias.
+    for (final i in ws.issues.values.where((i) => i.projectId == p.id && i.milestone == m.id)) {
+      final current = _texts[i.path] ?? ws.notes[i.path]!.text;
+      final header = parseNote(i.path, current).headerLine;
+      if (header == null || !header.raw.contains('|${m.title}]]')) continue;
+      final r = setHeaderLine(parseNote(i.path, current), header.raw.replaceAll('|${m.title}]]', '|$title]]'));
+      if (r is TextOk) {
+        _originals.putIfAbsent(i.path, () => ws.notes[i.path]!.text);
+        _texts[i.path] = r.text;
+      }
+    }
+    return null;
+  }
+
   bool _pathTaken(String path) {
     final low = path.toLowerCase();
     return _extra.any((c) => c.path.toLowerCase() == low) ||
@@ -884,10 +1112,6 @@ class _Planner {
     if (!projectStatuses.contains(e.status)) {
       return _problem('status-unknown', '"${e.status}" is not a project status (${projectStatuses.join(', ')})', '');
     }
-    final lead = e.lead ?? team.lead;
-    if (lead != null && !team.members.contains(lead)) {
-      return _problem('lead-unknown', '$lead is not a member of ${team.key}', '');
-    }
     final target = e.targetDate;
     if (target != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(target)) {
       return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
@@ -908,7 +1132,6 @@ class _Planner {
       'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
       'team: ${team.key}',
       'status: ${e.status}',
-      if (lead != null) 'lead: ${_yaml(lead)}',
       'target_date:${target == null ? '' : ' $target'}',
       'repos: []',
       'updated: ${clock.today()}',
@@ -999,8 +1222,9 @@ views:
     if (blocked != null) return blocked;
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
-    if (n.kind != NoteKind.document && n.kind != NoteKind.projectReadme && n.kind != NoteKind.teamReadme) {
-      return _problem('not-editable', '${e.path} is not a document or README', e.path);
+    const editable = {NoteKind.document, NoteKind.projectReadme, NoteKind.teamReadme, NoteKind.milestone};
+    if (!editable.contains(n.kind)) {
+      return _problem('not-editable', '${e.path} is not a document, README or milestone', e.path);
     }
     if (e.baseHash != null && e.baseHash != n.hash) {
       return _problem('note-changed', '${e.path} changed on disk since it was opened', e.path);
@@ -1091,19 +1315,22 @@ updated: YYYY-MM-DD
   }
 
   /// Records that [i] moves to [to] and rewrites every link that resolved to its old path (not via an alias).
-  Problem? _relocate(Issue i, String to) {
-    if (to == i.path) return null;
-    if (ws.notes.containsKey(to) && to.toLowerCase() != i.path.toLowerCase()) {
-      return _problem('path-taken', '$to already exists', i.path);
+  Problem? _relocate(Issue i, String to) => _relocatePath(i.path, to);
+
+  /// Moves the note at [from] to [to] and rewrites every link to it.
+  Problem? _relocatePath(String from, String to) {
+    if (to == from) return null;
+    if (ws.notes.containsKey(to) && to.toLowerCase() != from.toLowerCase()) {
+      return _problem('path-taken', '$to already exists', from);
     }
-    _moves[i.path] = to;
+    _moves[from] = to;
     final newStem = to.substring(0, to.length - 3);
     final newName = newStem.split('/').last;
     for (final n in ws.notes.values.where((n) => n.kind != NoteKind.template)) {
       final current = _texts[n.path] ?? n.text;
       final rewritten = rewriteLinks(current, (l) {
         final r = ws.resolver.resolve(l.target);
-        if (r is! Resolved || r.path != i.path || r.viaAlias) return null;
+        if (r is! Resolved || r.path != from || r.viaAlias) return null;
         return l.target.contains('/') ? newStem : newName;
       });
       if (rewritten != current) {

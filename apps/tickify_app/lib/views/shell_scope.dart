@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'picker.dart';
+
 /// Lets the main view take keys before the shell (a list takes J/K/Enter while it is shown).
 class ShellScope extends InheritedWidget {
   /// Creates the scope.
@@ -26,6 +28,8 @@ class ShellCommands extends InheritedWidget {
     required this.newProject,
     required this.newDocument,
     required this.newTeam,
+    required this.newMilestone,
+    required this.pick,
     required super.child,
   });
 
@@ -40,6 +44,12 @@ class ShellCommands extends InheritedWidget {
 
   /// Opens the new-team dialog.
   final VoidCallback newTeam;
+
+  /// Opens the new-milestone dialog, in [project] when given (else the one on screen).
+  final void Function({String? project}) newMilestone;
+
+  /// Opens a picker (a status, a choice, a typed value) over the page.
+  final void Function(PickerSpec spec) pick;
 
   /// The nearest commands, or null outside a shell.
   static ShellCommands? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellCommands>();

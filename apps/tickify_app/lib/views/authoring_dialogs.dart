@@ -279,7 +279,7 @@ class NewTeamDialog extends StatefulWidget {
 }
 
 class _NewTeamDialogState extends State<NewTeamDialog> {
-  final _name = TextEditingController(), _key = TextEditingController(), _members = TextEditingController();
+  final _name = TextEditingController(), _key = TextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'team-name');
   var _keyEdited = false;
   String? _error;
@@ -299,7 +299,6 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
   void dispose() {
     _name.dispose();
     _key.dispose();
-    _members.dispose();
     _nameFocus.dispose();
     super.dispose();
   }
@@ -317,12 +316,8 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
     if (name.isEmpty) return setState(() => _error = 'A team needs a name');
     if (key.isEmpty) return setState(() => _error = 'A team needs a key, like ${suggestTeamKey(name, {'?'})}');
     if (_busy) return;
-    final members = [
-      for (final m in _members.text.split(',').map((m) => m.trim()))
-        if (m.isNotEmpty) m,
-    ];
     setState(() => _busy = true);
-    final r = await widget.controller.apply(CreateTeam(key, name, members: members));
+    final r = await widget.controller.apply(CreateTeam(key, name));
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {
@@ -340,7 +335,6 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final me = widget.controller.me;
     final taken = _ws.teams.keys.toSet();
     return DialogFrame(
       title: 'New team',
@@ -397,17 +391,6 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
               onSubmitted: (_) => _create(),
             ),
           ),
-          const SizedBox(height: TickityThemeTokens.s4),
-          DialogField(
-            label: 'Members',
-            hint: 'Comma-separated; the first leads. Defaults to ${me ?? 'you'}.',
-            child: TInput(
-              key: const ValueKey('team-members'),
-              controller: _members,
-              placeholder: me ?? 'Your name',
-              onSubmitted: (_) => _create(),
-            ),
-          ),
           _Footer(error: _error, label: 'Create team', busy: _busy, onClose: widget.onClose, onSubmit: _create),
         ],
       ),
@@ -415,7 +398,7 @@ class _NewTeamDialogState extends State<NewTeamDialog> {
   }
 }
 
-/// New project: a title, in a team, with a lead and a status.
+/// New project: a title, in a team, with a status.
 class NewProjectDialog extends StatefulWidget {
   /// Creates the dialog; [team] is the team it starts in.
   const NewProjectDialog({super.key, required this.controller, required this.nav, required this.onClose, this.team});
@@ -440,7 +423,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   final _title = TextEditingController();
   final _focus = FocusNode(debugLabel: 'project-title');
   late String _team;
-  String? _lead, _error;
+  String? _error;
   var _status = 'Planning';
   PickerSpec? _picker;
   var _busy = false;
@@ -473,7 +456,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
     if (title.isEmpty) return setState(() => _error = 'A project needs a title');
     if (_busy) return;
     setState(() => _busy = true);
-    final r = await widget.controller.apply(CreateProject(_team, title, lead: _lead, status: _status));
+    final r = await widget.controller.apply(CreateProject(_team, title, status: _status));
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {
@@ -492,7 +475,6 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   @override
   Widget build(BuildContext context) {
     final team = _ws.team(_team)!;
-    final lead = _lead ?? team.lead;
     return DialogFrame(
       title: 'New project',
       onClose: _picker == null ? widget.onClose : _closePicker,
@@ -525,22 +507,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
                   () => _picker = PickerSpec(
                     title: 'Team',
                     items: () => [for (final t in _ws.teams.values) PickerItem(t.key, t.name, checked: t.key == _team)],
-                    choose: (it) => setState(() {
-                      _team = it.id;
-                      _lead = null;
-                    }),
-                  ),
-                ),
-              ),
-              PickerChip(
-                key: const ValueKey('project-lead'),
-                label: lead == null ? 'No lead' : 'Lead: $lead',
-                enabled: team.members.length > 1,
-                onTap: () => setState(
-                  () => _picker = PickerSpec(
-                    title: 'Lead',
-                    items: () => [for (final m in team.members) PickerItem(m, m, checked: m == lead)],
-                    choose: (it) => setState(() => _lead = it.id),
+                    choose: (it) => setState(() => _team = it.id),
                   ),
                 ),
               ),
@@ -687,6 +654,155 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
             ),
           ),
           _Footer(error: _error, label: 'Create document', busy: _busy, onClose: widget.onClose, onSubmit: _create),
+        ],
+      ),
+    );
+  }
+}
+
+/// New milestone: a name, a status and an optional target date, in one project.
+class NewMilestoneDialog extends StatefulWidget {
+  /// Creates the dialog for [project].
+  const NewMilestoneDialog({
+    super.key,
+    required this.controller,
+    required this.nav,
+    required this.project,
+    required this.onClose,
+  });
+
+  /// App state.
+  final WorkspaceController controller;
+
+  /// Navigation (the new milestone opens afterwards).
+  final Nav nav;
+
+  /// Project ID.
+  final String project;
+
+  /// Closes it.
+  final VoidCallback onClose;
+
+  @override
+  State<NewMilestoneDialog> createState() => _NewMilestoneDialogState();
+}
+
+class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
+  final _name = TextEditingController(), _date = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'milestone-name');
+  var _status = 'Planned';
+  String? _error;
+  PickerSpec? _picker;
+  var _busy = false;
+
+  Workspace get _ws => widget.controller.workspace!;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _date.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _closePicker() {
+    setState(() => _picker = null);
+    _focus.requestFocus();
+  }
+
+  String? get _dateProblem {
+    final d = _date.text.trim();
+    return d.isEmpty || RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(d) ? null : 'Use YYYY-MM-DD, like 2027-03-31';
+  }
+
+  Future<void> _create() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) return setState(() => _error = 'A milestone needs a name');
+    if (_dateProblem != null) return setState(() => _error = _dateProblem);
+    if (_busy) return;
+    setState(() => _busy = true);
+    final date = _date.text.trim();
+    final r = await widget.controller.apply(
+      CreateMilestone(widget.project, name, status: _status, targetDate: date.isEmpty ? null : date),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    switch (r) {
+      case Applied():
+        final id = _newId(r, RegExp(r'/Milestones/(M\d+) [^/]*\.md$'));
+        widget.onClose();
+        if (id.isNotEmpty) widget.nav.go(MilestoneTarget(widget.project, id));
+        widget.controller.notice.value = Notice('Created $id $name');
+      case Rejected(:final problem):
+        setState(() => _error = problem.message);
+      case Conflict():
+        setState(() => _error = 'The workspace changed meanwhile; try again');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _ws.project(widget.project)!;
+    return DialogFrame(
+      title: 'New milestone in ${p.title}',
+      onClose: _picker == null ? widget.onClose : _closePicker,
+      onSubmit: _create,
+      picker: _picker,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TInput(
+            key: const ValueKey('milestone-name'),
+            controller: _name,
+            focusNode: _focus,
+            placeholder: 'Name, e.g. Public beta',
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) {
+              _focus.requestFocus();
+              _create();
+            },
+          ),
+          const SizedBox(height: TickityThemeTokens.s4),
+          Row(
+            children: [
+              PickerChip(
+                key: const ValueKey('milestone-status'),
+                label: _status,
+                onTap: () => setState(
+                  () => _picker = PickerSpec(
+                    title: 'Status',
+                    items: () => [for (final s in milestoneStatuses) PickerItem(s, s, checked: s == _status)],
+                    choose: (it) => setState(() => _status = it.id),
+                  ),
+                ),
+              ),
+              const SizedBox(width: TickityThemeTokens.s3),
+              SizedBox(
+                width: 200,
+                child: TInput(
+                  key: const ValueKey('milestone-date'),
+                  controller: _date,
+                  placeholder: 'Target date (optional)',
+                  error: _dateProblem != null,
+                  onChanged: (_) => setState(() => _error = null),
+                  onSubmitted: (_) => _create(),
+                ),
+              ),
+            ],
+          ),
+          if (_dateProblem != null) ...[
+            const SizedBox(height: TickityThemeTokens.s2),
+            Text(_dateProblem!, style: TickifyTheme.of(context).small.copyWith(color: TickifyTheme.of(context).danger)),
+          ],
+          _Footer(error: _error, label: 'Create milestone', busy: _busy, onClose: widget.onClose, onSubmit: _create),
         ],
       ),
     );

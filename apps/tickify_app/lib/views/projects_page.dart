@@ -33,7 +33,7 @@ String statusGlyphFor(String projectStatus) => switch (projectStatus) {
   return (done: done, total: total);
 }
 
-/// A team's projects (PRD UX-1): filterable by text and status, one row each with progress, lead and target date.
+/// A team's projects (PRD UX-1): filterable by text and status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
 class ProjectsPage extends StatefulWidget {
   /// Creates the page.
@@ -89,7 +89,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     return [
       for (final p in _all(ws))
         if ((_status == null || statusOf(p) == _status) &&
-            (q.isEmpty || '${p.id} ${p.title} ${p.lead ?? ''} ${statusOf(p)}'.toLowerCase().contains(q)))
+            (q.isEmpty || '${p.id} ${p.title} ${statusOf(p)}'.toLowerCase().contains(q)))
           p,
     ];
   }
@@ -196,7 +196,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 }
 
-const _idWidth = 92.0, _progressWidth = 150.0, _leadWidth = 96.0, _dateWidth = 92.0;
+const _idWidth = 92.0, _progressWidth = 150.0, _dateWidth = 92.0;
 
 class _ColumnHeads extends StatelessWidget {
   const _ColumnHeads();
@@ -223,10 +223,6 @@ class _ColumnHeads extends StatelessWidget {
           SizedBox(
             width: _progressWidth,
             child: Text('Progress', style: style),
-          ),
-          SizedBox(
-            width: _leadWidth,
-            child: Text('Lead', style: style),
           ),
           SizedBox(
             width: _dateWidth,
@@ -293,10 +289,6 @@ class _ProjectRowState extends State<_ProjectRow> {
                           TText('${pr.done}/${pr.total}', kind: TextKind.small),
                         ],
                       ),
-              ),
-              SizedBox(
-                width: _leadWidth,
-                child: TText(p.lead ?? '—', kind: TextKind.dim),
               ),
               SizedBox(
                 width: _dateWidth,

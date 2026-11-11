@@ -166,6 +166,8 @@ class _ResourcesViewState extends State<ResourcesView> {
         final total = data.fold<int>(0, (n, g) => n + g.$2.length);
         final all = widget.groups.fold<int>(0, (n, g) => n + documentsIn(ws, g.folder).length);
         final commands = ShellCommands.of(context);
+        // On a team's page the button is in the header; on a project's tab it is in the tab bar, and here only as the
+        // call to action of an empty list.
         final newDoc = TButton(
           'New document',
           kind: ButtonKind.primary,
@@ -183,7 +185,7 @@ class _ResourcesViewState extends State<ResourcesView> {
                 placeholder: 'Filter documents',
                 onChanged: (_) => setState(() => _sel = 0),
               ),
-              trailing: widget.title == null ? newDoc : TText('$total of $all', kind: TextKind.small),
+              trailing: TText('$total of $all', kind: TextKind.small),
             ),
             const TDivider(),
             Expanded(
@@ -192,7 +194,7 @@ class _ResourcesViewState extends State<ResourcesView> {
                       glyph: DocGlyph(color: t.textFaint, size: 32),
                       title: 'No documents yet',
                       message: 'Documents are Markdown notes: research, designs, decisions. Everything you write here is a plain .md file in your vault.',
-                      action: ws.info.writable ? newDoc : null,
+                      action: ws.info.writable && widget.createFolder.isNotEmpty ? newDoc : null,
                     )
                   : total == 0
                   ? const Center(child: TText('No documents match', kind: TextKind.dim))

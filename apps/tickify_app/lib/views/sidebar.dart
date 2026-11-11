@@ -4,6 +4,7 @@ import 'package:tickify_core/tickify_core.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/nav.dart';
+import 'page_header.dart' show ChevronPainter;
 
 /// One sidebar row.
 class SidebarEntry {
@@ -54,7 +55,9 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         'Resources',
         TeamResourcesTarget(t.key),
         depth: 1,
-        count: ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/')).length,
+        count: ws.notes.values
+            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/Resources/'))
+            .length,
         team: t.key,
       ),
     );
@@ -97,6 +100,10 @@ class Sidebar extends StatelessWidget {
     required this.highlight,
     required this.onOpen,
     this.onSearch,
+    this.canBack = false,
+    this.canForward = false,
+    this.onBack,
+    this.onForward,
     this.onNew,
     this.onNewTeam,
     this.onShortcuts,
@@ -117,7 +124,19 @@ class Sidebar extends StatelessWidget {
   /// Opens the search palette.
   final VoidCallback? onSearch;
 
-  /// Opens the New menu below [anchor], scoped to [team] when it came from a team's "+".
+  /// Whether the back arrow does anything.
+  final bool canBack;
+
+  /// Whether the forward arrow does anything.
+  final bool canForward;
+
+  /// Goes back.
+  final VoidCallback? onBack;
+
+  /// Goes forward.
+  final VoidCallback? onForward;
+
+  /// Opens the New menu below [anchor] for [team]: a team's "+" is the only thing that opens it.
   final void Function(Rect anchor, {String? team})? onNew;
 
   /// Opens the new-team dialog.
@@ -133,23 +152,29 @@ class Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: TickityThemeTokens.titlebar),
+          // The window buttons sit at the left of this strip; back and forward at the right.
+          SizedBox(
+            height: TickityThemeTokens.titlebar,
+            child: Padding(
+              padding: const EdgeInsets.only(right: TickityThemeTokens.s3),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _ArrowButton(key: const ValueKey('nav-back'), left: true, onTap: canBack ? onBack : null),
+                  const SizedBox(width: 2),
+                  _ArrowButton(key: const ValueKey('nav-forward'), left: false, onTap: canForward ? onForward : null),
+                ],
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Pill(
-                    key: const ValueKey('sidebar-search'),
-                    glyph: _Glyph.search,
-                    label: 'Search',
-                    hint: '⌘K',
-                    onTap: onSearch,
-                  ),
-                ),
-                const SizedBox(width: TickityThemeTokens.s3),
-                _NewButton(key: const ValueKey('sidebar-new'), onTap: onNew == null ? null : (rect) => onNew!(rect)),
-              ],
+            child: _Pill(
+              key: const ValueKey('sidebar-search'),
+              glyph: _Glyph.search,
+              label: 'Search or run a command',
+              hint: '⌘K',
+              onTap: onSearch,
             ),
           ),
           Expanded(
@@ -266,41 +291,44 @@ class _PillState extends State<_Pill> {
   }
 }
 
-/// The accent "+" at the top of the sidebar: opens the New menu.
-class _NewButton extends StatefulWidget {
-  const _NewButton({super.key, required this.onTap});
-  final void Function(Rect anchor)? onTap;
+/// A back or forward arrow in the strip beside the window buttons; dimmed when there is nowhere to go.
+class _ArrowButton extends StatefulWidget {
+  const _ArrowButton({super.key, required this.left, required this.onTap});
+  final bool left;
+  final VoidCallback? onTap;
 
   @override
-  State<_NewButton> createState() => _NewButtonState();
+  State<_ArrowButton> createState() => _ArrowButtonState();
 }
 
-class _NewButtonState extends State<_NewButton> {
+class _ArrowButtonState extends State<_ArrowButton> {
   var _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    final enabled = widget.onTap != null;
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap == null ? null : () => widget.onTap!(_rectOf(context)),
+        onTap: widget.onTap,
         child: AnimatedContainer(
           duration: TickityThemeTokens.quick,
-          width: 30,
-          height: 30,
+          width: 28,
+          height: 28,
           decoration: BoxDecoration(
-            color: _hover ? Color.lerp(t.accent, const Color(0xFFFFFFFF), .14) : t.accent,
+            color: enabled && _hover ? t.hover : const Color(0x00000000),
             borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
-            boxShadow: [BoxShadow(color: t.accent.withValues(alpha: .35), blurRadius: 8, offset: const Offset(0, 2))],
           ),
           child: Center(
             child: SizedBox.square(
-              dimension: 14,
-              child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, const Color(0xFFFFFFFF), stroke: 1.8)),
+              dimension: 16,
+              child: CustomPaint(
+                painter: ChevronPainter(enabled ? t.textDim : t.textFaint.withValues(alpha: .45), left: widget.left),
+              ),
             ),
           ),
         ),
@@ -316,17 +344,16 @@ Rect _rectOf(BuildContext context) {
 }
 
 class _ActionGlyph extends CustomPainter {
-  _ActionGlyph(this.glyph, this.color, {this.stroke = 1.4});
+  _ActionGlyph(this.glyph, this.color);
   final _Glyph glyph;
   final Color color;
-  final double stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
+      ..strokeWidth = 1.4
       ..strokeCap = StrokeCap.round;
     final w = size.width, c = size.center(Offset.zero);
     switch (glyph) {

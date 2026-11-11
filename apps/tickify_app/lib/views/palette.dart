@@ -48,10 +48,13 @@ enum PaletteMode {
 /// The overlay: an input over a list. Up/Down move, Enter runs, Esc or a click outside closes.
 class Palette extends StatefulWidget {
   /// Creates the palette.
-  const Palette({super.key, required this.mode, required this.results, required this.onClose});
+  const Palette({super.key, required this.mode, required this.results, required this.onClose, this.initialQuery = ''});
 
   /// Which palette.
   final PaletteMode mode;
+
+  /// Text the input starts with (⌘N opens the palette on "New").
+  final String initialQuery;
 
   /// The rows for a query, in display order (grouped rows adjacent).
   final List<PaletteItem> Function(String query) results;
@@ -68,13 +71,17 @@ class _PaletteState extends State<Palette> {
   final _input = FocusNode(debugLabel: 'palette');
   final _scroll = ScrollController();
   var _sel = 0;
-  late List<PaletteItem> _items = widget.results('');
+  late List<PaletteItem> _items = widget.results(widget.initialQuery);
 
   static const _row = 34.0, _snippetRow = 52.0, _header = 26.0;
 
   @override
   void initState() {
     super.initState();
+    _text.value = TextEditingValue(
+      text: widget.initialQuery,
+      selection: TextSelection.collapsed(offset: widget.initialQuery.length),
+    );
     // Autofocus would lose to the shell, which holds focus; take it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _input.requestFocus();
@@ -316,6 +323,7 @@ List<PaletteItem> Function(String) paletteCommands(
   };
   final issue = selected == null ? null : ws.issue(selected);
   String abs(String rel) => p.join(c.root!, rel);
+  final hasProject = projectInView(ws, nav.current) != null;
   final commands = <PaletteItem>[
     if (issue != null) ...[
       PaletteItem(
@@ -336,6 +344,7 @@ List<PaletteItem> Function(String) paletteCommands(
       PaletteItem('Create', 'New issue', () => create(NewKind.issue), detail: 'C', id: 'new-issue'),
       PaletteItem('Create', 'New project…', () => create(NewKind.project), id: 'new-project'),
       PaletteItem('Create', 'New document…', () => create(NewKind.document), id: 'new-document'),
+      if (hasProject) PaletteItem('Create', 'New milestone…', () => create(NewKind.milestone), id: 'new-milestone'),
       PaletteItem('Create', 'New team…', () => create(NewKind.team), id: 'new-team'),
     ],
     PaletteItem('Commands', 'Search…', openSearch, detail: '/', id: 'search'),
@@ -450,3 +459,10 @@ List<PaletteItem> Function(String) searchResults(WorkspaceController c, Nav nav,
     ];
   };
 }
+
+/// The project a view belongs to (its page, a milestone, an issue in it), if any.
+Project? projectInView(Workspace ws, NavTarget at) => switch (at) {
+  ProjectTarget(:final project) || MilestoneTarget(:final project) => ws.project(project),
+  IssueTarget(:final issue) => ws.issue(issue)?.projectId == null ? null : ws.project(ws.issue(issue)!.projectId!),
+  _ => null,
+};

@@ -86,4 +86,59 @@ void main() {
     final after = run(const WriteBody(path, '\nhello\n'));
     expect(noteBodyText(parseNote(path, after[path]!)), '\nhello\n');
   });
+
+  Set<String> problemKeys(Map<String, String> files) => {
+    for (final x in lint(buildWorkspace(files), now: clock.now())) '${x.code} ${x.path}',
+  };
+
+  test('a created milestone is a milestone, numbered after the project\'s last, and lints clean', () {
+    final before = problemKeys(files);
+    final after = run(const CreateMilestone('P-ORB-001', 'Telemetry', targetDate: '2027-02-01'));
+    final ws = buildWorkspace(after);
+    final m = ws.projects['P-ORB-001']!.milestones['M2']!;
+    expect((m.title, m.status), ('M2 Telemetry', 'Planned'));
+    expect(m.note.string('target_date'), '2027-02-01');
+    expect(problemKeys(after).difference(before), isEmpty);
+    // Issues can be put in it straight away.
+    final p = plan(ws, const SetProperty('ORB-003', 'milestone', 'M2'), const Human('Tyler'), clock);
+    expect(p, isA<Planned>(), reason: p is Rejected ? '${p.problem}' : null);
+  });
+
+  test('renaming a milestone moves its file, retitles it and keeps every issue header and link pointing at it', () {
+    final before = problemKeys(files);
+    final after = run(const RenameMilestone('P-ORB-001', 'M1', 'Serializers'));
+    final ws = buildWorkspace(after);
+    const folder = 'Orbit/Projects/P-ORB-001 Engine/Milestones';
+    expect(after.containsKey('$folder/M1 Writers.md'), isFalse);
+    final m = ws.projects['P-ORB-001']!.milestones['M1']!;
+    expect(m.title, 'M1 Serializers');
+    expect(m.note.h1, 'M1 Serializers');
+    expect(m.note.path, '$folder/M1 Serializers.md');
+    expect(problemKeys(after).difference(before), isEmpty, reason: 'no new problems');
+    // Issues of M1 point at the renamed file, and their headers still agree with their frontmatter.
+    final inM1 = ws.issues.values.where((i) => i.projectId == 'P-ORB-001' && i.milestone == 'M1').toList();
+    expect(inM1, isNotEmpty);
+    for (final i in inM1) {
+      expect(ws.notes[i.path]!.headerLine?.milestone, contains('M1 Serializers'), reason: i.id);
+    }
+  });
+
+  test('a project\'s status is edited in its README and nothing else changes', () {
+    final path = 'Orbit/Projects/P-ORB-002 Docs/README.md';
+    final after = run(const SetProjectProperty('P-ORB-002', 'status', 'Paused'));
+    final was = files[path]!.split('\n'), now = after[path]!.split('\n');
+    expect(now.length, was.length);
+    final changed = [
+      for (var k = 0; k < now.length; k++)
+        if (now[k] != was[k]) now[k],
+    ];
+    expect(changed.first, 'status: Paused');
+    expect(changed.length, lessThanOrEqualTo(2)); // status, and `updated`
+    expect(buildWorkspace(after).projects['P-ORB-002']!.status, 'Paused');
+  });
+
+  test('a new project has no lead', () {
+    final after = run(const CreateProject('ORB', 'Telemetry'));
+    expect(after['Orbit/Projects/P-ORB-003 Telemetry/README.md'], isNot(contains('lead')));
+  });
 }

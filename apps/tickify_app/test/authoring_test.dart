@@ -63,6 +63,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder editor() =>
+      find.descendant(of: find.byKey(const ValueKey('block-editor')), matching: find.byType(EditableText));
+  String editorText(WidgetTester tester) => (tester.widget(editor()) as EditableText).controller.text;
+
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
 
   group('team keys', () {
@@ -76,17 +80,11 @@ void main() {
     });
   });
 
-  testWidgets('the New menu lists what you can make; New team makes a team and opens its Projects', (tester) async {
+  testWidgets('New team (sidebar footer) makes a team and opens its Projects', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    await tester.tap(find.byKey(const ValueKey('sidebar-new')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
     await tester.pumpAndSettle();
-    for (final k in ['issue', 'project', 'document', 'team']) {
-      expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
-    }
-    expect(find.text('C'), findsWidgets); // New issue shows its shortcut
-    await tester.tap(find.byKey(const ValueKey('new-team')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-team')), findsOneWidget); // the dialog now, not the menu item
+    expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
 
     await tester.enterText(field('team-name'), 'Nebula');
     await tester.pumpAndSettle();
@@ -188,12 +186,14 @@ void main() {
     expect(find.byType(IssueList), findsOneWidget);
   });
 
-  testWidgets('a project page has Overview, Issues and Resources tabs; Resources lists its documents', (tester) async {
+  testWidgets('a project page has Overview, Issues, Milestones and Resources tabs; Resources lists its documents', (
+    tester,
+  ) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const ProjectTarget('P-ORB-001'));
     await tester.pumpAndSettle();
     expect(find.byType(IssueList), findsOneWidget); // Issues is where work happens: the first stop
-    for (final tab in ['Overview', 'Issues', 'Resources']) {
+    for (final tab in ['Overview', 'Issues', 'Milestones', 'Resources']) {
       expect(find.byKey(ValueKey('tab-$tab')), findsOneWidget, reason: tab);
     }
     await tester.tap(find.byKey(const ValueKey('tab-Resources')));
@@ -209,18 +209,15 @@ void main() {
     expect(nav.tabOf('P-ORB-001'), ProjectTab.resources); // back to the tab it was left on
   });
 
-  testWidgets('team Resources groups the team\'s documents and each project\'s; New document makes one to write in', (
-    tester,
-  ) async {
+  testWidgets('team Resources lists the team\'s documents; New document makes one to write in', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const TeamResourcesTarget('ORB'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
-    expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsOneWidget);
-    expect(find.text('P-ORB-001 Engine'), findsWidgets); // the group heading
-    await tester.enterText(field('resources-filter'), 'vision');
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
+    await tester.enterText(field('resources-filter'), 'nothing like this');
+    await tester.pumpAndSettle();
+    expect(find.text('No documents match'), findsOneWidget);
     await tester.enterText(field('resources-filter'), '');
     await tester.pumpAndSettle();
 
@@ -233,25 +230,61 @@ void main() {
     const path = 'Orbit/Resources/Launch plan.md';
     expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n');
     expect(nav.current, const DocTarget(path));
-    // Nothing written yet, so it opens for writing.
-    expect(find.byKey(const ValueKey('doc-editor')), findsOneWidget);
+    // Nothing written yet, so it opens ready to type under the heading.
+    expect(editor(), findsOneWidget);
+    expect(editorText(tester), '');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // nothing typed: nothing changes
+    await tester.pump(const Duration(seconds: 2));
+    expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n');
+    await tester.tap(find.byKey(const ValueKey('doc-tail')));
+    await tester.pumpAndSettle();
+    await tester.enterText(editor(), 'First line.');
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester, () => File('$ws/$path').readAsStringSync().contains('First line.'));
+    expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n\nFirst line.');
   });
 
-  testWidgets('the editor saves as you type: only the body, frontmatter untouched, and Esc goes back to reading', (
-    tester,
-  ) async {
+  testWidgets('a document is shown rendered; clicking a block turns only that block into its source', (tester) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    nav.go(const DocTarget('Orbit/Resources/Vision.md'));
+    await tester.pumpAndSettle();
+    expect(editor(), findsNothing); // reading first
+    expect(find.byKey(const ValueKey('block-0')), findsOneWidget); // # Vision
+    expect(find.byKey(const ValueKey('block-1')), findsOneWidget); // ## Goals + its line
+    await tester.tap(find.byKey(const ValueKey('block-1')));
+    await tester.pumpAndSettle();
+    expect(editorText(tester), startsWith('## Goals\nRead every vault'));
+    expect(find.byKey(const ValueKey('block-1')), findsNothing); // it is the editor now
+    expect(find.byKey(const ValueKey('block-0')), findsOneWidget); // the rest stays rendered
+    // Clicking another block moves the editor; Esc renders it again.
+    await tester.tap(find.byKey(const ValueKey('block-0')));
+    await tester.pumpAndSettle();
+    expect(editorText(tester), '# Vision');
+    expect(find.byKey(const ValueKey('block-1')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(editor(), findsNothing);
+    // Looking is not editing: nothing was written.
+    await tester.pump(const Duration(seconds: 2));
+    expect(c.canUndo, isFalse);
+    expect(find.text('Saved'), findsOneWidget);
+    // E starts editing the first block.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    expect(editorText(tester), '# Vision');
+  });
+
+  testWidgets('the editor saves as you type: only that block, frontmatter and the rest untouched', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     const path = 'Orbit/Resources/Vision.md';
     final before = File('$ws/$path').readAsStringSync();
     final head = before.substring(0, before.indexOf('\n# Vision'));
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('doc-editor')), findsNothing); // reading first
-    await tester.tap(find.byKey(const ValueKey('segment-Edit')));
+    await tester.tap(find.byKey(const ValueKey('block-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('doc-editor')), findsOneWidget);
 
-    await tester.enterText(field('doc-editor'), '\n# Vision\n\nSaved by typing.\n');
+    await tester.enterText(editor(), '## Goals\nSaved by typing.');
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Editing…'), findsOneWidget);
     expect(File('$ws/$path').readAsStringSync(), before); // not yet: it waits for a pause
@@ -261,15 +294,49 @@ void main() {
       () =>
           File('$ws/$path').readAsStringSync().contains('Saved by typing') && find.text('Saved').evaluate().isNotEmpty,
     );
-    expect(File('$ws/$path').readAsStringSync(), '$head\n# Vision\n\nSaved by typing.\n');
-    expect(find.text('Saved'), findsOneWidget);
+    expect(File('$ws/$path').readAsStringSync(), '$head\n# Vision\n\n## Goals\nSaved by typing.\n');
     // It did not become an undo step or a toast: autosave is not an "edit" the user made.
     expect(c.canUndo, isFalse);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('doc-editor')), findsNothing);
+    expect(editor(), findsNothing);
     expect(find.text('Saved by typing.'), findsOneWidget); // rendered
+    await tester.pump(const Duration(seconds: 1)); // the lint the save scheduled
+  });
+
+  testWidgets('a blank line splits the block being edited; arrows and Backspace move between blocks', (tester) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    const path = 'Orbit/Resources/Vision.md';
+    nav.go(const DocTarget(path));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('block-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(editor(), '## Goals\nA\n\nB');
+    await tester.pumpAndSettle();
+    expect(editorText(tester), 'B'); // the caret went with the new block
+    expect(find.byKey(const ValueKey('block-1')), findsOneWidget); // "## Goals / A" renders on its own
+    await tester.pump(const Duration(milliseconds: 800));
+    await settle(tester, () => File('$ws/$path').readAsStringSync().endsWith('## Goals\nA\n\nB\n'));
+    expect(File('$ws/$path').readAsStringSync(), endsWith('\n# Vision\n\n## Goals\nA\n\nB\n'));
+
+    // Up from the first line goes to the block above (caret at its end); Down from the last line comes back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(editorText(tester), '## Goals\nA');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(editorText(tester), 'B');
+
+    // Backspace at the start joins it to the block above.
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(editorText(tester), '## Goals\nA\nB');
+    await tester.pump(const Duration(milliseconds: 800));
+    await settle(tester, () => File('$ws/$path').readAsStringSync().endsWith('## Goals\nA\nB\n'));
+    expect(File('$ws/$path').readAsStringSync(), endsWith('\n# Vision\n\n## Goals\nA\nB\n'));
+    await tester.pump(const Duration(seconds: 1)); // the lint the save scheduled
   });
 
   testWidgets('leaving the editor saves what is pending', (tester) async {
@@ -277,14 +344,14 @@ void main() {
     const path = 'Orbit/Resources/Vision.md';
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('segment-Edit')));
+    await tester.tap(find.byKey(const ValueKey('block-1')));
     await tester.pumpAndSettle();
-    await tester.enterText(field('doc-editor'), '\n# Vision\n\nQuick.\n');
+    await tester.enterText(editor(), '## Goals\nQuick.');
     await tester.pump(const Duration(milliseconds: 50));
     nav.go(const WorkspaceTarget()); // away before the pause
     await tester.pumpAndSettle();
     await settle(tester, () => File('$ws/$path').readAsStringSync().endsWith('Quick.\n'));
-    expect(File('$ws/$path').readAsStringSync(), endsWith('\n# Vision\n\nQuick.\n'));
+    expect(File('$ws/$path').readAsStringSync(), endsWith('Quick.\n'));
   });
 
   testWidgets('a change made elsewhere is adopted when nothing is unsaved, and offered as a choice when there is', (
@@ -295,17 +362,19 @@ void main() {
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('segment-Edit')));
+    await tester.tap(find.byKey(const ValueKey('block-1')));
     await tester.pumpAndSettle();
 
     // Nothing unsaved: Obsidian's change simply shows up.
     file.writeAsStringSync('${file.readAsStringSync()}\nFrom Obsidian.\n');
     await tester.runAsync(c.reload);
     await tester.pumpAndSettle();
-    expect((tester.widget(field('doc-editor')) as EditableText).controller.text, contains('From Obsidian.'));
+    expect(find.textContaining('From Obsidian.'), findsOneWidget);
 
     // Unsaved typing, then another change: nothing is overwritten until you choose.
-    await tester.enterText(field('doc-editor'), '\n# Vision\n\nMine.\n');
+    await tester.tap(find.byKey(const ValueKey('block-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(editor(), '## Goals\nMine.');
     await tester.pump(const Duration(milliseconds: 50));
     final theirs = '${file.readAsStringSync()}\nAnd more from an agent.\n';
     file.writeAsStringSync(theirs);
@@ -317,9 +386,12 @@ void main() {
     expect(file.readAsStringSync(), theirs); // still theirs
 
     await tester.tap(find.text('Keep mine'));
-    await settle(tester, () => file.readAsStringSync().endsWith('Mine.\n'));
-    expect(file.readAsStringSync(), endsWith('\n# Vision\n\nMine.\n'));
+    await settle(tester, () => file.readAsStringSync().contains('## Goals\nMine.\n'));
+    // Mine wins: the block I edited is written; what the agent added after the last load is gone.
+    expect(file.readAsStringSync(), contains('\n# Vision\n\n## Goals\nMine.\n'));
+    expect(file.readAsStringSync(), isNot(contains('agent')));
     expect(find.byKey(const ValueKey('doc-external')), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('Load theirs drops the unsaved text for the file on disk', (tester) async {
@@ -328,25 +400,33 @@ void main() {
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('segment-Edit')));
+    await tester.tap(find.byKey(const ValueKey('block-1')));
     await tester.pumpAndSettle();
-    await tester.enterText(field('doc-editor'), 'mine');
+    await tester.enterText(editor(), 'mine');
     await tester.pump(const Duration(milliseconds: 50));
     file.writeAsStringSync('${file.readAsStringSync()}\nTheirs.\n');
     await tester.runAsync(c.reload);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Load theirs'));
     await tester.pumpAndSettle();
-    expect((tester.widget(field('doc-editor')) as EditableText).controller.text, contains('Theirs.'));
+    expect(find.textContaining('Theirs.'), findsOneWidget);
     expect(find.byKey(const ValueKey('doc-external')), findsNothing);
+    expect(editor(), findsNothing);
   });
 
-  testWidgets('a read-only workspace offers no Edit', (tester) async {
+  testWidgets('a read-only workspace shows documents but cannot edit them', (tester) async {
     final dir = Directory.systemTemp.createTempSync('tks_ro_').path;
-    File('$dir/notes.md').writeAsStringSync('# Just notes\n');
+    File('$dir/notes.md').writeAsStringSync('# Just notes\n\nSome text.\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
     expect(c.workspace!.info.writable, isFalse);
-    expect(find.byKey(const ValueKey('segment-Edit')), findsNothing);
+    nav.go(const DocTarget('notes.md'));
+    await tester.pumpAndSettle();
+    expect(find.text('Some text.'), findsOneWidget);
+    await tester.tap(find.text('Some text.'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    expect(editor(), findsNothing);
+    expect(find.byKey(const ValueKey('save-status')), findsNothing);
   });
 
   testWidgets('? shows every shortcut and Esc closes it; the palette makes things too', (tester) async {
@@ -373,20 +453,6 @@ void main() {
     expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
   });
 
-  testWidgets('Cmd+N opens the New menu; arrows and Enter choose', (tester) async {
-    await boot(tester);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-menu')), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // project
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-menu')), findsNothing);
-    expect(find.byKey(const ValueKey('new-project')), findsOneWidget);
-  });
-
   testWidgets('a team\'s "+" scopes the menu to it', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -410,13 +476,13 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('tks_empty_').path;
     File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 1\n---\n\n# Empty\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
+    c.userName = 'Tyler'; // nobody to say who you are yet: the first team is yours
     expect(find.textContaining('no teams yet'), findsOneWidget);
     // Without a team there is nothing to file issues under: asking says why and offers the way out.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
     await tester.enterText(field('team-name'), 'First');
-    await tester.enterText(field('team-members'), 'Tyler');
     await tester.tap(find.text('Create team'));
     await settle(tester, () => c.workspace!.teams.containsKey('FIR'));
     expect(c.workspace!.teams['FIR']?.members, ['Tyler']);
@@ -428,7 +494,7 @@ void main() {
     Future<void> golden(WidgetTester tester, String name) =>
         expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
 
-    testWidgets('projects, overview, resources, the New menu and the team dialog', (tester) async {
+    testWidgets('projects, overview, resources, the New palette and the team dialog', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const TeamProjectsTarget('ORB'));
       await tester.pumpAndSettle();
@@ -448,16 +514,20 @@ void main() {
 
       nav.go(const DocTarget('Orbit/Resources/Vision.md'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('segment-Edit')));
+      await tester.tap(find.byKey(const ValueKey('block-1')));
       await tester.pumpAndSettle();
       await golden(tester, 'editor_dark');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('sidebar-new')));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
-      await golden(tester, 'new_menu_dark');
-      await tester.tap(find.byKey(const ValueKey('new-team')));
+      await golden(tester, 'new_palette_dark');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
       await tester.pumpAndSettle();
       await tester.enterText(field('team-name'), 'Nebula');
       await tester.pumpAndSettle();

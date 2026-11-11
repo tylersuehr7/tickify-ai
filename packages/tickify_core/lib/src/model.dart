@@ -162,7 +162,6 @@ final class Project {
     required this.folder,
     required this.teamKey,
     required this.status,
-    required this.lead,
     required this.targetDate,
     required this.repos,
     required this.readme,
@@ -185,9 +184,6 @@ final class Project {
 
   /// `Planning`, `Active`, `Paused`, `Completed` or `Canceled`.
   final String? status;
-
-  /// Project lead.
-  final String? lead;
 
   /// `target_date`.
   final String? targetDate;

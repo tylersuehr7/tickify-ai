@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../application/ui/theme.dart';
@@ -11,6 +10,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
+import 'md_blocks.dart';
 import 'shell_scope.dart';
 
 /// Whether [body] has nothing but (at most) a heading: a document just created.
@@ -19,12 +19,15 @@ bool isBlankBody(String body) {
   return t.isEmpty || RegExp(r'^#[^\n]*$').hasMatch(t);
 }
 
-/// A Markdown note you read and write: documents (Resources), project overviews (README). Reads as rendered
-/// Markdown; Edit (E, or double-click) shows the source, saved as you type (Esc or ⌘E goes back to reading).
+/// A Markdown note you read and write in the same place: documents (Resources), project overviews (README),
+/// milestones. It is shown rendered; click a paragraph, heading, list or table and just that block turns into its
+/// Markdown source to edit, then renders again (Esc, or click elsewhere). ↑/↓ at the edge of a block move to the
+/// neighbouring one, a blank line splits a block, Backspace at its start joins it to the one before. Changes are
+/// saved as you type.
 ///
-/// Only the body is written; the frontmatter's bytes are never touched (F-33). A save carries the hash the text was
-/// read from, so when something else (Obsidian, an agent) changed the file meanwhile, nothing is overwritten:
-/// the editor says so and offers theirs or yours.
+/// Only the body is written, and blocks you did not touch stay byte for byte as they were; the frontmatter is never
+/// touched (F-33). A save carries the hash the text was read from, so when something else (Obsidian, an agent)
+/// changed the file meanwhile, nothing is overwritten: the editor says so and offers theirs or yours.
 class DocEditor extends StatefulWidget {
   /// Creates the editor for the note at [path].
   const DocEditor({
@@ -45,10 +48,11 @@ class DocEditor extends StatefulWidget {
   /// Workspace-relative path.
   final String path;
 
-  /// Whether reading shows the note's title above its body.
+  /// Whether the note's own `# Title` heading (and a `**Project:**` line under it) is shown; when not, they stay in
+  /// the file, hidden.
   final bool showTitle;
 
-  /// Whether the path is shown above the title.
+  /// Whether the path is shown above the note.
   final bool showPath;
 
   @override
@@ -57,22 +61,70 @@ class DocEditor extends StatefulWidget {
 
 enum _Save { saved, unsaved, saving, failed }
 
+/// Styles heading lines (`#`…`######`) of the block being edited like they render, markers dimmed.
+class _BlockController extends TextEditingController {
+  _BlockController({required this.dim});
+
+  /// The marker color.
+  Color dim;
+
+  static const _sizes = [20.0, 16.0, 14.0, 13.0, 13.0, 13.0];
+
+  @override
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    if (value.composing.isValid && !value.composing.isCollapsed && withComposing) {
+      return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
+    }
+    final base = style ?? const TextStyle();
+    final lines = text.split('\n');
+    return TextSpan(
+      style: base,
+      children: [
+        for (final (k, line) in lines.indexed) ...[
+          () {
+            final m = RegExp(r'^(#{1,6})(\s+)(.*)$').firstMatch(line);
+            if (m == null) return TextSpan(text: line);
+            final heading = base.copyWith(fontSize: _sizes[m[1]!.length - 1], fontWeight: FontWeight.w600);
+            return TextSpan(
+              style: heading,
+              children: [
+                TextSpan(
+                  text: '${m[1]}${m[2]}',
+                  style: heading.copyWith(color: dim),
+                ),
+                TextSpan(text: m[3]),
+              ],
+            );
+          }(),
+          if (k < lines.length - 1) const TextSpan(text: '\n'),
+        ],
+      ],
+    );
+  }
+}
+
 class _DocEditorState extends State<DocEditor> {
-  final _text = TextEditingController();
+  late final _text = _BlockController(dim: const Color(0xFF888888));
   final _focus = FocusNode(debugLabel: 'doc-editor');
   final _scroll = ScrollController();
   ShellScope? _scope;
   Timer? _debounce;
-  var _editing = false;
   var _disposed = false;
   var _dirty = false;
   var _saving = false;
   var _status = _Save.saved;
 
+  /// The body as blocks, and the block being edited (null: none).
+  var _doc = const MdDoc('', []);
+  int? _active;
+
+  /// When the empty block being edited was added at the end only to type into: the gap the last real block had.
+  String? _tailGap;
+
   /// The hash of the note this text was read from (the base of the next save).
   String? _hash;
 
-  /// The latest text, kept apart from the field so a save after dispose never reads a disposed controller.
+  /// The latest body, kept apart from the blocks so a save after dispose never reads a disposed controller.
   var _latest = '';
 
   /// The file changed under unsaved edits.
@@ -88,12 +140,11 @@ class _DocEditorState extends State<DocEditor> {
     final n = _note;
     if (n != null) {
       _latest = noteBodyText(n);
-      _text.text = _latest;
+      _doc = splitBlocks(_latest);
       _hash = n.hash;
-      _editing = _writable && isBlankBody(_latest);
+      if (_writable && isBlankBody(_latest)) _openTail();
     }
     _c.addListener(_onController);
-    if (_editing) _startEditing();
   }
 
   @override
@@ -120,34 +171,173 @@ class _DocEditorState extends State<DocEditor> {
     if (!_disposed && mounted) setState(f);
   }
 
-  /// The main view's first say on keys while reading: E starts editing.
-  KeyEventResult _onMainKey(LogicalKeyboardKey key) {
-    final meta = HardwareKeyboard.instance.isMetaPressed;
-    if (key == LogicalKeyboardKey.keyE && _writable && _note != null && !_editing) {
-      _startEditing();
-      return KeyEventResult.handled;
-    }
-    if (meta && key == LogicalKeyboardKey.keyE) return KeyEventResult.ignored;
-    return KeyEventResult.ignored;
+  // ---- blocks ----
+
+  /// Whether block [i] stays out of sight: the note's own title and the `**Project:**` line under it.
+  bool _hidden(int i) {
+    if (widget.showTitle || _doc.blocks.isEmpty) return false;
+    final first = _doc.blocks.first.text;
+    final titled = RegExp(r'^# [^\n]*$').hasMatch(first);
+    if (i == 0) return titled;
+    return titled && i == 1 && _doc.blocks[1].text.startsWith('**Project:**');
   }
 
-  void _startEditing() {
-    if (!_writable) return;
-    _set(() => _editing = true);
+  /// Puts the cursor in block [i] at [caret] (null: the end).
+  void _activate(int i, {int? caret}) {
+    if (!_writable || i < 0 || i >= _doc.blocks.length) return;
+    final target = _prune(i);
+    final text = _doc.blocks[target].text;
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: (caret ?? text.length).clamp(0, text.length)),
+    );
+    _set(() => _active = target);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || !mounted) return;
-      _focus.requestFocus();
-      _text.selection = TextSelection.collapsed(offset: _text.text.length);
+      if (!_disposed && mounted && _active != null) _focus.requestFocus();
     });
   }
 
-  void _stopEditing() {
-    unawaited(_save());
-    _set(() => _editing = false);
-    _focus.unfocus();
-    // Hand the keyboard back to the shell (J/K, Esc…).
-    FocusManager.instance.rootScope.requestFocus();
+  /// Leaves the active block, dropping it when nothing was typed into the empty block added to type in. [keep] is a
+  /// block index to follow through the removal; returns where it is afterwards.
+  int _prune(int keep) {
+    final a = _active;
+    if (a == null) return keep;
+    var out = keep;
+    if (_tailGap != null && a == _doc.blocks.length - 1 && _doc.blocks[a].text.isEmpty) {
+      final restored = _doc.remove(a);
+      final blocks = [...restored.blocks];
+      if (blocks.isNotEmpty) blocks[blocks.length - 1] = blocks.last.copyWith(gap: _tailGap);
+      _doc = MdDoc(restored.lead, blocks);
+      if (out > a) out--;
+      _sync();
+    }
+    _tailGap = null;
+    return out;
   }
+
+  /// Appends an empty block to type into (after a blank line) and makes it active.
+  void _openTail() {
+    if (!_writable) return;
+    final blocks = [...(_doc.blocks)];
+    if (blocks.isNotEmpty && blocks.last.text.isEmpty) {
+      _activate(blocks.length - 1);
+      return;
+    }
+    _tailGap = blocks.isEmpty ? '' : blocks.last.gap;
+    if (blocks.isNotEmpty && '\n'.allMatches(blocks.last.gap).length < 2) {
+      blocks[blocks.length - 1] = blocks.last.copyWith(gap: '\n\n');
+    }
+    blocks.add(const MdBlock('', ''));
+    _doc = MdDoc(_doc.lead, blocks);
+    _activate(blocks.length - 1);
+  }
+
+  void _deactivate() {
+    if (_active == null) return;
+    _prune(0);
+    _set(() => _active = null);
+    // Hand the keyboard back to the shell (J/K, Esc…): the nearest enclosing Focus.
+    final shell = Focus.maybeOf(context, createDependency: false);
+    if (shell != null && shell != _focus) {
+      shell.requestFocus();
+    } else {
+      _focus.unfocus();
+    }
+  }
+
+  /// Recomputes the body from the blocks; a change is an edit to save.
+  void _sync() {
+    final body = _doc.join();
+    if (body == _latest) return;
+    _changed(body);
+  }
+
+  /// The text of the active block changed: a blank line splits it, anything else just updates it.
+  void _edited(String text) {
+    final a = _active;
+    if (a == null) return;
+    _tailGap = text.isEmpty ? _tailGap : null; // typed into: it is a real block now
+    final caret = _text.selection.baseOffset;
+    final pieces = splitEdited(text, _doc.blocks[a].gap);
+    _doc = _doc.replace(a, [for (final p in pieces) p.block]);
+    if (pieces.length > 1) {
+      var k = 0;
+      for (final (i, p) in pieces.indexed) {
+        if (p.start <= caret) k = i;
+      }
+      final piece = pieces[k];
+      final offset = (caret - piece.start).clamp(0, piece.block.text.length);
+      _text.value = TextEditingValue(
+        text: piece.block.text,
+        selection: TextSelection.collapsed(offset: offset),
+      );
+      _set(() => _active = a + k);
+    }
+    _sync();
+  }
+
+  /// The visible neighbours of block [i] in direction [d], or -1.
+  int _neighbour(int i, int d) {
+    for (var k = i + d; k >= 0 && k < _doc.blocks.length; k += d) {
+      if (!_hidden(k)) return k;
+    }
+    return -1;
+  }
+
+  /// The main view's first say on keys while nothing is being typed: E starts editing.
+  KeyEventResult _onMainKey(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.keyE && _writable && _note != null && _active == null) {
+      final first = [for (var i = 0; i < _doc.blocks.length; i++) i].where((i) => !_hidden(i)).firstOrNull;
+      first == null ? _openTail() : _activate(first);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onEditorKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey, hw = HardwareKeyboard.instance;
+    final a = _active, sel = _text.selection;
+    if (e is KeyDownEvent && k == LogicalKeyboardKey.escape) {
+      _deactivate();
+      return KeyEventResult.handled;
+    }
+    if (e is KeyDownEvent && hw.isMetaPressed && k == LogicalKeyboardKey.keyS) {
+      unawaited(_save());
+      return KeyEventResult.handled;
+    }
+    if (a == null || !sel.isCollapsed || hw.isMetaPressed || hw.isShiftPressed || hw.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final text = _text.text, at = sel.baseOffset;
+    if (k == LogicalKeyboardKey.arrowUp && !text.substring(0, at).contains('\n')) {
+      final to = _neighbour(a, -1);
+      if (to >= 0) _activate(to);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown && !text.substring(at).contains('\n')) {
+      final to = _neighbour(a, 1);
+      if (to >= 0) _activate(to, caret: 0);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.backspace && at == 0) {
+      final to = _neighbour(a, -1);
+      if (to < 0) return KeyEventResult.handled;
+      final before = _doc.blocks[to].text, here = _doc.blocks[a].text;
+      final joined = before.isEmpty || here.isEmpty ? '$before$here' : '$before\n$here';
+      // The previous block takes this one's text and gap (the document's end, if this was the last block).
+      final gap = _doc.blocks[a].gap;
+      _doc = _doc.replace(a, const []);
+      _doc = _doc.replace(to, [MdBlock(joined, gap)]);
+      _tailGap = null;
+      _sync();
+      _activate(to, caret: before.length);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---- saving ----
 
   /// The note changed on disk: our own save landing is not news; anything else is adopted when there is nothing
   /// unsaved, or offered as a choice when there is.
@@ -165,19 +355,19 @@ class _DocEditorState extends State<DocEditor> {
   void _adopt(Note n) {
     _latest = noteBodyText(n);
     _hash = n.hash;
-    _text.value = TextEditingValue(
-      text: _latest,
-      selection: TextSelection.collapsed(offset: _latest.length.clamp(0, _latest.length)),
-    );
+    _doc = splitBlocks(_latest);
+    _tailGap = null;
+    _active = null;
     _set(() {
       _dirty = false;
       _external = false;
       _status = _Save.saved;
     });
+    if (_writable && isBlankBody(_latest)) _openTail();
   }
 
-  void _changed(String text) {
-    _latest = text;
+  void _changed(String body) {
+    _latest = body;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 700), _save);
     _set(() {
@@ -221,23 +411,12 @@ class _DocEditorState extends State<DocEditor> {
     unawaited(_save());
   }
 
-  KeyEventResult _onEditorKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
-    final k = e.logicalKey, meta = HardwareKeyboard.instance.isMetaPressed;
-    if (k == LogicalKeyboardKey.escape || (meta && k == LogicalKeyboardKey.keyE)) {
-      _stopEditing();
-      return KeyEventResult.handled;
-    }
-    if (meta && k == LogicalKeyboardKey.keyS) {
-      unawaited(_save());
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  // ---- build ----
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    _text.dim = t.textFaint;
     return ListenableBuilder(
       listenable: _c,
       builder: (context, _) {
@@ -269,20 +448,11 @@ class _DocEditorState extends State<DocEditor> {
               child: Row(
                 children: [
                   if (widget.showPath) Expanded(child: TText(widget.path, kind: TextKind.small)) else const Spacer(),
-                  if (_editing)
-                    Padding(
-                      padding: const EdgeInsets.only(right: TickityThemeTokens.s4),
-                      child: Text(
-                        label,
-                        key: const ValueKey('save-status'),
-                        style: t.small.copyWith(color: _status == _Save.failed ? t.danger : t.textFaint),
-                      ),
-                    ),
                   if (_writable)
-                    TSegmented(
-                      options: const ['Read', 'Edit'],
-                      selected: _editing ? 1 : 0,
-                      onSelect: (k) => k == 1 ? _startEditing() : _stopEditing(),
+                    Text(
+                      label,
+                      key: const ValueKey('save-status'),
+                      style: t.small.copyWith(color: _status == _Save.failed ? t.danger : t.textFaint),
                     ),
                 ],
               ),
@@ -326,7 +496,7 @@ class _DocEditorState extends State<DocEditor> {
                     alignment: Alignment.topLeft,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 820),
-                      child: _editing ? _editor(t) : _reader(context, ws, n, resolve),
+                      child: _body(context, t, ws, resolve),
                     ),
                   ),
                 ],
@@ -338,88 +508,79 @@ class _DocEditorState extends State<DocEditor> {
     );
   }
 
-  Widget _editor(TickityThemeTokens t) {
-    final style = t.body.copyWith(fontSize: 14, height: 1.65, letterSpacing: -0.1);
-    return Focus(
-      onKeyEvent: _onEditorKey,
-      child: ConstrainedBox(
-        key: const ValueKey('doc-editor'),
-        constraints: const BoxConstraints(minHeight: 420),
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () {
-            // A click below the text: caret to the end.
-            if (!_focus.hasFocus) _startEditing();
-          },
-          child: Stack(
-            children: [
-              if (_text.text.isEmpty)
-                IgnorePointer(
-                  child: Text(
-                    'Write Markdown. [[Links]] to issues and notes work.',
-                    style: style.copyWith(color: t.textFaint),
+  Widget _body(BuildContext context, TickityThemeTokens t, Workspace ws, String? Function(String) resolve) {
+    final blocks = _doc.blocks;
+    final visible = [
+      for (var i = 0; i < blocks.length; i++)
+        if (!_hidden(i)) i,
+    ];
+    final style = t.body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final i in visible)
+          if (i == _active)
+            Padding(
+              key: const ValueKey('block-editor'),
+              padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: t.hover,
+                  borderRadius: BorderRadius.circular(TickityThemeTokens.radius - 2),
+                ),
+                child: Focus(
+                  onKeyEvent: _onEditorKey,
+                  child: TEditable(
+                    controller: _text,
+                    focusNode: _focus,
+                    style: style,
+                    maxLines: null,
+                    onChanged: _edited,
                   ),
                 ),
-              TEditable(
-                controller: _text,
-                focusNode: _focus,
-                style: style,
-                maxLines: null,
-                minLines: 20,
-                onChanged: (v) {
-                  _changed(v);
-                },
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _reader(BuildContext context, Workspace ws, Note n, String? Function(String) resolve) {
-    final t = TickifyTheme.of(context);
-    final body = noteBody(n);
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onDoubleTap: _writable ? _startEditing : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.showTitle) ...[
-            TText(n.h1 ?? p.basenameWithoutExtension(widget.path), kind: TextKind.title, maxLines: null),
-            const SizedBox(height: TickityThemeTokens.s4),
-          ],
-          if (body.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: TickityThemeTokens.s4),
-              child: _writable
-                  ? Row(
-                      children: [
-                        Text('Nothing written yet. ', style: t.dim),
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            onTap: _startEditing,
-                            child: Text('Start writing', style: t.dim.copyWith(color: t.accent)),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Text('Nothing written yet.', style: t.dim),
             )
           else
-            MarkdownView(
-              body,
-              embed: boardEmbeds(widget.controller, widget.nav, fromPath: widget.path),
-              linkable: (target) => resolve(target) != null,
-              onLink: (target) {
-                final to = resolve(target);
-                if (to != null) widget.nav.go(targetForPath(ws, to));
-              },
+            MouseRegion(
+              key: ValueKey('block-$i'),
+              cursor: _writable ? SystemMouseCursors.text : MouseCursor.defer,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _writable ? () => _activate(i) : null,
+                child: blocks[i].text.trim().isEmpty
+                    ? const SizedBox(height: TickityThemeTokens.s4)
+                    : MarkdownView(
+                        blocks[i].text,
+                        embed: boardEmbeds(widget.controller, widget.nav, fromPath: widget.path),
+                        linkable: (target) => resolve(target) != null,
+                        onLink: (target) {
+                          final to = resolve(target);
+                          if (to != null) widget.nav.go(targetForPath(ws, to));
+                        },
+                      ),
+              ),
             ),
-        ],
-      ),
+        if (visible.isEmpty && !_writable)
+          Padding(
+            padding: const EdgeInsets.only(top: TickityThemeTokens.s4),
+            child: Text('Nothing written yet.', style: t.dim),
+          ),
+        if (_writable)
+          GestureDetector(
+            key: const ValueKey('doc-tail'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _openTail,
+            child: SizedBox(
+              height: visible.isEmpty ? 160 : 240,
+              child: visible.isEmpty && _active == null
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: TickityThemeTokens.s4),
+                      child: Text('Nothing written yet. Click to start writing.', style: t.dim),
+                    )
+                  : null,
+            ),
+          ),
+      ],
     );
   }
 }

@@ -5,10 +5,12 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
-import 'embeds.dart';
+import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
-import 'markdown_view.dart';
+import 'page_header.dart';
+import 'shell_scope.dart';
+import 'status_edit.dart';
 
 /// Progress for a milestone (UX-11): Done and In Review against the total. Statuses that resolve blockers without
 /// being Done or In Review (Canceled) are left out of the total.
@@ -69,41 +71,93 @@ class _MilestonePageState extends State<MilestonePage> {
           child: TText('${widget.project} ${widget.milestone} is not in the workspace', kind: TextKind.dim),
         );
       }
+      final commands = ShellCommands.of(context);
+      final writable = ws.info.writable;
+      final name = m.title.startsWith('${m.id} ') ? m.title.substring(m.id.length + 1) : m.title;
+      final date = m.note.string('target_date');
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
               TickityThemeTokens.s6,
-              TickityThemeTokens.s5,
+              TickityThemeTokens.s4,
               TickityThemeTokens.s6,
               TickityThemeTokens.s3,
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(child: TText(m.title, kind: TextKind.title)),
-                      const SizedBox(width: TickityThemeTokens.s4),
-                      if (m.status != null) TChip(m.status!),
-                      if (m.note.string('target_date') case final d?) ...[
-                        const SizedBox(width: TickityThemeTokens.s3),
-                        TText('target $d', kind: TextKind.small),
-                      ],
-                    ],
-                  ),
+                BackLink(
+                  nav: widget.nav,
+                  padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
                 ),
-                for (final tab in const ['Overview', 'Issues'])
-                  TButton(
-                    tab,
-                    key: ValueKey('tab-$tab'),
-                    kind: tab == _tab ? ButtonKind.primary : ButtonKind.ghost,
-                    onPressed: () => setState(() => widget.controller.pageTabs[_key] = tab),
-                  ),
+                Row(
+                  children: [
+                    Expanded(child: TText(m.title, kind: TextKind.title)),
+                    for (final tab in const ['Overview', 'Issues'])
+                      TButton(
+                        tab,
+                        key: ValueKey('tab-$tab'),
+                        kind: tab == _tab ? ButtonKind.primary : ButtonKind.ghost,
+                        onPressed: () => setState(() => widget.controller.pageTabs[_key] = tab),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: TickityThemeTokens.s2),
+                Row(
+                  children: [
+                    ValueButton(
+                      key: const ValueKey('milestone-status'),
+                      label: m.status ?? 'No status',
+                      leading: StatusIcon(milestoneGlyphFor(m.status)),
+                      onTap: writable ? () => commands?.pick(milestoneStatusSpec(widget.controller, p, m)) : null,
+                    ),
+                    const SizedBox(width: TickityThemeTokens.s2),
+                    ValueButton(
+                      key: const ValueKey('milestone-target'),
+                      label: date == null ? 'Set target date' : 'Target $date',
+                      faint: date == null,
+                      onTap: writable
+                          ? () => commands?.pick(
+                              dateSpec(
+                                title: 'Target date · ${m.id}',
+                                current: date,
+                                apply: (d) =>
+                                    widget.controller.apply(SetMilestoneProperty(p.id, m.id, 'target_date', d)),
+                              ),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: TickityThemeTokens.s2),
+                    ValueButton(
+                      key: const ValueKey('milestone-rename'),
+                      label: 'Rename',
+                      faint: true,
+                      onTap: writable
+                          ? () => commands?.pick(
+                              nameSpec(
+                                title: 'Rename ${m.id}',
+                                current: name,
+                                apply: (n) => widget.controller.apply(RenameMilestone(p.id, m.id, n)),
+                              ),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: TickityThemeTokens.s4),
+                    GestureDetector(
+                      onTap: () => widget.nav.go(ProjectTarget(p.id)),
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: TText('${p.id} ${p.title}', kind: TextKind.small),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
+          const TDivider(),
           Expanded(
             child: _tab == 'Issues'
                 ? IssueList(
@@ -119,36 +173,27 @@ class _MilestonePageState extends State<MilestonePage> {
     },
   );
 
-  Widget _overview(Workspace ws, Project p, Milestone m) {
-    final body = noteBody(m.note);
-    return ListView(
-      key: const ValueKey('milestone-overview'),
-      padding: const EdgeInsets.fromLTRB(
-        TickityThemeTokens.s6,
-        TickityThemeTokens.s3,
-        TickityThemeTokens.s6,
-        TickityThemeTokens.s6,
+  /// Progress, then the milestone's note (Goal, exit criteria, the issues embed, Summary), editable in place.
+  Widget _overview(Workspace ws, Project p, Milestone m) => Column(
+    key: const ValueKey('milestone-overview'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(TickityThemeTokens.s6, TickityThemeTokens.s4, TickityThemeTokens.s6, 0),
+        child: _Progress(milestoneProgress(ws, p, m.id)),
       ),
-      children: [
-        GestureDetector(
-          onTap: () => widget.nav.go(ProjectTarget(p.id)),
-          child: TText('${p.id} ${p.title}', kind: TextKind.small),
+      Expanded(
+        child: DocEditor(
+          key: ValueKey('milestone-doc-${m.note.path}'),
+          controller: widget.controller,
+          nav: widget.nav,
+          path: m.note.path,
+          showTitle: false,
+          showPath: false,
         ),
-        const SizedBox(height: TickityThemeTokens.s4),
-        _Progress(milestoneProgress(ws, p, m.id)),
-        const SizedBox(height: TickityThemeTokens.s3),
-        MarkdownView(
-          body,
-          embed: boardEmbeds(widget.controller, widget.nav, fromPath: m.note.path),
-          linkable: (t) => ws.index.resolveIssue(t, p.teamKey, fromPath: m.note.path) != null,
-          onLink: (t) {
-            final i = ws.index.resolveIssue(t, p.teamKey, fromPath: m.note.path);
-            if (i != null) widget.nav.go(IssueTarget(i.id));
-          },
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
 class _Progress extends StatelessWidget {

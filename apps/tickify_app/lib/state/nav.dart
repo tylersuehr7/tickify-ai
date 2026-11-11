@@ -76,6 +76,9 @@ enum ProjectTab {
   /// The project's issues (list or board).
   issues('Issues'),
 
+  /// The project's milestones: status, progress, target dates; where they are made and edited.
+  milestones('Milestones'),
+
   /// The project's documents.
   resources('Resources');
 
@@ -195,10 +198,16 @@ class Nav extends ChangeNotifier {
   /// Whether [back] has somewhere to go.
   bool get canGoBack => _history.isNotEmpty;
 
-  /// Opens [target], remembering where we were.
+  final _forward = <NavTarget>[];
+
+  /// Whether [forward] has somewhere to go (after going back).
+  bool get canGoForward => _forward.isNotEmpty;
+
+  /// Opens [target], remembering where we were. Going somewhere new forgets what [back] had left to go forward to.
   void go(NavTarget target) {
     if (target == current) return;
     _history.add(current);
+    _forward.clear();
     current = target;
     notifyListeners();
   }
@@ -206,7 +215,16 @@ class Nav extends ChangeNotifier {
   /// Returns to the previous target.
   void back() {
     if (_history.isEmpty) return;
+    _forward.add(current);
     current = _history.removeLast();
+    notifyListeners();
+  }
+
+  /// Goes to where [back] came from.
+  void forward() {
+    if (_forward.isEmpty) return;
+    _history.add(current);
+    current = _forward.removeLast();
     notifyListeners();
   }
 }

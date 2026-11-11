@@ -185,7 +185,6 @@ final class Workspace {
         folder: folder,
         teamKey: team.key,
         status: n.string('status'),
-        lead: n.string('lead'),
         targetDate: n.string('target_date'),
         repos: n.list('repos'),
         readme: n,

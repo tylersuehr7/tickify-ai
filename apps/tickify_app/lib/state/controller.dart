@@ -212,7 +212,11 @@ class WorkspaceController extends ChangeNotifier {
   // Editing (TDP TD-10, PRD FI-3, FI-6).
 
   /// Who the app's edits are made as: the lead (the first member) of the first team.
-  String? get me => workspace?.teams.values.firstOrNull?.lead ?? _systemUser;
+  String? get me => workspace?.teams.values.firstOrNull?.lead ?? userName ?? _systemUser;
+
+  /// Who edits are made as when the workspace has no team to say (the first team's lead is then this person); the
+  /// macOS user when null.
+  String? userName;
 
   /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the macOS user.
   static String? get _systemUser {
@@ -404,6 +408,12 @@ String describeEdit(Edit edit) => switch (edit) {
   CreateProject(:final title) => 'Created project $title',
   CreateDocument(:final title) => 'Created document $title',
   WriteBody(:final path) => 'Edited ${path.split('/').last}',
+  SetProjectProperty(:final project, :final key, :final value) =>
+    '${key == 'target_date' ? 'Target date' : 'Status'} of $project → ${value ?? 'none'}',
+  SetMilestoneProperty(:final project, :final milestone, :final key, :final value) =>
+    '${key == 'target_date' ? 'Target date' : 'Status'} of $milestone ($project) → ${value ?? 'none'}',
+  CreateMilestone(:final name) => 'Created milestone $name',
+  RenameMilestone(:final milestone, :final name) => '$milestone renamed to $name',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

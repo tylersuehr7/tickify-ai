@@ -66,10 +66,11 @@ search and link resolution, never parsed as an issue, milestone or README.
 | `title` | text | yes | The folder name after the ID |
 | `team` | team key | yes | Equals the enclosing team's `key` |
 | `status` | `Planning`, `Active`, `Paused`, `Completed`, `Canceled` | yes | |
-| `lead` | member | no | |
 | `target_date` | date | no | |
 | `repos` | list of paths | no | |
 | `updated` | date | no | |
+
+A project has no lead or members: it is the workspace owner's, with agents. A `lead` key written by an older version or another tool is ignored and left as it is.
 
 **F-8 Project contents.** `README.md`, `Board.base`, `Templates/Issue.md`, `Milestones/`, `Issues/` and
 `Resources/`. Any other file in the project folder is a document (F-6).

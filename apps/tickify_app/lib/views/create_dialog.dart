@@ -36,7 +36,7 @@ const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 /// Enter creates and selects the new issue; Esc closes.
 class CreateDialog extends StatefulWidget {
   /// Creates the dialog.
-  const CreateDialog({super.key, required this.controller, required this.at, required this.onClose});
+  const CreateDialog({super.key, required this.controller, required this.at, required this.onClose, this.team});
 
   /// App state.
   final WorkspaceController controller;
@@ -47,6 +47,9 @@ class CreateDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
+  /// A team to start in, instead of the view's (a team's "+"): the issue starts in its Triage.
+  final String? team;
+
   @override
   State<CreateDialog> createState() => _CreateDialogState();
 }
@@ -54,8 +57,7 @@ class CreateDialog extends StatefulWidget {
 class _CreateDialogState extends State<CreateDialog> {
   final _title = TextEditingController();
   final _focus = FocusNode(debugLabel: 'create-title');
-  late String _team;
-  String? _project, _milestone, _error;
+  String? _team, _project, _milestone, _error;
   int? _priority;
   final _labels = <String>[];
   PickerSpec? _picker;
@@ -67,9 +69,9 @@ class _CreateDialogState extends State<CreateDialog> {
   void initState() {
     super.initState();
     final d = createDefaults(_ws, widget.at);
-    _team = d.team;
-    _project = d.project;
-    _milestone = d.milestone;
+    _team = widget.team ?? d.team;
+    _project = widget.team == null ? d.project : null;
+    _milestone = widget.team == null ? d.milestone : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -91,22 +93,47 @@ class _CreateDialogState extends State<CreateDialog> {
     _focus.requestFocus();
   }
 
-  PickerSpec _whereSpec() => PickerSpec(
-    title: 'Project',
+  /// Teams, or "Any team" to see every project. Another team than the project's clears the project.
+  PickerSpec _teamSpec() => PickerSpec(
+    title: 'Team',
     items: () => [
-      for (final p in _ws.projects.values) PickerItem('p:${p.id}', '${p.id} ${p.title}', checked: _project == p.id),
-      for (final t in _ws.teams.values)
-        PickerItem('t:${t.key}', '${t.name} · Triage', checked: _project == null && _team == t.key),
+      PickerItem('*', 'Any team', checked: _team == null),
+      for (final t in _ws.teams.values) PickerItem(t.key, t.name, checked: _team == t.key),
     ],
     choose: (it) => setState(() {
-      if (it.id.startsWith('p:')) {
-        _project = it.id.substring(2);
-        _team = _ws.project(_project!)!.teamKey;
-      } else {
+      final team = it.id == '*' ? null : it.id;
+      if (team != _team) {
         _project = null;
-        _team = it.id.substring(2);
+        _milestone = null;
+        _labels.clear(); // labels belong to a team
       }
-      _milestone = null;
+      _team = team;
+    }),
+  );
+
+  /// The chosen team's projects (every project when no team is chosen), or none: the team's Triage.
+  PickerSpec _projectSpec() => PickerSpec(
+    title: 'Project',
+    items: () => [
+      PickerItem('none', 'No project (Triage)', checked: _project == null),
+      for (final p in _ws.projects.values)
+        if (_team == null || p.teamKey == _team)
+          PickerItem(
+            'p:${p.id}',
+            '${p.id} ${p.title}',
+            detail: _team == null ? _ws.team(p.teamKey)?.name : null,
+            checked: _project == p.id,
+          ),
+    ],
+    choose: (it) => setState(() {
+      final project = it.id == 'none' ? null : it.id.substring(2);
+      if (project != _project) _milestone = null;
+      _project = project;
+      if (project != null) {
+        final team = _ws.project(project)!.teamKey;
+        if (team != _team) _labels.clear();
+        _team = team;
+      }
     }),
   );
 
@@ -133,7 +160,8 @@ class _CreateDialogState extends State<CreateDialog> {
     title: 'Labels',
     multi: true,
     items: () => [
-      for (final l in _ws.team(_team)?.labels ?? const <String>[]) PickerItem(l, l, checked: _labels.contains(l)),
+      for (final l in (_team == null ? null : _ws.team(_team!))?.labels ?? const <String>[])
+        PickerItem(l, l, checked: _labels.contains(l)),
     ],
     choose: (it) => setState(() => it.checked ? _labels.remove(it.id) : _labels.add(it.id)),
   );
@@ -144,11 +172,16 @@ class _CreateDialogState extends State<CreateDialog> {
       setState(() => _error = 'A title is needed');
       return;
     }
+    final team = _team;
+    if (team == null) {
+      setState(() => _error = 'Choose a team, or a project (which belongs to one)');
+      return;
+    }
     if (_busy) return;
     setState(() => _busy = true);
     final r = await widget.controller.apply(
       CreateIssue(
-        _team,
+        team,
         title,
         project: _project,
         fields: {
@@ -212,7 +245,8 @@ class _CreateDialogState extends State<CreateDialog> {
       ),
     );
 
-    final where = _proj != null ? '${_proj!.id} ${_proj!.title}' : '${_ws.team(_team)?.name ?? _team} · Triage';
+    final teamLabel = _team == null ? 'Any team' : _ws.team(_team!)?.name ?? _team!;
+    final projectLabel = _proj != null ? '${_proj!.id} ${_proj!.title}' : 'No project (Triage)';
     final milestone = _milestone == null
         ? 'Milestone${_proj == null ? ': none in Triage' : ': default${dflt('milestone')}'}'
         : _proj!.milestones[_milestone]?.title ?? _milestone!;
@@ -263,7 +297,8 @@ class _CreateDialogState extends State<CreateDialog> {
                     spacing: TickityThemeTokens.s2,
                     runSpacing: TickityThemeTokens.s2,
                     children: [
-                      chip('where', where, _whereSpec),
+                      chip('team', teamLabel, _teamSpec),
+                      chip('project', projectLabel, _projectSpec),
                       chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
                       chip('priority', priority, _prioritySpec),
                       chip('labels', _labels.isEmpty ? 'Labels' : _labels.join(', '), _labelsSpec),

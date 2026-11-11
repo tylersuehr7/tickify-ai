@@ -8,6 +8,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
+import 'page_header.dart';
 import 'pickers.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
@@ -163,6 +164,10 @@ class IssuePage extends StatelessWidget {
               TickityThemeTokens.s6,
             ),
             children: [
+              BackLink(
+                nav: nav,
+                padding: const EdgeInsets.only(bottom: TickityThemeTokens.s4),
+              ),
               _header(ws, i),
               const SizedBox(height: TickityThemeTokens.s5),
               _main(context, ws, i),
