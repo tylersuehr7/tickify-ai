@@ -1,10 +1,9 @@
 import 'package:flutter/widgets.dart';
 
 /// Design tokens for one appearance (TDP TD-13): colors, spacing, radii and text styles.
-@immutable
-class Tokens {
+final class TickityThemeTokens {
   /// Creates tokens.
-  const Tokens({
+  const TickityThemeTokens({
     required this.brightness,
     required this.bg,
     required this.surface,
@@ -103,7 +102,7 @@ class Tokens {
   );
 
   /// The dark appearance.
-  static const dark = Tokens(
+  static const dark = TickityThemeTokens(
     brightness: Brightness.dark,
     bg: Color(0xFF101114),
     surface: Color(0xFF16171B),
@@ -122,7 +121,7 @@ class Tokens {
   );
 
   /// The light appearance.
-  static const light = Tokens(
+  static const light = TickityThemeTokens(
     brightness: Brightness.light,
     bg: Color(0xFFFFFFFF),
     surface: Color(0xFFF7F7F8),
@@ -141,17 +140,17 @@ class Tokens {
   );
 }
 
-/// Provides [Tokens] to the tree.
+/// Provides [TickityThemeTokens] to the tree.
 class TickifyTheme extends InheritedWidget {
   /// Creates the theme.
   const TickifyTheme({super.key, required this.tokens, required super.child});
 
   /// The tokens.
-  final Tokens tokens;
+  final TickityThemeTokens tokens;
 
   /// The nearest tokens (dark if none).
-  static Tokens of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<TickifyTheme>()?.tokens ?? Tokens.dark;
+  static TickityThemeTokens of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TickifyTheme>()?.tokens ?? TickityThemeTokens.dark;
 
   @override
   bool updateShouldNotify(TickifyTheme old) => old.tokens != tokens;

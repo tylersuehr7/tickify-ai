@@ -8,8 +8,8 @@ import 'package:tickify_core/tickify_core.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
 import 'move_dialog.dart';
@@ -295,7 +295,7 @@ class _ShellState extends State<Shell> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: Tokens.s6,
+              bottom: TickityThemeTokens.s6,
               child: NoticeToast(notice: widget.controller.notice),
             ),
             Positioned.fill(
@@ -336,7 +336,7 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  Widget _body(Tokens t) => Row(
+  Widget _body(TickityThemeTokens t) => Row(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
@@ -417,11 +417,11 @@ class _NoticeToastState extends State<NoticeToast> {
       child: Container(
         key: const ValueKey('notice'),
         constraints: const BoxConstraints(maxWidth: 560),
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s5, vertical: Tokens.s3),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s5, vertical: TickityThemeTokens.s3),
         decoration: BoxDecoration(
           color: t.raised,
           border: Border.all(color: n.error ? t.danger : t.border),
-          borderRadius: BorderRadius.circular(Tokens.radiusLg),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
           boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 4))],
         ),
         child: TText(n.text, color: n.error ? t.danger : null, maxLines: 2),
@@ -443,7 +443,7 @@ class ReadOnlyBanner extends StatelessWidget {
     final t = TickifyTheme.of(context);
     return Container(
       key: const ValueKey('read-only'),
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6, vertical: Tokens.s3),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
       decoration: BoxDecoration(
         color: t.warning.withValues(alpha: .14),
         border: Border(bottom: BorderSide(color: t.warning.withValues(alpha: .5))),
@@ -451,7 +451,7 @@ class ReadOnlyBanner extends StatelessWidget {
       child: Row(
         children: [
           TText('Read-only', color: t.warning),
-          const SizedBox(width: Tokens.s4),
+          const SizedBox(width: TickityThemeTokens.s4),
           Expanded(child: TText('$reason. TickifyAI will not write to this folder.', maxLines: null)),
         ],
       ),
@@ -471,7 +471,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     ProblemsTarget() => 'Problems',
   };
   return Padding(
-    padding: const EdgeInsets.all(Tokens.s6),
+    padding: const EdgeInsets.all(TickityThemeTokens.s6),
     child: TText(label, kind: TextKind.title),
   );
 }

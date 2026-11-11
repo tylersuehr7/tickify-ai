@@ -4,8 +4,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
 import 'pickers.dart';
@@ -65,7 +65,7 @@ class IssuePage extends StatelessWidget {
       Row(
         children: [
           TText(i.id, kind: TextKind.mono),
-          if (i.type == IssueType.epic) ...[const SizedBox(width: Tokens.s3), const TChip('epic')],
+          if (i.type == IssueType.epic) ...[const SizedBox(width: TickityThemeTokens.s3), const TChip('epic')],
           const Spacer(),
           if (peek) ...[
             TButton('Open', kind: ButtonKind.ghost, shortcut: '↵', onPressed: () => _open(i.id)),
@@ -73,7 +73,7 @@ class IssuePage extends StatelessWidget {
           ],
         ],
       ),
-      const SizedBox(height: Tokens.s3),
+      const SizedBox(height: TickityThemeTokens.s3),
       ValueListenableBuilder(
         valueListenable: controller.editingTitle,
         builder: (context, editing, _) => editing == i.id && !peek
@@ -123,7 +123,7 @@ class IssuePage extends StatelessWidget {
               embed: boardEmbeds(controller, nav, fromPath: i.path),
             ),
         _Relations(ws: ws, issue: i, onOpen: _open),
-        const SizedBox(height: Tokens.s5),
+        const SizedBox(height: TickityThemeTokens.s5),
         _Activity(
           ws: ws,
           issue: i,
@@ -156,10 +156,15 @@ class IssuePage extends StatelessWidget {
         Expanded(
           child: ListView(
             key: const ValueKey('issue-main'),
-            padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s6),
+            padding: const EdgeInsets.fromLTRB(
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s5,
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s6,
+            ),
             children: [
               _header(ws, i),
-              const SizedBox(height: Tokens.s5),
+              const SizedBox(height: TickityThemeTokens.s5),
               _main(context, ws, i),
             ],
           ),
@@ -172,7 +177,7 @@ class IssuePage extends StatelessWidget {
           ),
           child: ListView(
             key: const ValueKey('issue-properties'),
-            padding: const EdgeInsets.all(Tokens.s5),
+            padding: const EdgeInsets.all(TickityThemeTokens.s5),
             children: [_Properties(ws: ws, issue: i, onOpen: _open)],
           ),
         ),
@@ -182,14 +187,14 @@ class IssuePage extends StatelessWidget {
 
   Widget _peek(BuildContext context, Workspace ws, Issue i) => ListView(
     key: const ValueKey('issue-peek'),
-    padding: const EdgeInsets.all(Tokens.s5),
+    padding: const EdgeInsets.all(TickityThemeTokens.s5),
     children: [
       _header(ws, i),
-      const SizedBox(height: Tokens.s4),
+      const SizedBox(height: TickityThemeTokens.s4),
       _Properties(ws: ws, issue: i, onOpen: _open, compact: true),
-      const SizedBox(height: Tokens.s4),
+      const SizedBox(height: TickityThemeTokens.s4),
       const TDivider(),
-      const SizedBox(height: Tokens.s4),
+      const SizedBox(height: TickityThemeTokens.s4),
       _main(context, ws, i),
     ],
   );
@@ -228,7 +233,7 @@ class _Properties extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             StatusIcon(i.status),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             TText(i.status),
           ],
         ),
@@ -240,7 +245,7 @@ class _Properties extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             PriorityIcon(i.priority),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             TText(i.priority >= 0 && i.priority < 5 ? _priorityNames[i.priority] : '${i.priority}'),
           ],
         ),
@@ -257,7 +262,11 @@ class _Properties extends StatelessWidget {
         'labels',
         i.labels.isEmpty
             ? const TText('—')
-            : Wrap(spacing: Tokens.s2, runSpacing: Tokens.s2, children: [for (final l in i.labels) TChip(l)]),
+            : Wrap(
+                spacing: TickityThemeTokens.s2,
+                runSpacing: TickityThemeTokens.s2,
+                children: [for (final l in i.labels) TChip(l)],
+              ),
       ),
       (
         'Parent',
@@ -291,8 +300,8 @@ class _Properties extends StatelessWidget {
     Widget value(String? key, Widget w) => key == null ? w : editable(context, i.id, key, w);
     if (compact) {
       return Wrap(
-        spacing: Tokens.s5,
-        runSpacing: Tokens.s3,
+        spacing: TickityThemeTokens.s5,
+        runSpacing: TickityThemeTokens.s3,
         children: [
           for (final (label, key, w) in rows.take(5))
             value(
@@ -313,20 +322,20 @@ class _Properties extends StatelessWidget {
       children: [
         for (final (label, key, w) in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: Tokens.s4),
+            padding: const EdgeInsets.only(bottom: TickityThemeTokens.s4),
             child: value(
               key,
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TText(label, kind: TextKind.small),
-                  const SizedBox(height: Tokens.s2),
+                  const SizedBox(height: TickityThemeTokens.s2),
                   w,
                 ],
               ),
             ),
           ),
-        const SizedBox(height: Tokens.s4),
+        const SizedBox(height: TickityThemeTokens.s4),
         TText(i.path, kind: TextKind.small, maxLines: null),
       ],
     );
@@ -353,17 +362,17 @@ class _Relations extends StatelessWidget {
     final blocks = [for (final id in ws.index.blocks(i.id)) ?ws.issue(id)];
     Widget group(String title, List<Widget> rows, {String? note}) => Padding(
       key: ValueKey('relations-$title'),
-      padding: const EdgeInsets.only(top: Tokens.s5),
+      padding: const EdgeInsets.only(top: TickityThemeTokens.s5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               TText(title, kind: TextKind.heading),
-              if (note != null) ...[const SizedBox(width: Tokens.s3), TText(note, kind: TextKind.small)],
+              if (note != null) ...[const SizedBox(width: TickityThemeTokens.s3), TText(note, kind: TextKind.small)],
             ],
           ),
-          const SizedBox(height: Tokens.s3),
+          const SizedBox(height: TickityThemeTokens.s3),
           ...rows,
         ],
       ),
@@ -399,13 +408,13 @@ class _IssueLink extends StatelessWidget {
     child: MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+        padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
         child: Row(
           children: [
             StatusIcon(issue.status),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             TText(issue.id, kind: TextKind.mono),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             Flexible(child: TText(issue.title)),
           ],
         ),
@@ -433,16 +442,16 @@ class _Activity extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TText('Activity', kind: TextKind.heading),
-        const SizedBox(height: Tokens.s3),
+        const SizedBox(height: TickityThemeTokens.s3),
         if (log.isEmpty) const TText('No Log lines yet', kind: TextKind.dim),
         for (final e in log)
           Padding(
-            padding: const EdgeInsets.only(bottom: Tokens.s4),
+            padding: const EdgeInsets.only(bottom: TickityThemeTokens.s4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: Tokens.s3,
+                  spacing: TickityThemeTokens.s3,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     TText(e.date, kind: TextKind.small),
@@ -450,7 +459,7 @@ class _Activity extends StatelessWidget {
                     if (e.session != null) TChip('session ${e.session}'),
                   ],
                 ),
-                const SizedBox(height: Tokens.s2),
+                const SizedBox(height: TickityThemeTokens.s2),
                 MarkdownInline(e.text, onLink: onLink, linkable: linkable),
               ],
             ),
@@ -461,7 +470,7 @@ class _Activity extends StatelessWidget {
     );
   }
 
-  Widget _author(Tokens t, Team? team, String? author) {
+  Widget _author(TickityThemeTokens t, Team? team, String? author) {
     final who = author ?? team?.lead ?? 'lead';
     final agent = author == 'agent' || (team?.agents.contains(author) ?? false);
     return TChip(agent ? '⚙ $who' : who, color: agent ? t.info : null);
@@ -534,12 +543,12 @@ class _Criteria extends StatelessWidget {
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Padding(
-                padding: const EdgeInsets.only(bottom: Tokens.s2),
+                padding: const EdgeInsets.only(bottom: TickityThemeTokens.s2),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(top: 2, right: Tokens.s3),
+                      padding: const EdgeInsets.only(top: 2, right: TickityThemeTokens.s3),
                       child: TaskCheckBox(checked: c.checked),
                     ),
                     Expanded(
@@ -555,7 +564,7 @@ class _Criteria extends StatelessWidget {
           ),
         if (addField)
           Padding(
-            padding: const EdgeInsets.only(top: Tokens.s2, bottom: Tokens.s3),
+            padding: const EdgeInsets.only(top: TickityThemeTokens.s2, bottom: TickityThemeTokens.s3),
             child: _SubmitField(
               key: const ValueKey('add-criterion'),
               placeholder: 'Add a criterion…',

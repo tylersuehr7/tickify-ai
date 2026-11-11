@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:tickify_core/tickify_core.dart';
 
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 
 /// `[[target|alias]]` and `![[embed]]` as a `wikilink` element whose `target` attribute is the raw link text.
 class _WikiLinkSyntax extends md.InlineSyntax {
@@ -105,7 +105,7 @@ class MarkdownInline extends StatelessWidget {
 
 class _Renderer {
   _Renderer(this.t, this.onLink, this.linkable, [this.embed]);
-  final Tokens t;
+  final TickityThemeTokens t;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
   final Widget? Function(String target)? embed;
@@ -121,7 +121,10 @@ class _Renderer {
     switch (e.tag) {
       case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
         return Padding(
-          padding: EdgeInsets.only(top: e.tag == 'h1' || e.tag == 'h2' ? Tokens.s5 : Tokens.s4, bottom: Tokens.s3),
+          padding: EdgeInsets.only(
+            top: e.tag == 'h1' || e.tag == 'h2' ? TickityThemeTokens.s5 : TickityThemeTokens.s4,
+            bottom: TickityThemeTokens.s3,
+          ),
           child: Text.rich(
             TextSpan(
               children: inlines(
@@ -133,7 +136,7 @@ class _Renderer {
         );
       case 'p':
         return Padding(
-          padding: const EdgeInsets.only(bottom: Tokens.s3),
+          padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
           child: _para(e.children ?? const [], t.body),
         );
       case 'ul' || 'ol':
@@ -141,7 +144,7 @@ class _Renderer {
         final start = int.tryParse(e.attributes['start'] ?? '') ?? 1;
         final items = (e.children ?? const []).whereType<md.Element>().toList();
         return Padding(
-          padding: EdgeInsets.only(bottom: depth == 0 ? Tokens.s3 : 0),
+          padding: EdgeInsets.only(bottom: depth == 0 ? TickityThemeTokens.s3 : 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [for (final (k, li) in items.indexed) _item(li, ordered ? '${start + k}.' : '•', depth)],
@@ -149,8 +152,8 @@ class _Renderer {
         );
       case 'blockquote':
         return Container(
-          margin: const EdgeInsets.only(bottom: Tokens.s3),
-          padding: const EdgeInsets.only(left: Tokens.s4),
+          margin: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
+          padding: const EdgeInsets.only(left: TickityThemeTokens.s4),
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: t.border, width: 3)),
           ),
@@ -164,14 +167,14 @@ class _Renderer {
         );
       case 'pre':
         return Container(
-          margin: const EdgeInsets.only(bottom: Tokens.s3),
-          padding: const EdgeInsets.all(Tokens.s4),
-          decoration: BoxDecoration(color: t.raised, borderRadius: BorderRadius.circular(Tokens.radius)),
+          margin: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
+          padding: const EdgeInsets.all(TickityThemeTokens.s4),
+          decoration: BoxDecoration(color: t.raised, borderRadius: BorderRadius.circular(TickityThemeTokens.radius)),
           child: Text(e.textContent.replaceFirst(RegExp(r'\n$'), ''), style: t.mono),
         );
       case 'hr':
         return const Padding(
-          padding: EdgeInsets.symmetric(vertical: Tokens.s4),
+          padding: EdgeInsets.symmetric(vertical: TickityThemeTokens.s4),
           child: TDivider(),
         );
       case 'table':
@@ -201,18 +204,18 @@ class _Renderer {
     final checked = box?.attributes['checked'] != null;
     final Widget lead = box == null
         ? Padding(
-            padding: const EdgeInsets.only(right: Tokens.s3),
+            padding: const EdgeInsets.only(right: TickityThemeTokens.s3),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 10),
               child: Text(marker, style: t.dim, softWrap: false),
             ),
           )
         : Padding(
-            padding: const EdgeInsets.only(top: 2, right: Tokens.s3),
+            padding: const EdgeInsets.only(top: 2, right: TickityThemeTokens.s3),
             child: TaskCheckBox(checked: checked),
           );
     return Padding(
-      padding: EdgeInsets.only(left: depth * 18.0, bottom: Tokens.s1),
+      padding: EdgeInsets.only(left: depth * 18.0, bottom: TickityThemeTokens.s1),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -245,7 +248,7 @@ class _Renderer {
     if (rows.isEmpty) return const SizedBox.shrink();
     final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
     return Container(
-      margin: const EdgeInsets.only(bottom: Tokens.s3),
+      margin: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
       child: Table(
         border: TableBorder.all(color: t.border),
         defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
@@ -255,7 +258,10 @@ class _Renderer {
               children: [
                 for (var k = 0; k < cols; k++)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Tokens.s3, vertical: Tokens.s2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: TickityThemeTokens.s3,
+                      vertical: TickityThemeTokens.s2,
+                    ),
                     child: k < r.length
                         ? _para(
                             r[k].children ?? const [],
@@ -291,7 +297,7 @@ class _Renderer {
         flush();
         parts.add(
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+            padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
             child: w,
           ),
         );

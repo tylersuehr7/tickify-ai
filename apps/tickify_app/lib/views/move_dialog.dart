@@ -3,8 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'picker.dart';
 
 /// Moves an issue to another project of its team, or to the team's Triage (PRD FI-4): destination, then the
@@ -143,11 +143,11 @@ class _MoveDialogState extends State<MoveDialog> {
       key: ValueKey('move-$key'),
       onTap: enabled ? () => setState(() => _picker = spec()) : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s3, vertical: Tokens.s2),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3, vertical: TickityThemeTokens.s2),
         decoration: BoxDecoration(
           color: t.raised,
           border: Border.all(color: t.border),
-          borderRadius: BorderRadius.circular(Tokens.radius),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
         ),
         child: TText(label, color: enabled ? null : t.textFaint),
       ),
@@ -171,11 +171,11 @@ class _MoveDialogState extends State<MoveDialog> {
             child: Container(
               key: const ValueKey('move'),
               width: 560,
-              padding: const EdgeInsets.all(Tokens.s5),
+              padding: const EdgeInsets.all(TickityThemeTokens.s5),
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
                 boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
               ),
               child: Column(
@@ -183,12 +183,12 @@ class _MoveDialogState extends State<MoveDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TText('Move ${_i.id} ${_i.title}', kind: TextKind.heading, maxLines: 2),
-                  const SizedBox(height: Tokens.s2),
+                  const SizedBox(height: TickityThemeTokens.s2),
                   const TText('The ID stays; every link to it is rewritten.', kind: TextKind.dim),
-                  const SizedBox(height: Tokens.s4),
+                  const SizedBox(height: TickityThemeTokens.s4),
                   Wrap(
-                    spacing: Tokens.s2,
-                    runSpacing: Tokens.s2,
+                    spacing: TickityThemeTokens.s2,
+                    runSpacing: TickityThemeTokens.s2,
                     children: [
                       chip('where', 'To: $where', _whereSpec),
                       chip(
@@ -208,15 +208,15 @@ class _MoveDialogState extends State<MoveDialog> {
                     ],
                   ),
                   if (_error != null) ...[
-                    const SizedBox(height: Tokens.s3),
+                    const SizedBox(height: TickityThemeTokens.s3),
                     TText(_error!, color: t.danger, maxLines: 2),
                   ],
-                  const SizedBox(height: Tokens.s4),
+                  const SizedBox(height: TickityThemeTokens.s4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TButton('Cancel', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: widget.onClose),
-                      const SizedBox(width: Tokens.s2),
+                      const SizedBox(width: TickityThemeTokens.s2),
                       TButton('Move', kind: ButtonKind.primary, shortcut: '↵', onPressed: _busy ? null : _move),
                     ],
                   ),

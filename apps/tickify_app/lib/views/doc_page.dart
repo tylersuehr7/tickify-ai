@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
 
@@ -36,12 +36,17 @@ class DocPage extends StatelessWidget {
 
       return ListView(
         key: const ValueKey('doc'),
-        padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s6),
+        padding: const EdgeInsets.fromLTRB(
+          TickityThemeTokens.s6,
+          TickityThemeTokens.s5,
+          TickityThemeTokens.s6,
+          TickityThemeTokens.s6,
+        ),
         children: [
           TText(path, kind: TextKind.small, maxLines: null),
-          const SizedBox(height: Tokens.s3),
+          const SizedBox(height: TickityThemeTokens.s3),
           TText(n.h1 ?? path.split('/').last, kind: TextKind.title, maxLines: null),
-          const SizedBox(height: Tokens.s4),
+          const SizedBox(height: TickityThemeTokens.s4),
           MarkdownView(
             noteBody(n),
             embed: boardEmbeds(controller, nav, fromPath: path),

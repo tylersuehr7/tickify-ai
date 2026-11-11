@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 
 /// The Problems view (PRD LT-1): lint results grouped by file, worst file first, each with severity, line, rule and
 /// message. Fix buttons are shown for fixable problems but stay disabled until editing lands (M5).
@@ -54,11 +54,16 @@ class ProblemsView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s3),
+            padding: const EdgeInsets.fromLTRB(
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s5,
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s3,
+            ),
             child: Row(
               children: [
                 const TText('Problems', kind: TextKind.title),
-                const SizedBox(width: Tokens.s4),
+                const SizedBox(width: TickityThemeTokens.s4),
                 if (problems != null)
                   TText(
                     '${count[Severity.error]} errors · ${count[Severity.warning]} warnings · ${count[Severity.info]} info'
@@ -76,7 +81,7 @@ class ProblemsView extends StatelessWidget {
                 ? const Center(child: TText('No problems', kind: TextKind.dim))
                 : ListView(
                     key: const ValueKey('problems'),
-                    padding: const EdgeInsets.only(bottom: Tokens.s6),
+                    padding: const EdgeInsets.only(bottom: TickityThemeTokens.s6),
                     children: rows,
                   ),
           ),
@@ -100,12 +105,12 @@ class _FileHeader extends StatelessWidget {
       onTap: onOpen,
       child: Container(
         color: t.surface,
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s6, vertical: Tokens.s3),
-        margin: const EdgeInsets.only(top: Tokens.s3),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
+        margin: const EdgeInsets.only(top: TickityThemeTokens.s3),
         child: Row(
           children: [
             Flexible(child: TText(path, kind: TextKind.mono)),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             TText('$count', kind: TextKind.small),
           ],
         ),
@@ -129,17 +134,22 @@ class _ProblemRow extends StatelessWidget {
     };
     return Padding(
       key: ValueKey('problem-${p.path}-${p.code}-${p.line}'),
-      padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s2, Tokens.s6, Tokens.s2),
+      padding: const EdgeInsets.fromLTRB(
+        TickityThemeTokens.s6,
+        TickityThemeTokens.s2,
+        TickityThemeTokens.s6,
+        TickityThemeTokens.s2,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 18, child: TText(glyph, color: color)),
           SizedBox(width: 48, child: TText(p.line == null ? '' : 'L${p.line! + 1}', kind: TextKind.small)),
           TChip(p.code, color: color),
-          const SizedBox(width: Tokens.s3),
+          const SizedBox(width: TickityThemeTokens.s3),
           Expanded(child: TText(p.message, maxLines: null)),
           if (p.fix != null) ...[
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
             TButton('Fix', kind: ButtonKind.secondary, onPressed: onFix),
           ],
         ],

@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'fuzzy.dart';
 
 /// A choice in a [Picker].
@@ -199,7 +199,7 @@ class _PickerState extends State<Picker> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
                 boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
               ),
               child: Column(
@@ -207,11 +207,16 @@ class _PickerState extends State<Picker> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Tokens.s4, Tokens.s3, Tokens.s4, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      TickityThemeTokens.s4,
+                      TickityThemeTokens.s3,
+                      TickityThemeTokens.s4,
+                      0,
+                    ),
                     child: TText(widget.spec.title, kind: TextKind.small),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(Tokens.s3),
+                    padding: const EdgeInsets.all(TickityThemeTokens.s3),
                     child: TInput(
                       controller: _text,
                       focusNode: _input,
@@ -224,7 +229,12 @@ class _PickerState extends State<Picker> {
                   ),
                   if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(Tokens.s4, 0, Tokens.s4, Tokens.s3),
+                      padding: const EdgeInsets.fromLTRB(
+                        TickityThemeTokens.s4,
+                        0,
+                        TickityThemeTokens.s4,
+                        TickityThemeTokens.s3,
+                      ),
                       child: TText(_error!, color: t.danger, maxLines: 2),
                     ),
                   const TDivider(),
@@ -239,7 +249,7 @@ class _PickerState extends State<Picker> {
                       controller: _scroll,
                       shrinkWrap: true,
                       itemExtent: _row,
-                      padding: const EdgeInsets.symmetric(vertical: Tokens.s2),
+                      padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s2),
                       itemCount: items.length,
                       itemBuilder: (context, k) => _Row(
                         item: items[k],
@@ -276,11 +286,11 @@ class _Row extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: _PickerState._row,
-        margin: const EdgeInsets.symmetric(horizontal: Tokens.s2),
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s3),
+        margin: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s2),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
         decoration: BoxDecoration(
           color: selected ? t.selected : null,
-          borderRadius: BorderRadius.circular(Tokens.radius),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
         ),
         child: Row(
           children: [
@@ -288,20 +298,20 @@ class _Row extends StatelessWidget {
               Container(
                 width: 14,
                 height: 14,
-                margin: const EdgeInsets.only(right: Tokens.s3),
+                margin: const EdgeInsets.only(right: TickityThemeTokens.s3),
                 decoration: BoxDecoration(
                   color: item.checked ? t.accent : null,
                   border: Border.all(color: item.checked ? t.accent : t.textFaint),
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
-            if (item.leading != null) ...[item.leading!, const SizedBox(width: Tokens.s3)],
+            if (item.leading != null) ...[item.leading!, const SizedBox(width: TickityThemeTokens.s3)],
             Expanded(
               child: Row(
                 children: [
                   Flexible(child: TText(item.label)),
                   if (item.detail != null) ...[
-                    const SizedBox(width: Tokens.s3),
+                    const SizedBox(width: TickityThemeTokens.s3),
                     Flexible(child: TText(item.detail!, kind: TextKind.small)),
                   ],
                 ],

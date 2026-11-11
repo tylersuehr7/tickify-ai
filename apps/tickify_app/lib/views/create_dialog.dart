@@ -4,8 +4,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'picker.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
@@ -202,11 +202,11 @@ class _CreateDialogState extends State<CreateDialog> {
       key: ValueKey('create-$key'),
       onTap: enabled ? () => _pick(spec()) : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s3, vertical: Tokens.s2),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3, vertical: TickityThemeTokens.s2),
         decoration: BoxDecoration(
           color: t.raised,
           border: Border.all(color: t.border),
-          borderRadius: BorderRadius.circular(Tokens.radius),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
         ),
         child: TText(label, color: enabled ? null : t.textFaint),
       ),
@@ -234,11 +234,11 @@ class _CreateDialogState extends State<CreateDialog> {
             child: Container(
               key: const ValueKey('create'),
               width: 640,
-              padding: const EdgeInsets.all(Tokens.s5),
+              padding: const EdgeInsets.all(TickityThemeTokens.s5),
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
                 boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
               ),
               child: Column(
@@ -246,7 +246,7 @@ class _CreateDialogState extends State<CreateDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const TText('New issue', kind: TextKind.small),
-                  const SizedBox(height: Tokens.s3),
+                  const SizedBox(height: TickityThemeTokens.s3),
                   TInput(
                     key: const ValueKey('create-title'),
                     controller: _title,
@@ -258,10 +258,10 @@ class _CreateDialogState extends State<CreateDialog> {
                     },
                     onChanged: (_) => setState(() => _error = null),
                   ),
-                  const SizedBox(height: Tokens.s4),
+                  const SizedBox(height: TickityThemeTokens.s4),
                   Wrap(
-                    spacing: Tokens.s2,
-                    runSpacing: Tokens.s2,
+                    spacing: TickityThemeTokens.s2,
+                    runSpacing: TickityThemeTokens.s2,
                     children: [
                       chip('where', where, _whereSpec),
                       chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
@@ -270,15 +270,15 @@ class _CreateDialogState extends State<CreateDialog> {
                     ],
                   ),
                   if (_error != null) ...[
-                    const SizedBox(height: Tokens.s3),
+                    const SizedBox(height: TickityThemeTokens.s3),
                     TText(_error!, color: t.danger, maxLines: 2),
                   ],
-                  const SizedBox(height: Tokens.s4),
+                  const SizedBox(height: TickityThemeTokens.s4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TButton('Cancel', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: widget.onClose),
-                      const SizedBox(width: Tokens.s2),
+                      const SizedBox(width: TickityThemeTokens.s2),
                       TButton(
                         'Create issue',
                         kind: ButtonKind.primary,

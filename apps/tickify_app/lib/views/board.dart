@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'issue_query.dart';
 
 /// The board (PRD UX-3, read-only until M5): columns by status, cards in work order.
@@ -45,31 +45,31 @@ class BoardView extends StatelessWidget {
     final t = TickifyTheme.of(context);
     return ListView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(Tokens.s5),
+      padding: const EdgeInsets.all(TickityThemeTokens.s5),
       children: [
         for (final col in columns)
           Container(
             key: ValueKey('column-${col.status}'),
             width: 280,
-            margin: const EdgeInsets.only(right: Tokens.s4),
+            margin: const EdgeInsets.only(right: TickityThemeTokens.s4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Tokens.s3),
+                  padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s3),
                   child: Row(
                     children: [
                       StatusIcon(col.status),
-                      const SizedBox(width: Tokens.s3),
+                      const SizedBox(width: TickityThemeTokens.s3),
                       Flexible(child: TText(col.status, kind: TextKind.heading)),
-                      const SizedBox(width: Tokens.s3),
+                      const SizedBox(width: TickityThemeTokens.s3),
                       TText('${col.issues.length}', kind: TextKind.small),
                     ],
                   ),
                 ),
                 if (!col.known)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: Tokens.s3),
+                    padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: TChip('lint: status-unknown', color: t.danger),
@@ -83,7 +83,7 @@ class BoardView extends StatelessWidget {
                     builder: (context, candidates, _) => Container(
                       decoration: BoxDecoration(
                         color: candidates.isNotEmpty ? t.selected.withValues(alpha: .5) : null,
-                        borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                        borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
                       ),
                       child: ListView.builder(
                         itemCount: col.issues.length,
@@ -154,12 +154,12 @@ class BoardCard extends StatelessWidget {
         onDoubleTap: onOpen,
         child: Container(
           key: ValueKey('card-${i.id}'),
-          margin: const EdgeInsets.only(bottom: Tokens.s3),
-          padding: const EdgeInsets.all(Tokens.s4),
+          margin: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
+          padding: const EdgeInsets.all(TickityThemeTokens.s4),
           decoration: BoxDecoration(
             color: t.raised,
             border: Border.all(color: selected ? t.accent : t.border),
-            borderRadius: BorderRadius.circular(Tokens.radiusLg),
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,12 +172,12 @@ class BoardCard extends StatelessWidget {
                     TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
                 ],
               ),
-              const SizedBox(height: Tokens.s2),
+              const SizedBox(height: TickityThemeTokens.s2),
               TText(i.title, maxLines: 2),
-              const SizedBox(height: Tokens.s3),
+              const SizedBox(height: TickityThemeTokens.s3),
               Wrap(
-                spacing: Tokens.s2,
-                runSpacing: Tokens.s2,
+                spacing: TickityThemeTokens.s2,
+                runSpacing: TickityThemeTokens.s2,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PriorityIcon(i.priority),

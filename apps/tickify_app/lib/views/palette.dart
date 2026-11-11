@@ -7,8 +7,8 @@ import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import '../state/search.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'fuzzy.dart';
 
 /// A palette row: a command or a place to go.
@@ -160,7 +160,7 @@ class _PaletteState extends State<Palette> {
           Container(
             height: _header,
             alignment: Alignment.bottomLeft,
-            padding: const EdgeInsets.fromLTRB(Tokens.s4, 0, Tokens.s4, Tokens.s2),
+            padding: const EdgeInsets.fromLTRB(TickityThemeTokens.s4, 0, TickityThemeTokens.s4, TickityThemeTokens.s2),
             child: TText(i.group, kind: TextKind.small),
           ),
         );
@@ -189,7 +189,7 @@ class _PaletteState extends State<Palette> {
               decoration: BoxDecoration(
                 color: t.surface,
                 border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(Tokens.radiusLg),
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
                 boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
               ),
               child: Column(
@@ -197,7 +197,7 @@ class _PaletteState extends State<Palette> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.all(Tokens.s3),
+                    padding: const EdgeInsets.all(TickityThemeTokens.s3),
                     child: TInput(
                       controller: _text,
                       focusNode: _input,
@@ -210,7 +210,7 @@ class _PaletteState extends State<Palette> {
                   const TDivider(),
                   if (_items.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.all(Tokens.s5),
+                      padding: const EdgeInsets.all(TickityThemeTokens.s5),
                       child: TText(_text.text.trim().isEmpty ? 'Type to search' : 'No results', kind: TextKind.dim),
                     )
                   else
@@ -218,7 +218,7 @@ class _PaletteState extends State<Palette> {
                       child: ListView(
                         controller: _scroll,
                         shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: Tokens.s3),
+                        padding: const EdgeInsets.only(bottom: TickityThemeTokens.s3),
                         children: rows,
                       ),
                     ),
@@ -247,11 +247,11 @@ class _PaletteRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: height,
-        margin: const EdgeInsets.symmetric(horizontal: Tokens.s2),
-        padding: const EdgeInsets.symmetric(horizontal: Tokens.s3),
+        margin: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s2),
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
         decoration: BoxDecoration(
           color: selected ? t.selected : null,
-          borderRadius: BorderRadius.circular(Tokens.radius),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -261,12 +261,12 @@ class _PaletteRow extends StatelessWidget {
               children: [
                 Flexible(child: TText(item.title)),
                 if (item.detail != null) ...[
-                  const SizedBox(width: Tokens.s3),
+                  const SizedBox(width: TickityThemeTokens.s3),
                   Flexible(child: TText(item.detail!, kind: TextKind.small)),
                 ],
               ],
             ),
-            if (item.snippet != null) ...[const SizedBox(height: Tokens.s1), _Snippet(item.snippet!)],
+            if (item.snippet != null) ...[const SizedBox(height: TickityThemeTokens.s1), _Snippet(item.snippet!)],
           ],
         ),
       ),

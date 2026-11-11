@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 
 /// One sidebar row.
 class SidebarEntry {
@@ -105,7 +105,7 @@ class Sidebar extends StatelessWidget {
       width: 248,
       color: t.surface,
       child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: Tokens.s3),
+        padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s3),
         itemCount: entries.length,
         itemBuilder: (context, k) {
           final e = entries[k];
@@ -115,12 +115,15 @@ class Sidebar extends StatelessWidget {
             child: Container(
               key: ValueKey('sidebar-$k'),
               height: e.header ? 30 : 26,
-              margin: const EdgeInsets.symmetric(horizontal: Tokens.s3),
-              padding: EdgeInsets.only(left: Tokens.s3 + e.depth * Tokens.s4, right: Tokens.s3),
+              margin: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
+              padding: EdgeInsets.only(
+                left: TickityThemeTokens.s3 + e.depth * TickityThemeTokens.s4,
+                right: TickityThemeTokens.s3,
+              ),
               decoration: BoxDecoration(
                 color: selected ? t.selected : (k == highlight ? t.hover : null),
                 border: k == highlight ? Border.all(color: t.accent.withValues(alpha: 0.6)) : null,
-                borderRadius: BorderRadius.circular(Tokens.radius),
+                borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
               ),
               alignment: Alignment.centerLeft,
               child: Row(

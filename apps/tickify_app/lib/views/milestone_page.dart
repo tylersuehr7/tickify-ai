@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'embeds.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
@@ -73,17 +73,22 @@ class _MilestonePageState extends State<MilestonePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s3),
+            padding: const EdgeInsets.fromLTRB(
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s5,
+              TickityThemeTokens.s6,
+              TickityThemeTokens.s3,
+            ),
             child: Row(
               children: [
                 Expanded(
                   child: Row(
                     children: [
                       Flexible(child: TText(m.title, kind: TextKind.title)),
-                      const SizedBox(width: Tokens.s4),
+                      const SizedBox(width: TickityThemeTokens.s4),
                       if (m.status != null) TChip(m.status!),
                       if (m.note.string('target_date') case final d?) ...[
-                        const SizedBox(width: Tokens.s3),
+                        const SizedBox(width: TickityThemeTokens.s3),
                         TText('target $d', kind: TextKind.small),
                       ],
                     ],
@@ -118,15 +123,20 @@ class _MilestonePageState extends State<MilestonePage> {
     final body = noteBody(m.note);
     return ListView(
       key: const ValueKey('milestone-overview'),
-      padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s3, Tokens.s6, Tokens.s6),
+      padding: const EdgeInsets.fromLTRB(
+        TickityThemeTokens.s6,
+        TickityThemeTokens.s3,
+        TickityThemeTokens.s6,
+        TickityThemeTokens.s6,
+      ),
       children: [
         GestureDetector(
           onTap: () => widget.nav.go(ProjectTarget(p.id)),
           child: TText('${p.id} ${p.title}', kind: TextKind.small),
         ),
-        const SizedBox(height: Tokens.s4),
+        const SizedBox(height: TickityThemeTokens.s4),
         _Progress(milestoneProgress(ws, p, m.id)),
-        const SizedBox(height: Tokens.s3),
+        const SizedBox(height: TickityThemeTokens.s3),
         MarkdownView(
           body,
           embed: boardEmbeds(widget.controller, widget.nav, fromPath: m.note.path),
@@ -156,7 +166,7 @@ class _Progress extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(Tokens.radius),
+          borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
           child: SizedBox(
             height: 6,
             child: Row(
@@ -181,7 +191,7 @@ class _Progress extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: Tokens.s2),
+        const SizedBox(height: TickityThemeTokens.s2),
         TText(
           '$pct% · ${p.done} Done · ${p.inReview} In Review · of ${p.total}${p.left > 0 ? ' (${p.left} canceled not counted)' : ''}',
           kind: TextKind.small,

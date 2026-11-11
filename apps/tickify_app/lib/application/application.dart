@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 
-import '../ui/tokens.dart';
+import '../application/ui/theme.dart';
 
 /// The app root: a `WidgetsApp` (no Material) whose theme follows the macOS appearance unless [brightness] is given.
-class TickifyApp extends StatelessWidget {
+final class TickifyApp extends StatelessWidget {
   /// Creates the app.
   const TickifyApp({super.key, required this.home, this.brightness});
 
@@ -16,11 +16,11 @@ class TickifyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return WidgetsApp(
-      color: Tokens.dark.accent,
+      color: TickityThemeTokens.dark.accent,
       debugShowCheckedModeBanner: false,
       builder: (context, _) {
         final brightness = this.brightness ?? MediaQuery.platformBrightnessOf(context);
-        final theme = brightness == Brightness.dark ? Tokens.dark : Tokens.light;
+        final theme = brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
         return TickifyTheme(
           tokens: theme,
           child: DefaultTextStyle(

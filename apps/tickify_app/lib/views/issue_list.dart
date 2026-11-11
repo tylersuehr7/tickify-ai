@@ -4,8 +4,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'board.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
@@ -137,11 +137,11 @@ class _IssueListState extends State<IssueList> {
     widget.controller.select(id);
     final index = rows.indexWhere((r) => r is IssueRow && r.issue.id == id);
     if (!_scroll.hasClients || index < 0) return;
-    final top = index * Tokens.rowHeight, view = _scroll.position.viewportDimension;
+    final top = index * TickityThemeTokens.rowHeight, view = _scroll.position.viewportDimension;
     if (top < _scroll.offset) {
       _scroll.jumpTo(top);
-    } else if (top + Tokens.rowHeight > _scroll.offset + view) {
-      _scroll.jumpTo(top + Tokens.rowHeight - view);
+    } else if (top + TickityThemeTokens.rowHeight > _scroll.offset + view) {
+      _scroll.jumpTo(top + TickityThemeTokens.rowHeight - view);
     }
   }
 
@@ -159,7 +159,12 @@ class _IssueListState extends State<IssueList> {
           children: [
             if (widget.title != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(Tokens.s6, Tokens.s5, Tokens.s6, Tokens.s3),
+                padding: const EdgeInsets.fromLTRB(
+                  TickityThemeTokens.s6,
+                  TickityThemeTokens.s5,
+                  TickityThemeTokens.s6,
+                  TickityThemeTokens.s3,
+                ),
                 child: TText(widget.title!, kind: TextKind.title),
               ),
             _FilterBar(
@@ -191,7 +196,7 @@ class _IssueListState extends State<IssueList> {
                     ? const Center(child: TText('No issues', kind: TextKind.dim))
                     : ListView.builder(
                         controller: _scroll,
-                        itemExtent: Tokens.rowHeight,
+                        itemExtent: TickityThemeTokens.rowHeight,
                         itemCount: rows.length,
                         itemBuilder: (context, k) => switch (rows[k]) {
                           final GroupRow g => _GroupHeader(g),
@@ -258,7 +263,7 @@ class _FilterBar extends StatelessWidget {
     Widget toggle(String label, bool on, IssueQuery Function() next) =>
         TButton(label, kind: on ? ButtonKind.primary : ButtonKind.ghost, onPressed: () => onChanged(next()));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6, vertical: Tokens.s3),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
       child: Row(
         children: [
           SizedBox(
@@ -268,7 +273,7 @@ class _FilterBar extends StatelessWidget {
               onChanged: (t) => onChanged(query.copyWith(text: t)),
             ),
           ),
-          const SizedBox(width: Tokens.s3),
+          const SizedBox(width: TickityThemeTokens.s3),
           // The toggles scroll sideways when the list is narrow (a peek panel open, a small window).
           Expanded(
             child: SingleChildScrollView(
@@ -297,13 +302,13 @@ class _FilterBar extends StatelessWidget {
               shortcut: 'esc',
               onPressed: onClearSelection,
             ),
-            const SizedBox(width: Tokens.s3),
+            const SizedBox(width: TickityThemeTokens.s3),
           ],
           TText('$shown', kind: TextKind.small),
-          const SizedBox(width: Tokens.s3),
+          const SizedBox(width: TickityThemeTokens.s3),
           TButton(query.board ? 'Board' : 'List', onPressed: () => onChanged(query.copyWith(board: !query.board))),
           if (!query.board) ...[
-            const SizedBox(width: Tokens.s2),
+            const SizedBox(width: TickityThemeTokens.s2),
             TButton(
               'Group: ${query.groupBy.name}',
               onPressed: () {
@@ -327,12 +332,12 @@ class _GroupHeader extends StatelessWidget {
     final t = TickifyTheme.of(context);
     return Container(
       color: t.surface,
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s6),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6),
       child: Row(
         children: [
-          if (g.status != null) ...[StatusIcon(g.status!), const SizedBox(width: Tokens.s3)],
+          if (g.status != null) ...[StatusIcon(g.status!), const SizedBox(width: TickityThemeTokens.s3)],
           TText(g.label, kind: TextKind.heading),
-          const SizedBox(width: Tokens.s3),
+          const SizedBox(width: TickityThemeTokens.s3),
           TText('${g.count}', kind: TextKind.small),
         ],
       ),
@@ -390,28 +395,28 @@ class IssueRowView extends StatelessWidget {
             color: selected || checked ? t.selected : null,
             border: Border(left: BorderSide(color: checked ? t.accent : const Color(0x00000000), width: 3)),
           ),
-          padding: const EdgeInsets.only(left: Tokens.s6 - 3, right: Tokens.s6),
+          padding: const EdgeInsets.only(left: TickityThemeTokens.s6 - 3, right: TickityThemeTokens.s6),
           child: Row(
             children: [
-              if (checked) ...[TText('✓', color: t.accent), const SizedBox(width: Tokens.s2)],
+              if (checked) ...[TText('✓', color: t.accent), const SizedBox(width: TickityThemeTokens.s2)],
               PriorityIcon(i.priority),
-              const SizedBox(width: Tokens.s3),
+              const SizedBox(width: TickityThemeTokens.s3),
               SizedBox(width: 72, child: TText(i.id, kind: TextKind.mono)),
               StatusIcon(i.status),
-              const SizedBox(width: Tokens.s3),
-              if (i.type == IssueType.epic) ...[const TChip('epic'), const SizedBox(width: Tokens.s2)],
+              const SizedBox(width: TickityThemeTokens.s3),
+              if (i.type == IssueType.epic) ...[const TChip('epic'), const SizedBox(width: TickityThemeTokens.s2)],
               Expanded(child: TText(i.title)),
-              for (final l in i.labels.take(3)) ...[const SizedBox(width: Tokens.s2), TChip(l)],
+              for (final l in i.labels.take(3)) ...[const SizedBox(width: TickityThemeTokens.s2), TChip(l)],
               if (blocked) ...[
-                const SizedBox(width: Tokens.s3),
+                const SizedBox(width: TickityThemeTokens.s3),
                 TText('blocked', kind: TextKind.small, color: t.danger),
               ],
               if (i.waitingOn.isNotEmpty) ...[
-                const SizedBox(width: Tokens.s3),
+                const SizedBox(width: TickityThemeTokens.s3),
                 TText('waiting', kind: TextKind.small, color: t.warning),
               ],
               if (claimed) ...[
-                const SizedBox(width: Tokens.s3),
+                const SizedBox(width: TickityThemeTokens.s3),
                 TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
               ],
               SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),

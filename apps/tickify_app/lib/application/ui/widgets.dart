@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import 'tokens.dart';
+import 'theme.dart';
 
 /// Text in one of the token styles.
 class TText extends StatelessWidget {
@@ -169,7 +169,7 @@ class PriorityIcon extends StatelessWidget {
 class _PriorityPainter extends CustomPainter {
   _PriorityPainter(this.priority, this.t);
   final int priority;
-  final Tokens t;
+  final TickityThemeTokens t;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -217,7 +217,7 @@ class TChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s3 - 2, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3 - 2, vertical: 1),
       decoration: BoxDecoration(
         border: Border.all(color: t.border),
         borderRadius: BorderRadius.circular(10),
@@ -231,7 +231,7 @@ class TChip extends StatelessWidget {
               height: 6,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-            const SizedBox(width: Tokens.s2),
+            const SizedBox(width: TickityThemeTokens.s2),
           ],
           Text(label, style: t.small),
         ],
@@ -295,11 +295,11 @@ class _TButtonState extends State<TButton> {
           opacity: enabled ? 1 : 0.45,
           child: Container(
             height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: Tokens.s4 - 2),
+            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4 - 2),
             decoration: BoxDecoration(
               color: bg,
               border: Border.all(color: border),
-              borderRadius: BorderRadius.circular(Tokens.radius),
+              borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -309,7 +309,7 @@ class _TButtonState extends State<TButton> {
                   style: t.body.copyWith(color: fg, fontWeight: FontWeight.w500),
                 ),
                 if (widget.shortcut != null) ...[
-                  const SizedBox(width: Tokens.s3),
+                  const SizedBox(width: TickityThemeTokens.s3),
                   Text(
                     widget.shortcut!,
                     style: t.small.copyWith(color: widget.kind == ButtonKind.primary ? fg : t.textFaint),
@@ -382,12 +382,12 @@ class _TInputState extends State<TInput> {
     final t = TickifyTheme.of(context);
     return Container(
       height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: Tokens.s3),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: t.raised,
         border: Border.all(color: _focus.hasFocus ? t.accent : t.border),
-        borderRadius: BorderRadius.circular(Tokens.radius),
+        borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
       ),
       child: Stack(
         alignment: Alignment.centerLeft,
@@ -413,7 +413,7 @@ class _TInputState extends State<TInput> {
 /// A bordered surface.
 class TPanel extends StatelessWidget {
   /// Creates a panel.
-  const TPanel({super.key, required this.child, this.padding = const EdgeInsets.all(Tokens.s4)});
+  const TPanel({super.key, required this.child, this.padding = const EdgeInsets.all(TickityThemeTokens.s4)});
 
   /// Contents.
   final Widget child;
@@ -429,7 +429,7 @@ class TPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.raised,
         border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(Tokens.radiusLg),
+        borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
       ),
       child: child,
     );

@@ -6,13 +6,13 @@ import 'dart:ui';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:tickify_app/application/application.dart';
 
+import 'application/application.dart';
+import 'application/ui/theme.dart';
+import 'application/ui/widgets.dart';
 import 'state/controller.dart';
 import 'state/nav.dart';
 import 'state/watcher.dart';
-import 'ui/tokens.dart';
-import 'ui/widgets.dart';
 import 'views/main_views.dart';
 import 'views/shell.dart';
 
@@ -134,25 +134,25 @@ class Home extends StatelessWidget {
       builder: (context, _) {
         final ws = controller.workspace;
         return Padding(
-          padding: const EdgeInsets.all(Tokens.s6),
+          padding: const EdgeInsets.all(TickityThemeTokens.s6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   const TText('TickifyAI', kind: TextKind.title),
-                  const SizedBox(width: Tokens.s5),
+                  const SizedBox(width: TickityThemeTokens.s5),
                   TButton('Open workspace…', kind: ButtonKind.primary, onPressed: controller.loading ? null : _pick),
                 ],
               ),
-              const SizedBox(height: Tokens.s5),
+              const SizedBox(height: TickityThemeTokens.s5),
               if (controller.loading) const TText('Loading…', kind: TextKind.dim),
               if (controller.error != null)
                 TText('Could not open: ${controller.error}', color: TickifyTheme.of(context).danger),
               if (ws != null) ...[
                 TText(ws.info.title ?? controller.root!, kind: TextKind.heading),
                 TText(controller.root!, kind: TextKind.mono),
-                const SizedBox(height: Tokens.s3),
+                const SizedBox(height: TickityThemeTokens.s3),
                 TText(
                   '${ws.teams.length} teams · ${ws.projects.length} projects · ${ws.issues.length} issues'
                   '${ws.info.writable ? '' : ' · read-only: ${ws.info.notWritableReason}'}',

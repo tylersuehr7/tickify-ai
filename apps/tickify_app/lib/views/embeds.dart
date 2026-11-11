@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../state/controller.dart';
 import '../state/nav.dart';
-import '../ui/tokens.dart';
-import '../ui/widgets.dart';
+import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import 'issue_list.dart';
 
 /// The project and milestone a `Board.base#<view>` embed target points to (OB-6, TO-9), or null if it isn't one.
@@ -67,7 +67,7 @@ class EmbeddedIssueList extends StatelessWidget {
       key: ValueKey('embed-${project.id}-${milestone ?? 'all'}'),
       decoration: BoxDecoration(
         border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(Tokens.radiusLg),
+        borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -75,7 +75,7 @@ class EmbeddedIssueList extends StatelessWidget {
         children: [
           Container(
             color: t.surface,
-            padding: const EdgeInsets.symmetric(horizontal: Tokens.s4, vertical: Tokens.s2),
+            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4, vertical: TickityThemeTokens.s2),
             child: Row(
               children: [
                 Expanded(child: TText('$name · ${issues.length}', kind: TextKind.small)),
@@ -90,12 +90,12 @@ class EmbeddedIssueList extends StatelessWidget {
           ),
           if (issues.isEmpty)
             const Padding(
-              padding: EdgeInsets.all(Tokens.s4),
+              padding: EdgeInsets.all(TickityThemeTokens.s4),
               child: TText('No issues', kind: TextKind.dim),
             ),
           for (final i in issues)
             SizedBox(
-              height: Tokens.rowHeight,
+              height: TickityThemeTokens.rowHeight,
               child: IssueRowView(
                 ws: ws,
                 issue: i,
