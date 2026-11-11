@@ -35,10 +35,14 @@ class IssueQuery {
     this.claimed = false,
     this.waitingOn,
     this.board = false,
+    this.hideClosed = false,
   });
 
   /// Show columns by status instead of a list (PRD UX-3).
   final bool board;
+
+  /// Leave out Done and Canceled issues (lists start this way; the board always shows them).
+  final bool hideClosed;
 
   /// Only this project.
   final String? project;
@@ -77,6 +81,7 @@ class IssueQuery {
     String? waitingOn,
     bool clearWaiting = false,
     bool? board,
+    bool? hideClosed,
   }) => IssueQuery(
     project: project,
     milestone: milestone,
@@ -88,8 +93,22 @@ class IssueQuery {
     claimed: claimed ?? this.claimed,
     waitingOn: clearWaiting ? null : (waitingOn ?? this.waitingOn),
     board: board ?? this.board,
+    hideClosed: hideClosed ?? this.hideClosed,
   );
 }
+
+/// The statuses a list hides until asked (closed work).
+const closedStatuses = {'Done', 'Canceled'};
+
+/// What [GroupBy] reads as in the Group menu.
+String groupLabel(GroupBy g) => switch (g) {
+  GroupBy.status => 'Status',
+  GroupBy.milestone => 'Milestone',
+  GroupBy.priority => 'Priority',
+  GroupBy.label => 'Label',
+  GroupBy.parent => 'Parent epic',
+  GroupBy.none => 'None',
+};
 
 /// A row of a list: a group header or an issue.
 sealed class ListRow {
@@ -140,7 +159,8 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           (!q.ready || isReady(ws, i, now)) &&
           (!q.blocked || isBlocked(ws, i)) &&
           (!q.claimed || isClaimLive(ws, i, now)) &&
-          (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)))
+          (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)) &&
+          (!q.hideClosed || !closedStatuses.contains(i.status)))
         i,
   ];
   if (q.groupBy == GroupBy.none) return [for (final i in issues) IssueRow(i)];
@@ -206,7 +226,7 @@ class BoardColumn {
 /// Board columns for [q] (PRD UX-3): one per team status in workflow order, then any unknown statuses (TDP §5).
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
-    for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none), now))
+    for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false), now))
       if (r is IssueRow) r.issue,
   ];
   final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : q.triageTeam;

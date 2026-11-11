@@ -41,7 +41,15 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     status: (j['status'] as String?) ?? 'Planning',
     targetDate: j['targetDate'] as String?,
   ),
-  'CreateDocument' => CreateDocument(j['folder']! as String, j['title']! as String, body: j['body'] as String?),
+  'CreateDocument' => CreateDocument(
+    j['folder']! as String,
+    j['title']! as String,
+    body: j['body'] as String?,
+    template: j['template'] as String?,
+  ),
+  'CreateTemplate' => CreateTemplate(j['team']! as String, j['kind']! as String, name: j['name'] as String?),
+  'DeleteTemplate' => DeleteTemplate(j['path']! as String),
+  'RenameTemplate' => RenameTemplate(j['path']! as String, j['name']! as String),
   'WriteBody' => WriteBody(j['path']! as String, j['body']! as String, baseHash: j['baseHash'] as String?),
   'SetProjectProperty' => SetProjectProperty(j['project']! as String, j['key']! as String, j['value']),
   'SetMilestoneProperty' => SetMilestoneProperty(

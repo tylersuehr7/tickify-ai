@@ -57,7 +57,7 @@ class _RootState extends State<_Root> {
                 AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
               };
           final base = brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
-          final theme = base.withAccent(_settings.accent.on(brightness));
+          final theme = base.withBackground(_settings.background.tint).withAccent(_settings.accent.on(brightness));
           return AppSettingsScope(
             settings: _settings,
             child: TickifyTheme(

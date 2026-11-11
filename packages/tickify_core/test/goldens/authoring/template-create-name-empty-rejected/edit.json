@@ -1,0 +1,10 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateTemplate",
+    "team": "ORB",
+    "kind": "document",
+    "name": " "
+  },
+  "expect": "name-empty"
+}

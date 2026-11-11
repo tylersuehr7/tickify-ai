@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../application/settings.dart';
@@ -8,6 +9,7 @@ import '../application/version.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'page_header.dart' show DocGlyph;
 import 'picker.dart';
 import 'shell_scope.dart';
 import 'status_edit.dart';
@@ -78,6 +80,12 @@ class _SettingsPageState extends State<SettingsPage> {
                             label: 'Accent',
                             child: _Swatches(settings: settings),
                           ),
+                          const SizedBox(height: TickityThemeTokens.s5),
+                          _Field(
+                            label: 'Background',
+                            hint: 'The window, canvas and panels are tinted from it, in light and dark.',
+                            child: _Backgrounds(settings: settings),
+                          ),
                         ],
                       ),
                     ],
@@ -108,6 +116,19 @@ class _SettingsPageState extends State<SettingsPage> {
                             label: 'Labels',
                             hint: 'Renaming or removing a label changes every issue that has it.',
                             child: _Labels(controller: widget.controller, team: team, writable: ws.info.writable),
+                          ),
+                          const SizedBox(height: TickityThemeTokens.s5),
+                          _Field(
+                            label: 'Templates',
+                            hint:
+                                'Markdown files in the team\'s Templates folder. {{title}}, {{date}} and {{team}} (and {{id}} '
+                                'for projects) are filled in; the first heading becomes the title.',
+                            child: _Templates(
+                              controller: widget.controller,
+                              nav: widget.nav,
+                              team: team,
+                              writable: ws.info.writable,
+                            ),
                           ),
                         ],
                       ),
@@ -222,7 +243,7 @@ class _ThemeTiles extends StatelessWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg - 3),
-                      child: CustomPaint(painter: _WindowPainter(mode, t.accent)),
+                      child: CustomPaint(painter: _WindowPainter(mode, t.accent, settings.background.tint)),
                     ),
                   ),
                   const SizedBox(height: TickityThemeTokens.s2),
@@ -246,9 +267,10 @@ class _ThemeTiles extends StatelessWidget {
 
 /// A miniature of the app: the frame, a few sidebar lines, the canvas. System is half light, half dark.
 class _WindowPainter extends CustomPainter {
-  _WindowPainter(this.mode, this.accent);
+  _WindowPainter(this.mode, this.accent, this.tint);
   final AppearanceMode mode;
   final Color accent;
+  final Color? tint;
 
   void _window(Canvas canvas, Size size, TickityThemeTokens k) {
     final w = size.width, h = size.height;
@@ -283,11 +305,11 @@ class _WindowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     switch (mode) {
       case AppearanceMode.light:
-        _window(canvas, size, TickityThemeTokens.light);
+        _window(canvas, size, TickityThemeTokens.light.withBackground(tint));
       case AppearanceMode.dark:
-        _window(canvas, size, TickityThemeTokens.dark);
+        _window(canvas, size, TickityThemeTokens.dark.withBackground(tint));
       case AppearanceMode.system:
-        _window(canvas, size, TickityThemeTokens.light);
+        _window(canvas, size, TickityThemeTokens.light.withBackground(tint));
         canvas.save();
         canvas.clipPath(
           Path()
@@ -297,13 +319,13 @@ class _WindowPainter extends CustomPainter {
             ..lineTo(size.width * .38, size.height)
             ..close(),
         );
-        _window(canvas, size, TickityThemeTokens.dark);
+        _window(canvas, size, TickityThemeTokens.dark.withBackground(tint));
         canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_WindowPainter old) => old.mode != mode || old.accent != accent;
+  bool shouldRepaint(_WindowPainter old) => old.mode != mode || old.accent != accent || old.tint != tint;
 }
 
 /// The accent presets as round swatches; the chosen one is ringed and named.
@@ -347,6 +369,66 @@ class _Swatches extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The background presets: each swatch is the window colour it gives, with its canvas inside.
+class _Backgrounds extends StatelessWidget {
+  const _Backgrounds({required this.settings});
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final base = t.brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
+    return Row(
+      children: [
+        for (final b in backgroundPresets) ...[
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: ValueKey('background-${b.id}'),
+              onTap: () => settings.background = b,
+              child: AnimatedContainer(
+                duration: TickityThemeTokens.quick,
+                width: 34,
+                height: 34,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: settings.background.id == b.id ? t.accent : t.border, width: 2),
+                ),
+                child: ClipOval(child: CustomPaint(painter: _BackgroundSwatch(base.withBackground(b.tint)))),
+              ),
+            ),
+          ),
+          const SizedBox(width: TickityThemeTokens.s2),
+        ],
+        const SizedBox(width: TickityThemeTokens.s3),
+        Text(settings.background.name, style: t.dim),
+      ],
+    );
+  }
+}
+
+/// A swatch: the frame colour, with a corner of canvas.
+class _BackgroundSwatch extends CustomPainter {
+  _BackgroundSwatch(this.k);
+  final TickityThemeTokens k;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = k.chrome);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * .42, size.height * .42, size.width, size.height),
+        const Radius.circular(5),
+      ),
+      Paint()..color = k.bg,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BackgroundSwatch old) => old.k != k;
 }
 
 /// Where a new status goes: before Done (and Canceled), so it is part of the open workflow.
@@ -573,6 +655,145 @@ class _AddRowState extends State<_AddRow> {
         border: Border(top: BorderSide(color: t.border)),
       ),
       child: field,
+    );
+  }
+}
+
+class _Templates extends StatelessWidget {
+  const _Templates({required this.controller, required this.nav, required this.team, required this.writable});
+  final WorkspaceController controller;
+  final Nav nav;
+  final Team team;
+  final bool writable;
+
+  /// Applies [edit], then opens the template at [path] to write in.
+  Future<void> _makeAndOpen(Edit edit, String path) async {
+    if (await controller.apply(edit) is Applied) nav.go(DocTarget(path));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final ws = controller.workspace!;
+    final commands = ShellCommands.of(context);
+    final projectPath = projectTemplatePath(team);
+    final custom = ws.notes.containsKey(projectPath);
+    final docs = documentTemplates(ws, team.key);
+    Widget row({required Key key, required String title, required String detail, required List<Widget> actions}) =>
+        _HoverRow(
+          key: key,
+          child: Row(
+            children: [
+              DocGlyph(color: t.textFaint),
+              const SizedBox(width: TickityThemeTokens.s4),
+              Flexible(child: TText(title)),
+              const SizedBox(width: TickityThemeTokens.s3),
+              Text(detail, style: t.small.copyWith(color: t.textFaint)),
+              const Spacer(),
+              ...actions,
+            ],
+          ),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: t.bg,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(TickityThemeTokens.radius + 2),
+      ),
+      child: Column(
+        children: [
+          row(
+            key: const ValueKey('template-project'),
+            title: 'Project overview',
+            detail: custom ? 'Customized · Templates/Project.md' : 'The built-in requirements outline',
+            actions: [
+              if (writable)
+                _IconText(
+                  custom ? 'Edit' : 'Customize',
+                  key: const ValueKey('template-project-edit'),
+                  onTap: custom
+                      ? () => nav.go(DocTarget(projectPath))
+                      : () => _makeAndOpen(CreateTemplate(team.key, 'project'), projectPath),
+                ),
+              if (writable && custom)
+                _IconText(
+                  'Reset',
+                  key: const ValueKey('template-project-reset'),
+                  danger: true,
+                  onTap: () => controller.apply(DeleteTemplate(projectPath)),
+                ),
+            ],
+          ),
+          for (final n in docs)
+            row(
+              key: ValueKey('template-${n.path}'),
+              title: p.basenameWithoutExtension(n.path),
+              detail: 'Document',
+              actions: [
+                _IconText('Edit', key: ValueKey('template-edit-${n.path}'), onTap: () => nav.go(DocTarget(n.path))),
+                if (writable) ...[
+                  _IconText(
+                    'Rename',
+                    key: ValueKey('template-rename-${n.path}'),
+                    onTap: () => commands?.pick(
+                      nameSpec(
+                        title: 'Rename template',
+                        current: p.basenameWithoutExtension(n.path),
+                        apply: (name) => controller.apply(RenameTemplate(n.path, name)),
+                      ),
+                    ),
+                  ),
+                  _IconText(
+                    'Delete',
+                    key: ValueKey('template-delete-${n.path}'),
+                    danger: true,
+                    onTap: () => controller.apply(DeleteTemplate(n.path)),
+                  ),
+                ],
+              ],
+            ),
+          if (writable)
+            _AddRow(
+              key: const ValueKey('add-template'),
+              placeholder: 'New document template, e.g. Design review',
+              onAdd: (name) => _makeAndOpen(
+                CreateTemplate(team.key, 'document', name: name),
+                '${team.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A 40px row with a hover tint and a hairline under it.
+class _HoverRow extends StatefulWidget {
+  const _HoverRow({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<_HoverRow> createState() => _HoverRowState();
+}
+
+class _HoverRowState extends State<_HoverRow> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
+        decoration: BoxDecoration(
+          color: _hover ? t.hover : const Color(0x00000000),
+          border: Border(bottom: BorderSide(color: t.border)),
+        ),
+        child: widget.child,
+      ),
     );
   }
 }

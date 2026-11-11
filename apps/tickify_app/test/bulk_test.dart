@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/state/controller.dart';
 import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/views/issue_query.dart';
 import 'package:tickify_app/views/main_views.dart';
 import 'package:tickify_app/views/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
@@ -82,7 +83,11 @@ void main() {
     await shiftTap(tester, find.byKey(const ValueKey('row-ORB-001')));
     expect(rec.selection, {'ORB-005', 'ORB-006', 'ORB-007', 'ORB-001'});
     await keys(tester, [LogicalKeyboardKey.keyA], hold: LogicalKeyboardKey.metaLeft);
-    expect(rec.selection, hasLength(9));
+    // Every issue the list shows (it leaves out Done and Canceled until asked).
+    final shown = rec.workspace!.issues.values.where(
+      (i) => i.projectId == 'P-ORB-001' && i.milestone == 'M0' && !closedStatuses.contains(i.status),
+    );
+    expect(rec.selection, hasLength(shown.length));
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/bulk_dark.png'));
     await keys(tester, [LogicalKeyboardKey.escape]);
     // The board: X on the cursor, Shift+click on a card.

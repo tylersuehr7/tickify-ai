@@ -38,6 +38,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   final out = <SidebarEntry>[
     SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
     SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
+    const SidebarEntry('Settings', SettingsTarget(), depth: 1),
   ];
   for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
     out.add(SidebarEntry(t.name, null, header: true, team: t.key));
@@ -85,7 +86,6 @@ class Sidebar extends StatelessWidget {
     this.onNew,
     this.onNewTeam,
     this.onShortcuts,
-    this.onSettings,
   });
 
   /// The rows.
@@ -120,9 +120,6 @@ class Sidebar extends StatelessWidget {
 
   /// Opens the shortcuts sheet.
   final VoidCallback? onShortcuts;
-
-  /// Opens Settings.
-  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +186,6 @@ class Sidebar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: TickityThemeTokens.s2),
-                _GearButton(key: const ValueKey('sidebar-settings'), onTap: onSettings),
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
@@ -203,48 +199,6 @@ class Sidebar extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// The cog that opens Settings.
-class _GearButton extends StatefulWidget {
-  const _GearButton({super.key, required this.onTap});
-  final VoidCallback? onTap;
-
-  @override
-  State<_GearButton> createState() => _GearButtonState();
-}
-
-class _GearButtonState extends State<_GearButton> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: TickityThemeTokens.quick,
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: _hover ? t.hover : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
-          ),
-          child: Center(
-            child: SizedBox.square(
-              dimension: 15,
-              child: CustomPaint(painter: _GearPainter(_hover ? t.textDim : t.textFaint)),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -575,6 +529,8 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
+      case SettingsTarget():
+        _GearPainter(color).paint(canvas, size);
       case ProblemsTarget():
         canvas.drawPath(
           Path()
@@ -610,6 +566,7 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
     case DocTarget(:final path):
       final team = teamOfPath(path);
       if (team == null) return at;
+      if (path.startsWith('${ws.team(team)!.folder}/Templates/')) return const SettingsTarget(); // editing a template
       return path.startsWith('${ws.team(team)!.folder}/Resources/')
           ? TeamResourcesTarget(team)
           : TeamProjectsTarget(team);

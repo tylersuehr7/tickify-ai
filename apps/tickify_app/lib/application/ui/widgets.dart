@@ -840,7 +840,7 @@ class _TFilterChipState extends State<TFilterChip> {
   }
 }
 
-/// A segmented control: one pill with the selected option raised.
+/// A segmented control: one pill with the selected option raised and tinted with the accent.
 class TSegmented extends StatelessWidget {
   /// Creates the control.
   const TSegmented({super.key, required this.options, required this.selected, required this.onSelect});
@@ -876,14 +876,17 @@ class TSegmented extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: k == selected ? t.raised : const Color(0x00000000),
+                    color: k == selected
+                        ? Color.alphaBlend(t.accent.withValues(alpha: .16), t.raised)
+                        : const Color(0x00000000),
+                    border: Border.all(color: k == selected ? t.accent.withValues(alpha: .4) : const Color(0x00000000)),
                     borderRadius: BorderRadius.circular(TickityThemeTokens.radius - 2),
                     boxShadow: k == selected ? const [BoxShadow(color: Color(0x22000000), blurRadius: 3)] : null,
                   ),
                   child: Text(
                     o,
                     style: t.small.copyWith(
-                      color: k == selected ? t.text : t.textDim,
+                      color: k == selected ? t.accent : t.textDim,
                       fontWeight: FontWeight.w500,
                       fontSize: 12,
                     ),
@@ -958,6 +961,177 @@ class TProgress extends StatelessWidget {
         widthFactor: value.clamp(0, 1).toDouble(),
         child: DecoratedBox(
           decoration: BoxDecoration(color: t.success, borderRadius: BorderRadius.circular(2)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A pill that opens a menu below it: the options, the current one checked. A click outside or Esc closes it.
+class TDropdown<T> extends StatefulWidget {
+  /// Creates the dropdown.
+  const TDropdown({super.key, required this.label, required this.options, required this.value, required this.onSelect});
+
+  /// What it chooses ("Group").
+  final String label;
+
+  /// The options and their names.
+  final List<(T, String)> options;
+
+  /// The current option.
+  final T value;
+
+  /// An option was chosen.
+  final ValueChanged<T> onSelect;
+
+  @override
+  State<TDropdown<T>> createState() => _TDropdownState<T>();
+}
+
+class _TDropdownState<T> extends State<TDropdown<T>> {
+  final _menu = OverlayPortalController();
+  final _link = LayerLink();
+  final _focus = FocusNode(debugLabel: 'dropdown');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    if (_menu.isShowing) {
+      _menu.hide();
+    } else {
+      _menu.show();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+    setState(() {});
+  }
+
+  void _close() {
+    _menu.hide();
+    _focus.unfocus();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final current = widget.options.where((o) => o.$1 == widget.value).firstOrNull?.$2 ?? '${widget.value}';
+    return CompositedTransformTarget(
+      link: _link,
+      child: OverlayPortal(
+        controller: _menu,
+        overlayChildBuilder: (context) => Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _close),
+            ),
+            CompositedTransformFollower(
+              link: _link,
+              targetAnchor: Alignment.bottomLeft,
+              offset: const Offset(0, 6),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Focus(
+                  focusNode: _focus,
+                  onKeyEvent: (node, e) {
+                    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+                      _close();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: Container(
+                    key: ValueKey('menu-${widget.label}'),
+                    width: 200,
+                    padding: const EdgeInsets.all(TickityThemeTokens.s2),
+                    decoration: BoxDecoration(
+                      color: t.surface,
+                      border: Border.all(color: t.border),
+                      borderRadius: BorderRadius.circular(TickityThemeTokens.radiusLg),
+                      boxShadow: TickityThemeTokens.popoverShadow,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            TickityThemeTokens.s3,
+                            TickityThemeTokens.s2,
+                            TickityThemeTokens.s3,
+                            TickityThemeTokens.s2,
+                          ),
+                          child: Text(widget.label, style: t.small.copyWith(color: t.textFaint)),
+                        ),
+                        for (final (value, name) in widget.options)
+                          _MenuItem(
+                            key: ValueKey('option-$name'),
+                            label: name,
+                            checked: value == widget.value,
+                            onTap: () {
+                              _close();
+                              widget.onSelect(value);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        child: TFilterChip(label: '${widget.label}: $current', active: false, trailing: '⌄', onTap: _toggle),
+      ),
+    );
+  }
+}
+
+class _MenuItem extends StatefulWidget {
+  const _MenuItem({super.key, required this.label, required this.checked, required this.onTap});
+  final String label;
+  final bool checked;
+  final VoidCallback onTap;
+
+  @override
+  State<_MenuItem> createState() => _MenuItemState();
+}
+
+class _MenuItemState extends State<_MenuItem> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: _hover ? t.hover : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: TText(widget.label, color: widget.checked ? t.text : t.textDim)),
+              if (widget.checked)
+                Text(
+                  '✓',
+                  style: t.body.copyWith(color: t.accent, fontWeight: FontWeight.w600),
+                ),
+            ],
+          ),
         ),
       ),
     );

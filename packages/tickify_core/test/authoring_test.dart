@@ -312,4 +312,83 @@ void main() {
       expect(after[path], '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-11-12\n---\n\n# D\n\nMore.\n');
     });
   });
+
+  group('templates', () {
+    Map<String, String> apply(Map<String, String> files, Edit e) {
+      final r = plan(buildWorkspace(files), e, const Human('Tyler'), clock);
+      expect(r, isA<Planned>(), reason: r is Rejected ? '${r.problem}' : null);
+      return applyInMemory(files, (r as Planned).plan.changes);
+    }
+
+    const tpl = 'Orbit/Templates/Documents/Design review.md';
+
+    test(
+      'a document template lives in the team\'s Templates/Documents, is a template (not a document), and is listed',
+      () {
+        final after = apply(files, const CreateTemplate('ORB', 'document', name: 'Design review'));
+        final ws = buildWorkspace(after);
+        expect(ws.notes[tpl]?.kind, NoteKind.template);
+        expect(documentTemplates(ws, 'ORB').map((n) => n.path), [tpl]);
+        expect(documentTemplates(ws, 'HAR'), isEmpty);
+      },
+    );
+
+    test('a document made from a template gets its body, with placeholders filled and the title as its heading', () {
+      var current = {
+        ...files,
+        tpl: '---\ntags: [template]\n---\n\n# {{title}}\n\nWritten {{date}} for {{team}}.\n\n## Decision\n',
+      };
+      current = apply(current, const CreateDocument('Orbit/Resources', 'Cache layer', template: tpl));
+      expect(
+        current['Orbit/Resources/Cache layer.md'],
+        '---\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Cache layer\n\nWritten 2026-11-12 for Orbit.\n\n## Decision\n',
+      );
+    });
+
+    test('a template without a heading gets the title on top', () {
+      final current = apply({
+        ...files,
+        tpl: 'Just notes.\n',
+      }, const CreateDocument('Orbit/Resources', 'Raw', template: tpl));
+      expect(current['Orbit/Resources/Raw.md'], endsWith('---\n\n# Raw\n\nJust notes.\n'));
+    });
+
+    test('a template that is not a template of the folder\'s team is refused', () {
+      final r = plan(
+        buildWorkspace(files),
+        const CreateDocument('Orbit/Resources', 'X', template: 'Orbit/Resources/Vision.md'),
+        const Human('Tyler'),
+        clock,
+      );
+      expect(r, isA<Rejected>().having((r) => r.problem.code, 'code', 'not-template'));
+    });
+
+    test('a team\'s project template shapes each new project\'s README; without one the built-in is used', () {
+      final builtIn = apply(files, const CreateProject('ORB', 'Plain'));
+      expect(builtIn['Orbit/Projects/P-ORB-003 Plain/README.md'], contains('## Success metrics'));
+      var current = apply(files, const CreateTemplate('ORB', 'project'));
+      expect(current['Orbit/Templates/Project.md'], contains('## Success metrics')); // starts as the built-in
+      current = {...current, 'Orbit/Templates/Project.md': '# {{id}} {{title}}\n\n## Bet\n\n## Appetite\n'};
+      current = apply(current, const CreateProject('ORB', 'Search'));
+      final readme = current['Orbit/Projects/P-ORB-003 Search/README.md']!;
+      expect(readme, endsWith('---\n\n# P-ORB-003 Search\n\n## Bet\n\n## Appetite\n'));
+      expect(readme, isNot(contains('Success metrics')));
+      expect(problemKeys(current).where((p) => p.contains('P-ORB-003')), isEmpty);
+    });
+
+    test('a template can be edited (WriteBody), renamed and deleted; each undoes exactly', () {
+      var current = apply(files, const CreateTemplate('ORB', 'document', name: 'Design review'));
+      current = apply(current, const WriteBody(tpl, '\n# {{title}}\n\n## Options\n'));
+      expect(current[tpl], endsWith('## Options\n'));
+      final ws = buildWorkspace(current);
+      final renamed = (plan(ws, const RenameTemplate(tpl, 'RFC'), const Human('Tyler'), clock) as Planned).plan;
+      final afterRename = applyInMemory(current, renamed.changes);
+      expect(afterRename.keys, contains('Orbit/Templates/Documents/RFC.md'));
+      expect(afterRename.keys, isNot(contains(tpl)));
+      final deleted = (plan(ws, const DeleteTemplate(tpl), const Human('Tyler'), clock) as Planned).plan;
+      final afterDelete = applyInMemory(current, deleted.changes);
+      expect(afterDelete.keys, isNot(contains(tpl)));
+      expect(applyInMemory(afterDelete, deleted.inverse.changes), current);
+    });
+  });
 }

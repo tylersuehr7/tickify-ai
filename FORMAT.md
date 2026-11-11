@@ -23,6 +23,8 @@ Team READMEs carry the same `format`; a mismatch is a problem.
 README.md                                  type: workspace (F-1)
 <Team>/README.md                           type: team (F-5)
 <Team>/Resources/**                        team documents (F-6)
+<Team>/Templates/Project.md                the overview a new project's README starts with (F-9)
+<Team>/Templates/Documents/<Name>.md       document templates (F-9)
 <Team>/Triage/<KEY>-### <Title>.md         issues without a project (F-10)
 <Team>/Projects/P-<KEY>-### <Name>/        a project (F-7)
   README.md                                type: project
@@ -84,6 +86,9 @@ from the template's value (a list → list, an integer → number, a quoted or p
 An optional `schema:` map in the template's frontmatter overrides a type (`schema: {estimate: number}`); the
 `schema` key itself is not a property. The template's body (sections after the frontmatter) is the starting body
 of a new issue, except its criteria: those are examples, and a new issue starts with none.
+A team's `Templates/Project.md` is the body of each new project's README, and each
+`Templates/Documents/<Name>.md` is a starting point for a new document; in both, `{{title}}`, `{{date}}`, `{{team}}`
+(and `{{id}}` for projects) are filled in and the first heading becomes the note's title.
 
 **F-10 Triage.** Issues in `<Team>/Triage/` follow every issue rule except: no `milestone`, no `parent`. A team's
 statuses may include `Triage` (a new team's list starts with it): an issue created in `Triage/` then starts with

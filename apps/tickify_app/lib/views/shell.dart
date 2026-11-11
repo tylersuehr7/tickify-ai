@@ -579,7 +579,6 @@ class _ShellState extends State<Shell> {
           onNew: (anchor, {team}) => team == null ? null : _openMenu(anchor, team),
           onNewTeam: () => _startNew(NewKind.team),
           onShortcuts: () => setState(() => _shortcuts = true),
-          onSettings: () => widget.nav.go(const SettingsTarget()),
         ),
         Expanded(
           child: Padding(

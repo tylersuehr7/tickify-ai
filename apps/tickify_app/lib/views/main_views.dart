@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
 import 'doc_page.dart';
@@ -12,6 +13,7 @@ import 'project_page.dart';
 import 'projects_page.dart';
 import 'resources_view.dart';
 import 'settings_page.dart';
+import 'shell_scope.dart';
 import 'triage_quick_add.dart';
 
 /// The main area for each target. The workspace home is passed in; issue and milestone pages come later.
@@ -31,8 +33,19 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         controller: c,
         nav: nav,
         viewKey: 'triage:$team',
-        title: '${c.workspace?.team(team)?.name ?? team} · Triage',
-        query: IssueQuery(triageTeam: team, groupBy: GroupBy.priority),
+        title: 'Triage',
+        subtitle: (n) => '${c.workspace?.team(team)?.name ?? team} · $n ${n == 1 ? 'issue' : 'issues'}',
+        actions: [
+          Builder(
+            builder: (context) => TButton(
+              'New issue',
+              kind: ButtonKind.primary,
+              shortcut: 'C',
+              onPressed: (c.workspace?.info.writable ?? false) ? ShellCommands.of(context)?.newIssue : null,
+            ),
+          ),
+        ],
+        query: IssueQuery(triageTeam: team, groupBy: GroupBy.none),
         header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
         showCreated: true,
       ),

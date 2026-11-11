@@ -92,6 +92,34 @@ final class TickityThemeTokens {
           info: info,
         );
 
+  /// These tokens with the frame, canvas and surfaces made from [tint]'s hue and saturation, at the same lightness
+  /// steps as the theme's own (so text, borders and the accent keep their contrast); null keeps them.
+  TickityThemeTokens withBackground(Color? tint) {
+    if (tint == null) return this;
+    final hsl = HSLColor.fromColor(tint);
+    Color tone(double sat, double light) =>
+        HSLColor.fromAHSL(1, hsl.hue, (hsl.saturation * sat).clamp(0, 1), light).toColor();
+    final dark = brightness == Brightness.dark;
+    return TickityThemeTokens(
+      brightness: brightness,
+      chrome: dark ? tone(.32, .055) : tone(.34, .905),
+      bg: dark ? tone(.14, .105) : const Color(0xFFFFFFFF),
+      surface: dark ? tone(.14, .135) : const Color(0xFFFFFFFF),
+      raised: dark ? tone(.14, .135) : tone(.28, .972),
+      hover: hover,
+      selected: selected,
+      border: border,
+      text: text,
+      textDim: textDim,
+      textFaint: textFaint,
+      accent: accent,
+      danger: danger,
+      warning: warning,
+      success: success,
+      info: info,
+    );
+  }
+
   /// Spacing scale.
   static const double s1 = 2, s2 = 4, s3 = 8, s4 = 12, s5 = 16, s6 = 24;
 

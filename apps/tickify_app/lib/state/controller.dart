@@ -417,6 +417,10 @@ String describeEdit(Edit edit) => switch (edit) {
   RenameMilestone(:final milestone, :final name) => '$milestone renamed to $name',
   SetTeamList(:final team, :final key) => 'Updated the ${key == 'statuses' ? 'statuses' : 'labels'} of $team',
   InitWorkspace() => 'This folder is now a TickifyAI workspace',
+  CreateTemplate(:final kind, :final name) =>
+    kind == 'project' ? 'Project template customized' : 'Created template $name',
+  DeleteTemplate(:final path) => 'Removed template ${path.split('/').last.replaceAll('.md', '')}',
+  RenameTemplate(:final name) => 'Template renamed to $name',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

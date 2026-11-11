@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../application/ui/theme.dart';
@@ -561,11 +562,17 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
   final _title = TextEditingController();
   final _focus = FocusNode(debugLabel: 'doc-title');
   late String _folder;
-  String? _error;
+  String? _error, _template;
   PickerSpec? _picker;
   var _busy = false;
 
   Workspace get _ws => widget.controller.workspace!;
+
+  /// The document templates of the team the chosen folder belongs to.
+  List<Note> get _templates {
+    final team = _ws.teams.values.where((t) => _folder.startsWith('${t.folder}/')).firstOrNull;
+    return team == null ? const [] : documentTemplates(_ws, team.key);
+  }
 
   /// Every place a document can go: (folder, label).
   List<(String, String)> get _places => [
@@ -602,7 +609,7 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
     if (title.isEmpty) return setState(() => _error = 'A document needs a title');
     if (_busy) return;
     setState(() => _busy = true);
-    final r = await widget.controller.apply(CreateDocument(_folder, title));
+    final r = await widget.controller.apply(CreateDocument(_folder, title, template: _template));
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {
@@ -648,7 +655,30 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
                 () => _picker = PickerSpec(
                   title: 'Location',
                   items: () => [for (final (f, l) in _places) PickerItem(f, l, checked: f == _folder)],
-                  choose: (it) => setState(() => _folder = it.id),
+                  choose: (it) => setState(() {
+                    _folder = it.id;
+                    if (!_templates.any((n) => n.path == _template)) _template = null; // another team's
+                  }),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: TickityThemeTokens.s2),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PickerChip(
+              key: const ValueKey('doc-template'),
+              label: _template == null ? 'Blank document' : 'Template: ${p.basenameWithoutExtension(_template!)}',
+              enabled: _templates.isNotEmpty,
+              onTap: () => setState(
+                () => _picker = PickerSpec(
+                  title: 'Start from',
+                  items: () => [
+                    PickerItem('', 'Blank document', checked: _template == null),
+                    for (final n in _templates)
+                      PickerItem(n.path, p.basenameWithoutExtension(n.path), checked: _template == n.path),
+                  ],
+                  choose: (it) => setState(() => _template = it.id.isEmpty ? null : it.id),
                 ),
               ),
             ),

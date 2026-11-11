@@ -1,0 +1,372 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/application/settings.dart';
+import 'package:tickify_app/application/ui/theme.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/views/home.dart';
+import 'package:tickify_app/views/issue_query.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+/// Settings in the sidebar, backgrounds, templates, Triage's header, columns and grouping, closed issues, and the
+/// project header.
+void main() {
+  final temps = <String>[];
+  tearDown(() {
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+
+  Future<({WorkspaceController c, Nav nav, String ws, AppSettings settings})> boot(
+    WidgetTester tester, {
+    AppSettings? settings,
+    Brightness? brightness = Brightness.dark,
+    Size size = const Size(1600, 1100),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = copyFixture();
+    final support = Directory.systemTemp.createTempSync('tks_support_').path;
+    temps
+      ..add(ws)
+      ..add(support);
+    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    await tester.runAsync(() async {
+      await c.open(ws);
+      await c.problemsReady;
+    });
+    final nav = Nav();
+    final s = settings ?? AppSettings();
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: brightness,
+        settings: s,
+        home: Shell(
+          controller: c,
+          nav: nav,
+          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (c: c, nav: nav, ws: ws, settings: s);
+  }
+
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 240 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      // Advance the fake clock too: a write that waits on the workspace lock does so with a timer in the test zone.
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue, reason: 'it happened');
+  }
+
+  Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
+  TickityThemeTokens tokens(WidgetTester tester) =>
+      TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
+
+  group('settings', () {
+    testWidgets('Settings is a row under Problems; the footer has no gear', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      expect(find.byKey(const ValueKey('sidebar-settings')), findsNothing);
+      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-1')));
+      final row = tester.getRect(find.byKey(const ValueKey('sidebar-2')));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('sidebar-2')), matching: find.text('Settings')),
+        findsOneWidget,
+      );
+      expect(row.top, greaterThan(problems.top));
+      await tester.tap(find.byKey(const ValueKey('sidebar-2')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const SettingsTarget());
+      expect(find.byKey(const ValueKey('settings')), findsOneWidget);
+    });
+
+    testWidgets('a background re-tints the frame, canvas and panels in dark and light, and is saved', (tester) async {
+      final file = '${Directory.systemTemp.createTempSync('tks_bg_').path}/appearance.json';
+      temps.add(File(file).parent.path);
+      final s = AppSettings(file: file)..mode = AppearanceMode.dark;
+      final (:c, :nav, :ws, :settings) = await boot(tester, settings: s, brightness: null);
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      final before = tokens(tester);
+      expect(before.chrome, TickityThemeTokens.dark.chrome); // Lavender: the theme's own
+      await tester.tap(find.byKey(const ValueKey('background-forest')));
+      await tester.pumpAndSettle();
+      final dark = tokens(tester);
+      expect(dark.chrome, isNot(before.chrome));
+      expect(HSLColor.fromColor(dark.chrome).hue, closeTo(HSLColor.fromColor(const Color(0xFF3A8B66)).hue, 6));
+      // The steps stay: the frame darker than the canvas, the canvas darker than panels; text untouched.
+      final l = [dark.chrome, dark.bg, dark.surface].map((c) => HSLColor.fromColor(c).lightness).toList();
+      expect(l[0] < l[1] && l[1] < l[2], isTrue);
+      expect(dark.text, before.text);
+      settings.mode = AppearanceMode.light;
+      await tester.pumpAndSettle();
+      final light = tokens(tester);
+      expect(light.bg, const Color(0xFFFFFFFF));
+      expect(HSLColor.fromColor(light.chrome).lightness, greaterThan(.85));
+      expect(AppSettings(file: file).background.id, 'forest');
+    });
+  });
+
+  group('templates', () {
+    testWidgets('a document template is made in Settings, opens for writing, and starts new documents', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(
+        tester,
+        size: const Size(1600, 2800),
+      ); // tall: Settings' Templates are built
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('add-template'), 'Design review');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      const tpl = 'Orbit/Templates/Documents/Design review.md';
+      await until(tester, () => nav.current == const DocTarget(tpl));
+      expect(File('$ws/$tpl').existsSync(), isTrue);
+      expect(find.byKey(const ValueKey('template-hint')), findsOneWidget);
+
+      // Write the template the way a user would: replace its body.
+      await tester.runAsync(() => c.apply(const WriteBody(tpl, '\n# {{title}}\n\n## Options\n\n## Decision\n')));
+      nav.go(const TeamResourcesTarget('ORB'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New document'));
+      await tester.pumpAndSettle();
+      expect(find.text('Blank document'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('doc-template')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Design review')));
+      await tester.pumpAndSettle();
+      expect(find.text('Template: Design review'), findsOneWidget);
+      await tester.enterText(field('doc-title'), 'Cache layer');
+      await tester.tap(find.text('Create document'));
+      await until(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Cache layer.md'));
+      expect(
+        File('$ws/Orbit/Resources/Cache layer.md').readAsStringSync(),
+        endsWith('\n# Cache layer\n\n## Options\n\n## Decision\n'),
+      );
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a template is renamed and deleted from Settings', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(
+        tester,
+        size: const Size(1600, 2800),
+      ); // tall: Settings' Templates are built
+      await tester.runAsync(() => c.apply(const CreateTemplate('HAR', 'document', name: 'RFC')));
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      const tpl = 'Harbor/Templates/Documents/RFC.md';
+      expect(find.byKey(const ValueKey('template-$tpl')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('template-rename-$tpl')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        'Proposal',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      const renamed = 'Harbor/Templates/Documents/Proposal.md';
+      await until(tester, () => c.workspace!.notes.containsKey(renamed));
+      await tester.tap(find.byKey(const ValueKey('template-delete-$renamed')));
+      await until(tester, () => !c.workspace!.notes.containsKey(renamed));
+      expect(File('$ws/$renamed').existsSync(), isFalse);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets(
+      'a team\'s project overview template is customized in Settings and shapes new projects; Reset goes back',
+      (tester) async {
+        final (:c, :nav, :ws, :settings) = await boot(
+          tester,
+          size: const Size(1600, 2800),
+        ); // tall: Settings' Templates are built
+        nav.go(const SettingsTarget());
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+        await tester.pumpAndSettle();
+        expect(find.text('The built-in requirements outline'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('template-project-edit')));
+        const tpl = 'Orbit/Templates/Project.md';
+        await until(tester, () => nav.current == const DocTarget(tpl));
+        expect(File('$ws/$tpl').readAsStringSync(), contains('{{id}} {{title}}'));
+        await tester.runAsync(() => c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
+        await tester.runAsync(() => c.apply(const CreateProject('ORB', 'Search')));
+        expect(
+          File('$ws/Orbit/Projects/P-ORB-003 Search/README.md').readAsStringSync(),
+          endsWith('# P-ORB-003 Search\n\n## Bet\n'),
+        );
+
+        nav.go(const SettingsTarget());
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Customized · Templates/Project.md'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('template-project-reset')));
+        await until(tester, () => !c.workspace!.notes.containsKey(tpl));
+        await tester.pump(const Duration(seconds: 5));
+      },
+    );
+  });
+
+  group('triage', () {
+    testWidgets(
+      'the header is Triage over "<team> · N issues", like Projects and Resources; rows have column headings',
+      (tester) async {
+        final (:c, :nav, :ws, :settings) = await boot(tester);
+        nav.go(const TriageTarget('ORB'));
+        await tester.pumpAndSettle();
+        final n = c.workspace!.issues.values
+            .where((i) => i.teamKey == 'ORB' && i.inTriage && !closedStatuses.contains(i.status))
+            .length;
+        expect(find.text('Triage'), findsWidgets);
+        expect(find.text('Orbit · $n issues'), findsOneWidget);
+        expect(find.text('Orbit · Triage'), findsNothing);
+        final heads = find.byKey(const ValueKey('issue-columns'));
+        for (final h in ['ID', 'Title', 'Milestone', 'Criteria', 'Created']) {
+          expect(
+            find.descendant(of: heads, matching: find.text(h)),
+            findsOneWidget,
+            reason: h,
+          );
+        }
+      },
+    );
+
+    testWidgets('Triage is ungrouped at first; Group is a dropdown of every grouping', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(find.text('Group: None'), findsOneWidget);
+      await tester.tap(find.text('Group: None'));
+      await tester.pumpAndSettle();
+      final menu = find.byKey(const ValueKey('menu-Group'));
+      for (final g in GroupBy.values) {
+        expect(
+          find.descendant(of: menu, matching: find.text(groupLabel(g))),
+          findsOneWidget,
+          reason: '$g',
+        );
+      }
+      await tester.tap(find.byKey(const ValueKey('option-Priority')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
+      expect(find.text('Group: Priority'), findsOneWidget);
+      // Esc closes it without choosing.
+      await tester.tap(find.text('Group: Priority'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
+      expect(nav.current, const TriageTarget('ORB'));
+    });
+  });
+
+  group('closed issues', () {
+    testWidgets('a list hides Done and Canceled, says how many, and the label or the chip shows them', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      nav.openProject('P-ORB-001', tab: ProjectTab.issues);
+      await tester.pumpAndSettle();
+      final issues = c.workspace!.issues.values.where((i) => i.projectId == 'P-ORB-001');
+      final done = issues.where((i) => i.status == 'Done').toList();
+      expect(done, isNotEmpty);
+      for (final i in done) {
+        expect(find.byKey(ValueKey('row-${i.id}')), findsNothing, reason: i.id);
+      }
+      final canceled = issues.where((i) => i.status == 'Canceled').length;
+      final label = [if (done.isNotEmpty) '${done.length} Done', if (canceled > 0) '$canceled Canceled'].join(' · ');
+      final footer = find.byKey(const ValueKey('closed-footer'));
+      expect(find.descendant(of: footer, matching: find.textContaining('$label not shown')), findsOneWidget);
+
+      await tester.tap(footer);
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('row-${done.first.id}')), findsOneWidget);
+      expect(find.descendant(of: footer, matching: find.textContaining('shown · ')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('filter-Show closed'))); // the chip does the same
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('row-${done.first.id}')), findsNothing);
+    });
+
+    testWidgets('the board still shows every column, Done included', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      nav.openProject('P-ORB-001', tab: ProjectTab.issues);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('segment-Board')));
+      await tester.pumpAndSettle();
+      final done = c.workspace!.issues.values.firstWhere((i) => i.projectId == 'P-ORB-001' && i.status == 'Done');
+      expect(find.byKey(ValueKey('card-${done.id}')), findsOneWidget);
+      expect(find.byKey(const ValueKey('closed-footer')), findsNothing);
+    });
+  });
+
+  group('projects', () {
+    testWidgets('the selected status filter is in the accent', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      nav.go(const TeamProjectsTarget('ORB'));
+      await tester.pumpAndSettle();
+      final accent = tokens(tester).accent;
+      final all = tester.widget<Text>(
+        find.descendant(of: find.byKey(const ValueKey('segment-All')), matching: find.byType(Text)),
+      );
+      expect(all.style?.color, accent);
+      final active = tester.widget<Text>(
+        find.descendant(of: find.byKey(const ValueKey('segment-Active')), matching: find.byType(Text)),
+      );
+      expect(active.style?.color, isNot(accent));
+    });
+
+    testWidgets(
+      'the project header: the title over "<team> · <id>" at the left, status over target date at the right',
+      (tester) async {
+        final (:c, :nav, :ws, :settings) = await boot(tester);
+        nav.go(const ProjectTarget('P-ORB-001'));
+        await tester.pumpAndSettle();
+        final facts = tester.getRect(find.byKey(const ValueKey('project-facts')));
+        final status = tester.getRect(find.byKey(const ValueKey('project-status')));
+        final target = tester.getRect(find.byKey(const ValueKey('project-target')));
+        final title = tester.getRect(find.text('Engine'));
+        expect(facts.left, greaterThan(title.right));
+        expect(status.right, closeTo(target.right, 1)); // right-aligned, one above the other
+        final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
+        expect(canvas.right - facts.right, lessThan(40)); // at the page's right edge
+        expect(target.top, greaterThan(status.bottom - 1)); // under it
+        expect(find.text('Orbit · P-ORB-001'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('goldens: Triage, the Group menu, the project header, Settings with templates and a background', (
+    tester,
+  ) async {
+    final (:c, :nav, :ws, :settings) = await boot(tester);
+    Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+    nav.go(const TriageTarget('ORB'));
+    await tester.pumpAndSettle();
+    await golden('triage_header_dark');
+    await tester.tap(find.text('Group: None'));
+    await tester.pumpAndSettle();
+    await golden('group_menu_dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    nav.go(const ProjectTarget('P-ORB-001'));
+    await tester.pumpAndSettle();
+    await golden('project_header_dark');
+    await tester.runAsync(() => c.apply(const CreateTemplate('HAR', 'document', name: 'RFC')));
+    settings.background = backgroundPresets.firstWhere((b) => b.id == 'ocean');
+    nav.go(const SettingsTarget());
+    await tester.pumpAndSettle();
+    await golden('settings_templates_dark');
+  });
+}

@@ -53,7 +53,35 @@ const accentPresets = [
   AccentPreset('graphite', 'Graphite', Color(0xFFB4B8C4), Color(0xFF4A4F5C)),
 ];
 
-/// The app's own preferences (not the workspace's): appearance and accent, kept in `appearance.json` in the support
+/// A background: a tint the frame, canvas and surfaces are made from (for dark and light alike). The first is the
+/// default: the theme's own lavender-ink.
+final class BackgroundPreset {
+  /// Creates a preset; a null [tint] is the theme's own palette.
+  const BackgroundPreset(this.id, this.name, this.tint);
+
+  /// Stored in the settings file.
+  final String id;
+
+  /// Shown in Settings.
+  final String name;
+
+  /// The hue and saturation the palette is made from.
+  final Color? tint;
+}
+
+/// The backgrounds Settings offers.
+const backgroundPresets = [
+  BackgroundPreset('lavender', 'Lavender', null),
+  BackgroundPreset('neutral', 'Neutral', Color(0xFF808080)),
+  BackgroundPreset('slate', 'Slate', Color(0xFF5E7290)),
+  BackgroundPreset('ocean', 'Ocean', Color(0xFF2F7FC1)),
+  BackgroundPreset('forest', 'Forest', Color(0xFF3A8B66)),
+  BackgroundPreset('plum', 'Plum', Color(0xFF9A4F9E)),
+  BackgroundPreset('rose', 'Rose', Color(0xFFC0586F)),
+  BackgroundPreset('sand', 'Sand', Color(0xFFB08A4E)),
+];
+
+/// The app's own preferences (not the workspace's): appearance, accent and background, kept in `appearance.json` in the support
 /// folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
@@ -66,12 +94,22 @@ class AppSettings extends ChangeNotifier {
 
   var _mode = AppearanceMode.system;
   var _accent = accentPresets.first;
+  var _background = backgroundPresets.first;
 
   /// The appearance.
   AppearanceMode get mode => _mode;
 
   /// The accent.
   AccentPreset get accent => _accent;
+
+  /// The background.
+  BackgroundPreset get background => _background;
+
+  set background(BackgroundPreset b) {
+    if (b.id == _background.id) return;
+    _background = b;
+    _changed();
+  }
 
   set mode(AppearanceMode m) {
     if (m == _mode) return;
@@ -92,7 +130,7 @@ class AppSettings extends ChangeNotifier {
     try {
       File(f)
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode({'appearance': _mode.name, 'accent': _accent.id}));
+        ..writeAsStringSync(jsonEncode({'appearance': _mode.name, 'accent': _accent.id, 'background': _background.id}));
     } on Object {
       // A preference that cannot be saved still applies for this run.
     }
@@ -105,6 +143,7 @@ class AppSettings extends ChangeNotifier {
       final j = jsonDecode(File(f).readAsStringSync()) as Map<String, Object?>;
       _mode = AppearanceMode.values.asNameMap()[j['appearance']] ?? _mode;
       _accent = accentPresets.where((a) => a.id == j['accent']).firstOrNull ?? _accent;
+      _background = backgroundPresets.where((b) => b.id == j['background']).firstOrNull ?? _background;
     } on Object {
       // A damaged file means defaults.
     }

@@ -258,7 +258,7 @@ final class CreateProject extends Edit {
 /// (F-6). With [body], the document starts with it under the title.
 final class CreateDocument extends Edit {
   /// Creates the edit.
-  const CreateDocument(this.folder, this.title, {this.body});
+  const CreateDocument(this.folder, this.title, {this.body, this.template});
 
   /// A `Resources` folder, workspace-relative.
   final String folder;
@@ -268,6 +268,9 @@ final class CreateDocument extends Edit {
 
   /// Text after the heading.
   final String? body;
+
+  /// A document template of the folder's team ([documentTemplates]) to start from, instead of a blank page.
+  final String? template;
 }
 
 /// Replaces everything after the frontmatter of the document, milestone, team README or project README at [path] with [body]
@@ -402,6 +405,101 @@ final class InitWorkspace extends Edit {
 
   /// The workspace's title.
   final String title;
+}
+
+/// The overview a new project's README starts with when its team has no `Templates/Project.md`: a product
+/// requirements outline. `{{id}}`, `{{title}}`, `{{team}}` and `{{date}}` are filled in.
+const defaultProjectTemplate = '''# {{id}} {{title}}
+
+One paragraph: what this project is, for whom, and why now.
+
+## Problem
+
+## Goals
+
+## Non-goals
+
+## Requirements
+
+## Success metrics
+
+## Open questions
+''';
+
+/// What a new document template starts as.
+const defaultDocumentTemplate = '''# {{title}}
+
+What this document is for, in a sentence.
+
+## Context
+
+## Details
+''';
+
+/// Where [team]'s project overview template lives (F-9: a template, never a note).
+String projectTemplatePath(Team team) => '${team.folder}/Templates/Project.md';
+
+/// [teamKey]'s document templates (`<Team>/Templates/Documents/*.md`), by name.
+List<Note> documentTemplates(Workspace ws, String teamKey) {
+  final team = ws.team(teamKey);
+  if (team == null) return const [];
+  final folder = '${team.folder}/Templates/Documents/';
+  return [
+    for (final n in ws.notes.values)
+      if (n.kind == NoteKind.template && n.path.startsWith(folder) && !n.path.substring(folder.length).contains('/')) n,
+  ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+}
+
+/// A template's text with `{{key}}` replaced by [values] (unknown keys stay as they are).
+String fillTemplate(String text, Map<String, String> values) =>
+    text.replaceAllMapped(RegExp(r'\{\{\s*(\w+)\s*\}\}'), (m) => values[m[1]] ?? m[0]!);
+
+/// [body] with [heading] as its H1: the first line when it is a heading, else on top.
+String withHeading(String body, String heading) {
+  final lines = body.replaceAll('\r\n', '\n').replaceFirst(RegExp(r'^\n+'), '').split('\n');
+  final out = lines.isNotEmpty && lines.first.startsWith('# ')
+      ? ['# $heading', ...lines.skip(1)]
+      : ['# $heading', '', ...lines];
+  final text = out.join('\n');
+  return text.endsWith('\n') ? text : '$text\n';
+}
+
+/// Creates a template of [team]: a `document` template named [name] in `Templates/Documents/`, or the team's
+/// `project` overview template (`Templates/Project.md`, which starts as [defaultProjectTemplate]).
+final class CreateTemplate extends Edit {
+  /// Creates the edit.
+  const CreateTemplate(this.team, this.kind, {this.name});
+
+  /// Team key.
+  final String team;
+
+  /// `document` or `project`.
+  final String kind;
+
+  /// The document template's name.
+  final String? name;
+}
+
+/// Deletes the team template at [path] (a document template, or the project template: projects then use the
+/// built-in). A project's `Templates/Issue.md` is its schema, not a template of this kind.
+final class DeleteTemplate extends Edit {
+  /// Creates the edit.
+  const DeleteTemplate(this.path);
+
+  /// Workspace-relative path.
+  final String path;
+}
+
+/// Renames the document template at [path] to [name].
+final class RenameTemplate extends Edit {
+  /// Creates the edit.
+  const RenameTemplate(this.path, this.name);
+
+  /// Workspace-relative path.
+  final String path;
+
+  /// The new name.
+  final String name;
 }
 
 /// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
@@ -621,6 +719,12 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case CreateTemplate():
+        return _createTemplate(edit);
+      case DeleteTemplate():
+        return _deleteTemplate(edit);
+      case RenameTemplate():
+        return _renameTemplate(edit);
       case SetTeamList():
         return _setTeamList(edit);
       case InitWorkspace():
@@ -688,6 +792,10 @@ class _Planner {
       changes.add(c);
       inverse.add(Delete(c.path, hashText(c.text)));
     }
+    _deletes.forEach((path, text) {
+      changes.add(Delete(path, hashText(text)));
+      inverse.add(Create(path, text));
+    });
     // Patches first, at the original paths; then moves. The inverse moves back first, then restores the texts.
     _moves.forEach((from, to) {
       if (from != to) changes.add(Move(from, to));
@@ -1235,6 +1343,62 @@ class _Planner {
     return null;
   }
 
+  /// The team whose own templates (`<Team>/Templates/…`, not a project's) include [path], if it is one.
+  Team? _teamOfTemplate(String path) {
+    if (ws.notes[path]?.kind != NoteKind.template) return null;
+    return ws.teams.values.where((t) => path.startsWith('${t.folder}/Templates/')).firstOrNull;
+  }
+
+  /// Files to delete: path → the text they must still have.
+  final _deletes = <String, String>{};
+
+  Problem? _createTemplate(CreateTemplate e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = ws.team(e.team);
+    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final String path, text;
+    switch (e.kind) {
+      case 'project':
+        path = projectTemplatePath(team);
+        text = defaultProjectTemplate;
+      case 'document':
+        final name = sanitizeTitle((e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
+        if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
+        path = '${team.folder}/Templates/Documents/$name.md';
+        text = defaultDocumentTemplate;
+      default:
+        return _problem('not-settable', 'a template is a document or project template, not "${e.kind}"', '');
+    }
+    if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
+    _extra.add(Create(path, text));
+    return null;
+  }
+
+  Problem? _deleteTemplate(DeleteTemplate e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = _teamOfTemplate(e.path);
+    if (team == null) return _problem('not-template', '${e.path} is not one of a team\'s templates', e.path);
+    _deletes[e.path] = _texts[e.path] ?? ws.notes[e.path]!.text;
+    return null;
+  }
+
+  Problem? _renameTemplate(RenameTemplate e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = _teamOfTemplate(e.path);
+    final folder = team == null ? null : '${team.folder}/Templates/Documents';
+    if (team == null || !e.path.startsWith('$folder/')) {
+      return _problem('not-template', '${e.path} is not one of a team\'s document templates', e.path);
+    }
+    final name = sanitizeTitle(e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
+    if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', e.path);
+    final to = '$folder/$name.md';
+    if (to != e.path && _pathTaken(to)) return _problem('exists', '$to already exists', to);
+    return _relocatePath(e.path, to);
+  }
+
   bool _pathTaken(String path) {
     final low = path.toLowerCase();
     return _extra.any((c) => c.path.toLowerCase() == low) ||
@@ -1347,24 +1511,19 @@ class _Planner {
       'updated: ${clock.today()}',
       '---',
       '',
-      '# $id $title',
-      '',
-      'One paragraph: what this project is, for whom, and why now.',
-      '',
-      '## Problem',
-      '',
-      '## Goals',
-      '',
-      '## Non-goals',
-      '',
-      '## Requirements',
-      '',
-      '## Success metrics',
-      '',
-      '## Open questions',
-      '',
     ].join('\n');
-    _extra.add(Create('$folder/README.md', readme, unique: '$id ', within: [projects]));
+    // The overview: the team's project template, else the built-in outline.
+    final custom = ws.notes[projectTemplatePath(team)];
+    final overview = withHeading(
+      fillTemplate(custom == null ? defaultProjectTemplate : noteBodyText(custom), {
+        'id': id,
+        'title': title,
+        'team': team.name,
+        'date': clock.today(),
+      }),
+      '$id $title',
+    );
+    _extra.add(Create('$folder/README.md', '$readme\n$overview', unique: '$id ', within: [projects]));
     _extra.add(Create('$folder/Board.base', _board(folder)));
     _extra.add(Create('$folder/Templates/Issue.md', _triageTemplate(team.key)));
     return null;
@@ -1424,13 +1583,16 @@ views:
     if (_pathTaken(path)) return _problem('exists', 'there is already a document "$name" in $folder', path);
     final body = e.body;
     final today = clock.today();
-    _extra.add(
-      Create(
-        path,
-        '---\ncreated: $today\nupdated: $today\n---\n\n# $title\n'
-        '${body == null ? '' : '\n${body.endsWith('\n') ? body : '$body\n'}'}',
-      ),
-    );
+    var text = '# $title\n${body == null ? '' : '\n${body.endsWith('\n') ? body : '$body\n'}'}';
+    if (e.template != null) {
+      final team = ws.teams.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
+      final tpl = ws.notes[e.template!];
+      if (team == null || tpl == null || !documentTemplates(ws, team.key).contains(tpl)) {
+        return _problem('not-template', '${e.template} is not a document template of this team', e.template!);
+      }
+      text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': team.name}), title);
+    }
+    _extra.add(Create(path, '---\ncreated: $today\nupdated: $today\n---\n\n$text'));
     return null;
   }
 
@@ -1440,7 +1602,7 @@ views:
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
     const editable = {NoteKind.document, NoteKind.projectReadme, NoteKind.teamReadme, NoteKind.milestone};
-    if (!editable.contains(n.kind)) {
+    if (!editable.contains(n.kind) && _teamOfTemplate(e.path) == null) {
       return _problem('not-editable', '${e.path} is not a document, README or milestone', e.path);
     }
     if (e.baseHash != null && e.baseHash != n.hash) {

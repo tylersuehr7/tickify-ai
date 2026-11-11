@@ -32,6 +32,7 @@ class ProjectPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([controller, nav]),
       builder: (context, _) {
@@ -70,24 +71,39 @@ class ProjectPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 TickityThemeTokens.s6,
-                TickityThemeTokens.s4,
+                TickityThemeTokens.s5 + 4,
                 TickityThemeTokens.s6,
-                TickityThemeTokens.s3,
+                TickityThemeTokens.s4,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      TText(p.id, kind: TextKind.mono),
-                      const SizedBox(width: TickityThemeTokens.s3),
-                      TText(ws.team(p.teamKey)?.name ?? p.teamKey, kind: TextKind.small),
-                    ],
+                  // The title and its line at the left; status, with the target date under it, at the right.
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TText(p.title, kind: TextKind.title, maxLines: 2),
+                        const SizedBox(height: TickityThemeTokens.s1),
+                        TText('${ws.team(p.teamKey)?.name ?? p.teamKey} · ${p.id}', kind: TextKind.dim),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: TickityThemeTokens.s2),
-                  TText(p.title, kind: TextKind.title, maxLines: 2),
-                  const SizedBox(height: TickityThemeTokens.s3),
-                  Row(
+                  if (progress.total > 0) ...[
+                    const SizedBox(width: TickityThemeTokens.s5),
+                    TProgress(progress.done / progress.total, width: 80),
+                    const SizedBox(width: TickityThemeTokens.s3),
+                    TText('${progress.done}/${progress.total} done', kind: TextKind.dim),
+                  ],
+                  Container(
+                    width: 1,
+                    height: 44,
+                    margin: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s5),
+                    color: t.border,
+                  ),
+                  Column(
+                    key: const ValueKey('project-facts'),
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       ValueButton(
                         key: const ValueKey('project-status'),
@@ -95,7 +111,7 @@ class ProjectPage extends StatelessWidget {
                         leading: StatusIcon(statusGlyphFor(statusOf(p))),
                         onTap: writable ? () => commands?.pick(projectStatusSpec(controller, p)) : null,
                       ),
-                      const SizedBox(width: TickityThemeTokens.s2),
+                      const SizedBox(height: TickityThemeTokens.s1),
                       ValueButton(
                         key: const ValueKey('project-target'),
                         label: p.targetDate == null ? 'Set target date' : 'Target ${p.targetDate}',
@@ -110,12 +126,6 @@ class ProjectPage extends StatelessWidget {
                               )
                             : null,
                       ),
-                      if (progress.total > 0) ...[
-                        const SizedBox(width: TickityThemeTokens.s5),
-                        TProgress(progress.done / progress.total, width: 64),
-                        const SizedBox(width: TickityThemeTokens.s3),
-                        TText('${progress.done}/${progress.total} done', kind: TextKind.dim),
-                      ],
                     ],
                   ),
                 ],

@@ -10,6 +10,7 @@ import '../state/nav.dart';
 import 'board.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
+import 'page_header.dart';
 import 'shell_scope.dart';
 
 /// A list of issues (PRD UX-2, UX-4): a filter bar, then groups in work order. J/K move the selection, Enter opens.
@@ -25,6 +26,8 @@ class IssueList extends StatefulWidget {
     this.title,
     this.header,
     this.showCreated = false,
+    this.subtitle,
+    this.actions = const [],
   });
 
   /// App state.
@@ -48,12 +51,19 @@ class IssueList extends StatefulWidget {
   /// Whether rows show when each issue was created (Triage).
   final bool showCreated;
 
+  /// The line under [title], from the number of issues shown ("Orbit · 4 issues").
+  final String Function(int shown)? subtitle;
+
+  /// Buttons at the right of the title.
+  final List<Widget> actions;
+
   @override
   State<IssueList> createState() => _IssueListState();
 }
 
 class _IssueListState extends State<IssueList> {
-  late IssueQuery _q = widget.controller.viewOptions[widget.viewKey] ?? widget.query;
+  // A list starts without its closed (Done, Canceled) issues; the footer says how many and shows them.
+  late IssueQuery _q = widget.controller.viewOptions[widget.viewKey] ?? widget.query.copyWith(hideClosed: true);
   late final _scroll = ScrollController(initialScrollOffset: widget.controller.scrollOffsets[widget.viewKey] ?? 0);
   ShellScope? _scope;
 
@@ -167,14 +177,10 @@ class _IssueListState extends State<IssueList> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.title != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  TickityThemeTokens.s6,
-                  TickityThemeTokens.s5,
-                  TickityThemeTokens.s6,
-                  TickityThemeTokens.s3,
-                ),
-                child: TText(widget.title!, kind: TextKind.title),
+              PageHeader(
+                title: widget.title!,
+                subtitle: widget.subtitle?.call(rows.whereType<IssueRow>().length),
+                actions: widget.actions,
               ),
             _FilterBar(
               query: _q,
@@ -186,6 +192,7 @@ class _IssueListState extends State<IssueList> {
             ),
             const TDivider(),
             ?widget.header,
+            if (!_q.board) _ColumnHeads(showCreated: widget.showCreated),
             if (_q.board)
               Expanded(
                 child: BoardView(
@@ -221,6 +228,12 @@ class _IssueListState extends State<IssueList> {
                           ),
                         },
                       ),
+              ),
+            if (!_q.board)
+              _ClosedFooter(
+                ws: ws,
+                query: _q,
+                onToggle: () => _setQuery(_q.copyWith(hideClosed: !_q.hideClosed)),
               ),
           ],
         );
@@ -290,6 +303,7 @@ class _FilterBar extends StatelessWidget {
                   toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
                   toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
                   toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
+                  toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
                   if (me != null)
                     toggle(
                       'Waiting on me',
@@ -313,15 +327,12 @@ class _FilterBar extends StatelessWidget {
           TText('$shown ${shown == 1 ? 'issue' : 'issues'}', kind: TextKind.small),
           const SizedBox(width: TickityThemeTokens.s4),
           if (!query.board) ...[
-            TFilterChip(
+            TDropdown<GroupBy>(
               key: const ValueKey('group-by'),
-              label: 'Group: ${query.groupBy.name}',
-              active: false,
-              trailing: '⌄',
-              onTap: () {
-                final all = GroupBy.values;
-                onChanged(query.copyWith(groupBy: all[(all.indexOf(query.groupBy) + 1) % all.length]));
-              },
+              label: 'Group',
+              options: [for (final g in GroupBy.values) (g, groupLabel(g))],
+              value: query.groupBy,
+              onSelect: (g) => onChanged(query.copyWith(groupBy: g)),
             ),
             const SizedBox(width: TickityThemeTokens.s3),
           ],
@@ -436,12 +447,18 @@ class IssueRowView extends StatelessWidget {
                 const SizedBox(width: TickityThemeTokens.s3),
                 TText('● ${i.claim!.by.split('/').first}', kind: TextKind.small, color: t.accent),
               ],
-              SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),
-              SizedBox(width: 40, child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small)),
+              SizedBox(
+                width: _milestoneWidth,
+                child: TText(i.milestone ?? '', kind: TextKind.small),
+              ),
+              SizedBox(
+                width: _criteriaWidth,
+                child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small),
+              ),
               if (showCreated)
                 SizedBox(
                   key: ValueKey('created-${i.id}'),
-                  width: 92,
+                  width: _createdWidth,
                   child: Text(
                     shortDate(parseDate(i.note.string('created')), DateTime.now()) ?? '',
                     textAlign: TextAlign.right,
@@ -449,6 +466,101 @@ class IssueRowView extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _milestoneWidth = 72.0, _criteriaWidth = 60.0, _createdWidth = 92.0;
+
+/// The column headings over a list of issues, lined up with [IssueRowView]'s columns.
+class _ColumnHeads extends StatelessWidget {
+  const _ColumnHeads({required this.showCreated});
+  final bool showCreated;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
+    return Container(
+      key: const ValueKey('issue-columns'),
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.border)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 14 + TickityThemeTokens.s3),
+          SizedBox(width: 72, child: Text('ID', style: style)),
+          const SizedBox(width: 14 + TickityThemeTokens.s3),
+          Expanded(child: Text('Title', style: style)),
+          SizedBox(
+            width: _milestoneWidth,
+            child: Text('Milestone', style: style),
+          ),
+          SizedBox(
+            width: _criteriaWidth,
+            child: Text('Criteria', style: style),
+          ),
+          if (showCreated)
+            SizedBox(
+              width: _createdWidth,
+              child: Text('Created', textAlign: TextAlign.right, style: style),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under a list: how many closed issues it leaves out ("3 Done · 1 Canceled not shown"), or that it shows them; a
+/// click switches.
+class _ClosedFooter extends StatelessWidget {
+  const _ClosedFooter({required this.ws, required this.query, required this.onToggle});
+  final Workspace ws;
+  final IssueQuery query;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final counts = <String, int>{};
+    for (final r in listRows(ws, query.copyWith(hideClosed: false, groupBy: GroupBy.none), DateTime.now())) {
+      if (r is IssueRow && closedStatuses.contains(r.issue.status)) {
+        counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) return const SizedBox.shrink();
+    final what = [
+      for (final s in closedStatuses)
+        if (counts[s] case final n?) '$n $s',
+    ].join(' · ');
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: t.border)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s3),
+      alignment: Alignment.center,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: const ValueKey('closed-footer'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: query.hideClosed ? '$what not shown · ' : '$what shown · '),
+                TextSpan(
+                  text: query.hideClosed ? 'Show' : 'Hide',
+                  style: TextStyle(color: t.accent, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            style: t.small.copyWith(color: t.textFaint),
           ),
         ),
       ),
