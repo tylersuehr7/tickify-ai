@@ -15,3 +15,35 @@ class ShellScope extends InheritedWidget {
   @override
   bool updateShouldNotify(ShellScope old) => old.keys != keys;
 }
+
+/// What the shell can open: the dialogs and menus for making things. Pages with a "New …" button ask the shell, so
+/// every entry point (sidebar, menu, palette, buttons) leads to the same dialog.
+class ShellCommands extends InheritedWidget {
+  /// Creates the scope.
+  const ShellCommands({
+    super.key,
+    required this.newIssue,
+    required this.newProject,
+    required this.newDocument,
+    required this.newTeam,
+    required super.child,
+  });
+
+  /// Opens the new-issue dialog (for the current view).
+  final VoidCallback newIssue;
+
+  /// Opens the new-project dialog, for [team] when given.
+  final void Function({String? team}) newProject;
+
+  /// Opens the new-document dialog, in [folder] (a `Resources` folder) when given.
+  final void Function({String? folder}) newDocument;
+
+  /// Opens the new-team dialog.
+  final VoidCallback newTeam;
+
+  /// The nearest commands, or null outside a shell.
+  static ShellCommands? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellCommands>();
+
+  @override
+  bool updateShouldNotify(ShellCommands old) => false;
+}

@@ -1,0 +1,8 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "WriteBody",
+    "path": "Orbit/Resources/Vision.md",
+    "body": "\n# Vision\n\nA new first paragraph.\n"
+  }
+}

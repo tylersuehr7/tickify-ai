@@ -3,16 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'application/application.dart';
-import 'application/ui/theme.dart';
-import 'application/ui/widgets.dart';
 import 'state/controller.dart';
 import 'state/nav.dart';
 import 'state/watcher.dart';
+import 'views/home.dart';
 import 'views/main_views.dart';
 import 'views/shell.dart';
 
@@ -50,7 +48,7 @@ Future<void> main() async {
         home: Shell(
           controller: controller,
           nav: nav,
-          main: mainViews(controller, nav, () => Home(controller: controller)),
+          main: mainViews(controller, nav, () => Home(controller: controller, nav: nav)),
         ),
       ),
     );
@@ -93,7 +91,7 @@ Future<void> main() async {
       home: Shell(
         controller: controller,
         nav: nav,
-        main: mainViews(controller, nav, () => Home(controller: controller)),
+        main: mainViews(controller, nav, () => Home(controller: controller, nav: nav)),
       ),
     ),
   );
@@ -112,60 +110,6 @@ Future<void> main() async {
     }
   });
   if (controller.root != null) watcher = WorkspaceWatcher(controller)..start();
-}
-
-/// The M4 home until the shell lands (TAI-043): open a workspace and see what loaded.
-class Home extends StatelessWidget {
-  /// Creates the home.
-  const Home({super.key, required this.controller});
-
-  /// The app state.
-  final WorkspaceController controller;
-
-  Future<void> _pick() async {
-    final dir = await getDirectoryPath(confirmButtonText: 'Open workspace');
-    if (dir != null) await controller.open(dir);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final ws = controller.workspace;
-        return Padding(
-          padding: const EdgeInsets.all(TickityThemeTokens.s6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const TText('TickifyAI', kind: TextKind.title),
-                  const SizedBox(width: TickityThemeTokens.s5),
-                  TButton('Open workspace…', kind: ButtonKind.primary, onPressed: controller.loading ? null : _pick),
-                ],
-              ),
-              const SizedBox(height: TickityThemeTokens.s5),
-              if (controller.loading) const TText('Loading…', kind: TextKind.dim),
-              if (controller.error != null)
-                TText('Could not open: ${controller.error}', color: TickifyTheme.of(context).danger),
-              if (ws != null) ...[
-                TText(ws.info.title ?? controller.root!, kind: TextKind.heading),
-                TText(controller.root!, kind: TextKind.mono),
-                const SizedBox(height: TickityThemeTokens.s3),
-                TText(
-                  '${ws.teams.length} teams · ${ws.projects.length} projects · ${ws.issues.length} issues'
-                  '${ws.info.writable ? '' : ' · read-only: ${ws.info.notWritableReason}'}',
-                  kind: TextKind.dim,
-                ),
-                TText('loaded in ${controller.lastLoad}', kind: TextKind.small),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
 }
 
 /// The app as used: shell, a project list on screen, the watcher running, search indexed and lint done; then idle.

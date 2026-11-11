@@ -28,6 +28,22 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     project: j['project'] as String?,
     fields: (j['fields'] as Map<String, Object?>?) ?? const {},
   ),
+  'CreateTeam' => CreateTeam(
+    j['key']! as String,
+    j['name']! as String,
+    members: ((j['members'] as List?) ?? const []).cast<String>(),
+    agents: ((j['agents'] as List?) ?? const []).cast<String>(),
+    labels: ((j['labels'] as List?) ?? const []).cast<String>(),
+  ),
+  'CreateProject' => CreateProject(
+    j['team']! as String,
+    j['title']! as String,
+    lead: j['lead'] as String?,
+    status: (j['status'] as String?) ?? 'Planning',
+    targetDate: j['targetDate'] as String?,
+  ),
+  'CreateDocument' => CreateDocument(j['folder']! as String, j['title']! as String, body: j['body'] as String?),
+  'WriteBody' => WriteBody(j['path']! as String, j['body']! as String, baseHash: j['baseHash'] as String?),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };

@@ -1,0 +1,29 @@
+---
+type: team
+key: NEB
+name: Nebula
+format: 1
+statuses:
+  - Backlog
+  - Todo
+  - In Progress
+  - In Review
+  - Done
+  - Canceled
+resolves_blockers:
+  - In Review
+  - Done
+  - Canceled
+agent_forbidden_statuses:
+  - Done
+claim_ttl_hours: 8
+labels: []
+members:
+  - Tyler
+agents: []
+updated: 2026-11-12
+---
+
+# Nebula (NEB)
+
+What this team owns, and how it works.

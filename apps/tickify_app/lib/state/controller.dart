@@ -212,7 +212,13 @@ class WorkspaceController extends ChangeNotifier {
   // Editing (TDP TD-10, PRD FI-3, FI-6).
 
   /// Who the app's edits are made as: the lead (the first member) of the first team.
-  String? get me => workspace?.teams.values.firstOrNull?.lead;
+  String? get me => workspace?.teams.values.firstOrNull?.lead ?? _systemUser;
+
+  /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the macOS user.
+  static String? get _systemUser {
+    final u = Platform.environment['TICKIFY_USER'] ?? Platform.environment['USER'];
+    return u == null || u.isEmpty ? null : '${u[0].toUpperCase()}${u.substring(1)}';
+  }
 
   /// The clock edits are stamped with (fixed in tests).
   Clock clock = Clock.system();
@@ -232,7 +238,10 @@ class WorkspaceController extends ChangeNotifier {
   /// Applies [edit] as [me] through core `apply` (base hashes, re-plan on stale, the workspace lock), updates the
   /// snapshot without waiting for the watcher, and remembers the inverse for [undo]. Refusals and conflicts come back
   /// to the caller and as a [notice]; nothing is written for them.
-  Future<ApplyResult> apply(Edit edit) async {
+  ///
+  /// [history] false keeps the edit off the undo stack and [announce] false keeps it out of the toast: for autosaves
+  /// (the document editor has its own "Saved" and its own undo).
+  Future<ApplyResult> apply(Edit edit, {bool history = true, bool announce = true}) async {
     final ws = workspace, r = root, actor = me;
     if (ws == null || r == null) throw StateError('no workspace open');
     if (!ws.info.writable || actor == null) {
@@ -242,9 +251,11 @@ class WorkspaceController extends ChangeNotifier {
     switch (result) {
       case Applied(:final plan):
         _merge(result);
-        _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit)));
-        _redo.clear();
-        _say(describeEdit(edit));
+        if (history) {
+          _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit)));
+          _redo.clear();
+        }
+        if (announce) _say(describeEdit(edit));
       case Rejected(:final problem):
         _refuse(problem);
       case Conflict():
@@ -389,6 +400,10 @@ String describeEdit(Edit edit) => switch (edit) {
   AddCriterion(:final issue) => 'Criterion added to $issue',
   AppendLog(:final issue) => 'Log line added to $issue',
   CreateIssue(:final team, :final title) => 'Created "$title" in $team',
+  CreateTeam(:final name) => 'Created team $name',
+  CreateProject(:final title) => 'Created project $title',
+  CreateDocument(:final title) => 'Created document $title',
+  WriteBody(:final path) => 'Edited ${path.split('/').last}',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

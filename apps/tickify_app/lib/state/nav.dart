@@ -42,6 +42,49 @@ final class ProjectTarget extends NavTarget {
   int get hashCode => project.hashCode;
 }
 
+/// A team's projects list.
+final class TeamProjectsTarget extends NavTarget {
+  /// Creates the target.
+  const TeamProjectsTarget(this.team);
+
+  /// Team key.
+  final String team;
+  @override
+  bool operator ==(Object other) => other is TeamProjectsTarget && other.team == team;
+  @override
+  int get hashCode => Object.hash('projects', team);
+}
+
+/// A team's documents: its `Resources/` and, grouped below, each project's.
+final class TeamResourcesTarget extends NavTarget {
+  /// Creates the target.
+  const TeamResourcesTarget(this.team);
+
+  /// Team key.
+  final String team;
+  @override
+  bool operator ==(Object other) => other is TeamResourcesTarget && other.team == team;
+  @override
+  int get hashCode => Object.hash('resources', team);
+}
+
+/// The tabs of a project page.
+enum ProjectTab {
+  /// The project's README: the overview / requirements document, editable.
+  overview('Overview'),
+
+  /// The project's issues (list or board).
+  issues('Issues'),
+
+  /// The project's documents.
+  resources('Resources');
+
+  const ProjectTab(this.label);
+
+  /// The tab's text.
+  final String label;
+}
+
 /// A milestone of a project.
 final class MilestoneTarget extends NavTarget {
   /// Creates the target.
@@ -125,6 +168,29 @@ class Nav extends ChangeNotifier {
   /// Where the main area points.
   NavTarget current = const WorkspaceTarget();
   final _history = <NavTarget>[];
+
+  final _tabs = <String, ProjectTab>{};
+
+  /// The tab a project page shows: the last one used there, Issues at first.
+  ProjectTab tabOf(String project) => _tabs[project] ?? ProjectTab.issues;
+
+  /// Switches [project]'s page to [tab].
+  void setTab(String project, ProjectTab tab) {
+    if (_tabs[project] == tab) return;
+    _tabs[project] = tab;
+    notifyListeners();
+  }
+
+  /// Opens [project] on [tab] (the Projects list opens Overview).
+  void openProject(String project, {ProjectTab tab = ProjectTab.overview}) {
+    _tabs[project] = tab;
+    final target = ProjectTarget(project);
+    if (target == current) {
+      notifyListeners();
+    } else {
+      go(target);
+    }
+  }
 
   /// Whether [back] has somewhere to go.
   bool get canGoBack => _history.isNotEmpty;

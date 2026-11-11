@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'theme.dart';
@@ -335,7 +336,87 @@ class _TButtonState extends State<TButton> {
   }
 }
 
-/// A single-line text input on `EditableText`, with a placeholder and a focus ring.
+/// An `EditableText` with mouse and touch editing: a click places the caret and takes focus, drag and double-click
+/// select. (A bare `EditableText` has no gestures; this is what `TextField` builds on, without Material.)
+class TEditable extends StatefulWidget {
+  /// Creates the field.
+  const TEditable({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.style,
+    this.maxLines = 1,
+    this.minLines,
+    this.autofocus = false,
+    this.onChanged,
+    this.onSubmitted,
+  });
+
+  /// The text.
+  final TextEditingController controller;
+
+  /// Focus.
+  final FocusNode focusNode;
+
+  /// Text style.
+  final TextStyle style;
+
+  /// Lines before it scrolls; null grows without limit (a document).
+  final int? maxLines;
+
+  /// Lines it always shows.
+  final int? minLines;
+
+  /// Focus on mount.
+  final bool autofocus;
+
+  /// Text changed.
+  final ValueChanged<String>? onChanged;
+
+  /// Enter pressed (single-line fields only).
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<TEditable> createState() => _TEditableState();
+}
+
+class _TEditableState extends State<TEditable> implements TextSelectionGestureDetectorBuilderDelegate {
+  @override
+  final editableTextKey = GlobalKey<EditableTextState>();
+  @override
+  bool get forcePressEnabled => false;
+  @override
+  bool get selectionEnabled => true;
+
+  late final _gestures = TextSelectionGestureDetectorBuilder(delegate: this);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return _gestures.buildGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      child: EditableText(
+        key: editableTextKey,
+        controller: widget.controller,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        style: widget.style,
+        cursorColor: t.accent,
+        backgroundCursorColor: t.textFaint,
+        selectionColor: t.accent.withValues(alpha: .28),
+        maxLines: widget.maxLines,
+        minLines: widget.minLines,
+        keyboardType: widget.maxLines == 1 ? TextInputType.text : TextInputType.multiline,
+        textInputAction: widget.maxLines == 1 ? TextInputAction.done : TextInputAction.newline,
+        rendererIgnoresPointer: true,
+        onSubmitted: widget.onSubmitted,
+        onChanged: widget.onChanged,
+      ),
+    );
+  }
+}
+
+/// A single-line text input, with a placeholder and a focus ring.
 class TInput extends StatefulWidget {
   /// Creates an input.
   const TInput({
@@ -346,6 +427,7 @@ class TInput extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.focusNode,
+    this.error = false,
   });
 
   /// The field's focus node (one is made if null).
@@ -366,6 +448,9 @@ class TInput extends StatefulWidget {
   /// Text changed.
   final ValueChanged<String>? onChanged;
 
+  /// Outline the field as invalid.
+  final bool error;
+
   @override
   State<TInput> createState() => _TInputState();
 }
@@ -374,15 +459,19 @@ class _TInputState extends State<TInput> {
   late final _controller = widget.controller ?? TextEditingController();
   late final _focus = widget.focusNode ?? FocusNode();
 
+  void _rebuild() => setState(() {});
+
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
-    _controller.addListener(() => setState(() {}));
+    _focus.addListener(_rebuild);
+    _controller.addListener(_rebuild);
   }
 
   @override
   void dispose() {
+    _focus.removeListener(_rebuild);
+    _controller.removeListener(_rebuild);
     if (widget.focusNode == null) _focus.dispose();
     if (widget.controller == null) _controller.dispose();
     super.dispose();
@@ -391,6 +480,7 @@ class _TInputState extends State<TInput> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    final ring = widget.error ? t.danger : t.accent;
     return AnimatedContainer(
       duration: TickityThemeTokens.quick,
       height: 32,
@@ -398,22 +488,22 @@ class _TInputState extends State<TInput> {
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: t.raised,
-        border: Border.all(color: _focus.hasFocus ? t.accent : t.border),
+        border: Border.all(color: _focus.hasFocus || widget.error ? ring : t.border),
         borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
-        boxShadow: _focus.hasFocus ? [BoxShadow(color: t.accent.withValues(alpha: .22), spreadRadius: 3)] : null,
+        boxShadow: _focus.hasFocus ? [BoxShadow(color: ring.withValues(alpha: .22), spreadRadius: 3)] : null,
       ),
       child: Stack(
         alignment: Alignment.centerLeft,
         children: [
-          if (_controller.text.isEmpty) Text(widget.placeholder, style: t.body.copyWith(color: t.textFaint)),
-          EditableText(
+          if (_controller.text.isEmpty)
+            IgnorePointer(
+              child: Text(widget.placeholder, style: t.body.copyWith(color: t.textFaint)),
+            ),
+          TEditable(
             controller: _controller,
             focusNode: _focus,
             autofocus: widget.autofocus,
             style: t.body,
-            cursorColor: t.accent,
-            backgroundCursorColor: t.textFaint,
-            selectionColor: t.selected,
             onSubmitted: widget.onSubmitted,
             onChanged: widget.onChanged,
           ),
@@ -461,5 +551,245 @@ class TDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = TickifyTheme.of(context).border;
     return vertical ? Container(width: 1, color: c) : Container(height: 1, color: c);
+  }
+}
+
+/// A keycap: a keyboard shortcut shown as a small rounded key (`⌘K`, `C`).
+class TKbd extends StatelessWidget {
+  /// Creates a keycap.
+  const TKbd(this.label, {super.key});
+
+  /// The key(s).
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: t.hover,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        label,
+        style: t.small.copyWith(fontSize: 10.5, color: t.textDim, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+}
+
+/// One tab of a [TTabBar].
+class TTab {
+  /// Creates a tab.
+  const TTab(this.label, {this.count});
+
+  /// The text.
+  final String label;
+
+  /// A count shown after the text.
+  final int? count;
+}
+
+/// Page tabs: text with an accent underline under the selected one, [trailing] at the right end.
+class TTabBar extends StatelessWidget {
+  /// Creates the tab bar.
+  const TTabBar({super.key, required this.tabs, required this.selected, required this.onSelect, this.trailing});
+
+  /// The tabs.
+  final List<TTab> tabs;
+
+  /// The selected index.
+  final int selected;
+
+  /// A tab was chosen.
+  final ValueChanged<int> onSelect;
+
+  /// Actions at the right.
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6),
+      child: Row(
+        children: [
+          for (final (k, tab) in tabs.indexed)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey('tab-${tab.label}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(k),
+                child: Container(
+                  height: 38,
+                  margin: const EdgeInsets.only(right: TickityThemeTokens.s5),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: k == selected ? t.accent : const Color(0x00000000), width: 2),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        tab.label,
+                        style: t.body.copyWith(
+                          color: k == selected ? t.text : t.textDim,
+                          fontWeight: k == selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                      if (tab.count != null) ...[
+                        const SizedBox(width: TickityThemeTokens.s2 + 2),
+                        Text(
+                          '${tab.count}',
+                          style: t.small.copyWith(
+                            color: t.textFaint,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          const Spacer(),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// A segmented control: one pill with the selected option raised.
+class TSegmented extends StatelessWidget {
+  /// Creates the control.
+  const TSegmented({super.key, required this.options, required this.selected, required this.onSelect});
+
+  /// The labels.
+  final List<String> options;
+
+  /// The selected index.
+  final int selected;
+
+  /// An option was chosen.
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(color: t.hover, borderRadius: BorderRadius.circular(TickityThemeTokens.radius)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (k, o) in options.indexed)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey('segment-$o'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(k),
+                child: AnimatedContainer(
+                  duration: TickityThemeTokens.quick,
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: k == selected ? t.raised : const Color(0x00000000),
+                    borderRadius: BorderRadius.circular(TickityThemeTokens.radius - 2),
+                    boxShadow: k == selected ? const [BoxShadow(color: Color(0x22000000), blurRadius: 3)] : null,
+                  ),
+                  child: Text(
+                    o,
+                    style: t.small.copyWith(
+                      color: k == selected ? t.text : t.textDim,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A friendly nothing-here-yet: a big title, a line of help and an action.
+class TEmptyState extends StatelessWidget {
+  /// Creates the empty state.
+  const TEmptyState({super.key, required this.title, required this.message, this.action, this.glyph});
+
+  /// What is empty.
+  final String title;
+
+  /// What to do about it.
+  final String message;
+
+  /// The call to action.
+  final Widget? action;
+
+  /// A drawn glyph above the title.
+  final Widget? glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (glyph != null) ...[glyph!, const SizedBox(height: TickityThemeTokens.s5)],
+            Text(title, style: t.heading.copyWith(fontSize: 16), textAlign: TextAlign.center),
+            const SizedBox(height: TickityThemeTokens.s3),
+            Text(message, style: t.dim, textAlign: TextAlign.center),
+            if (action != null) ...[const SizedBox(height: TickityThemeTokens.s5), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A thin progress bar.
+class TProgress extends StatelessWidget {
+  /// Creates the bar; [value] is 0–1.
+  const TProgress(this.value, {super.key, this.width = 72});
+
+  /// Fraction done.
+  final double value;
+
+  /// Bar width.
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      width: width,
+      height: 4,
+      decoration: BoxDecoration(color: t.border, borderRadius: BorderRadius.circular(2)),
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: value.clamp(0, 1).toDouble(),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: t.success, borderRadius: BorderRadius.circular(2)),
+        ),
+      ),
+    );
   }
 }

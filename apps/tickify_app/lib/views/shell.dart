@@ -10,13 +10,16 @@ import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'authoring_dialogs.dart';
 import 'conflict_dialog.dart';
 import 'create_dialog.dart';
 import 'move_dialog.dart';
+import 'new_menu.dart';
 import 'palette.dart';
 import 'picker.dart';
 import 'pickers.dart';
 import 'shell_scope.dart';
+import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
 
 /// The app shell: sidebar and main area, with the keyboard map (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes back,
@@ -40,6 +43,9 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   var _highlight = 0;
+
+  /// Whether the sidebar's keyboard highlight is shown: only once J/K or the arrows have been used.
+  var _keyboardHighlight = false;
   Timer? _chord; // pending "G" of a G-chord
   final _focus = FocusNode(debugLabel: 'shell');
 
@@ -82,7 +88,10 @@ class _ShellState extends State<Shell> {
     do {
       k = (k + delta).clamp(0, e.length - 1);
     } while (e[k].target == null && k > 0 && k < e.length - 1);
-    setState(() => _highlight = k);
+    setState(() {
+      _highlight = k;
+      _keyboardHighlight = true;
+    });
   }
 
   void _open(int k) {
@@ -109,12 +118,84 @@ class _ShellState extends State<Shell> {
   /// Whether the create dialog is open (C, PRD UX-7).
   var _creating = false;
 
+  /// The New menu, if open: where it hangs, and the team it is scoped to.
+  ({Rect anchor, String? team})? _menu;
+
+  /// The team, project or document dialog that is open, with where it starts.
+  ({NewKind kind, String? team, String? folder})? _authoring;
+
+  /// Whether the keyboard shortcuts sheet is open (?).
+  var _shortcuts = false;
+
+  /// A team's `Resources` folder, for a document made from its "+" menu; null leaves it to the current view.
+  String? _teamFolder(String? team) {
+    final t = team == null ? null : widget.controller.workspace?.team(team);
+    return t == null ? null : '${t.folder}/Resources';
+  }
+
   /// The issue the move dialog is moving, if open (PRD FI-4).
   String? _moving;
 
   void _closeMove() {
     setState(() => _moving = null);
     _focus.requestFocus();
+  }
+
+  /// Where ⌘N hangs the New menu: under the sidebar's "+" button.
+  static final _menuHome = Rect.fromLTWH(202, TickityThemeTokens.titlebar, 30, 30);
+
+  void _openMenu([Rect? anchor, String? team]) => setState(() => _menu = (anchor: anchor ?? _menuHome, team: team));
+
+  void _closeMenu() {
+    setState(() => _menu = null);
+    _focus.requestFocus();
+  }
+
+  void _closeAuthoring() {
+    setState(() => _authoring = null);
+    _focus.requestFocus();
+  }
+
+  void _closeShortcuts() {
+    setState(() => _shortcuts = false);
+    _focus.requestFocus();
+  }
+
+  /// A notice that making things isn't possible right now; false when it is.
+  bool _cannotMake({bool needsTeam = true}) {
+    final ws = widget.controller.workspace;
+    if (ws == null) return true;
+    if (!ws.info.writable) {
+      widget.controller.notice.value = Notice(ws.info.notWritableReason ?? 'This folder is read-only', error: true);
+      return true;
+    }
+    if (needsTeam && ws.teams.isEmpty) {
+      widget.controller.notice.value = const Notice(
+        'Create a team first: issues and projects belong to one',
+        error: true,
+      );
+      setState(() => _authoring = (kind: NewKind.team, team: null, folder: null));
+      return true;
+    }
+    return false;
+  }
+
+  void _newIssue() {
+    if (_cannotMake()) return;
+    setState(() {
+      _menu = null;
+      _creating = true;
+    });
+  }
+
+  /// Opens the dialog for [kind]: the same from the menu, the palette, a page's button or a key.
+  void _startNew(NewKind kind, {String? team, String? folder}) {
+    if (kind == NewKind.issue) return _newIssue();
+    if (_cannotMake(needsTeam: kind != NewKind.team)) return;
+    setState(() {
+      _menu = null;
+      _authoring = (kind: kind, team: team, folder: folder);
+    });
   }
 
   void _closeCreate() {
@@ -168,6 +249,20 @@ class _ShellState extends State<Shell> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
     final meta = HardwareKeyboard.instance.isMetaPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (_shortcuts) {
+      if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) _closeShortcuts();
+      return KeyEventResult.handled;
+    }
+    if (_menu != null) {
+      // The menu has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
+      if (k == LogicalKeyboardKey.escape) _closeMenu();
+      return KeyEventResult.handled;
+    }
+    if (meta && k == LogicalKeyboardKey.keyN) {
+      _openMenu();
+      return KeyEventResult.handled;
+    }
     if (meta && k == LogicalKeyboardKey.keyK) {
       _openPalette(_palette == PaletteMode.commands ? null : PaletteMode.commands);
       return KeyEventResult.handled;
@@ -190,6 +285,10 @@ class _ShellState extends State<Shell> {
       unawaited(HardwareKeyboard.instance.isShiftPressed ? widget.controller.redo() : widget.controller.undo());
       return KeyEventResult.handled;
     }
+    if (k == LogicalKeyboardKey.slash && shift) {
+      setState(() => _shortcuts = true);
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.slash) {
       _openPalette(PaletteMode.search);
       return KeyEventResult.handled;
@@ -200,12 +299,15 @@ class _ShellState extends State<Shell> {
     if (_chord != null) {
       _chord!.cancel();
       _chord = null;
-      if (k == LogicalKeyboardKey.keyT) {
+      final go = switch (k) {
+        LogicalKeyboardKey.keyT => TriageTarget.new,
+        LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
+        LogicalKeyboardKey.keyR => TeamResourcesTarget.new,
+        _ => null,
+      };
+      if (go != null) {
         final team = _currentTeam();
-        if (team != null) {
-          final i = _entries.indexWhere((x) => x.target == TriageTarget(team));
-          _open(i);
-        }
+        if (team != null) _open(_entries.indexWhere((x) => x.target == go(team)));
         return KeyEventResult.handled;
       }
     }
@@ -226,12 +328,7 @@ class _ShellState extends State<Shell> {
       }
     }
     if (!meta && k == LogicalKeyboardKey.keyC && widget.controller.workspace != null) {
-      final info = widget.controller.workspace!.info;
-      if (!info.writable) {
-        widget.controller.notice.value = Notice(info.notWritableReason ?? 'This folder is read-only', error: true);
-      } else {
-        setState(() => _creating = true);
-      }
+      _newIssue();
       return KeyEventResult.handled;
     }
     if (!meta && k == LogicalKeyboardKey.keyE) {
@@ -278,7 +375,13 @@ class _ShellState extends State<Shell> {
         builder: (context, _) => Stack(
           children: [
             Positioned.fill(
-              child: ShellPickers(open: _openPicker, child: _body(t)),
+              child: ShellCommands(
+                newIssue: _newIssue,
+                newProject: ({team}) => _startNew(NewKind.project, team: team),
+                newDocument: ({folder}) => _startNew(NewKind.document, folder: folder),
+                newTeam: () => _startNew(NewKind.team),
+                child: ShellPickers(open: _openPicker, child: _body(t)),
+              ),
             ),
             if (_moving case final issue?)
               Positioned.fill(
@@ -288,9 +391,49 @@ class _ShellState extends State<Shell> {
               Positioned.fill(
                 child: CreateDialog(controller: widget.controller, at: widget.nav.current, onClose: _closeCreate),
               ),
+            if (_authoring case final a?)
+              Positioned.fill(
+                child: switch (a.kind) {
+                  NewKind.team => NewTeamDialog(
+                    key: const ValueKey('new-team'),
+                    controller: widget.controller,
+                    nav: widget.nav,
+                    onClose: _closeAuthoring,
+                  ),
+                  NewKind.project => NewProjectDialog(
+                    key: const ValueKey('new-project'),
+                    controller: widget.controller,
+                    nav: widget.nav,
+                    team: a.team ?? _currentTeam(),
+                    onClose: _closeAuthoring,
+                  ),
+                  NewKind.document => NewDocumentDialog(
+                    key: const ValueKey('new-document'),
+                    controller: widget.controller,
+                    nav: widget.nav,
+                    folder: a.folder,
+                    onClose: _closeAuthoring,
+                  ),
+                  NewKind.issue => const SizedBox.shrink(),
+                },
+              ),
             if (_picker case final spec?)
               Positioned.fill(
                 child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
+              ),
+            if (_shortcuts)
+              Positioned.fill(
+                child: ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _closeShortcuts),
+              ),
+            if (_menu case final m?)
+              Positioned.fill(
+                child: NewMenu(
+                  anchor: m.anchor,
+                  teamName: m.team == null ? null : widget.controller.workspace?.team(m.team!)?.name,
+                  hasTeams: widget.controller.workspace?.teams.isNotEmpty ?? false,
+                  onClose: _closeMenu,
+                  onPick: (kind) => _startNew(kind, team: m.team, folder: _teamFolder(m.team)),
+                ),
               ),
             Positioned(
               left: 0,
@@ -326,6 +469,10 @@ class _ShellState extends State<Shell> {
                           openSearch: () =>
                               WidgetsBinding.instance.addPostFrameCallback((_) => _openPalette(PaletteMode.search)),
                           move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
+                          create: (kind) =>
+                              WidgetsBinding.instance.addPostFrameCallback((_) => _startNew(kind, folder: null)),
+                          shortcuts: () =>
+                              WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _shortcuts = true)),
                         ),
                   onClose: () => _openPalette(null),
                 ),
@@ -343,7 +490,19 @@ class _ShellState extends State<Shell> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Sidebar(entries: _entries, current: widget.nav.current, highlight: _highlight, onOpen: _open),
+        Sidebar(
+          entries: _entries,
+          current: widget.nav.current,
+          highlight: _keyboardHighlight ? _highlight : -1,
+          onOpen: (k) {
+            _keyboardHighlight = false; // a click is not keyboard navigation
+            _open(k);
+          },
+          onSearch: () => _openPalette(PaletteMode.commands),
+          onNew: (anchor, {team}) => _openMenu(anchor, team),
+          onNewTeam: () => _startNew(NewKind.team),
+          onShortcuts: () => setState(() => _shortcuts = true),
+        ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(0, inset, inset, inset),
@@ -482,6 +641,8 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
   final label = switch (target) {
     WorkspaceTarget() => 'Workspace',
     TriageTarget(:final team) => '$team · Triage',
+    TeamProjectsTarget(:final team) => '$team · Projects',
+    TeamResourcesTarget(:final team) => '$team · Resources',
     ProjectTarget(:final project) => project,
     MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
     IssueTarget(:final issue) => issue,

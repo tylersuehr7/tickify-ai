@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../application/ui/theme.dart';
+import '../application/ui/widgets.dart';
 import '../state/nav.dart';
 
 /// One sidebar row.
@@ -37,6 +38,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   ];
   for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
     out.add(SidebarEntry(t.name, null, header: true, team: t.key));
+    final projects = ws.projects.values.where((p) => p.teamKey == t.key).toList()..sort((a, b) => a.id.compareTo(b.id));
     out.add(
       SidebarEntry(
         'Triage',
@@ -46,14 +48,23 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         team: t.key,
       ),
     );
-    for (final p
-        in ws.projects.values.where((p) => p.teamKey == t.key).toList()..sort((a, b) => a.id.compareTo(b.id))) {
+    out.add(SidebarEntry('Projects', TeamProjectsTarget(t.key), depth: 1, count: projects.length, team: t.key));
+    out.add(
+      SidebarEntry(
+        'Resources',
+        TeamResourcesTarget(t.key),
+        depth: 1,
+        count: ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/')).length,
+        team: t.key,
+      ),
+    );
+    for (final p in projects) {
       final issues = ws.issues.values.where((i) => i.projectId == p.id).toList();
       out.add(
         SidebarEntry(
           '${p.id} ${p.title}',
           ProjectTarget(p.id),
-          depth: 1,
+          depth: 2,
           count: issues.where((i) => open.contains(i.status)).length,
           team: t.key,
         ),
@@ -63,7 +74,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
           SidebarEntry(
             m.title,
             MilestoneTarget(p.id, m.id),
-            depth: 2,
+            depth: 3,
             count: issues.where((i) => i.milestone == m.id && open.contains(i.status)).length,
             team: t.key,
           ),
@@ -74,8 +85,9 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   return out;
 }
 
-/// The sidebar: rows with a keyboard highlight ([highlight]) and the current target marked. It has no panel of its
-/// own: it sits straight on the window frame, and the content canvas floats beside it.
+/// The sidebar: a search pill and a New button on top, the rows (with a keyboard highlight and the current target
+/// marked), and "New team" and the shortcuts sheet at the bottom. It has no panel of its own: it sits straight on
+/// the window frame, and the content canvas floats beside it.
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
   const Sidebar({
@@ -84,6 +96,10 @@ class Sidebar extends StatelessWidget {
     required this.current,
     required this.highlight,
     required this.onOpen,
+    this.onSearch,
+    this.onNew,
+    this.onNewTeam,
+    this.onShortcuts,
   });
 
   /// The rows.
@@ -98,32 +114,233 @@ class Sidebar extends StatelessWidget {
   /// Opens a row's target.
   final ValueChanged<int> onOpen;
 
+  /// Opens the search palette.
+  final VoidCallback? onSearch;
+
+  /// Opens the New menu below [anchor], scoped to [team] when it came from a team's "+".
+  final void Function(Rect anchor, {String? team})? onNew;
+
+  /// Opens the new-team dialog.
+  final VoidCallback? onNewTeam;
+
+  /// Opens the shortcuts sheet.
+  final VoidCallback? onShortcuts;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: 240,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(
-          TickityThemeTokens.s3,
-          TickityThemeTokens.titlebar,
-          TickityThemeTokens.s3,
-          TickityThemeTokens.s5,
-        ),
-        itemCount: entries.length,
-        itemBuilder: (context, k) {
-          final e = entries[k];
-          return _SidebarRow(
-            key: ValueKey('sidebar-$k'),
-            entry: e,
-            selected: e.target != null && e.target == current,
-            highlighted: k == highlight,
-            first: k == 0,
-            onTap: e.target == null ? null : () => onOpen(k),
-          );
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: TickityThemeTokens.titlebar),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _Pill(
+                    key: const ValueKey('sidebar-search'),
+                    glyph: _Glyph.search,
+                    label: 'Search',
+                    hint: '⌘K',
+                    onTap: onSearch,
+                  ),
+                ),
+                const SizedBox(width: TickityThemeTokens.s3),
+                _NewButton(key: const ValueKey('sidebar-new'), onTap: onNew == null ? null : (rect) => onNew!(rect)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(
+                TickityThemeTokens.s3,
+                TickityThemeTokens.s4,
+                TickityThemeTokens.s3,
+                TickityThemeTokens.s4,
+              ),
+              itemCount: entries.length,
+              itemBuilder: (context, k) {
+                final e = entries[k];
+                return _SidebarRow(
+                  key: ValueKey('sidebar-$k'),
+                  entry: e,
+                  selected: e.target != null && e.target == current,
+                  highlighted: k == highlight,
+                  first: k == 0,
+                  onTap: e.target == null ? null : () => onOpen(k),
+                  onNew: e.header && e.team != null && onNew != null ? (rect) => onNew!(rect, team: e.team) : null,
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              TickityThemeTokens.s3,
+              TickityThemeTokens.s2,
+              TickityThemeTokens.s3,
+              TickityThemeTokens.s3,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _Pill(
+                    key: const ValueKey('sidebar-new-team'),
+                    glyph: _Glyph.plus,
+                    label: 'New team',
+                    onTap: onNewTeam,
+                    quiet: true,
+                  ),
+                ),
+                const SizedBox(width: TickityThemeTokens.s2),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: const ValueKey('sidebar-shortcuts'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onShortcuts,
+                    child: Padding(padding: const EdgeInsets.all(TickityThemeTokens.s2), child: const TKbd('?')),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+enum _Glyph { search, plus }
+
+/// A rounded button-row: a glyph, a label, an optional shortcut hint. [quiet] drops the fill until hovered.
+class _Pill extends StatefulWidget {
+  const _Pill({super.key, required this.glyph, required this.label, this.hint, this.onTap, this.quiet = false});
+  final _Glyph glyph;
+  final String label;
+  final String? hint;
+  final VoidCallback? onTap;
+  final bool quiet;
+
+  @override
+  State<_Pill> createState() => _PillState();
+}
+
+class _PillState extends State<_Pill> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: widget.onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: widget.quiet && !_hover
+                ? const Color(0x00000000)
+                : (_hover ? t.selected.withValues(alpha: .6) : t.hover),
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 14, child: CustomPaint(painter: _ActionGlyph(widget.glyph, t.textDim))),
+              const SizedBox(width: TickityThemeTokens.s3),
+              Expanded(
+                child: Text(widget.label, maxLines: 1, style: t.body.copyWith(color: t.textDim)),
+              ),
+              if (widget.hint != null) TKbd(widget.hint!),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The accent "+" at the top of the sidebar: opens the New menu.
+class _NewButton extends StatefulWidget {
+  const _NewButton({super.key, required this.onTap});
+  final void Function(Rect anchor)? onTap;
+
+  @override
+  State<_NewButton> createState() => _NewButtonState();
+}
+
+class _NewButtonState extends State<_NewButton> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap == null ? null : () => widget.onTap!(_rectOf(context)),
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: _hover ? Color.lerp(t.accent, const Color(0xFFFFFFFF), .14) : t.accent,
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+            boxShadow: [BoxShadow(color: t.accent.withValues(alpha: .35), blurRadius: 8, offset: const Offset(0, 2))],
+          ),
+          child: Center(
+            child: SizedBox.square(
+              dimension: 14,
+              child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, const Color(0xFFFFFFFF), stroke: 1.8)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [context]'s box in window coordinates.
+Rect _rectOf(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+class _ActionGlyph extends CustomPainter {
+  _ActionGlyph(this.glyph, this.color, {this.stroke = 1.4});
+  final _Glyph glyph;
+  final Color color;
+  final double stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    final w = size.width, c = size.center(Offset.zero);
+    switch (glyph) {
+      case _Glyph.plus:
+        canvas.drawLine(Offset(c.dx, 2), Offset(c.dx, w - 2), paint);
+        canvas.drawLine(Offset(2, c.dy), Offset(w - 2, c.dy), paint);
+      case _Glyph.search:
+        canvas.drawCircle(Offset(w * .43, w * .43), w * .3, paint);
+        canvas.drawLine(Offset(w * .66, w * .66), Offset(w - 1.5, w - 1.5), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ActionGlyph old) => old.glyph != glyph || old.color != color;
 }
 
 class _SidebarRow extends StatefulWidget {
@@ -134,11 +351,13 @@ class _SidebarRow extends StatefulWidget {
     required this.highlighted,
     required this.first,
     required this.onTap,
+    this.onNew,
   });
 
   final SidebarEntry entry;
   final bool selected, highlighted, first;
   final VoidCallback? onTap;
+  final void Function(Rect anchor)? onNew;
 
   @override
   State<_SidebarRow> createState() => _SidebarRowState();
@@ -195,7 +414,25 @@ class _SidebarRowState extends State<_SidebarRow> {
               Expanded(
                 child: Text(e.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: label),
               ),
-              if (e.count != null && e.count! > 0)
+              if (widget.onNew != null && _hover)
+                Builder(
+                  builder: (context) => MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: ValueKey('team-new-${e.team}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => widget.onNew!(_rectOf(context)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: SizedBox.square(
+                          dimension: 14,
+                          child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, t.textDim)),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (e.count != null && e.count! > 0)
                 Text(
                   '${e.count}',
                   style: t.small.copyWith(
@@ -218,7 +455,7 @@ class _SidebarRowState extends State<_SidebarRow> {
   }
 }
 
-/// A 14px glyph for a sidebar target: inbox, project, milestone, problems, workspace.
+/// A 14px glyph for a sidebar target: inbox, projects, resources, project, milestone, problems.
 class _GlyphPainter extends CustomPainter {
   _GlyphPainter(this.target, this.color, {this.alert});
   final NavTarget target;
@@ -250,6 +487,31 @@ class _GlyphPainter extends CustomPainter {
             ..close(),
           stroke,
         );
+      case TeamProjectsTarget():
+        // Two stacked layers.
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w * .66, w * .66), const Radius.circular(3)),
+          stroke,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * .3, w * .3, w * .66 - 1.5, w * .66 - 1.5),
+            const Radius.circular(3),
+          ),
+          stroke,
+        );
+      case TeamResourcesTarget():
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * .2, 1.5)
+            ..lineTo(w * .62, 1.5)
+            ..lineTo(w * .84, w * .3)
+            ..lineTo(w * .84, w - 1.5)
+            ..lineTo(w * .2, w - 1.5)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
       case ProjectTarget():
         canvas.drawRRect(
           RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w - 3, w - 3), const Radius.circular(4)),

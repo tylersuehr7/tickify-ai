@@ -10,6 +10,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import '../state/search.dart';
 import 'fuzzy.dart';
+import 'new_menu.dart';
 
 /// A palette row: a command or a place to go.
 class PaletteItem {
@@ -305,6 +306,8 @@ List<PaletteItem> Function(String) paletteCommands(
   Nav nav, {
   required VoidCallback openSearch,
   void Function(String issue)? move,
+  void Function(NewKind kind)? create,
+  VoidCallback? shortcuts,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -329,7 +332,14 @@ List<PaletteItem> Function(String) paletteCommands(
       PaletteItem('Commands', 'Reveal ${issue.id} in Finder', () => revealInFinder(abs(issue.path)), id: 'reveal'),
       PaletteItem('Commands', 'Open ${issue.id} in Obsidian', () => openInObsidian(abs(issue.path)), id: 'obsidian'),
     ],
+    if (create != null) ...[
+      PaletteItem('Create', 'New issue', () => create(NewKind.issue), detail: 'C', id: 'new-issue'),
+      PaletteItem('Create', 'New project…', () => create(NewKind.project), id: 'new-project'),
+      PaletteItem('Create', 'New document…', () => create(NewKind.document), id: 'new-document'),
+      PaletteItem('Create', 'New team…', () => create(NewKind.team), id: 'new-team'),
+    ],
     PaletteItem('Commands', 'Search…', openSearch, detail: '/', id: 'search'),
+    if (shortcuts != null) PaletteItem('Commands', 'Keyboard shortcuts', shortcuts, detail: '?', id: 'shortcuts'),
     PaletteItem('Commands', 'Go back', nav.back, detail: 'esc', id: 'back'),
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
@@ -344,6 +354,20 @@ List<PaletteItem> Function(String) paletteCommands(
   final places = <PaletteItem>[
     for (final team in ws.teams.values)
       PaletteItem('Teams', '${team.name} · Triage', () => nav.go(TriageTarget(team.key)), id: 'triage-${team.key}'),
+    for (final team in ws.teams.values) ...[
+      PaletteItem(
+        'Teams',
+        '${team.name} · Projects',
+        () => nav.go(TeamProjectsTarget(team.key)),
+        id: 'projects-${team.key}',
+      ),
+      PaletteItem(
+        'Teams',
+        '${team.name} · Resources',
+        () => nav.go(TeamResourcesTarget(team.key)),
+        id: 'resources-${team.key}',
+      ),
+    ],
     for (final pr in ws.projects.values) ...[
       PaletteItem('Projects', '${pr.id} ${pr.title}', () => nav.go(ProjectTarget(pr.id)), id: 'project-${pr.id}'),
       for (final m in pr.milestones.values)

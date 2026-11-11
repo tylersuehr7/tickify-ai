@@ -205,6 +205,97 @@ final class CreateIssue extends Edit {
   final Map<String, Object?> fields;
 }
 
+/// The statuses a project can have (F-7).
+const projectStatuses = ['Planning', 'Active', 'Paused', 'Completed', 'Canceled'];
+
+/// The workflow a new team starts with (F-5).
+const defaultTeamStatuses = ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
+
+/// Creates a team (F-5): the folder `<name>/` with a `README.md`. [key] is 2–6 capital letters, unique in the
+/// workspace. A team that names no [members] is led by the actor (a [Human]; an agent must name members).
+final class CreateTeam extends Edit {
+  /// Creates the edit.
+  const CreateTeam(this.key, this.name, {this.members = const [], this.agents = const [], this.labels = const []});
+
+  /// The issue key, e.g. `NEB`.
+  final String key;
+
+  /// The team's name; also its folder.
+  final String name;
+
+  /// Members; the first leads.
+  final List<String> members;
+
+  /// Agent names that work for this team.
+  final List<String> agents;
+
+  /// Labels issues can carry.
+  final List<String> labels;
+}
+
+/// Creates a project in [team] (F-7, F-8): the next free `P-<KEY>-###` with a `README.md` (the project's overview,
+/// scaffolded as a product requirements outline), a `Board.base` and a `Templates/Issue.md`.
+final class CreateProject extends Edit {
+  /// Creates the edit.
+  const CreateProject(this.team, this.title, {this.lead, this.status = 'Planning', this.targetDate});
+
+  /// Team key.
+  final String team;
+
+  /// The project's title.
+  final String title;
+
+  /// A member of the team; the team's lead when null.
+  final String? lead;
+
+  /// One of [projectStatuses].
+  final String status;
+
+  /// `YYYY-MM-DD`, if any.
+  final String? targetDate;
+}
+
+/// Creates the document [title] in [folder], which is a team's or project's `Resources/` or a folder inside one
+/// (F-6). With [body], the document starts with it under the title.
+final class CreateDocument extends Edit {
+  /// Creates the edit.
+  const CreateDocument(this.folder, this.title, {this.body});
+
+  /// A `Resources` folder, workspace-relative.
+  final String folder;
+
+  /// The title: the file name and the first heading.
+  final String title;
+
+  /// Text after the heading.
+  final String? body;
+}
+
+/// Replaces everything after the frontmatter of the document, team README or project README at [path] with [body]
+/// (what [noteBodyText] returns, edited). The frontmatter's bytes are untouched (F-33). With [baseHash], the edit is
+/// refused (`note-changed`) when the note is no longer the one the body was read from.
+final class WriteBody extends Edit {
+  /// Creates the edit.
+  const WriteBody(this.path, this.body, {this.baseHash});
+
+  /// The note's workspace-relative path.
+  final String path;
+
+  /// The new body, with `\n` line endings.
+  final String body;
+
+  /// The [Note.hash] the body was read from.
+  final String? baseHash;
+}
+
+/// The text of [n] after its frontmatter, with `\n` line endings: what [WriteBody] replaces.
+String noteBodyText(Note n) {
+  final end = n.frontmatterEnd;
+  final text = n.text.replaceAll('\r\n', '\n');
+  if (end == null) return text;
+  return text.split('\n').skip(end + 1).join('\n');
+}
+
 /// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
 final class Touch extends Edit {
   /// Creates the edit.
@@ -422,6 +513,14 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case CreateTeam():
+        return _createTeam(edit);
+      case CreateProject():
+        return _createProject(edit);
+      case CreateDocument():
+        return _createDocument(edit);
+      case WriteBody():
+        return _writeBody(edit);
       case Touch(:final issue):
         return _onIssue(issue, (i, n) => TextOk(n.text), force: true);
       case RequoteField(:final issue, :final key):
@@ -442,6 +541,9 @@ class _Planner {
   /// New files: path → text.
   final _creates = <String, String>{};
 
+  /// New files that aren't issues (teams, projects, documents), in creation order.
+  final _extra = <Create>[];
+
   /// New issue ID → the folders its ID must be free in.
   final _issueFolders = <String, List<String>>{};
 
@@ -461,6 +563,10 @@ class _Planner {
       final id = e.key.split('/').last.split(' ').first;
       changes.add(Create(e.key, e.value, unique: '$id ', within: _issueFolders[id]!));
       inverse.add(Delete(e.key, hashText(e.value)));
+    }
+    for (final c in _extra) {
+      changes.add(c);
+      inverse.add(Delete(c.path, hashText(c.text)));
     }
     // Patches first, at the original paths; then moves. The inverse moves back first, then restores the texts.
     _moves.forEach((from, to) {
@@ -688,6 +794,223 @@ class _Planner {
       '${team.folder}/Triage',
       for (final p in ws.projects.values.where((p) => p.teamKey == teamKey)) '${p.folder}/Issues',
     ];
+    return null;
+  }
+
+  bool _pathTaken(String path) {
+    final low = path.toLowerCase();
+    return _extra.any((c) => c.path.toLowerCase() == low) ||
+        [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed].any((p) => p.toLowerCase() == low);
+  }
+
+  bool _folderTaken(String folder) {
+    final low = '${folder.toLowerCase()}/';
+    return _extra.any((c) => c.path.toLowerCase().startsWith(low)) ||
+        [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed].any((p) => p.toLowerCase().startsWith(low));
+  }
+
+  static final _plainYaml = RegExp(r'^[A-Za-z][A-Za-z0-9 ._()/+-]*$');
+  static final _yamlWord = RegExp(r'^(true|false|null|yes|no|on|off)$', caseSensitive: false);
+
+  /// YAML for a text value: plain when safe, else double-quoted.
+  static String _yaml(String v) => _plainYaml.hasMatch(v) && !v.endsWith(' ') && !_yamlWord.hasMatch(v)
+      ? v
+      : '"${v.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  static List<String> _yamlList(String key, List<String> items) =>
+      items.isEmpty ? ['$key: []'] : ['$key:', for (final i in items) '  - ${_yaml(i)}'];
+
+  Problem? _requireWritable() =>
+      ws.info.writable ? null : _problem('read-only', ws.info.notWritableReason ?? 'this workspace is read-only', '');
+
+  Problem? _createTeam(CreateTeam e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _problem('name-empty', 'a team needs a name', '');
+    if (!RegExp(r'^[A-Z]{2,6}$').hasMatch(e.key)) {
+      return _problem('team-key-invalid', 'a team key is 2–6 capital letters, not "${e.key}"', '');
+    }
+    final keyTaken =
+        ws.teams.containsKey(e.key) ||
+        _extra.any((c) => c.path.endsWith('/README.md') && c.text.contains('\nkey: ${e.key}\n'));
+    if (keyTaken) return _problem('team-key-taken', 'there is already a team with the key ${e.key}', '');
+    final folder = sanitizeTitle(name);
+    if (folder.isEmpty || folder.startsWith('.')) {
+      return _problem('name-invalid', '"$name" cannot be a folder name', '');
+    }
+    if (_folderTaken(folder) || _pathTaken(folder)) {
+      return _problem('exists', 'a folder named "$folder" already exists in the workspace', folder);
+    }
+    final who = actor;
+    final members = e.members.isNotEmpty
+        ? e.members
+        : who is Human
+        ? [who.member]
+        : const <String>[];
+    if (members.isEmpty) return _problem('members-empty', 'a team needs at least one member (its lead)', '');
+    final text = [
+      '---',
+      'type: team',
+      'key: ${e.key}',
+      'name: ${_yaml(name)}',
+      'format: ${ws.info.format ?? 1}',
+      ..._yamlList('statuses', defaultTeamStatuses),
+      ..._yamlList('resolves_blockers', const ['In Review', 'Done', 'Canceled']),
+      ..._yamlList('agent_forbidden_statuses', const ['Done']),
+      'claim_ttl_hours: 8',
+      ..._yamlList('labels', e.labels),
+      ..._yamlList('members', members),
+      ..._yamlList('agents', e.agents),
+      'updated: ${clock.today()}',
+      '---',
+      '',
+      '# $name (${e.key})',
+      '',
+      'What this team owns, and how it works.',
+      '',
+    ].join('\n');
+    _extra.add(Create('$folder/README.md', text));
+    return null;
+  }
+
+  Problem? _createProject(CreateProject e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = ws.team(e.team);
+    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (title.isEmpty) return _problem('title-empty', 'a project needs a title', '');
+    if (!projectStatuses.contains(e.status)) {
+      return _problem('status-unknown', '"${e.status}" is not a project status (${projectStatuses.join(', ')})', '');
+    }
+    final lead = e.lead ?? team.lead;
+    if (lead != null && !team.members.contains(lead)) {
+      return _problem('lead-unknown', '$lead is not a member of ${team.key}', '');
+    }
+    final target = e.targetDate;
+    if (target != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(target)) {
+      return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
+    }
+    final projects = '${team.folder}/Projects';
+    final re = RegExp('^${RegExp.escape(projects)}/P-${team.key}-(\\d{3,}) ');
+    var max = 0;
+    for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed, for (final c in _extra) c.path]) {
+      final m = re.firstMatch(path);
+      if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
+    }
+    final id = 'P-${team.key}-${(max + 1).toString().padLeft(3, '0')}';
+    final folder = '$projects/$id ${sanitizeTitle(title)}';
+    final readme = [
+      '---',
+      'type: project',
+      'id: $id',
+      'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
+      'team: ${team.key}',
+      'status: ${e.status}',
+      if (lead != null) 'lead: ${_yaml(lead)}',
+      'target_date:${target == null ? '' : ' $target'}',
+      'repos: []',
+      'updated: ${clock.today()}',
+      '---',
+      '',
+      '# $id $title',
+      '',
+      'One paragraph: what this project is, for whom, and why now.',
+      '',
+      '## Problem',
+      '',
+      '## Goals',
+      '',
+      '## Non-goals',
+      '',
+      '## Requirements',
+      '',
+      '## Success metrics',
+      '',
+      '## Open questions',
+      '',
+    ].join('\n');
+    _extra.add(Create('$folder/README.md', readme, unique: '$id ', within: [projects]));
+    _extra.add(Create('$folder/Board.base', _board(folder)));
+    _extra.add(Create('$folder/Templates/Issue.md', _triageTemplate(team.key)));
+    return null;
+  }
+
+  String _board(String folder) =>
+      '''
+filters:
+  and:
+    - file.inFolder("${folder.replaceAll('"', r'\"')}/Issues")
+formulas:
+  priority_name: if(priority == 1, "Urgent", if(priority == 2, "High", if(priority == 3, "Medium", if(priority == 4, "Low", "None"))))
+views:
+  - type: table
+    name: Active
+    filters:
+      or:
+        - status == "In Progress"
+        - status == "In Review"
+    order:
+      - file.name
+      - status
+      - formula.priority_name
+      - labels
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: All
+    order:
+      - file.name
+      - type
+      - status
+      - formula.priority_name
+      - labels
+    sort:
+      - property: file.name
+        direction: ASC
+''';
+
+  Problem? _createDocument(CreateDocument e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final folder = e.folder.replaceAll(RegExp(r'/+$'), '');
+    final roots = [
+      for (final t in ws.teams.values) '${t.folder}/Resources',
+      for (final p in ws.projects.values) '${p.folder}/Resources',
+    ];
+    if (!roots.any((r) => folder == r || folder.startsWith('$r/')) || folder.split('/').contains('..')) {
+      return _problem('not-resources', "documents live in a team's or project's Resources folder, not $folder", folder);
+    }
+    final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final name = sanitizeTitle(title);
+    if (name.isEmpty) return _problem('title-empty', 'a document needs a title', '');
+    if (name.startsWith('.')) return _problem('title-invalid', '"$title" cannot be a file name', '');
+    final path = '$folder/$name.md';
+    if (_pathTaken(path)) return _problem('exists', 'there is already a document "$name" in $folder', path);
+    final body = e.body;
+    _extra.add(Create(path, body == null ? '# $title\n' : '# $title\n\n${body.endsWith('\n') ? body : '$body\n'}'));
+    return null;
+  }
+
+  Problem? _writeBody(WriteBody e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final n = ws.notes[e.path];
+    if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
+    if (n.kind != NoteKind.document && n.kind != NoteKind.projectReadme && n.kind != NoteKind.teamReadme) {
+      return _problem('not-editable', '${e.path} is not a document or README', e.path);
+    }
+    if (e.baseHash != null && e.baseHash != n.hash) {
+      return _problem('note-changed', '${e.path} changed on disk since it was opened', e.path);
+    }
+    final lines = n.text.split('\n');
+    final end = n.frontmatterEnd;
+    final head = end == null ? '' : '${lines.take(end + 1).join('\n')}\n';
+    final body = n.crlf ? e.body.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n') : e.body.replaceAll('\r\n', '\n');
+    _originals.putIfAbsent(e.path, () => n.text);
+    _texts[e.path] = '$head$body';
     return null;
   }
 

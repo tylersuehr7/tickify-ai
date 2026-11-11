@@ -1,0 +1,11 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateProject",
+    "team": "ORB",
+    "title": "Telemetry: v2",
+    "lead": "Sam",
+    "status": "Active",
+    "targetDate": "2027-03-31"
+  }
+}

@@ -21,7 +21,7 @@ class Recorder extends WorkspaceController {
   final edits = <Edit>[];
 
   @override
-  Future<ApplyResult> apply(Edit edit) async {
+  Future<ApplyResult> apply(Edit edit, {bool history = true, bool announce = true}) async {
     edits.add(edit);
     return Rejected(Problem('recorded', 'recorded', path: ''));
   }
