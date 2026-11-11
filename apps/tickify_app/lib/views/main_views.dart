@@ -45,7 +45,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
             ),
           ),
         ],
-        query: IssueQuery(triageTeam: team, groupBy: GroupBy.none),
+        query: IssueQuery(triageTeam: team, groupBy: GroupBy.none, triageStatusOnly: true),
         header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
         showCreated: true,
       ),
@@ -53,6 +53,18 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
       DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
       ProblemsTarget() => ProblemsView(controller: c, nav: nav),
       SettingsTarget() => SettingsPage(controller: c, nav: nav),
+      NeedsAttentionTarget() => IssueList(
+        controller: c,
+        nav: nav,
+        viewKey: 'needs-attention',
+        title: 'Needs attention',
+        subtitle: (n) => '$n in review · finished, waiting on you',
+        query: const IssueQuery(statuses: {'In Review'}, groupBy: GroupBy.project),
+        empty: const TEmptyState(
+          title: 'Nothing waiting on you',
+          message: 'When an agent finishes an issue and moves it to In Review, it shows up here for you to check.',
+        ),
+      ),
     };
 
 /// A team's documents: what lives in its `Resources/`. A project's documents are on the project's own Resources tab;

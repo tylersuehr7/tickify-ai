@@ -20,7 +20,7 @@ PickerSpec projectStatusSpec(WorkspaceController c, Project p) => PickerSpec(
   items: () {
     final now = c.workspace?.project(p.id);
     return [
-      for (final s in projectStatuses)
+      for (final s in c.workspace?.team(p.teamKey)?.projectStatuses ?? const <String>[])
         PickerItem(s, s, leading: StatusIcon(statusGlyphFor(s)), checked: now != null && statusOf(now) == s),
     ];
   },
@@ -125,7 +125,7 @@ class _ValueButtonState extends State<ValueButton> {
               ),
               if (enabled && _hover) ...[
                 const SizedBox(width: TickityThemeTokens.s2),
-                Text('⌄', style: t.small.copyWith(color: t.textFaint)),
+                TChevronDown(color: t.textFaint),
               ],
             ],
           ),

@@ -9,6 +9,7 @@ import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
 import 'milestones_view.dart';
+import 'picker.dart';
 import 'projects_page.dart';
 import 'resources_view.dart';
 import 'shell_scope.dart';
@@ -86,6 +87,11 @@ class ProjectPage extends StatelessWidget {
                         TText(p.title, kind: TextKind.title, maxLines: 2),
                         const SizedBox(height: TickityThemeTokens.s1),
                         TText('${ws.team(p.teamKey)?.name ?? p.teamKey} · ${p.id}', kind: TextKind.dim),
+                        if (p.labels.isNotEmpty ||
+                            (writable && (ws.team(p.teamKey)?.projectLabels.isNotEmpty ?? false))) ...[
+                          const SizedBox(height: TickityThemeTokens.s3),
+                          _ProjectLabels(controller: controller, project: p, writable: writable),
+                        ],
                       ],
                     ),
                   ),
@@ -155,7 +161,6 @@ class ProjectPage extends StatelessWidget {
                   nav: nav,
                   path: p.readme.path,
                   showTitle: false,
-                  showPath: false,
                 ),
                 ProjectTab.issues => IssueList(
                   key: ValueKey('issues-${p.id}'),
@@ -182,6 +187,56 @@ class ProjectPage extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// A project's labels as chips, and a "Label" chooser of its team's project labels.
+class _ProjectLabels extends StatelessWidget {
+  const _ProjectLabels({required this.controller, required this.project, required this.writable});
+  final WorkspaceController controller;
+  final Project project;
+  final bool writable;
+
+  @override
+  Widget build(BuildContext context) {
+    final team = controller.workspace?.team(project.teamKey);
+    final commands = ShellCommands.of(context);
+    return Wrap(
+      key: const ValueKey('project-labels'),
+      spacing: TickityThemeTokens.s2,
+      runSpacing: TickityThemeTokens.s2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final l in project.labels) TChip(l),
+        if (writable && team != null && team.projectLabels.isNotEmpty)
+          ValueButton(
+            key: const ValueKey('project-labels-edit'),
+            label: project.labels.isEmpty ? 'Add label' : 'Labels',
+            faint: true,
+            onTap: () => commands?.pick(
+              PickerSpec(
+                title: 'Labels · ${project.id}',
+                multi: true,
+                items: () {
+                  final now = controller.workspace?.project(project.id)?.labels ?? const <String>[];
+                  return [for (final l in team.projectLabels) PickerItem(l, l, checked: now.contains(l))];
+                },
+                choose: (it) {
+                  final now = [...?controller.workspace?.project(project.id)?.labels];
+                  it.checked ? now.remove(it.id) : now.add(it.id);
+                  // In the team's order.
+                  controller.apply(
+                    SetProjectProperty(project.id, 'labels', [
+                      for (final l in team.projectLabels)
+                        if (now.contains(l)) l,
+                    ]),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

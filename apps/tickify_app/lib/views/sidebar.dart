@@ -32,11 +32,21 @@ class SidebarEntry {
   final String? team;
 }
 
+/// Whether a Triage issue is in the Triage view: in the Triage status when [t] has one, else not closed.
+bool _inTriageView(Team t, Issue i) =>
+    t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
+
 /// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, Projects and Resources.
 /// Projects and milestones are not rows: they are reached from Projects (and the palette).
 List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   final out = <SidebarEntry>[
     SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
+    SidebarEntry(
+      'Needs attention',
+      const NeedsAttentionTarget(),
+      depth: 1,
+      count: ws.issues.values.where((i) => i.status == 'In Review').length,
+    ),
     SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
     const SidebarEntry('Settings', SettingsTarget(), depth: 1),
   ];
@@ -48,7 +58,8 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
         'Triage',
         TriageTarget(t.key),
         depth: 1,
-        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage).length,
+        // As the Triage view counts: in the Triage status when the team has one, else still open.
+        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && _inTriageView(t, i)).length,
         team: t.key,
       ),
     );
@@ -472,7 +483,7 @@ class _SidebarRowState extends State<_SidebarRow> {
   }
 }
 
-/// A 14px glyph for a sidebar target: inbox, projects, resources, problems.
+/// A 14px glyph for a sidebar target: Triage's mark, projects, resources, problems, settings.
 class _GlyphPainter extends CustomPainter {
   _GlyphPainter(this.target, this.color, {this.alert});
   final NavTarget target;
@@ -490,19 +501,30 @@ class _GlyphPainter extends CustomPainter {
     final w = size.width, c = size.center(Offset.zero);
     switch (target) {
       case TriageTarget():
-        // An inbox tray.
+        // The Triage status's mark (a circle with opposing arrows), in the sidebar's colour.
+        canvas.drawCircle(c, w / 2 - 1, stroke);
+        final arrow = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final head = w * .12, top = w * .4, bottom = w * .6, left = w * .3, right = w * .7;
+        canvas.drawLine(Offset(left, top), Offset(right, top), arrow);
         canvas.drawPath(
           Path()
-            ..moveTo(1.5, w * .55)
-            ..lineTo(w * .3, w * .55)
-            ..lineTo(w * .38, w * .75)
-            ..lineTo(w * .62, w * .75)
-            ..lineTo(w * .7, w * .55)
-            ..lineTo(w - 1.5, w * .55)
-            ..lineTo(w * .82, w * .2)
-            ..lineTo(w * .18, w * .2)
-            ..close(),
-          stroke,
+            ..moveTo(right - head, top - head)
+            ..lineTo(right, top)
+            ..lineTo(right - head, top + head),
+          arrow,
+        );
+        canvas.drawLine(Offset(right, bottom), Offset(left, bottom), arrow);
+        canvas.drawPath(
+          Path()
+            ..moveTo(left + head, bottom - head)
+            ..lineTo(left, bottom)
+            ..lineTo(left + head, bottom + head),
+          arrow,
         );
       case TeamProjectsTarget():
         // Two stacked layers.
@@ -529,6 +551,19 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
+      case NeedsAttentionTarget():
+        // A bell.
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * .22, w * .7)
+            ..lineTo(w * .78, w * .7)
+            ..quadraticBezierTo(w * .7, w * .6, w * .7, w * .45)
+            ..cubicTo(w * .7, w * .22, w * .3, w * .22, w * .3, w * .45)
+            ..quadraticBezierTo(w * .3, w * .6, w * .22, w * .7)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(w * .44, w * .84), Offset(w * .56, w * .84), stroke);
       case SettingsTarget():
         _GearPainter(color).paint(canvas, size);
       case ProblemsTarget():

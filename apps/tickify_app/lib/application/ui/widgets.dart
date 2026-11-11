@@ -84,7 +84,7 @@ class StatusIcon extends StatelessWidget {
       'Todo' => t.textDim,
       'In Progress' => t.warning,
       'In Review' => t.info,
-      'Done' => t.success,
+      'Done' || 'Live' => t.success,
       'Canceled' => t.textFaint,
       _ => t.accent, // a team's own status (Settings adds them): a ring with a dot
     };
@@ -145,6 +145,10 @@ class _StatusPainter extends CustomPainter {
         canvas.drawCircle(c, r, ring);
         final sweep = status == 'In Progress' ? math.pi : 1.5 * math.pi;
         canvas.drawArc(Rect.fromCircle(center: c, radius: r - 2.5), -math.pi / 2, sweep, true, fill);
+      case 'Live':
+        // Shipped and running: a ring around a dot.
+        canvas.drawCircle(c, r, ring);
+        canvas.drawCircle(c, r * .45, fill);
       case 'Done':
         canvas.drawCircle(c, r, fill);
         final check = Paint()
@@ -772,7 +776,14 @@ class TTabBar extends StatelessWidget {
 /// A filter that is on or off, as a pill: on, it is tinted with the accent and shows a dot.
 class TFilterChip extends StatefulWidget {
   /// Creates the chip.
-  const TFilterChip({super.key, required this.label, required this.active, required this.onTap, this.trailing});
+  const TFilterChip({
+    super.key,
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.trailing,
+    this.chevron = false,
+  });
 
   /// The text.
   final String label;
@@ -783,8 +794,11 @@ class TFilterChip extends StatefulWidget {
   /// Toggles it.
   final VoidCallback onTap;
 
-  /// Text after the label (a chevron for a chooser).
+  /// Text after the label.
   final String? trailing;
+
+  /// A down chevron after the label: the chip opens a chooser.
+  final bool chevron;
 
   @override
   State<TFilterChip> createState() => _TFilterChipState();
@@ -831,6 +845,10 @@ class _TFilterChipState extends State<TFilterChip> {
               if (widget.trailing != null) ...[
                 const SizedBox(width: TickityThemeTokens.s2),
                 Text(widget.trailing!, style: t.small.copyWith(color: t.textFaint)),
+              ],
+              if (widget.chevron) ...[
+                const SizedBox(width: TickityThemeTokens.s2),
+                TChevronDown(color: on ? t.accent : t.textFaint),
               ],
             ],
           ),
@@ -1086,7 +1104,7 @@ class _TDropdownState<T> extends State<TDropdown<T>> {
             ),
           ],
         ),
-        child: TFilterChip(label: '${widget.label}: $current', active: false, trailing: '⌄', onTap: _toggle),
+        child: TFilterChip(label: '${widget.label}: $current', active: false, chevron: true, onTap: _toggle),
       ),
     );
   }
@@ -1136,4 +1154,47 @@ class _MenuItemState extends State<_MenuItem> {
       ),
     );
   }
+}
+
+/// A small down chevron (a chooser opens below), drawn so it sits centered beside text.
+class TChevronDown extends StatelessWidget {
+  /// Creates the chevron.
+  const TChevronDown({super.key, required this.color, this.size = 10});
+
+  /// Stroke color.
+  final Color color;
+
+  /// Box size.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _ChevronDownPainter(color)),
+  );
+}
+
+class _ChevronDownPainter extends CustomPainter {
+  _ChevronDownPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .18, w * .36)
+        ..lineTo(w * .5, w * .66)
+        ..lineTo(w * .82, w * .36),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChevronDownPainter old) => old.color != color;
 }

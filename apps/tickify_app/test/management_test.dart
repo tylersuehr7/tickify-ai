@@ -62,7 +62,7 @@ void main() {
   Future<void> until(WidgetTester tester, bool Function() done) async {
     for (var k = 0; k < 240 && !done(); k++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
     }
     await tester.pumpAndSettle();
     expect(done(), isTrue, reason: 'it happened; last notice: ${lastController?.notice.value?.text}');
@@ -90,7 +90,7 @@ void main() {
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         addTearDown(mouse.removePointer);
         await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-3')))); // Harbor's header
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4')))); // Harbor's header
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
         await tester.pumpAndSettle();
@@ -106,7 +106,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-3'))));
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4'))));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
       await tester.pumpAndSettle();
@@ -303,14 +303,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('project-status')));
       await tester.pumpAndSettle();
-      for (final s in projectStatuses) {
+      for (final s in defaultProjectStatuses) {
         expect(find.text(s), findsWidgets, reason: s);
       }
-      await tester.tap(find.text('Paused'));
-      await until(tester, () => c.workspace!.project('P-ORB-001')!.status == 'Paused');
-      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(), contains('status: Paused'));
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Live')));
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.status == 'Live');
+      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(), contains('status: Live'));
       expect(
-        find.descendant(of: find.byKey(const ValueKey('project-status')), matching: find.text('Paused')),
+        find.descendant(of: find.byKey(const ValueKey('project-status')), matching: find.text('Live')),
         findsOneWidget,
       );
       await tester.pump(const Duration(seconds: 5));
@@ -469,7 +469,7 @@ void main() {
         final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
         expect(inSidebar, findsNothing, reason: gone);
       }
-      // Orbit's rows are 8 (Triage), 9 (Projects), 10 (Resources). A project page marks Projects.
+      // Orbit's rows are 9 (Triage), 10 (Projects), 11 (Resources). A project page marks Projects.
       Color? fill(int k) =>
           ((tester.widget(
                     find
@@ -478,14 +478,14 @@ void main() {
                   ) as AnimatedContainer).decoration
                   as BoxDecoration?)
               ?.color;
-      final unmarked = fill(9);
+      final unmarked = fill(10);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
-      expect(fill(9), isNot(unmarked));
+      expect(fill(10), isNot(unmarked));
       nav.go(const IssueTarget('ORB-019')); // a Triage issue marks Triage
       await tester.pumpAndSettle();
-      expect(fill(8), isNot(unmarked));
-      expect(fill(9), unmarked);
+      expect(fill(9), isNot(unmarked));
+      expect(fill(10), unmarked);
     });
 
     testWidgets('the search bar\'s keycap sits inside it, not the full height', (tester) async {

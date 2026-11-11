@@ -61,7 +61,7 @@ void main() {
   Future<void> settle(WidgetTester tester, [bool Function()? done]) async {
     for (var k = 0; k < 240; k++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
       if (done != null && done()) break;
       if (done == null && k >= 5) break;
     }
@@ -108,6 +108,7 @@ void main() {
     expect(nav.current, const TeamProjectsTarget('NEB'));
     expect(find.text('Nebula'), findsWidgets); // the sidebar header and the page subtitle
     expect(find.text('No projects in Nebula yet'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
   testWidgets('a team needs a name and a free key; the dialog says what is wrong', (tester) async {
@@ -140,9 +141,9 @@ void main() {
     expect(find.byKey(const ValueKey('project-P-HAR-001')), findsNothing); // another team's
 
     // Filtered by status (finding one by name is the search bar's job).
-    await tester.runAsync(() => c.apply(const SetProjectProperty('P-ORB-002', 'status', 'Paused')));
+    await tester.runAsync(() => c.apply(const SetProjectProperty('P-ORB-002', 'status', 'Live')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('segment-Paused')));
+    await tester.tap(find.byKey(const ValueKey('segment-Live')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-P-ORB-001')), findsNothing);
     expect(find.byKey(const ValueKey('project-P-ORB-002')), findsOneWidget);
@@ -464,7 +465,7 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-3')))); // Harbor's header
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4')))); // Harbor's header
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
     await tester.pumpAndSettle();
@@ -476,6 +477,7 @@ void main() {
     await tester.tap(find.text('Create project'));
     await settle(tester, () => c.workspace!.projects.containsKey('P-HAR-002'));
     expect(c.workspace!.projects.keys, contains('P-HAR-002'));
+    await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
   testWidgets('an empty workspace: Home asks for a team, and the first team can be made', (tester) async {

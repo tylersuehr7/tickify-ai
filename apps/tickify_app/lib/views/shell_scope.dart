@@ -31,6 +31,7 @@ class ShellCommands extends InheritedWidget {
     required this.newMilestone,
     required this.pick,
     this.initWorkspace,
+    required this.showPrompt,
     required super.child,
   });
 
@@ -54,6 +55,9 @@ class ShellCommands extends InheritedWidget {
 
   /// Offers to make the open folder a TickifyAI workspace (when it can be one).
   final VoidCallback? initWorkspace;
+
+  /// Shows an AI prompt ([text]) for [title], to copy.
+  final void Function(String title, String text) showPrompt;
 
   /// The nearest commands, or null outside a shell.
   static ShellCommands? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellCommands>();

@@ -102,10 +102,11 @@ final class TickityThemeTokens {
     final dark = brightness == Brightness.dark;
     return TickityThemeTokens(
       brightness: brightness,
-      chrome: dark ? tone(.32, .055) : tone(.34, .905),
-      bg: dark ? tone(.14, .105) : const Color(0xFFFFFFFF),
-      surface: dark ? tone(.14, .135) : const Color(0xFFFFFFFF),
-      raised: dark ? tone(.14, .135) : tone(.28, .972),
+      // Dark tints need more saturation than light ones to read at all at these lightnesses.
+      chrome: dark ? tone(.6, .07) : tone(.4, .9),
+      bg: dark ? tone(.26, .11) : const Color(0xFFFFFFFF),
+      surface: dark ? tone(.24, .14) : const Color(0xFFFFFFFF),
+      raised: dark ? tone(.24, .14) : tone(.3, .97),
       hover: hover,
       selected: selected,
       border: border,

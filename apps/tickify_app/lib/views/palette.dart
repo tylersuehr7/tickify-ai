@@ -8,6 +8,7 @@ import '../application/ui/widgets.dart';
 import '../state/actions.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import '../state/prompts.dart';
 import '../state/search.dart';
 import 'fuzzy.dart';
 import 'new_menu.dart';
@@ -315,6 +316,7 @@ List<PaletteItem> Function(String) paletteCommands(
   void Function(String issue)? move,
   void Function(NewKind kind)? create,
   VoidCallback? shortcuts,
+  void Function(String title, String text)? prompt,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -334,6 +336,14 @@ List<PaletteItem> Function(String) paletteCommands(
         id: 'open-issue',
       ),
       PaletteItem('Commands', 'Copy ID ${issue.id}', () => copyText(issue.id), id: 'copy-id'),
+      if (prompt != null)
+        PaletteItem(
+          'Commands',
+          'AI prompt for ${issue.id}',
+          () => prompt('${issue.id} ${issue.title}', issuePrompt(ws, issue, root: c.root)),
+          detail: 'copy a prompt for an agent',
+          id: 'ai-prompt',
+        ),
       PaletteItem('Commands', 'Copy file path of ${issue.id}', () => copyText(abs(issue.path)), id: 'copy-path'),
       if (move != null)
         PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
@@ -352,6 +362,13 @@ List<PaletteItem> Function(String) paletteCommands(
     PaletteItem('Commands', 'Go back', nav.back, detail: 'esc', id: 'back'),
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
     PaletteItem('Commands', 'Settings', () => nav.go(const SettingsTarget()), detail: '⌘,', id: 'settings'),
+    PaletteItem(
+      'Commands',
+      'Needs attention',
+      () => nav.go(const NeedsAttentionTarget()),
+      detail: 'In Review',
+      id: 'attention',
+    ),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
     PaletteItem(
       'Commands',

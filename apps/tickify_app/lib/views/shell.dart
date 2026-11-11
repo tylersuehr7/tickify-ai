@@ -20,6 +20,7 @@ import 'new_menu.dart';
 import 'palette.dart';
 import 'picker.dart';
 import 'pickers.dart';
+import 'prompt_dialog.dart';
 import 'shell_scope.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
@@ -137,6 +138,14 @@ class _ShellState extends State<Shell> {
 
   /// Whether the make-it-a-workspace dialog is open.
   var _initing = false;
+
+  /// The AI prompt being shown, if any.
+  ({String title, String text})? _prompt;
+
+  void _closePrompt() {
+    setState(() => _prompt = null);
+    _focus.requestFocus();
+  }
 
   void _openInit() {
     if (widget.controller.workspace?.info.canInitialize ?? false) setState(() => _initing = true);
@@ -282,6 +291,15 @@ class _ShellState extends State<Shell> {
     final k = event.logicalKey;
     final meta = HardwareKeyboard.instance.isMetaPressed;
     final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (_prompt != null) {
+      if (k == LogicalKeyboardKey.escape) _closePrompt();
+      if (k == LogicalKeyboardKey.enter && meta) {
+        unawaited(copyText(_prompt!.text));
+        widget.controller.notice.value = Notice('Copied the prompt for ${_prompt!.title}. Paste it into your agent.');
+        _closePrompt();
+      }
+      return KeyEventResult.handled;
+    }
     if (_shortcuts) {
       if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) _closeShortcuts();
       return KeyEventResult.handled;
@@ -433,6 +451,7 @@ class _ShellState extends State<Shell> {
                   newMilestone: ({project}) => _startNew(NewKind.milestone, project: project),
                   pick: (spec) => setState(() => _picker = spec),
                   initWorkspace: _openInit,
+                  showPrompt: (title, text) => setState(() => _prompt = (title: title, text: text)),
                   child: ShellPickers(open: _openPicker, child: _body(t)),
                 ),
               ),
@@ -486,6 +505,16 @@ class _ShellState extends State<Shell> {
                 Positioned.fill(
                   child: Picker(key: ObjectKey(spec), spec: spec, refresh: widget.controller, onClose: _closePicker),
                 ),
+              if (_prompt case final pr?)
+                Positioned.fill(
+                  child: PromptDialog(
+                    key: const ValueKey('prompt'),
+                    controller: widget.controller,
+                    title: pr.title,
+                    text: pr.text,
+                    onClose: _closePrompt,
+                  ),
+                ),
               if (_initing)
                 Positioned.fill(
                   child: InitWorkspaceDialog(
@@ -507,13 +536,17 @@ class _ShellState extends State<Shell> {
                     onPick: (kind) => _startNew(kind, team: m.team, folder: _teamFolder(m.team)),
                   ),
                 ),
+              // Keyed: the layers above come and go (dialogs); unkeyed, the toast would be matched to another layer's
+              // element when one closes in the same frame, and lose the notice it shows.
               Positioned(
+                key: const ValueKey('toast-layer'),
                 left: 0,
                 right: 0,
                 bottom: TickityThemeTokens.s6,
                 child: NoticeToast(notice: widget.controller.notice),
               ),
               Positioned.fill(
+                key: const ValueKey('conflict-layer'),
                 child: ValueListenableBuilder(
                   valueListenable: widget.controller.conflict,
                   builder: (context, pending, _) => pending == null
@@ -544,6 +577,9 @@ class _ShellState extends State<Shell> {
                             move: (id) => WidgetsBinding.instance.addPostFrameCallback((_) => _openPicker(id, 'move')),
                             create: (kind) =>
                                 WidgetsBinding.instance.addPostFrameCallback((_) => _startNew(kind, folder: null)),
+                            prompt: (title, text) => WidgetsBinding.instance.addPostFrameCallback(
+                              (_) => setState(() => _prompt = (title: title, text: text)),
+                            ),
                             shortcuts: () =>
                                 WidgetsBinding.instance.addPostFrameCallback((_) => setState(() => _shortcuts = true)),
                           ),
@@ -827,6 +863,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     DocTarget(:final path) => path,
     ProblemsTarget() => 'Problems',
     SettingsTarget() => 'Settings',
+    NeedsAttentionTarget() => 'Needs attention',
   };
   return Padding(
     padding: const EdgeInsets.all(TickityThemeTokens.s6),

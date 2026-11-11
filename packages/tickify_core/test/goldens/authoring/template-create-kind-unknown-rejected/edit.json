@@ -3,7 +3,7 @@
   "edit": {
     "type": "CreateTemplate",
     "team": "ORB",
-    "kind": "issue",
+    "kind": "milestone",
     "name": "x"
   },
   "expect": "not-settable"

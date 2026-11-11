@@ -11,6 +11,7 @@ import '../state/nav.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
 import 'md_blocks.dart';
+import 'path_bar.dart';
 import 'shell_scope.dart';
 
 /// Whether [body] has nothing but (at most) a heading: a document just created.
@@ -30,14 +31,7 @@ bool isBlankBody(String body) {
 /// changed the file meanwhile, nothing is overwritten: the editor says so and offers theirs or yours.
 class DocEditor extends StatefulWidget {
   /// Creates the editor for the note at [path].
-  const DocEditor({
-    super.key,
-    required this.controller,
-    required this.nav,
-    required this.path,
-    this.showTitle = true,
-    this.showPath = true,
-  });
+  const DocEditor({super.key, required this.controller, required this.nav, required this.path, this.showTitle = true});
 
   /// App state.
   final WorkspaceController controller;
@@ -51,9 +45,6 @@ class DocEditor extends StatefulWidget {
   /// Whether the note's own `# Title` heading (and a `**Project:**` line under it) is shown; when not, they stay in
   /// the file, hidden.
   final bool showTitle;
-
-  /// Whether the path is shown above the note.
-  final bool showPath;
 
   @override
   State<DocEditor> createState() => _DocEditorState();
@@ -429,40 +420,15 @@ class _DocEditorState extends State<DocEditor> {
           return r is Resolved ? r.path : null;
         }
 
-        final label = switch (_status) {
-          _Save.saved => 'Saved',
-          _Save.unsaved => 'Editing…',
-          _Save.saving => 'Saving…',
-          _Save.failed => 'Not saved',
-        };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                TickityThemeTokens.s6,
-                TickityThemeTokens.s4,
-                TickityThemeTokens.s6,
-                TickityThemeTokens.s3,
-              ),
-              child: Row(
-                children: [
-                  if (widget.showPath) Expanded(child: TText(widget.path, kind: TextKind.small)) else const Spacer(),
-                  if (_writable)
-                    Text(
-                      label,
-                      key: const ValueKey('save-status'),
-                      style: t.small.copyWith(color: _status == _Save.failed ? t.danger : t.textFaint),
-                    ),
-                ],
-              ),
-            ),
             if (_external)
               Container(
                 key: const ValueKey('doc-external'),
                 margin: const EdgeInsets.fromLTRB(
                   TickityThemeTokens.s6,
-                  0,
+                  TickityThemeTokens.s3,
                   TickityThemeTokens.s6,
                   TickityThemeTokens.s3,
                 ),
@@ -501,6 +467,19 @@ class _DocEditorState extends State<DocEditor> {
                   ),
                 ],
               ),
+            ),
+            // Where the file is, and whether it is saved: at the bottom, as on every page that shows a file.
+            PathBar(
+              controller: _c,
+              path: widget.path,
+              state: !_writable
+                  ? null
+                  : switch (_status) {
+                      _Save.saved => SaveState.saved,
+                      _Save.unsaved => SaveState.editing,
+                      _Save.saving => SaveState.saving,
+                      _Save.failed => SaveState.failed,
+                    },
             ),
           ],
         );

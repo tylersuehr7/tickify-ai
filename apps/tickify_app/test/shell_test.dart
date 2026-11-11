@@ -29,6 +29,7 @@ void main() {
         .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
     expect(rows, [
       'Fixture workspace v1',
+      '  Needs attention (3)',
       '  Problems',
       '  Settings',
       'Harbor',
@@ -56,8 +57,8 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Problems, Settings, Harbor's Triage (headers are skipped), Projects.
-    for (var k = 0; k < 4; k++) {
+    // Row 0 is the workspace; J → Needs attention, Problems, Settings, Harbor's Triage (headers skipped), Projects.
+    for (var k = 0; k < 5; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -74,9 +75,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();
     expect(nav.current, const TriageTarget('HAR'));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    for (var k = 0; k < 4; k++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(nav.current, const WorkspaceTarget());

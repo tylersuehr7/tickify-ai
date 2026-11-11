@@ -1,0 +1,371 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/application/ui/widgets.dart';
+import 'package:tickify_app/state/controller.dart';
+import 'package:tickify_app/state/nav.dart';
+import 'package:tickify_app/views/home.dart';
+import 'package:tickify_app/views/main_views.dart';
+import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'controller_test.dart' show copyFixture;
+
+/// Needs attention, AI prompts, the path bar, Triage's status filter, Settings' tables (issue and project statuses
+/// and labels, the issue template), alignment, and the app icon.
+void main() {
+  final temps = <String>[];
+  tearDown(() {
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+
+  Future<({WorkspaceController c, Nav nav, String ws})> boot(
+    WidgetTester tester, {
+    Size size = const Size(1600, 1100),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = copyFixture();
+    final support = Directory.systemTemp.createTempSync('tks_support_').path;
+    temps
+      ..add(ws)
+      ..add(support);
+    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    await tester.runAsync(() async {
+      await c.open(ws);
+      await c.problemsReady;
+    });
+    final nav = Nav();
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(
+          controller: c,
+          nav: nav,
+          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (c: c, nav: nav, ws: ws);
+  }
+
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 240 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue, reason: 'it happened');
+  }
+
+  Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
+  Finder within(String key, Finder f) => find.descendant(of: find.byKey(ValueKey(key)), matching: f);
+
+  group('needs attention', () {
+    testWidgets('a sidebar row with the In Review count opens every In Review issue, grouped by project', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      final review = c.workspace!.issues.values.where((i) => i.status == 'In Review').toList();
+      expect(review, isNotEmpty);
+      final row = find.byKey(const ValueKey('sidebar-1'));
+      expect(find.descendant(of: row, matching: find.text('Needs attention')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('${review.length}')), findsOneWidget);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(nav.current, const NeedsAttentionTarget());
+      expect(find.text('${review.length} in review · finished, waiting on you'), findsOneWidget);
+      for (final i in review) {
+        expect(find.byKey(ValueKey('row-${i.id}')), findsOneWidget, reason: i.id);
+      }
+      final others = c.workspace!.issues.values.where((i) => i.status != 'In Review');
+      expect(find.byKey(ValueKey('row-${others.first.id}')), findsNothing);
+      expect(find.text('Group: Project'), findsOneWidget);
+      final p = c.workspace!.project(review.firstWhere((i) => i.projectId != null).projectId!)!;
+      expect(find.text('${p.id} ${p.title}'), findsWidgets); // a group heading
+    });
+
+    testWidgets('with nothing in review it says so', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      for (final i in c.workspace!.issues.values.where((i) => i.status == 'In Review').toList()) {
+        unawaited(c.apply(SetProperty(i.id, 'status', 'Done')));
+        await until(tester, () => c.workspace!.issue(i.id)!.status == 'Done');
+      }
+      nav.go(const NeedsAttentionTarget());
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing waiting on you'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('AI prompts', () {
+    testWidgets('an issue\'s AI prompt shows the prompt, and Copy puts it on the clipboard', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+        return null;
+      });
+      nav.go(const IssueTarget('ORB-011'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ai-prompt')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('prompt')), findsOneWidget);
+      final text = (tester.widget(within('prompt-text', find.byType(Text))) as Text).data!;
+      expect(text, startsWith('You are working on ORB-011'));
+      expect(text, contains('${c.root}/'));
+      await tester.tap(find.byKey(const ValueKey('copy-prompt')));
+      await tester.pumpAndSettle();
+      expect(copied, text);
+      expect(find.byKey(const ValueKey('prompt')), findsNothing);
+      // ignore: avoid_print
+      print(
+        'DBG notice=${c.notice.value?.text} toast=${find.descendant(of: find.byType(NoticeToast), matching: find.byType(Text)).evaluate().map((e) => (e.widget as Text).data).toList()}',
+      );
+      expect(find.textContaining('Copied the prompt for ORB-011'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a milestone has one too, and the palette offers the selected issue\'s', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ai-prompt')));
+      await tester.pumpAndSettle();
+      final text = (tester.widget(within('prompt-text', find.byType(Text))) as Text).data!;
+      expect(text, contains('milestone M1 Writers of P-ORB-001 Engine'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('prompt')), findsNothing);
+
+      nav.go(const IssueTarget('ORB-003'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AI prompt for ORB-003'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('prompt')), findsOneWidget);
+    });
+  });
+
+  group('path bar', () {
+    testWidgets('issues, project overviews and documents show their path at the bottom; editors their save state', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      Future<void> at(NavTarget t) async {
+        nav.go(t);
+        await tester.pumpAndSettle();
+      }
+
+      final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
+      await at(const IssueTarget('ORB-003'));
+      final bar = tester.getRect(find.byKey(const ValueKey('path-bar')));
+      expect(canvas.bottom - bar.bottom, lessThan(4)); // at the bottom
+      expect(find.byKey(const ValueKey('save-status')), findsNothing); // an issue's edits are written at once
+      expect(find.byKey(const ValueKey('open-obsidian')), findsOneWidget);
+
+      await at(const DocTarget('Orbit/Resources/Vision.md'));
+      expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
+      expect(within('path-bar', find.text('Saved')), findsOneWidget);
+      final crumbs = tester.widget<Text>(find.byKey(const ValueKey('path-crumbs'))).textSpan!.toPlainText();
+      expect(crumbs, 'Orbit  ›  Resources  ›  Vision');
+
+      nav.openProject('P-ORB-001');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('path-crumbs'))).textSpan!.toPlainText(),
+        endsWith('README'),
+      );
+    });
+  });
+
+  group('triage', () {
+    testWidgets('with a Triage status, only issues in it are listed; the others are counted at the bottom', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      unawaited(c.apply(const SetTeamList('ORB', 'statuses', defaultTeamStatuses)));
+      await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('Triage'));
+      final inTriage = c.workspace!.issues.values.where((i) => i.teamKey == 'ORB' && i.inTriage).toList();
+      unawaited(c.apply(SetProperty(inTriage.first.id, 'status', 'Triage')));
+      await until(tester, () => c.workspace!.issue(inTriage.first.id)!.status == 'Triage');
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('row-${inTriage.first.id}')), findsOneWidget);
+      for (final i in inTriage.skip(1)) {
+        expect(find.byKey(ValueKey('row-${i.id}')), findsNothing, reason: i.id);
+      }
+      final footer = find.byKey(const ValueKey('closed-footer'));
+      expect(find.descendant(of: footer, matching: find.textContaining('not shown')), findsOneWidget);
+      await tester.tap(footer);
+      await tester.pumpAndSettle();
+      for (final i in inTriage) {
+        expect(find.byKey(ValueKey('row-${i.id}')), findsOneWidget, reason: i.id);
+      }
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('settings', () {
+    Future<void> openSettings(WidgetTester tester, Nav nav, {String team = 'Orbit'}) async {
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('segment-$team')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Issue Statuses, Issue Labels, Project Statuses, Project Labels, Templates', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      await openSettings(tester, nav);
+      for (final f in ['Issue Statuses', 'Issue Labels', 'Project Statuses', 'Project Labels', 'Templates']) {
+        expect(find.text(f), findsOneWidget, reason: f);
+      }
+      for (final s in defaultProjectStatuses) {
+        expect(find.byKey(ValueKey('pstatus-$s')), findsOneWidget, reason: s);
+      }
+      // Labels are a table with the add field last; no project labels yet: the illustration.
+      expect(find.byKey(const ValueKey('label-app')), findsOneWidget);
+      expect(find.byKey(const ValueKey('plabel-empty')), findsOneWidget);
+      expect(find.text('No project labels yet'), findsOneWidget);
+      final lastLabel = tester.getRect(find.byKey(const ValueKey('label-docs')));
+      final add = tester.getRect(find.byKey(const ValueKey('add-label')));
+      expect(add.top, greaterThan(lastLabel.top));
+    });
+
+    testWidgets('rows line up: counts and actions start at the same x on every row', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      await openSettings(tester, nav);
+      double countX(String key, String text) => tester.getRect(within(key, find.text(text))).left;
+      final unused = ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'].map((s) {
+        final row = find.byKey(ValueKey('status-$s'));
+        final count = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (w) => w is Text && (w.data?.contains('issue') ?? false) || w is Text && w.data == 'unused',
+          ),
+        );
+        return tester.getRect(count.first).left;
+      }).toSet();
+      expect(unused, hasLength(1), reason: 'counts start at one x');
+      final ups = {
+        for (final s in ['Backlog', 'Done', 'Canceled']) tester.getRect(find.byKey(ValueKey('up-$s'))).left,
+      };
+      expect(ups, hasLength(1), reason: 'the arrows start at one x');
+      final edits = {
+        tester.getRect(find.byKey(const ValueKey('template-project-edit'))).left,
+        tester.getRect(find.byKey(const ValueKey('template-issue-edit'))).left,
+      };
+      expect(edits, hasLength(1), reason: 'template actions start at one x');
+      expect(countX('pstatus-Backlog', 'unused'), countX('pstatus-Live', 'unused'));
+    });
+
+    testWidgets('project statuses and labels are edited in Settings and used on the project', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      await openSettings(tester, nav);
+      await tester.enterText(field('add-project-label'), 'platform');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.teams['ORB']!.projectLabels.contains('platform'));
+      await tester.enterText(field('add-project-status'), 'Paused');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.teams['ORB']!.projectStatuses.contains('Paused'));
+      expect(
+        c.workspace!.teams['ORB']!.projectStatuses.indexOf('Paused'),
+        lessThan(c.workspace!.teams['ORB']!.projectStatuses.indexOf('Completed')),
+      );
+
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-labels-edit')));
+      await tester.pumpAndSettle();
+      await tester.tap(within('picker', find.text('platform')));
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.labels.contains('platform'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(within('project-labels', find.text('platform')), findsOneWidget);
+      expect(
+        File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(),
+        contains('labels:\n  - platform'),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('project-status')));
+      await tester.pumpAndSettle();
+      expect(within('picker', find.text('Paused')), findsOneWidget); // the team's list
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('the issue template is customized in Settings and opens for writing', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      await openSettings(tester, nav);
+      expect(find.text('The built-in issue: Why, criteria, Log'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('template-issue-edit')));
+      await until(tester, () => nav.current == const DocTarget('Orbit/Templates/Issue.md'));
+      expect(File('$ws/Orbit/Templates/Issue.md').readAsStringSync(), contains('## Acceptance criteria'));
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  group('details', () {
+    testWidgets('the Group chip\'s chevron is centered on its text', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TriageTarget('ORB'));
+      await tester.pumpAndSettle();
+      final chip = find.byKey(const ValueKey('group-by'));
+      final text = tester.getRect(find.descendant(of: chip, matching: find.textContaining('Group:')));
+      final chevron = tester.getRect(find.descendant(of: chip, matching: find.byType(TChevronDown)));
+      expect(chevron.center.dy, closeTo(text.center.dy, 1));
+    });
+
+    testWidgets('Resources: the Created and Updated headings sit over their values', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TeamResourcesTarget('ORB'));
+      await tester.pumpAndSettle();
+      const doc = 'Orbit/Resources/Vision.md';
+      expect(
+        tester.getRect(find.text('Created')).right,
+        closeTo(tester.getRect(find.byKey(const ValueKey('created-$doc'))).right, 1),
+      );
+      expect(
+        tester.getRect(find.text('Updated')).right,
+        closeTo(tester.getRect(find.byKey(const ValueKey('updated-$doc'))).right, 1),
+      );
+    });
+
+    test('the app icon: every macOS size, from a 1024 master', () {
+      const dir = 'macos/Runner/Assets.xcassets/AppIcon.appiconset';
+      for (final s in [16, 32, 64, 128, 256, 512, 1024]) {
+        final bytes = File('$dir/app_icon_$s.png').readAsBytesSync();
+        final data = ByteData.sublistView(Uint8List.fromList(bytes));
+        expect((data.getUint32(16), data.getUint32(20)), (s, s), reason: '$s'); // the PNG header's size
+      }
+    });
+  });
+
+  testWidgets('goldens: needs attention, the prompt, settings tables, the project labels', (tester) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+    nav.go(const NeedsAttentionTarget());
+    await tester.pumpAndSettle();
+    await golden('needs_attention_dark');
+    nav.go(const IssueTarget('ORB-011'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-prompt')));
+    await tester.pumpAndSettle();
+    await golden('ai_prompt_dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await golden('issue_path_bar_dark');
+  });
+}

@@ -19,6 +19,14 @@ agent_forbidden_statuses:
   - Done
 claim_ttl_hours: 8
 labels: []
+project_statuses:
+  - Backlog
+  - Scoping
+  - In Progress
+  - Completed
+  - Live
+  - Canceled
+project_labels: []
 members:
   - Tyler
 agents: []

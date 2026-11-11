@@ -44,7 +44,7 @@ void main() {
     final after = run(const CreateProject('ORB', 'Telemetry'));
     final ws = buildWorkspace(after);
     final p = ws.projects['P-ORB-003']!;
-    expect((p.title, p.teamKey, p.status), ('Telemetry', 'ORB', 'Planning'));
+    expect((p.title, p.teamKey, p.status), ('Telemetry', 'ORB', 'Backlog'));
     expect(p.template, isNotNull);
     expect(after.keys, contains('Orbit/Projects/P-ORB-003 Telemetry/Board.base'));
     expect(problemsAt(after, 'Orbit/Projects/P-ORB-003'), isEmpty);
@@ -125,16 +125,16 @@ void main() {
 
   test('a project\'s status is edited in its README and nothing else changes', () {
     final path = 'Orbit/Projects/P-ORB-002 Docs/README.md';
-    final after = run(const SetProjectProperty('P-ORB-002', 'status', 'Paused'));
+    final after = run(const SetProjectProperty('P-ORB-002', 'status', 'Live'));
     final was = files[path]!.split('\n'), now = after[path]!.split('\n');
     expect(now.length, was.length);
     final changed = [
       for (var k = 0; k < now.length; k++)
         if (now[k] != was[k]) now[k],
     ];
-    expect(changed.first, 'status: Paused');
+    expect(changed.first, 'status: Live');
     expect(changed.length, lessThanOrEqualTo(2)); // status, and `updated`
-    expect(buildWorkspace(after).projects['P-ORB-002']!.status, 'Paused');
+    expect(buildWorkspace(after).projects['P-ORB-002']!.status, 'Live');
   });
 
   test('a new project has no lead', () {
@@ -389,6 +389,97 @@ void main() {
       final afterDelete = applyInMemory(current, deleted.changes);
       expect(afterDelete.keys, isNot(contains(tpl)));
       expect(applyInMemory(afterDelete, deleted.inverse.changes), current);
+    });
+  });
+
+  group('project statuses and labels', () {
+    Map<String, String> apply(Map<String, String> files, Edit e) {
+      final r = plan(buildWorkspace(files), e, const Human('Tyler'), clock);
+      expect(r, isA<Planned>(), reason: r is Rejected ? '${r.problem}' : null);
+      return applyInMemory(files, (r as Planned).plan.changes);
+    }
+
+    test('a team without project_statuses has the default list; a new team writes it, with project_labels', () {
+      expect(buildWorkspace(files).teams['ORB']!.projectStatuses, defaultProjectStatuses);
+      expect(defaultProjectStatuses, ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled']);
+      final after = apply(files, const CreateTeam('NEB', 'Nebula'));
+      expect(after['Nebula/README.md'], contains('project_statuses:\n  - Backlog\n  - Scoping\n'));
+      expect(after['Nebula/README.md'], contains('project_labels: []'));
+    });
+
+    test('a new project starts in the team\'s first project status; a status must be one of the team\'s', () {
+      final after = apply(files, const CreateProject('ORB', 'Telemetry'));
+      expect(buildWorkspace(after).projects['P-ORB-003']!.status, 'Backlog');
+      final refused = plan(
+        buildWorkspace(files),
+        const SetProjectProperty('P-ORB-001', 'status', 'Planning'),
+        const Human('Tyler'),
+        clock,
+      );
+      expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-unknown'));
+    });
+
+    test('renaming a project status renames it on the team\'s projects; one in use cannot be dropped', () {
+      var current = apply(files, const SetProjectProperty('P-ORB-001', 'status', 'In Progress'));
+      current = apply(
+        current,
+        const SetTeamList(
+          'ORB',
+          'project_statuses',
+          ['Backlog', 'Scoping', 'Building', 'Completed', 'Live', 'Canceled'],
+          renames: {'In Progress': 'Building'},
+        ),
+      );
+      final ws = buildWorkspace(current);
+      expect(ws.projects['P-ORB-001']!.status, 'Building');
+      final refused = plan(
+        ws,
+        const SetTeamList('ORB', 'project_statuses', ['Backlog', 'Scoping', 'Completed', 'Live', 'Canceled']),
+        const Human('Tyler'),
+        clock,
+      );
+      expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-in-use'));
+    });
+
+    test('project labels are the team\'s project labels, separate from issue labels', () {
+      var current = apply(files, const SetTeamList('ORB', 'project_labels', ['platform', 'growth']));
+      current = apply(current, const SetProjectProperty('P-ORB-001', 'labels', ['platform']));
+      var ws = buildWorkspace(current);
+      expect(ws.projects['P-ORB-001']!.labels, ['platform']);
+      expect(ws.teams['ORB']!.labels, ['core', 'app', 'docs']); // issue labels untouched
+      final refused = plan(ws, const SetProjectProperty('P-ORB-001', 'labels', ['core']), const Human('Tyler'), clock);
+      expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'label-unknown'));
+      // Renamed and dropped labels follow onto projects.
+      current = apply(current, const SetTeamList('ORB', 'project_labels', ['infra'], renames: {'platform': 'infra'}));
+      ws = buildWorkspace(current);
+      expect(ws.projects['P-ORB-001']!.labels, ['infra']);
+      current = apply(current, const SetTeamList('ORB', 'project_labels', []));
+      expect(buildWorkspace(current).projects['P-ORB-001']!.labels, isEmpty);
+    });
+  });
+
+  group('issue template', () {
+    test('a team\'s Templates/Issue.md shapes its Triage issues and seeds each new project\'s template', () {
+      var current = applyInMemory(
+        files,
+        (plan(
+          buildWorkspace(files),
+          const CreateTemplate('ORB', 'issue'),
+          const Human('Tyler'),
+          clock,
+        ) as Planned).plan.changes,
+      );
+      const path = 'Orbit/Templates/Issue.md';
+      expect(buildWorkspace(current).teams['ORB']!.issueTemplate?.path, path);
+      current = {...current, path: current[path]!.replaceFirst('## Why\n', '## Why\n\n## Steps to reproduce\n')};
+      final ws = buildWorkspace(current);
+      final p = (plan(ws, const CreateIssue('ORB', 'Crash'), const Human('Tyler'), clock) as Planned).plan;
+      expect((p.changes.single as Create).text, contains('## Steps to reproduce'));
+      final created = applyInMemory(current, p.changes);
+      expect(lint(buildWorkspace(created), now: clock.now()).where((x) => x.path == p.changes.single.path), isEmpty);
+      final proj = (plan(ws, const CreateProject('ORB', 'Next'), const Human('Tyler'), clock) as Planned).plan;
+      final tpl = proj.changes.whereType<Create>().firstWhere((c) => c.path.endsWith('/Templates/Issue.md'));
+      expect(tpl.text, contains('## Steps to reproduce'));
     });
   });
 }

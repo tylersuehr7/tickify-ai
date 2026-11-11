@@ -33,7 +33,7 @@ void main() {
     String? workspace,
     AppSettings? settings,
   }) async {
-    tester.view.physicalSize = const Size(1600, 1100);
+    tester.view.physicalSize = const Size(1600, 2600); // tall: Settings is long, and its tables build lazily
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final ws = workspace ?? copyFixture()
@@ -63,7 +63,7 @@ void main() {
   Future<void> until(WidgetTester tester, bool Function() done) async {
     for (var k = 0; k < 240 && !done(); k++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
     }
     await tester.pumpAndSettle();
     expect(done(), isTrue, reason: 'it happened');
@@ -90,7 +90,7 @@ void main() {
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('sidebar-2'))); // the Settings row, under Problems
+      await tester.tap(find.byKey(const ValueKey('sidebar-3'))); // the Settings row, under Problems
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
@@ -252,7 +252,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await until(tester, () => c.workspace!.teams['ORB']!.labels.contains('perf'));
 
-      await tester.tap(find.byKey(const ValueKey('label-app')));
+      await tester.tap(find.byKey(const ValueKey('rename-label-app')));
       await tester.pumpAndSettle();
       await tester.enterText(pickerInput(), 'ui');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -261,10 +261,12 @@ void main() {
       final tagged = c.workspace!.issues.values.where((i) => i.labels.contains('ui')).length;
       expect(tagged, greaterThan(0));
 
-      await tester.tap(find.byKey(const ValueKey('label-ui')));
+      await tester.tap(find.byKey(const ValueKey('remove-label-ui')));
       await tester.pumpAndSettle();
-      expect(find.text('Remove it (from $tagged issue${tagged == 1 ? '' : 's'})'), findsOneWidget);
-      await tester.tap(find.text('Remove it (from $tagged issue${tagged == 1 ? '' : 's'})'));
+      // Used: it asks first.
+      final remove = 'Remove it from $tagged issue${tagged == 1 ? '' : 's'}';
+      expect(find.text(remove), findsOneWidget);
+      await tester.tap(find.text(remove));
       await until(tester, () => !c.workspace!.teams['ORB']!.labels.contains('ui'));
       expect(c.workspace!.issues.values.where((i) => i.labels.contains('ui')), isEmpty);
       await tester.pump(const Duration(seconds: 5));

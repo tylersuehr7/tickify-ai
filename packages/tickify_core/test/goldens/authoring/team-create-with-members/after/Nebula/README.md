@@ -21,6 +21,14 @@ claim_ttl_hours: 8
 labels:
   - core
   - app
+project_statuses:
+  - Backlog
+  - Scoping
+  - In Progress
+  - Completed
+  - Live
+  - Canceled
+project_labels: []
 members:
   - Sam
   - Tyler

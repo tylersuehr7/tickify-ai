@@ -28,6 +28,7 @@ class IssueList extends StatefulWidget {
     this.showCreated = false,
     this.subtitle,
     this.actions = const [],
+    this.empty,
   });
 
   /// App state.
@@ -56,6 +57,9 @@ class IssueList extends StatefulWidget {
 
   /// Buttons at the right of the title.
   final List<Widget> actions;
+
+  /// What an empty list shows ("No issues" when null).
+  final Widget? empty;
 
   @override
   State<IssueList> createState() => _IssueListState();
@@ -210,7 +214,7 @@ class _IssueListState extends State<IssueList> {
             else
               Expanded(
                 child: rows.isEmpty
-                    ? const Center(child: TText('No issues', kind: TextKind.dim))
+                    ? widget.empty ?? const Center(child: TText('No issues', kind: TextKind.dim))
                     : ListView.builder(
                         controller: _scroll,
                         itemExtent: TickityThemeTokens.rowHeight,
@@ -230,10 +234,15 @@ class _IssueListState extends State<IssueList> {
                       ),
               ),
             if (!_q.board)
-              _ClosedFooter(
+              _HiddenFooter(
                 ws: ws,
                 query: _q,
-                onToggle: () => _setQuery(_q.copyWith(hideClosed: !_q.hideClosed)),
+                // Show everything the list leaves out; or go back to leaving it out.
+                onToggle: () => _setQuery(
+                  _q.hideClosed || _q.triageStatusOnly
+                      ? _q.copyWith(hideClosed: false, triageStatusOnly: false)
+                      : _q.copyWith(hideClosed: true, triageStatusOnly: widget.query.triageStatusOnly),
+                ),
               ),
           ],
         );
@@ -516,10 +525,10 @@ class _ColumnHeads extends StatelessWidget {
   }
 }
 
-/// Under a list: how many closed issues it leaves out ("3 Done · 1 Canceled not shown"), or that it shows them; a
-/// click switches.
-class _ClosedFooter extends StatelessWidget {
-  const _ClosedFooter({required this.ws, required this.query, required this.onToggle});
+/// Under a list: what it leaves out ("3 Done · 1 Canceled not shown", or Triage's issues in other statuses), or that
+/// it shows them; a click switches.
+class _HiddenFooter extends StatelessWidget {
+  const _HiddenFooter({required this.ws, required this.query, required this.onToggle});
   final Workspace ws;
   final IssueQuery query;
   final VoidCallback onToggle;
@@ -527,15 +536,23 @@ class _ClosedFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    // What the hiding filters leave out: the list as if nothing were hidden, less the list with them on.
+    final hiding = query.hideClosed || query.triageStatusOnly;
+    final everything = query.copyWith(hideClosed: false, triageStatusOnly: false, groupBy: GroupBy.none);
+    final hidden = hiding ? query : query.copyWith(hideClosed: true, triageStatusOnly: query.triageTeam != null);
+    final kept = {
+      for (final r in listRows(ws, hidden.copyWith(groupBy: GroupBy.none), DateTime.now()))
+        if (r is IssueRow) r.issue.id,
+    };
     final counts = <String, int>{};
-    for (final r in listRows(ws, query.copyWith(hideClosed: false, groupBy: GroupBy.none), DateTime.now())) {
-      if (r is IssueRow && closedStatuses.contains(r.issue.status)) {
-        counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
-      }
+    for (final r in listRows(ws, everything, DateTime.now())) {
+      if (r is IssueRow && !kept.contains(r.issue.id)) counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
     }
     if (counts.isEmpty) return const SizedBox.shrink();
+    final teamKey = query.triageTeam ?? ws.project(query.project ?? '')?.teamKey;
+    final order = {...?ws.team(teamKey ?? '')?.statuses, ...counts.keys};
     final what = [
-      for (final s in closedStatuses)
+      for (final s in order)
         if (counts[s] case final n?) '$n $s',
     ].join(' · ');
     return Container(
@@ -553,9 +570,9 @@ class _ClosedFooter extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               children: [
-                TextSpan(text: query.hideClosed ? '$what not shown · ' : '$what shown · '),
+                TextSpan(text: hiding ? '$what not shown · ' : '$what shown · '),
                 TextSpan(
-                  text: query.hideClosed ? 'Show' : 'Hide',
+                  text: hiding ? 'Show' : 'Hide',
                   style: TextStyle(color: t.accent, fontWeight: FontWeight.w600),
                 ),
               ],

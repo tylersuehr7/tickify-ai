@@ -5,9 +5,11 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import '../state/prompts.dart';
 import 'doc_editor.dart';
 import 'issue_list.dart';
 import 'issue_query.dart';
+import 'prompt_dialog.dart';
 import 'shell_scope.dart';
 import 'status_edit.dart';
 
@@ -138,6 +140,11 @@ class _MilestonePageState extends State<MilestonePage> {
                             )
                           : null,
                     ),
+                    const SizedBox(width: TickityThemeTokens.s3),
+                    AiPromptButton(
+                      title: m.title,
+                      build: () => milestonePrompt(ws, p, m, root: widget.controller.root),
+                    ),
                     const SizedBox(width: TickityThemeTokens.s4),
                     GestureDetector(
                       onTap: () => widget.nav.go(ProjectTarget(p.id)),
@@ -183,7 +190,6 @@ class _MilestonePageState extends State<MilestonePage> {
           nav: widget.nav,
           path: m.note.path,
           showTitle: false,
-          showPath: false,
         ),
       ),
     ],

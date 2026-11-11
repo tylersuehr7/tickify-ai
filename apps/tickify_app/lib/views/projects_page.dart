@@ -9,18 +9,26 @@ import '../state/nav.dart';
 import 'page_header.dart';
 import 'shell_scope.dart';
 
-/// A project's status; a project whose README names none is Planning.
-String statusOf(Project p) => p.status ?? 'Planning';
+/// A project's status; a project whose README names none is in Backlog.
+String statusOf(Project p) => p.status ?? 'Backlog';
 
-/// The issue status whose glyph stands for a project status.
+/// The glyph (a [StatusIcon] status) that stands for a project status: the defaults have their own, the older ones
+/// (Planning, Active, Paused) map to the nearest, a team's own get the accent ring.
 String statusGlyphFor(String projectStatus) => switch (projectStatus) {
-  'Planning' => 'Backlog',
-  'Active' => 'In Progress',
-  'Paused' => 'Todo',
+  'Backlog' || 'Planning' => 'Backlog',
+  'Scoping' || 'Paused' => 'Todo',
+  'In Progress' || 'Active' => 'In Progress',
   'Completed' => 'Done',
+  'Live' => 'Live',
   'Canceled' => 'Canceled',
   _ => projectStatus,
 };
+
+/// Whether a project is underway (Home lists these).
+bool isUnderway(Project p) => const {'In Progress', 'Active'}.contains(statusOf(p));
+
+/// Whether a project is finished, for dimming.
+bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(statusOf(p));
 
 /// How far along a project is: issues done of those not canceled.
 ({int done, int total}) projectProgress(Workspace ws, Project p) {
@@ -70,14 +78,15 @@ class _ProjectsPageState extends State<ProjectsPage> {
     super.dispose();
   }
 
-  /// The team's projects: active work first, finished last, by ID within a status.
+  /// The team's projects, in the order of the team's project statuses (others last), by ID within a status.
   List<Project> _all(Workspace ws) {
-    const order = ['Active', 'Planning', 'Paused', 'Completed', 'Canceled'];
+    final order = ws.team(widget.team)?.projectStatuses ?? const <String>[];
+    int rank(Project p) => order.contains(statusOf(p)) ? order.indexOf(statusOf(p)) : order.length;
     return [
       for (final p in ws.projects.values)
         if (p.teamKey == widget.team) p,
     ]..sort((a, b) {
-      final c = order.indexOf(statusOf(a)).compareTo(order.indexOf(statusOf(b)));
+      final c = rank(a).compareTo(rank(b));
       return c != 0 ? c : a.id.compareTo(b.id);
     });
   }
@@ -127,8 +136,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
         }
         final tabs = [
           'All',
-          for (final s in projectStatuses)
+          for (final s in team.projectStatuses)
             if (counts.containsKey(s)) s,
+          for (final s in counts.keys)
+            if (!team.projectStatuses.contains(s)) s, // a status from before the team's list
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,7 +252,7 @@ class _ProjectRowState extends State<_ProjectRow> {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final p = widget.project, pr = widget.progress;
-    final dim = statusOf(p) == 'Completed' || statusOf(p) == 'Canceled';
+    final dim = isFinished(p);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -266,7 +277,14 @@ class _ProjectRowState extends State<_ProjectRow> {
                 width: _idWidth,
                 child: TText(p.id, kind: TextKind.mono),
               ),
-              Expanded(child: TText(p.title, color: dim ? t.textDim : null)),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(child: TText(p.title, color: dim ? t.textDim : null)),
+                    for (final l in p.labels.take(3)) ...[const SizedBox(width: TickityThemeTokens.s2), TChip(l)],
+                  ],
+                ),
+              ),
               SizedBox(
                 width: _progressWidth,
                 child: pr.total == 0

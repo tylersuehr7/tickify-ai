@@ -11,6 +11,7 @@ import '../state/controller.dart';
 import '../state/nav.dart';
 import 'page_header.dart' show DocGlyph;
 import 'picker.dart';
+import 'projects_page.dart' show statusGlyphFor, statusOf;
 import 'shell_scope.dart';
 import 'status_edit.dart';
 
@@ -105,17 +106,50 @@ class _SettingsPageState extends State<SettingsPage> {
                             : TText(team.name, kind: TextKind.dim),
                         children: [
                           _Field(
-                            label: 'Statuses',
+                            label: 'Issue Statuses',
                             hint:
-                                'The workflow, in order. The six built-in statuses carry TickifyAI\'s rules (claims, review, '
-                                'agents), so they can be moved but not renamed or removed. Add your own around them.',
-                            child: _Statuses(controller: widget.controller, team: team, writable: ws.info.writable),
+                                'The issue workflow, in order. The built-in statuses carry TickifyAI\'s rules (triage, claims, '
+                                'review, agents), so they can be moved but not renamed or removed. Add your own around them.',
+                            child: _Statuses(
+                              controller: widget.controller,
+                              team: team,
+                              writable: ws.info.writable,
+                              forProjects: false,
+                            ),
                           ),
                           const SizedBox(height: TickityThemeTokens.s5),
                           _Field(
-                            label: 'Labels',
+                            label: 'Issue Labels',
                             hint: 'Renaming or removing a label changes every issue that has it.',
-                            child: _Labels(controller: widget.controller, team: team, writable: ws.info.writable),
+                            child: _Labels(
+                              controller: widget.controller,
+                              team: team,
+                              writable: ws.info.writable,
+                              forProjects: false,
+                            ),
+                          ),
+                          const SizedBox(height: TickityThemeTokens.s5),
+                          _Field(
+                            label: 'Project Statuses',
+                            hint:
+                                'The project workflow, in order. Renaming one renames it on every project that has it.',
+                            child: _Statuses(
+                              controller: widget.controller,
+                              team: team,
+                              writable: ws.info.writable,
+                              forProjects: true,
+                            ),
+                          ),
+                          const SizedBox(height: TickityThemeTokens.s5),
+                          _Field(
+                            label: 'Project Labels',
+                            hint: 'Labels for projects, apart from issue labels.',
+                            child: _Labels(
+                              controller: widget.controller,
+                              team: team,
+                              writable: ws.info.writable,
+                              forProjects: true,
+                            ),
                           ),
                           const SizedBox(height: TickityThemeTokens.s5),
                           _Field(
@@ -379,7 +413,6 @@ class _Backgrounds extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final base = t.brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
     return Row(
       children: [
         for (final b in backgroundPresets) ...[
@@ -397,7 +430,14 @@ class _Backgrounds extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: settings.background.id == b.id ? t.accent : t.border, width: 2),
                 ),
-                child: ClipOval(child: CustomPaint(painter: _BackgroundSwatch(base.withBackground(b.tint)))),
+                child: ClipOval(
+                  child: CustomPaint(
+                    painter: _BackgroundSwatch(
+                      TickityThemeTokens.light.withBackground(b.tint),
+                      TickityThemeTokens.dark.withBackground(b.tint),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -410,126 +450,86 @@ class _Backgrounds extends StatelessWidget {
   }
 }
 
-/// A swatch: the frame colour, with a corner of canvas.
+/// A swatch: the light frame over the dark one, split on the diagonal, so the tint reads in either appearance.
 class _BackgroundSwatch extends CustomPainter {
-  _BackgroundSwatch(this.k);
-  final TickityThemeTokens k;
+  _BackgroundSwatch(this.light, this.dark);
+  final TickityThemeTokens light, dark;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = k.chrome);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * .42, size.height * .42, size.width, size.height),
-        const Radius.circular(5),
-      ),
-      Paint()..color = k.bg,
+    canvas.drawRect(Offset.zero & size, Paint()..color = dark.chrome);
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 0)
+        ..lineTo(size.width, 0)
+        ..lineTo(0, size.height)
+        ..close(),
+      Paint()..color = light.chrome,
     );
   }
 
   @override
-  bool shouldRepaint(_BackgroundSwatch old) => old.k != k;
+  bool shouldRepaint(_BackgroundSwatch old) => old.light != light || old.dark != dark;
 }
 
-/// Where a new status goes: before Done (and Canceled), so it is part of the open workflow.
+/// Where a new status goes: before the closing ones (Done, Canceled; Completed, Live), so it is part of the open
+/// workflow.
 int insertAt(List<String> statuses) {
-  final k = statuses.indexWhere((s) => s == 'Done' || s == 'Canceled');
+  final k = statuses.indexWhere((s) => const {'Done', 'Canceled', 'Completed', 'Live'}.contains(s));
   return k < 0 ? statuses.length : k;
 }
 
-class _Statuses extends StatelessWidget {
-  const _Statuses({required this.controller, required this.team, required this.writable});
-  final WorkspaceController controller;
-  final Team team;
-  final bool writable;
+/// The widths of a table's trailing columns, the same on every row so they line up.
+const _countWidth = 96.0, _actionsWidth = 210.0;
 
-  void _set(List<String> values, {Map<String, String> renames = const {}}) =>
-      controller.apply(SetTeamList(team.key, 'statuses', values, renames: renames));
+/// A card holding rows (statuses, labels, templates): the canvas colour, a hairline, rounded.
+class _Table extends StatelessWidget {
+  const _Table({required this.children});
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final ws = controller.workspace!;
-    final commands = ShellCommands.of(context);
-    final statuses = team.statuses;
-    final uses = <String, int>{};
-    for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) {
-      uses[i.status] = (uses[i.status] ?? 0) + 1;
-    }
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: t.bg,
         border: Border.all(color: t.border),
         borderRadius: BorderRadius.circular(TickityThemeTokens.radius + 2),
       ),
-      child: Column(
-        children: [
-          for (final (k, s) in statuses.indexed)
-            _StatusRow(
-              key: ValueKey('status-$s'),
-              status: s,
-              builtin: builtinStatuses.contains(s),
-              uses: uses[s] ?? 0,
-              writable: writable,
-              first: k == 0,
-              last: k == statuses.length - 1,
-              onMove: (d) => _set(
-                [...statuses]
-                  ..removeAt(k)
-                  ..insert(k + d, s),
-              ),
-              onRename: () => commands?.pick(
-                nameSpec(
-                  title: 'Rename status "$s"',
-                  current: s,
-                  apply: (n) => _set([...statuses]..[k] = n.trim(), renames: {s: n.trim()}),
-                ),
-              ),
-              onRemove: () => _set([...statuses]..removeAt(k)),
-            ),
-          if (writable)
-            _AddRow(
-              key: const ValueKey('add-status'),
-              placeholder: 'Add a status (it goes before Done)',
-              onAdd: (v) => _set([...statuses]..insert(insertAt(statuses), v)),
-            ),
-        ],
-      ),
+      child: Column(children: children),
     );
   }
 }
 
-class _StatusRow extends StatefulWidget {
-  const _StatusRow({
+/// A table row: [leading] and [title] at the left, then a count and the actions, each in a fixed-width column whose
+/// content starts at its left edge. The actions show on hover.
+class _Row extends StatefulWidget {
+  const _Row({
     super.key,
-    required this.status,
-    required this.builtin,
-    required this.uses,
-    required this.writable,
-    required this.first,
-    required this.last,
-    required this.onMove,
-    required this.onRename,
-    required this.onRemove,
+    required this.leading,
+    required this.title,
+    this.count,
+    this.actions = const [],
+    this.last = false,
+    this.alwaysShowActions = false,
   });
-  final String status;
-  final bool builtin, writable, first, last;
-  final int uses;
-  final ValueChanged<int> onMove;
-  final VoidCallback onRename, onRemove;
+  final Widget leading;
+  final Widget title;
+  final String? count;
+  final List<Widget> actions;
+  final bool last, alwaysShowActions;
 
   @override
-  State<_StatusRow> createState() => _StatusRowState();
+  State<_Row> createState() => _RowState();
 }
 
-class _StatusRowState extends State<_StatusRow> {
+class _RowState extends State<_Row> {
   var _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final w = widget;
-    final custom = !w.builtin && w.writable;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -538,43 +538,131 @@ class _StatusRowState extends State<_StatusRow> {
         padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
         decoration: BoxDecoration(
           color: _hover ? t.hover : const Color(0x00000000),
-          border: w.last ? null : Border(bottom: BorderSide(color: t.border)),
+          border: widget.last ? null : Border(bottom: BorderSide(color: t.border)),
         ),
         child: Row(
           children: [
-            StatusIcon(w.status),
+            widget.leading,
             const SizedBox(width: TickityThemeTokens.s4),
-            Flexible(child: TText(w.status)),
-            if (w.builtin) ...[const SizedBox(width: TickityThemeTokens.s3), const TChip('Built in')],
-            const Spacer(),
-            Text(
-              w.uses == 0 ? 'unused' : '${w.uses} issue${w.uses == 1 ? '' : 's'}',
-              style: t.small.copyWith(color: t.textFaint),
+            Expanded(child: widget.title),
+            SizedBox(
+              width: _countWidth,
+              child: widget.count == null ? null : Text(widget.count!, style: t.small.copyWith(color: t.textFaint)),
             ),
-            if (w.writable) ...[
-              const SizedBox(width: TickityThemeTokens.s3),
-              Opacity(
-                opacity: _hover ? 1 : 0,
-                child: Row(
-                  children: [
-                    _IconText('↑', key: ValueKey('up-${w.status}'), onTap: w.first ? null : () => w.onMove(-1)),
-                    _IconText('↓', key: ValueKey('down-${w.status}'), onTap: w.last ? null : () => w.onMove(1)),
-                    if (custom) ...[
-                      _IconText('Rename', key: ValueKey('rename-${w.status}'), onTap: w.onRename),
-                      _IconText(
-                        'Remove',
-                        key: ValueKey('remove-${w.status}'),
-                        danger: true,
-                        onTap: w.onRemove, // refused, with the count, while issues use it
-                      ),
-                    ],
-                  ],
-                ),
+            SizedBox(
+              width: _actionsWidth,
+              child: Opacity(
+                opacity: _hover || widget.alwaysShowActions ? 1 : 0,
+                child: Row(children: widget.actions),
               ),
-            ],
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A team's statuses, for its issues (`statuses`) or its projects (`project_statuses`): add, move, rename, remove.
+/// Issues' six built-in statuses can be moved but not renamed or removed.
+class _Statuses extends StatelessWidget {
+  const _Statuses({required this.controller, required this.team, required this.writable, required this.forProjects});
+  final WorkspaceController controller;
+  final Team team;
+  final bool writable, forProjects;
+
+  String get _key => forProjects ? 'project_statuses' : 'statuses';
+
+  void _set(List<String> values, {Map<String, String> renames = const {}}) =>
+      controller.apply(SetTeamList(team.key, _key, values, renames: renames));
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = controller.workspace!;
+    final commands = ShellCommands.of(context);
+    final statuses = forProjects ? team.projectStatuses : team.statuses;
+    final uses = <String, int>{};
+    if (forProjects) {
+      for (final p in ws.projects.values.where((p) => p.teamKey == team.key)) {
+        uses[statusOf(p)] = (uses[statusOf(p)] ?? 0) + 1;
+      }
+    } else {
+      for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) {
+        uses[i.status] = (uses[i.status] ?? 0) + 1;
+      }
+    }
+    final noun = forProjects ? 'project' : 'issue';
+    final prefix = forProjects ? 'pstatus' : 'status';
+    return _Table(
+      children: [
+        for (final (k, s) in statuses.indexed)
+          _Row(
+            key: ValueKey('$prefix-$s'),
+            leading: StatusIcon(forProjects ? statusGlyphFor(s) : s),
+            title: Row(
+              children: [
+                Flexible(child: TText(s)),
+                if (!forProjects && builtinStatuses.contains(s)) ...[
+                  const SizedBox(width: TickityThemeTokens.s3),
+                  const TChip('Built in'),
+                ],
+              ],
+            ),
+            count: (uses[s] ?? 0) == 0 ? 'unused' : '${uses[s]} $noun${uses[s] == 1 ? '' : 's'}',
+            last: !writable && k == statuses.length - 1,
+            actions: !writable
+                ? const []
+                : [
+                    _IconText(
+                      '↑',
+                      key: ValueKey('up-${forProjects ? 'p-' : ''}$s'),
+                      onTap: k == 0
+                          ? null
+                          : () => _set(
+                              [...statuses]
+                                ..removeAt(k)
+                                ..insert(k - 1, s),
+                            ),
+                    ),
+                    _IconText(
+                      '↓',
+                      key: ValueKey('down-${forProjects ? 'p-' : ''}$s'),
+                      onTap: k == statuses.length - 1
+                          ? null
+                          : () => _set(
+                              [...statuses]
+                                ..removeAt(k)
+                                ..insert(k + 1, s),
+                            ),
+                    ),
+                    if (forProjects || !builtinStatuses.contains(s)) ...[
+                      _IconText(
+                        'Rename',
+                        key: ValueKey('rename-${forProjects ? 'p-' : ''}$s'),
+                        onTap: () => commands?.pick(
+                          nameSpec(
+                            title: 'Rename status "$s"',
+                            current: s,
+                            apply: (n) => _set([...statuses]..[k] = n.trim(), renames: {s: n.trim()}),
+                          ),
+                        ),
+                      ),
+                      _IconText(
+                        'Remove',
+                        key: ValueKey('remove-${forProjects ? 'p-' : ''}$s'),
+                        danger: true,
+                        onTap: () => _set([...statuses]..removeAt(k)), // refused, with the count, while in use
+                      ),
+                    ],
+                  ],
+          ),
+        if (writable)
+          _AddRow(
+            key: ValueKey('add-${forProjects ? 'project-' : ''}status'),
+            placeholder: 'Add a status (it goes before the closing ones)',
+            onAdd: (v) => _set([...statuses]..insert(insertAt(statuses), v)),
+          ),
+      ],
     );
   }
 }
@@ -609,12 +697,11 @@ class _IconText extends StatelessWidget {
   }
 }
 
-/// A row that adds a value on Enter.
+/// The last row of a table: a field that adds a value on Enter.
 class _AddRow extends StatefulWidget {
-  const _AddRow({super.key, required this.placeholder, required this.onAdd, this.boxed = false});
+  const _AddRow({super.key, required this.placeholder, required this.onAdd});
   final String placeholder;
   final ValueChanged<String> onAdd;
-  final bool boxed;
 
   @override
   State<_AddRow> createState() => _AddRowState();
@@ -641,22 +728,200 @@ class _AddRowState extends State<_AddRow> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final field = TInput(
-      controller: _text,
-      focusNode: _focus,
-      placeholder: widget.placeholder,
-      onSubmitted: (_) => _add(),
-    );
-    if (widget.boxed) return SizedBox(width: 240, child: field);
-    return Container(
+    return Padding(
       padding: const EdgeInsets.all(TickityThemeTokens.s3),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: t.border)),
-      ),
-      child: field,
+      child: TInput(controller: _text, focusNode: _focus, placeholder: widget.placeholder, onSubmitted: (_) => _add()),
     );
   }
+}
+
+/// A team's labels, for its issues (`labels`) or its projects (`project_labels`), as a table: rename, remove (from
+/// what has it, after asking), and add in the last row. With none yet, a small illustration says what they are for.
+class _Labels extends StatelessWidget {
+  const _Labels({required this.controller, required this.team, required this.writable, required this.forProjects});
+  final WorkspaceController controller;
+  final Team team;
+  final bool writable, forProjects;
+
+  String get _key => forProjects ? 'project_labels' : 'labels';
+
+  void _set(List<String> values, {Map<String, String> renames = const {}}) =>
+      controller.apply(SetTeamList(team.key, _key, values, renames: renames));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final ws = controller.workspace!;
+    final commands = ShellCommands.of(context);
+    final labels = forProjects ? team.projectLabels : team.labels;
+    final noun = forProjects ? 'project' : 'issue';
+    int uses(String l) => forProjects
+        ? ws.projects.values.where((p) => p.teamKey == team.key && p.labels.contains(l)).length
+        : ws.issues.values.where((i) => i.teamKey == team.key && i.labels.contains(l)).length;
+    final prefix = forProjects ? 'plabel' : 'label';
+    return _Table(
+      children: [
+        if (labels.isEmpty)
+          _LabelsEmpty(key: ValueKey('$prefix-empty'), forProjects: forProjects)
+        else
+          for (final (k, l) in labels.indexed)
+            _Row(
+              key: ValueKey('$prefix-$l'),
+              leading: SizedBox.square(dimension: 14, child: CustomPaint(painter: _TagPainter(t.textFaint))),
+              title: Align(alignment: Alignment.centerLeft, child: TChip(l)),
+              count: uses(l) == 0 ? 'unused' : '${uses(l)} $noun${uses(l) == 1 ? '' : 's'}',
+              last: !writable && k == labels.length - 1,
+              actions: !writable
+                  ? const []
+                  : [
+                      _IconText(
+                        'Rename',
+                        key: ValueKey('rename-$prefix-$l'),
+                        onTap: () => commands?.pick(
+                          nameSpec(
+                            title: 'Rename label "$l"',
+                            current: l,
+                            apply: (n) => _set([...labels]..[k] = n.trim(), renames: {l: n.trim()}),
+                          ),
+                        ),
+                      ),
+                      _IconText(
+                        'Remove',
+                        key: ValueKey('remove-$prefix-$l'),
+                        danger: true,
+                        onTap: uses(l) == 0
+                            ? () => _set([...labels]..removeAt(k))
+                            : () => commands?.pick(
+                                PickerSpec(
+                                  title: 'Remove "$l"?',
+                                  items: () => [
+                                    PickerItem('remove', 'Remove it from ${uses(l)} $noun${uses(l) == 1 ? '' : 's'}'),
+                                    const PickerItem('keep', 'Keep it'),
+                                  ],
+                                  choose: (it) {
+                                    if (it.id == 'remove') _set([...labels]..removeAt(k));
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
+            ),
+        if (writable)
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: t.border)),
+            ),
+            child: _AddRow(
+              key: ValueKey('add-${forProjects ? 'project-' : ''}label'),
+              placeholder: forProjects ? 'Add a project label, e.g. platform' : 'Add a label, e.g. bug',
+              onAdd: (v) => _set([...labels, v]),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// No labels yet: three tags, fanned out, and a line on what labels are for.
+class _LabelsEmpty extends StatelessWidget {
+  const _LabelsEmpty({super.key, required this.forProjects});
+  final bool forProjects;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: TickityThemeTokens.s5),
+      child: Column(
+        children: [
+          SizedBox(width: 120, height: 56, child: CustomPaint(painter: _TagsPainter(t))),
+          const SizedBox(height: TickityThemeTokens.s3),
+          Text('No ${forProjects ? 'project ' : ''}labels yet', style: t.heading.copyWith(fontSize: 13.5)),
+          const SizedBox(height: TickityThemeTokens.s1),
+          Text(
+            forProjects
+                ? 'Group projects by theme, like platform or growth.'
+                : 'Sort issues by theme, like bug, design or docs.',
+            style: t.small,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A tag: a rounded body with a pointed end and a hole.
+Path _tag(Rect r) {
+  final tip = r.height / 2;
+  return Path()
+    ..moveTo(r.left + tip, r.top)
+    ..lineTo(r.right - 3, r.top)
+    ..quadraticBezierTo(r.right, r.top, r.right, r.top + 3)
+    ..lineTo(r.right, r.bottom - 3)
+    ..quadraticBezierTo(r.right, r.bottom, r.right - 3, r.bottom)
+    ..lineTo(r.left + tip, r.bottom)
+    ..lineTo(r.left, r.center.dy)
+    ..close();
+}
+
+class _TagPainter extends CustomPainter {
+  _TagPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Rect.fromLTWH(1, size.height * .25, size.width - 2, size.height * .5);
+    canvas.drawPath(
+      _tag(r),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(Offset(r.left + r.height * .55, r.center.dy), 1.3, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_TagPainter old) => old.color != color;
+}
+
+class _TagsPainter extends CustomPainter {
+  _TagsPainter(this.t);
+  final TickityThemeTokens t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    for (final (angle, dx, dy, color) in [
+      (-.32, -26.0, 4.0, t.info),
+      (.28, 26.0, 6.0, t.warning),
+      (-.04, 0.0, -6.0, t.accent),
+    ]) {
+      canvas.save();
+      canvas.translate(c.dx + dx, c.dy + dy);
+      canvas.rotate(angle);
+      final r = Rect.fromCenter(center: Offset.zero, width: 52, height: 22);
+      canvas.drawPath(_tag(r), Paint()..color = color.withValues(alpha: .16));
+      canvas.drawPath(
+        _tag(r),
+        Paint()
+          ..color = color.withValues(alpha: .7)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawCircle(Offset(r.left + 10, 0), 2.2, Paint()..color = color);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(r.left + 17, -2, 22, 4), const Radius.circular(2)),
+        Paint()..color = color.withValues(alpha: .55),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TagsPainter old) => old.t != t;
 }
 
 class _Templates extends StatelessWidget {
@@ -676,239 +941,100 @@ class _Templates extends StatelessWidget {
     final t = TickifyTheme.of(context);
     final ws = controller.workspace!;
     final commands = ShellCommands.of(context);
-    final projectPath = projectTemplatePath(team);
-    final custom = ws.notes.containsKey(projectPath);
-    final docs = documentTemplates(ws, team.key);
-    Widget row({required Key key, required String title, required String detail, required List<Widget> actions}) =>
-        _HoverRow(
-          key: key,
-          child: Row(
-            children: [
-              DocGlyph(color: t.textFaint),
-              const SizedBox(width: TickityThemeTokens.s4),
-              Flexible(child: TText(title)),
-              const SizedBox(width: TickityThemeTokens.s3),
-              Text(detail, style: t.small.copyWith(color: t.textFaint)),
-              const Spacer(),
-              ...actions,
-            ],
+    Widget title(String name, String detail) => Row(
+      children: [
+        Flexible(child: TText(name)),
+        const SizedBox(width: TickityThemeTokens.s3),
+        Flexible(
+          child: Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.small.copyWith(color: t.textFaint),
           ),
-        );
-    return Container(
-      decoration: BoxDecoration(
-        color: t.bg,
-        border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(TickityThemeTokens.radius + 2),
-      ),
-      child: Column(
-        children: [
-          row(
-            key: const ValueKey('template-project'),
-            title: 'Project overview',
-            detail: custom ? 'Customized · Templates/Project.md' : 'The built-in requirements outline',
-            actions: [
-              if (writable)
-                _IconText(
-                  custom ? 'Edit' : 'Customize',
-                  key: const ValueKey('template-project-edit'),
-                  onTap: custom
-                      ? () => nav.go(DocTarget(projectPath))
-                      : () => _makeAndOpen(CreateTemplate(team.key, 'project'), projectPath),
-                ),
-              if (writable && custom)
-                _IconText(
-                  'Reset',
-                  key: const ValueKey('template-project-reset'),
-                  danger: true,
-                  onTap: () => controller.apply(DeleteTemplate(projectPath)),
-                ),
-            ],
-          ),
-          for (final n in docs)
-            row(
-              key: ValueKey('template-${n.path}'),
-              title: p.basenameWithoutExtension(n.path),
-              detail: 'Document',
-              actions: [
-                _IconText('Edit', key: ValueKey('template-edit-${n.path}'), onTap: () => nav.go(DocTarget(n.path))),
-                if (writable) ...[
-                  _IconText(
-                    'Rename',
-                    key: ValueKey('template-rename-${n.path}'),
-                    onTap: () => commands?.pick(
-                      nameSpec(
-                        title: 'Rename template',
-                        current: p.basenameWithoutExtension(n.path),
-                        apply: (name) => controller.apply(RenameTemplate(n.path, name)),
-                      ),
-                    ),
-                  ),
-                  _IconText(
-                    'Delete',
-                    key: ValueKey('template-delete-${n.path}'),
-                    danger: true,
-                    onTap: () => controller.apply(DeleteTemplate(n.path)),
-                  ),
-                ],
-              ],
+        ),
+      ],
+    );
+
+    /// A team-wide template (project overview, issue): customize it (from the built-in), edit it, or go back.
+    Widget builtIn({required String kind, required String name, required String path, required String fallback}) {
+      final custom = ws.notes.containsKey(path);
+      return _Row(
+        key: ValueKey('template-$kind'),
+        leading: DocGlyph(color: t.textFaint),
+        title: title(name, custom ? 'Customized · ${path.substring(team.folder.length + 1)}' : fallback),
+        alwaysShowActions: true,
+        actions: [
+          if (writable || custom)
+            _IconText(
+              custom ? 'Edit' : 'Customize',
+              key: ValueKey('template-$kind-edit'),
+              onTap: custom ? () => nav.go(DocTarget(path)) : () => _makeAndOpen(CreateTemplate(team.key, kind), path),
             ),
-          if (writable)
-            _AddRow(
-              key: const ValueKey('add-template'),
-              placeholder: 'New document template, e.g. Design review',
-              onAdd: (name) => _makeAndOpen(
-                CreateTemplate(team.key, 'document', name: name),
-                '${team.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
-              ),
+          if (writable && custom)
+            _IconText(
+              'Reset',
+              key: ValueKey('template-$kind-reset'),
+              danger: true,
+              onTap: () => controller.apply(DeleteTemplate(path)),
             ),
         ],
-      ),
-    );
-  }
-}
+      );
+    }
 
-/// A 40px row with a hover tint and a hairline under it.
-class _HoverRow extends StatefulWidget {
-  const _HoverRow({super.key, required this.child});
-  final Widget child;
-
-  @override
-  State<_HoverRow> createState() => _HoverRowState();
-}
-
-class _HoverRowState extends State<_HoverRow> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
-        decoration: BoxDecoration(
-          color: _hover ? t.hover : const Color(0x00000000),
-          border: Border(bottom: BorderSide(color: t.border)),
-        ),
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-class _Labels extends StatelessWidget {
-  const _Labels({required this.controller, required this.team, required this.writable});
-  final WorkspaceController controller;
-  final Team team;
-  final bool writable;
-
-  void _set(List<String> values, {Map<String, String> renames = const {}}) =>
-      controller.apply(SetTeamList(team.key, 'labels', values, renames: renames));
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = controller.workspace!;
-    final commands = ShellCommands.of(context);
-    final labels = team.labels;
-    int uses(String l) => ws.issues.values.where((i) => i.teamKey == team.key && i.labels.contains(l)).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return _Table(
       children: [
-        if (labels.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: TickityThemeTokens.s3),
-            child: TText('No labels yet.', kind: TextKind.dim),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.only(bottom: TickityThemeTokens.s4),
-            child: Wrap(
-              spacing: TickityThemeTokens.s2,
-              runSpacing: TickityThemeTokens.s2,
-              children: [
-                for (final (k, l) in labels.indexed)
-                  _LabelChip(
-                    key: ValueKey('label-$l'),
-                    label: l,
-                    uses: uses(l),
-                    onTap: writable
-                        ? () => commands?.pick(
-                            PickerSpec(
-                              title: 'Label "$l" · on ${uses(l)} issue${uses(l) == 1 ? '' : 's'}',
-                              placeholder: 'Type a new name, or choose',
-                              items: () => [
-                                PickerItem(
-                                  'remove',
-                                  uses(l) == 0
-                                      ? 'Remove the label'
-                                      : 'Remove it (from ${uses(l)} issue${uses(l) == 1 ? '' : 's'})',
-                                ),
-                              ],
-                              choose: (_) => _set([...labels]..removeAt(k)),
-                              freeText: (n) {
-                                _set([...labels]..[k] = n, renames: {l: n});
-                                return null;
-                              },
-                            ),
-                          )
-                        : null,
+        builtIn(
+          kind: 'project',
+          name: 'Project overview',
+          path: projectTemplatePath(team),
+          fallback: 'The built-in requirements outline',
+        ),
+        builtIn(
+          kind: 'issue',
+          name: 'Issue',
+          path: '${team.folder}/Templates/Issue.md',
+          fallback: 'The built-in issue: Why, criteria, Log',
+        ),
+        for (final n in documentTemplates(ws, team.key))
+          _Row(
+            key: ValueKey('template-${n.path}'),
+            leading: DocGlyph(color: t.textFaint),
+            title: title(p.basenameWithoutExtension(n.path), 'Document'),
+            alwaysShowActions: true,
+            actions: [
+              _IconText('Edit', key: ValueKey('template-edit-${n.path}'), onTap: () => nav.go(DocTarget(n.path))),
+              if (writable) ...[
+                _IconText(
+                  'Rename',
+                  key: ValueKey('template-rename-${n.path}'),
+                  onTap: () => commands?.pick(
+                    nameSpec(
+                      title: 'Rename template',
+                      current: p.basenameWithoutExtension(n.path),
+                      apply: (name) => controller.apply(RenameTemplate(n.path, name)),
+                    ),
                   ),
+                ),
+                _IconText(
+                  'Delete',
+                  key: ValueKey('template-delete-${n.path}'),
+                  danger: true,
+                  onTap: () => controller.apply(DeleteTemplate(n.path)),
+                ),
               ],
-            ),
+            ],
           ),
         if (writable)
           _AddRow(
-            key: const ValueKey('add-label'),
-            placeholder: 'Add a label',
-            boxed: true,
-            onAdd: (v) => _set([...labels, v]),
+            key: const ValueKey('add-template'),
+            placeholder: 'New document template, e.g. Design review',
+            onAdd: (name) => _makeAndOpen(
+              CreateTemplate(team.key, 'document', name: name),
+              '${team.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
+            ),
           ),
       ],
-    );
-  }
-}
-
-class _LabelChip extends StatefulWidget {
-  const _LabelChip({super.key, required this.label, required this.uses, required this.onTap});
-  final String label;
-  final int uses;
-  final VoidCallback? onTap;
-
-  @override
-  State<_LabelChip> createState() => _LabelChipState();
-}
-
-class _LabelChipState extends State<_LabelChip> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return MouseRegion(
-      cursor: widget.onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: TickityThemeTokens.quick,
-          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4, vertical: TickityThemeTokens.s2 + 1),
-          decoration: BoxDecoration(
-            color: _hover && widget.onTap != null ? t.selected : t.hover,
-            borderRadius: BorderRadius.circular(99),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(widget.label, style: t.body.copyWith(fontWeight: FontWeight.w500)),
-              const SizedBox(width: TickityThemeTokens.s3),
-              Text('${widget.uses}', style: t.small.copyWith(color: t.textFaint)),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

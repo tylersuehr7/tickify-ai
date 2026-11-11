@@ -38,7 +38,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'CreateProject' => CreateProject(
     j['team']! as String,
     j['title']! as String,
-    status: (j['status'] as String?) ?? 'Planning',
+    status: j['status'] as String?,
     targetDate: j['targetDate'] as String?,
   ),
   'CreateDocument' => CreateDocument(

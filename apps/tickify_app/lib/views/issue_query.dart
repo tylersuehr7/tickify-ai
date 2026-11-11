@@ -17,6 +17,9 @@ enum GroupBy {
   /// By parent epic.
   parent,
 
+  /// By project (a team's Triage counts as one).
+  project,
+
   /// One flat list.
   none,
 }
@@ -36,6 +39,8 @@ class IssueQuery {
     this.waitingOn,
     this.board = false,
     this.hideClosed = false,
+    this.triageStatusOnly = false,
+    this.statuses,
   });
 
   /// Show columns by status instead of a list (PRD UX-3).
@@ -43,6 +48,12 @@ class IssueQuery {
 
   /// Leave out Done and Canceled issues (lists start this way; the board always shows them).
   final bool hideClosed;
+
+  /// In a team's Triage, only issues in the Triage status (when the team has that status).
+  final bool triageStatusOnly;
+
+  /// Only issues in these statuses (Needs attention: In Review).
+  final Set<String>? statuses;
 
   /// Only this project.
   final String? project;
@@ -82,6 +93,7 @@ class IssueQuery {
     bool clearWaiting = false,
     bool? board,
     bool? hideClosed,
+    bool? triageStatusOnly,
   }) => IssueQuery(
     project: project,
     milestone: milestone,
@@ -94,6 +106,8 @@ class IssueQuery {
     waitingOn: clearWaiting ? null : (waitingOn ?? this.waitingOn),
     board: board ?? this.board,
     hideClosed: hideClosed ?? this.hideClosed,
+    triageStatusOnly: triageStatusOnly ?? this.triageStatusOnly,
+    statuses: statuses,
   );
 }
 
@@ -107,6 +121,7 @@ String groupLabel(GroupBy g) => switch (g) {
   GroupBy.priority => 'Priority',
   GroupBy.label => 'Label',
   GroupBy.parent => 'Parent epic',
+  GroupBy.project => 'Project',
   GroupBy.none => 'None',
 };
 
@@ -160,7 +175,11 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           (!q.blocked || isBlocked(ws, i)) &&
           (!q.claimed || isClaimLive(ws, i, now)) &&
           (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)) &&
-          (!q.hideClosed || !closedStatuses.contains(i.status)))
+          (!q.hideClosed || !closedStatuses.contains(i.status)) &&
+          (!q.triageStatusOnly ||
+              i.status == 'Triage' ||
+              !(ws.team(i.teamKey)?.statuses.contains('Triage') ?? false)) &&
+          (q.statuses == null || q.statuses!.contains(i.status)))
         i,
   ];
   if (q.groupBy == GroupBy.none) return [for (final i in issues) IssueRow(i)];
@@ -194,6 +213,13 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
       case GroupBy.parent:
         final p = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
         put(p == null ? 'No parent' : '${p.id} ${p.title}', p?.number ?? 1 << 20, i);
+      case GroupBy.project:
+        final p = i.projectId == null ? null : ws.project(i.projectId!);
+        put(
+          p == null ? '${ws.team(i.teamKey)?.name ?? i.teamKey} · Triage' : '${p.id} ${p.title}',
+          p == null ? 1 << 20 : 0,
+          i,
+        );
       case GroupBy.none:
         break;
     }
@@ -226,7 +252,7 @@ class BoardColumn {
 /// Board columns for [q] (PRD UX-3): one per team status in workflow order, then any unknown statuses (TDP §5).
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
-    for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false), now))
+    for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false, triageStatusOnly: false), now))
       if (r is IssueRow) r.issue,
   ];
   final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : q.triageTeam;

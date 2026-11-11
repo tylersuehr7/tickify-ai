@@ -59,7 +59,7 @@ void main() {
   Future<void> until(WidgetTester tester, bool Function() done) async {
     for (var k = 0; k < 240 && !done(); k++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
     }
     await tester.pumpAndSettle();
     expect(done(), isTrue, reason: 'it happened');

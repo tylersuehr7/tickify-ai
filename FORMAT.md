@@ -24,6 +24,7 @@ README.md                                  type: workspace (F-1)
 <Team>/README.md                           type: team (F-5)
 <Team>/Resources/**                        team documents (F-6)
 <Team>/Templates/Project.md                the overview a new project's README starts with (F-9)
+<Team>/Templates/Issue.md                  the team's issue template: Triage issues, and each new project's (F-9)
 <Team>/Templates/Documents/<Name>.md       document templates (F-9)
 <Team>/Triage/<KEY>-### <Title>.md         issues without a project (F-10)
 <Team>/Projects/P-<KEY>-### <Name>/        a project (F-7)
@@ -51,7 +52,9 @@ README.md                                  type: workspace (F-1)
 | `resolves_blockers` | list of statuses | no | `In Review`, `Done`, `Canceled` | |
 | `agent_forbidden_statuses` | list of statuses | no | `Done` | |
 | `claim_ttl_hours` | number | no | `8` | |
-| `labels` | list of text | no | `[]` | |
+| `labels` | list of text | no | `[]` | Issue labels |
+| `project_statuses` | list of text | no | `Backlog`, `Scoping`, `In Progress`, `Completed`, `Live`, `Canceled` | Project workflow, in order |
+| `project_labels` | list of text | no | `[]` | Project labels, apart from issue labels |
 | `members` | list of text | yes | | The first member is the lead |
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
@@ -69,7 +72,8 @@ that has it.
 | `id` | `P-<KEY>-###` | yes | Equals the folder's prefix; never changes; unique in the team |
 | `title` | text | yes | The folder name after the ID |
 | `team` | team key | yes | Equals the enclosing team's `key` |
-| `status` | `Planning`, `Active`, `Paused`, `Completed`, `Canceled` | yes | |
+| `status` | one of the team's `project_statuses` | yes | |
+| `labels` | list of the team's `project_labels` | no | |
 | `target_date` | date | no | |
 | `repos` | list of paths | no | |
 | `updated` | date | no | |

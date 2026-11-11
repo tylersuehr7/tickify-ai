@@ -6,9 +6,12 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import '../state/prompts.dart';
 import 'embeds.dart';
 import 'markdown_view.dart';
+import 'path_bar.dart';
 import 'pickers.dart';
+import 'prompt_dialog.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
@@ -67,6 +70,15 @@ class IssuePage extends StatelessWidget {
           TText(i.id, kind: TextKind.mono),
           if (i.type == IssueType.epic) ...[const SizedBox(width: TickityThemeTokens.s3), const TChip('epic')],
           const Spacer(),
+          if (!peek)
+            AiPromptButton(
+              title: '${i.id} ${i.title}',
+              build: () => issuePrompt(
+                controller.workspace ?? ws,
+                controller.workspace?.issue(i.id) ?? i,
+                root: controller.root,
+              ),
+            ),
           if (peek) ...[
             TButton('Open', kind: ButtonKind.ghost, shortcut: '↵', onPressed: () => _open(i.id)),
             TButton('Close', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: onClose),
@@ -150,6 +162,17 @@ class IssuePage extends StatelessWidget {
 
   Widget _page(BuildContext context, Workspace ws, Issue i) {
     final t = TickifyTheme.of(context);
+    // The issue, then where its file is at the bottom (its edits are written at once: no save state).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _columns(context, t, ws, i)),
+        PathBar(controller: controller, path: i.path),
+      ],
+    );
+  }
+
+  Widget _columns(BuildContext context, TickityThemeTokens t, Workspace ws, Issue i) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

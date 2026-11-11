@@ -294,9 +294,15 @@ class _DocRowState extends State<_DocRow> {
             children: [
               DocGlyph(color: widget.selected ? t.accent : t.textFaint),
               const SizedBox(width: TickityThemeTokens.s4),
-              Flexible(child: TText(d.title)),
-              if (d.subfolder.isNotEmpty) ...[const SizedBox(width: TickityThemeTokens.s3), TChip(d.subfolder)],
-              const Spacer(),
+              // The title takes the free space, so the dates line up under their headings on every row.
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(child: TText(d.title)),
+                    if (d.subfolder.isNotEmpty) ...[const SizedBox(width: TickityThemeTokens.s3), TChip(d.subfolder)],
+                  ],
+                ),
+              ),
               _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, now)),
               _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, now)),
             ],

@@ -147,6 +147,11 @@ final class Workspace {
         members: n.list('members'),
         agents: n.list('agents'),
         readme: n,
+        projectStatuses: n.fields.containsKey('project_statuses') ? n.list('project_statuses') : defaultProjectStatuses,
+        projectLabels: n.list('project_labels'),
+        issueTemplate: notes['$folder/Templates/Issue.md'] == null
+            ? null
+            : _template(notes['$folder/Templates/Issue.md']!),
       );
       teams[key] = t;
       teamByFolder[folder] = t;
@@ -191,6 +196,7 @@ final class Workspace {
         repos: n.list('repos'),
         readme: n,
         template: templateNote == null ? null : _template(templateNote),
+        labels: n.list('labels'),
         milestones: {for (final x in sorted) x.id: x},
         boardPath: otherPaths.contains('$folder/Board.base') ? '$folder/Board.base' : null,
       );

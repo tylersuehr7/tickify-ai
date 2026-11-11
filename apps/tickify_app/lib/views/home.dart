@@ -183,7 +183,7 @@ class Home extends StatelessWidget {
   List<Widget> _activeProjects(BuildContext context, Workspace ws) {
     final active = [
       for (final p in ws.projects.values)
-        if (statusOf(p) == 'Active') p,
+        if (isUnderway(p)) p,
     ];
     if (active.isEmpty) return const [];
     return [

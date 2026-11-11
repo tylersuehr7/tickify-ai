@@ -202,10 +202,7 @@ class PickerChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(child: TText(label, color: enabled ? null : t.textFaint)),
-              if (enabled) ...[
-                const SizedBox(width: TickityThemeTokens.s3),
-                Text('⌄', style: t.small.copyWith(color: t.textFaint)),
-              ],
+              if (enabled) ...[const SizedBox(width: TickityThemeTokens.s3), TChevronDown(color: t.textFaint)],
             ],
           ),
         ),
@@ -425,7 +422,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   final _focus = FocusNode(debugLabel: 'project-title');
   late String _team;
   String? _error;
-  var _status = 'Planning';
+  String? _status; // the team's first project status unless chosen
   PickerSpec? _picker;
   var _busy = false;
 
@@ -508,17 +505,23 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
                   () => _picker = PickerSpec(
                     title: 'Team',
                     items: () => [for (final t in _ws.teams.values) PickerItem(t.key, t.name, checked: t.key == _team)],
-                    choose: (it) => setState(() => _team = it.id),
+                    choose: (it) => setState(() {
+                      _team = it.id;
+                      _status = null; // statuses are the team's
+                    }),
                   ),
                 ),
               ),
               PickerChip(
                 key: const ValueKey('project-status'),
-                label: _status,
+                label: _status ?? team.projectStatuses.firstOrNull ?? 'Backlog',
                 onTap: () => setState(
                   () => _picker = PickerSpec(
                     title: 'Status',
-                    items: () => [for (final s in projectStatuses) PickerItem(s, s, checked: s == _status)],
+                    items: () => [
+                      for (final s in team.projectStatuses)
+                        PickerItem(s, s, checked: s == (_status ?? team.projectStatuses.firstOrNull)),
+                    ],
                     choose: (it) => setState(() => _status = it.id),
                   ),
                 ),

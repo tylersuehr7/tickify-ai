@@ -4,6 +4,6 @@
     "type": "SetProjectProperty",
     "project": "P-ORB-002",
     "key": "status",
-    "value": "Paused"
+    "value": "Live"
   }
 }

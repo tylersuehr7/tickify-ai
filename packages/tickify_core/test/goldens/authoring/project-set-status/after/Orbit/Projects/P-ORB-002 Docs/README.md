@@ -3,7 +3,7 @@ type: project
 id: P-ORB-002
 title: "Docs"
 team: ORB
-status: Paused
+status: Live
 lead: Tyler
 target_date: 2026-12-31
 repos: []

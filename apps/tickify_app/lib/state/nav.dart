@@ -130,6 +130,16 @@ final class ProblemsTarget extends NavTarget {
   int get hashCode => 1;
 }
 
+/// Needs attention: every issue in In Review (an agent finished it and it waits on you), across the workspace.
+final class NeedsAttentionTarget extends NavTarget {
+  /// The single value.
+  const NeedsAttentionTarget();
+  @override
+  bool operator ==(Object other) => other is NeedsAttentionTarget;
+  @override
+  int get hashCode => 3;
+}
+
 /// Settings: appearance for this Mac, workflow (statuses, labels) for this workspace, and the app's version.
 final class SettingsTarget extends NavTarget {
   /// The single value.

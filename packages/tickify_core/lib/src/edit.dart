@@ -206,9 +206,6 @@ final class CreateIssue extends Edit {
   final Map<String, Object?> fields;
 }
 
-/// The statuses a project can have (F-7).
-const projectStatuses = ['Planning', 'Active', 'Paused', 'Completed', 'Canceled'];
-
 /// The workflow a new team starts with (F-5). Triage comes first: issues filed in a team's Triage start in it until
 /// they are accepted into a project (F-10).
 const defaultTeamStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
@@ -239,7 +236,7 @@ final class CreateTeam extends Edit {
 /// scaffolded as a product requirements outline), a `Board.base` and a `Templates/Issue.md`.
 final class CreateProject extends Edit {
   /// Creates the edit.
-  const CreateProject(this.team, this.title, {this.status = 'Planning', this.targetDate});
+  const CreateProject(this.team, this.title, {this.status, this.targetDate});
 
   /// Team key.
   final String team;
@@ -247,8 +244,8 @@ final class CreateProject extends Edit {
   /// The project's title.
   final String title;
 
-  /// One of [projectStatuses].
-  final String status;
+  /// One of the team's project statuses; its first when null.
+  final String? status;
 
   /// `YYYY-MM-DD`, if any.
   final String? targetDate;
@@ -302,8 +299,8 @@ String noteBodyText(Note n) {
 /// The statuses a milestone can have (F-27).
 const milestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
 
-/// Sets `status` or `target_date` of [project] (F-7), in its README. A `target_date` of null clears it. Everything
-/// else about a project is set when it is created.
+/// Sets `status`, `target_date` or `labels` of [project] (F-7), in its README. A `target_date` of null clears it.
+/// Everything else about a project is set when it is created.
 final class SetProjectProperty extends Edit {
   /// Creates the edit.
   const SetProjectProperty(this.project, this.key, this.value);
@@ -311,10 +308,10 @@ final class SetProjectProperty extends Edit {
   /// Project ID.
   final String project;
 
-  /// `status` or `target_date`.
+  /// `status`, `target_date` or `labels`.
   final String key;
 
-  /// A project status, a `YYYY-MM-DD` date, or null for `target_date`.
+  /// One of the team's project statuses, a `YYYY-MM-DD` date (or null), or a list of the team's project labels.
   final Object? value;
 }
 
@@ -464,8 +461,9 @@ String withHeading(String body, String heading) {
   return text.endsWith('\n') ? text : '$text\n';
 }
 
-/// Creates a template of [team]: a `document` template named [name] in `Templates/Documents/`, or the team's
-/// `project` overview template (`Templates/Project.md`, which starts as [defaultProjectTemplate]).
+/// Creates a template of [team]: a `document` template named [name] in `Templates/Documents/`, the team's `project`
+/// overview template (`Templates/Project.md`, which starts as [defaultProjectTemplate]), or its `issue` template
+/// (`Templates/Issue.md`, which starts as the built-in issue template).
 final class CreateTemplate extends Edit {
   /// Creates the edit.
   const CreateTemplate(this.team, this.kind, {this.name});
@@ -473,7 +471,7 @@ final class CreateTemplate extends Edit {
   /// Team key.
   final String team;
 
-  /// `document` or `project`.
+  /// `document`, `project` or `issue`.
   final String kind;
 
   /// The document template's name.
@@ -939,7 +937,9 @@ class _Planner {
     final folder = project == null ? '${team.folder}/Triage' : '${project.folder}/Issues';
     final path = '$folder/$id ${sanitizeTitle(t)}.md';
     final order = project == null ? _standardOrder : _orderFor(project);
-    var text = project?.template == null ? _triageTemplate(teamKey) : _fromTemplate(project!.template!);
+    // A project's issues start from its template; Triage issues from the team's, else the built-in one.
+    final template = project?.template ?? (project == null ? team.issueTemplate : null);
+    var text = template == null ? _triageTemplate(teamKey) : _fromTemplate(template);
     String? fail;
     void set(String key, Object? value) {
       if (fail != null) return;
@@ -1071,7 +1071,7 @@ class _Planner {
     return null;
   }
 
-  static const _projectOrder = ['type', 'id', 'title', 'team', 'status', 'target_date', 'repos', 'updated'];
+  static const _projectOrder = ['type', 'id', 'title', 'team', 'status', 'labels', 'target_date', 'repos', 'updated'];
   static const _milestoneOrder = ['id', 'title', 'status', 'target_date', 'updated'];
 
   Problem? _setProjectProperty(SetProjectProperty e) {
@@ -1079,7 +1079,18 @@ class _Planner {
     if (blocked != null) return blocked;
     final p = ws.project(e.project);
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
-    final bad = _checkNoteValue(p.readme.path, e.key, e.value, projectStatuses, 'project');
+    final team = ws.team(p.teamKey)!;
+    if (e.key == 'labels') {
+      final labels = e.value is List ? (e.value! as List).map((x) => '$x').toList() : null;
+      if (labels == null) return _problem('not-settable', 'labels is a list', p.readme.path);
+      for (final l in labels) {
+        if (!team.projectLabels.contains(l)) {
+          return _problem('label-unknown', '"$l" is not one of ${team.key}\'s project labels', p.readme.path);
+        }
+      }
+      return _setNoteField(p.readme.path, 'labels', labels, _projectOrder);
+    }
+    final bad = _checkNoteValue(p.readme.path, e.key, e.value, team.projectStatuses, 'project');
     return bad ?? _setNoteField(p.readme.path, e.key, e.value, _projectOrder);
   }
 
@@ -1190,7 +1201,7 @@ class _Planner {
 
   static const _teamOrder = [
     'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
-    'claim_ttl_hours', 'labels', 'members', 'agents', 'updated',
+    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'members', 'agents', 'updated',
   ];
 
   Problem? _setTeamList(SetTeamList e) {
@@ -1199,17 +1210,24 @@ class _Planner {
     final team = ws.team(e.team);
     if (team == null) return _problem('not-found', 'no team ${e.team}', '');
     final path = team.readme.path;
-    final isStatus = e.key == 'statuses';
-    if (!isStatus && e.key != 'labels') return _problem('not-settable', '${e.key} is not set by this edit', path);
-    final what = isStatus ? 'status' : 'label';
+    const keys = ['statuses', 'labels', 'project_statuses', 'project_labels'];
+    if (!keys.contains(e.key)) return _problem('not-settable', '${e.key} is not set by this edit', path);
+    final isStatus = e.key.endsWith('statuses');
+    final forProjects = e.key.startsWith('project_');
+    final what = '${forProjects ? 'project ' : ''}${isStatus ? 'status' : 'label'}';
     final values = [for (final v in e.values) v.replaceAll(RegExp(r'\s+'), ' ').trim()];
     if (values.any((v) => v.isEmpty)) return _problem('value-empty', 'a $what needs a name', path);
     final seen = <String>{};
     for (final v in values) {
       if (!seen.add(v.toLowerCase())) return _problem('duplicate', '"$v" is in the list twice', path);
     }
-    if (isStatus && values.isEmpty) return _problem('value-empty', 'a team needs statuses', path);
-    final old = isStatus ? team.statuses : team.labels;
+    if (isStatus && values.isEmpty) return _problem('value-empty', 'a team needs at least one $what', path);
+    final old = switch (e.key) {
+      'statuses' => team.statuses,
+      'labels' => team.labels,
+      'project_statuses' => team.projectStatuses,
+      _ => team.projectLabels,
+    };
     for (final MapEntry(key: from, value: to) in e.renames.entries) {
       if (!old.contains(from)) return _problem('not-found', '"$from" is not one of ${team.key}\'s ${e.key}', path);
       if (!values.contains(to)) return _problem('not-found', '"$to" is not in the new list', path);
@@ -1219,6 +1237,7 @@ class _Planner {
       for (final v in old)
         if (!kept.contains(v)) v,
     ];
+    if (forProjects) return _setProjectList(e, team, values, dropped, path, isStatus);
     final issues = ws.issues.values.where((i) => i.teamKey == team.key).toList();
     if (isStatus) {
       for (final b in builtinStatuses.where(old.contains)) {
@@ -1280,6 +1299,47 @@ class _Planner {
     _originals.putIfAbsent(path, () => team.readme.text);
     _texts[path] = text;
     return null;
+  }
+
+  /// [SetTeamList] for `project_statuses` / `project_labels`: the team's projects follow renames, a dropped status
+  /// must be unused, a dropped label leaves the projects that had it.
+  Problem? _setProjectList(
+    SetTeamList e,
+    Team team,
+    List<String> values,
+    List<String> dropped,
+    String path,
+    bool isStatus,
+  ) {
+    final projects = ws.projects.values.where((p) => p.teamKey == team.key).toList();
+    if (isStatus) {
+      for (final d in dropped) {
+        final n = projects.where((p) => p.status == d).length;
+        if (n > 0) {
+          return _problem(
+            'status-in-use',
+            '$n project${n == 1 ? ' is' : 's are'} "$d": move ${n == 1 ? 'it' : 'them'} first',
+            path,
+          );
+        }
+      }
+    }
+    for (final p in projects) {
+      final Problem? problem;
+      if (isStatus) {
+        final to = e.renames[p.status];
+        if (to == null) continue;
+        problem = _setNoteField(p.readme.path, 'status', to, _projectOrder);
+      } else {
+        if (!p.labels.any((l) => e.renames.containsKey(l) || dropped.contains(l))) continue;
+        problem = _setNoteField(p.readme.path, 'labels', [
+          for (final l in p.labels)
+            if (!dropped.contains(l)) e.renames[l] ?? l,
+        ], _projectOrder);
+      }
+      if (problem != null) return problem;
+    }
+    return _setNoteField(path, e.key, values, _teamOrder);
   }
 
   Problem? _initWorkspace(InitWorkspace e) {
@@ -1362,13 +1422,16 @@ class _Planner {
       case 'project':
         path = projectTemplatePath(team);
         text = defaultProjectTemplate;
+      case 'issue':
+        path = '${team.folder}/Templates/Issue.md';
+        text = _triageTemplate(team.key);
       case 'document':
         final name = sanitizeTitle((e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
         path = '${team.folder}/Templates/Documents/$name.md';
         text = defaultDocumentTemplate;
       default:
-        return _problem('not-settable', 'a template is a document or project template, not "${e.kind}"', '');
+        return _problem('not-settable', 'a template is a document, project or issue template, not "${e.kind}"', '');
     }
     if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
     _extra.add(Create(path, text));
@@ -1462,6 +1525,8 @@ class _Planner {
       ..._yamlList('agent_forbidden_statuses', const ['Done']),
       'claim_ttl_hours: 8',
       ..._yamlList('labels', e.labels),
+      ..._yamlList('project_statuses', defaultProjectStatuses),
+      ..._yamlList('project_labels', const []),
       ..._yamlList('members', members),
       ..._yamlList('agents', e.agents),
       'updated: ${clock.today()}',
@@ -1483,8 +1548,13 @@ class _Planner {
     if (team == null) return _problem('not-found', 'no team ${e.team}', '');
     final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (title.isEmpty) return _problem('title-empty', 'a project needs a title', '');
-    if (!projectStatuses.contains(e.status)) {
-      return _problem('status-unknown', '"${e.status}" is not a project status (${projectStatuses.join(', ')})', '');
+    final status = e.status ?? (team.projectStatuses.isEmpty ? 'Backlog' : team.projectStatuses.first);
+    if (!team.projectStatuses.contains(status)) {
+      return _problem(
+        'status-unknown',
+        '"$status" is not one of ${team.key}\'s project statuses (${team.projectStatuses.join(', ')})',
+        '',
+      );
     }
     final target = e.targetDate;
     if (target != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(target)) {
@@ -1505,7 +1575,7 @@ class _Planner {
       'id: $id',
       'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
       'team: ${team.key}',
-      'status: ${e.status}',
+      'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'repos: []',
       'updated: ${clock.today()}',
@@ -1525,7 +1595,9 @@ class _Planner {
     );
     _extra.add(Create('$folder/README.md', '$readme\n$overview', unique: '$id ', within: [projects]));
     _extra.add(Create('$folder/Board.base', _board(folder)));
-    _extra.add(Create('$folder/Templates/Issue.md', _triageTemplate(team.key)));
+    // Its issues start from the team's issue template, else the built-in one.
+    final issueTemplate = ws.notes['${team.folder}/Templates/Issue.md'];
+    _extra.add(Create('$folder/Templates/Issue.md', issueTemplate?.text ?? _triageTemplate(team.key)));
     return null;
   }
 

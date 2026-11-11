@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -81,14 +82,14 @@ void main() {
     testWidgets('Settings is a row under Problems; the footer has no gear', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       expect(find.byKey(const ValueKey('sidebar-settings')), findsNothing);
-      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-1')));
-      final row = tester.getRect(find.byKey(const ValueKey('sidebar-2')));
+      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-2')));
+      final row = tester.getRect(find.byKey(const ValueKey('sidebar-3')));
       expect(
-        find.descendant(of: find.byKey(const ValueKey('sidebar-2')), matching: find.text('Settings')),
+        find.descendant(of: find.byKey(const ValueKey('sidebar-3')), matching: find.text('Settings')),
         findsOneWidget,
       );
       expect(row.top, greaterThan(problems.top));
-      await tester.tap(find.byKey(const ValueKey('sidebar-2')));
+      await tester.tap(find.byKey(const ValueKey('sidebar-3')));
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       expect(find.byKey(const ValueKey('settings')), findsOneWidget);
@@ -139,7 +140,13 @@ void main() {
       expect(find.byKey(const ValueKey('template-hint')), findsOneWidget);
 
       // Write the template the way a user would: replace its body.
-      await tester.runAsync(() => c.apply(const WriteBody(tpl, '\n# {{title}}\n\n## Options\n\n## Decision\n')));
+      // After an edit made through the UI (on the test clock), later edits stay on that clock: awaiting one from real
+      // time (runAsync) would wait on the first one's work forever.
+      unawaited(c.apply(const WriteBody(tpl, '\n# {{title}}\n\n## Options\n\n## Decision\n')));
+      await until(
+        tester,
+        () => c.workspace!.notes[tpl]!.text.contains('## Decision'),
+      ); // in the snapshot, not just on disk
       nav.go(const TeamResourcesTarget('ORB'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('New document'));
@@ -201,8 +208,13 @@ void main() {
         const tpl = 'Orbit/Templates/Project.md';
         await until(tester, () => nav.current == const DocTarget(tpl));
         expect(File('$ws/$tpl').readAsStringSync(), contains('{{id}} {{title}}'));
-        await tester.runAsync(() => c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
-        await tester.runAsync(() => c.apply(const CreateProject('ORB', 'Search')));
+        unawaited(c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
+        await until(
+          tester,
+          () => c.workspace!.notes[tpl]!.text.contains('## Bet'),
+        ); // in the snapshot, not just on disk
+        unawaited(c.apply(const CreateProject('ORB', 'Search')));
+        await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
         expect(
           File('$ws/Orbit/Projects/P-ORB-003 Search/README.md').readAsStringSync(),
           endsWith('# P-ORB-003 Search\n\n## Bet\n'),
@@ -246,26 +258,12 @@ void main() {
 
     testWidgets('Triage is ungrouped at first; Group is a dropdown of every grouping', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
-      // ignore: avoid_print
-      print('MARK 1');
       nav.go(const TriageTarget('ORB'));
-      // ignore: avoid_print
-      print('MARK 2');
       await tester.pumpAndSettle();
-      // ignore: avoid_print
-      print('MARK 3');
       expect(find.text('Group: None'), findsOneWidget);
-      // ignore: avoid_print
-      print('MARK 4');
       await tester.tap(find.text('Group: None'));
-      // ignore: avoid_print
-      print('MARK 5');
       await tester.pumpAndSettle();
-      // ignore: avoid_print
-      print('MARK 6');
       final menu = find.byKey(const ValueKey('menu-Group'));
-      // ignore: avoid_print
-      print('MARK 7');
       for (final g in GroupBy.values) {
         expect(
           find.descendant(of: menu, matching: find.text(groupLabel(g))),
@@ -274,36 +272,16 @@ void main() {
         );
       }
       await tester.tap(find.byKey(const ValueKey('option-Priority')));
-      // ignore: avoid_print
-      print('MARK 8');
       await tester.pumpAndSettle();
-      // ignore: avoid_print
-      print('MARK 9');
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
-      // ignore: avoid_print
-      print('MARK 10');
       expect(find.text('Group: Priority'), findsOneWidget);
-      // ignore: avoid_print
-      print('MARK 11');
       // Esc closes it without choosing.
       await tester.tap(find.text('Group: Priority'));
-      // ignore: avoid_print
-      print('MARK 12');
       await tester.pumpAndSettle();
-      // ignore: avoid_print
-      print('MARK 13');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      // ignore: avoid_print
-      print('MARK 14');
       await tester.pumpAndSettle();
-      // ignore: avoid_print
-      print('MARK 15');
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
-      // ignore: avoid_print
-      print('MARK 16');
       expect(nav.current, const TriageTarget('ORB'));
-      // ignore: avoid_print
-      print('MARK 17');
     });
   });
 

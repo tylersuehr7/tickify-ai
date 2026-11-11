@@ -27,6 +27,9 @@ final class WorkspaceInfo {
   final bool canInitialize;
 }
 
+/// The project statuses a team has when its README names none (F-5 `project_statuses`).
+const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
+
 /// A team (F-5): a top-level folder whose README has `type: team`.
 final class Team {
   /// Creates a team.
@@ -43,6 +46,9 @@ final class Team {
     required this.members,
     required this.agents,
     required this.readme,
+    this.projectStatuses = defaultProjectStatuses,
+    this.projectLabels = const [],
+    this.issueTemplate,
   });
 
   /// Issue key, e.g. `TAI`.
@@ -83,6 +89,15 @@ final class Team {
 
   /// The lead (first member), who authors bare Log lines (F-24).
   String? get lead => members.isEmpty ? null : members.first;
+
+  /// Its projects' workflow, in order (`project_statuses`; [defaultProjectStatuses] when the README has none).
+  final List<String> projectStatuses;
+
+  /// Labels its projects can carry (`project_labels`), apart from its issues' [labels].
+  final List<String> projectLabels;
+
+  /// `Templates/Issue.md`: the template of its Triage issues and of each new project's issues, if it has one.
+  final IssueTemplate? issueTemplate;
 }
 
 /// How a project property's values are read (F-9).
@@ -175,6 +190,7 @@ final class Project {
     required this.repos,
     required this.readme,
     required this.template,
+    this.labels = const [],
     required this.milestones,
     required this.boardPath,
   });
@@ -191,8 +207,11 @@ final class Project {
   /// The owning team's key.
   final String teamKey;
 
-  /// `Planning`, `Active`, `Paused`, `Completed` or `Canceled`.
+  /// One of its team's project statuses.
   final String? status;
+
+  /// Project labels (`labels`), from its team's project labels.
+  final List<String> labels;
 
   /// `target_date`.
   final String? targetDate;
