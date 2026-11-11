@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
+import '../application/ui/dates.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
@@ -23,6 +24,7 @@ class IssueList extends StatefulWidget {
     required this.viewKey,
     this.title,
     this.header,
+    this.showCreated = false,
   });
 
   /// App state.
@@ -42,6 +44,9 @@ class IssueList extends StatefulWidget {
 
   /// A row between the filter bar and the issues (Triage's quick add).
   final Widget? header;
+
+  /// Whether rows show when each issue was created (Triage).
+  final bool showCreated;
 
   @override
   State<IssueList> createState() => _IssueListState();
@@ -212,6 +217,7 @@ class _IssueListState extends State<IssueList> {
                             checked: widget.controller.selection.contains(r.issue.id),
                             onTap: () => _click(r.issue.id, rows),
                             onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
+                            showCreated: widget.showCreated,
                           ),
                         },
                       ),
@@ -265,20 +271,15 @@ class _FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget toggle(String label, bool on, IssueQuery Function() next) =>
-        TButton(label, kind: on ? ButtonKind.primary : ButtonKind.ghost, onPressed: () => onChanged(next()));
+    Widget toggle(String label, bool on, IssueQuery Function() next) => Padding(
+      padding: const EdgeInsets.only(right: TickityThemeTokens.s2),
+      child: TFilterChip(key: ValueKey('filter-$label'), label: label, active: on, onTap: () => onChanged(next())),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
       child: Row(
         children: [
-          SizedBox(
-            width: 220,
-            child: TInput(
-              placeholder: 'Filter by ID or title',
-              onChanged: (t) => onChanged(query.copyWith(text: t)),
-            ),
-          ),
-          const SizedBox(width: TickityThemeTokens.s3),
+          // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
           // The toggles scroll sideways when the list is narrow (a peek panel open, a small window).
           Expanded(
             child: SingleChildScrollView(
@@ -309,19 +310,26 @@ class _FilterBar extends StatelessWidget {
             ),
             const SizedBox(width: TickityThemeTokens.s3),
           ],
-          TText('$shown', kind: TextKind.small),
-          const SizedBox(width: TickityThemeTokens.s3),
-          TButton(query.board ? 'Board' : 'List', onPressed: () => onChanged(query.copyWith(board: !query.board))),
+          TText('$shown ${shown == 1 ? 'issue' : 'issues'}', kind: TextKind.small),
+          const SizedBox(width: TickityThemeTokens.s4),
           if (!query.board) ...[
-            const SizedBox(width: TickityThemeTokens.s2),
-            TButton(
-              'Group: ${query.groupBy.name}',
-              onPressed: () {
+            TFilterChip(
+              key: const ValueKey('group-by'),
+              label: 'Group: ${query.groupBy.name}',
+              active: false,
+              trailing: '⌄',
+              onTap: () {
                 final all = GroupBy.values;
                 onChanged(query.copyWith(groupBy: all[(all.indexOf(query.groupBy) + 1) % all.length]));
               },
             ),
+            const SizedBox(width: TickityThemeTokens.s3),
           ],
+          TSegmented(
+            options: const ['List', 'Board'],
+            selected: query.board ? 1 : 0,
+            onSelect: (k) => onChanged(query.copyWith(board: k == 1)),
+          ),
         ],
       ),
     );
@@ -361,7 +369,11 @@ class IssueRowView extends StatelessWidget {
     this.checked = false,
     this.onTap,
     this.onOpen,
+    this.showCreated = false,
   });
+
+  /// Whether it shows its creation date.
+  final bool showCreated;
 
   /// Whether it is in the multi-selection (X).
   final bool checked;
@@ -426,6 +438,16 @@ class IssueRowView extends StatelessWidget {
               ],
               SizedBox(width: 48, child: TText(i.milestone ?? '', kind: TextKind.small)),
               SizedBox(width: 40, child: TText(crit.isEmpty ? '' : '$done/${crit.length}', kind: TextKind.small)),
+              if (showCreated)
+                SizedBox(
+                  key: ValueKey('created-${i.id}'),
+                  width: 92,
+                  child: Text(
+                    shortDate(parseDate(i.note.string('created')), DateTime.now()) ?? '',
+                    textAlign: TextAlign.right,
+                    style: t.small.copyWith(color: t.textFaint, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ),
             ],
           ),
         ),

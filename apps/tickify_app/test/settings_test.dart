@@ -194,7 +194,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('remove-Testing')));
         await until(tester, () => !c.workspace!.teams['HAR']!.statuses.contains('Testing'));
-        expect(c.workspace!.teams['HAR']!.statuses, defaultTeamStatuses);
+        expect(c.workspace!.teams['HAR']!.statuses, [
+          'Backlog',
+          'Todo',
+          'In Progress',
+          'In Review',
+          'Done',
+          'Canceled',
+        ]);
         await tester.pump(const Duration(seconds: 5));
       },
     );

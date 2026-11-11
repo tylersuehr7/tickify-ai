@@ -80,25 +80,26 @@ void main() {
   }
 
   group('sidebar', () {
-    testWidgets('has search and no global "+"; a team\'s "+" offers issue, project and document, never a team', (
-      tester,
-    ) async {
-      await boot(tester);
-      expect(find.byKey(const ValueKey('sidebar-search')), findsOneWidget);
-      expect(find.byKey(const ValueKey('sidebar-new')), findsNothing);
+    testWidgets(
+      'has no search (it is at the top) and no global "+"; a team\'s "+" offers issue, project and document, never a team',
+      (tester) async {
+        await boot(tester);
+        expect(find.byKey(const ValueKey('search-bar')), findsOneWidget); // at the top of the canvas now
+        expect(find.byKey(const ValueKey('sidebar-new')), findsNothing);
 
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-2')))); // Harbor's header
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
-      await tester.pumpAndSettle();
-      for (final k in ['issue', 'project', 'document']) {
-        expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
-      }
-      expect(find.byKey(const ValueKey('new-team')), findsNothing);
-    });
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-2')))); // Harbor's header
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
+        await tester.pumpAndSettle();
+        for (final k in ['issue', 'project', 'document']) {
+          expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
+        }
+        expect(find.byKey(const ValueKey('new-team')), findsNothing);
+      },
+    );
 
     testWidgets('New issue from a team\'s "+" starts in that team, in its Triage', (tester) async {
       await boot(tester);
@@ -487,13 +488,13 @@ void main() {
       expect(fill(8), unmarked);
     });
 
-    testWidgets('the search pill\'s keycap sits inside it, not the full height', (tester) async {
+    testWidgets('the search bar\'s keycap sits inside it, not the full height', (tester) async {
       await boot(tester);
-      final pill = tester.getRect(find.byKey(const ValueKey('sidebar-search')));
+      final pill = tester.getRect(find.byKey(const ValueKey('search-bar')));
       final kbd = tester.getRect(
-        find.descendant(of: find.byKey(const ValueKey('sidebar-search')), matching: find.text('⌘K')),
+        find.descendant(of: find.byKey(const ValueKey('search-bar')), matching: find.text('⌘K')),
       );
-      expect(pill.height, 30);
+      expect(pill.height, 36);
       expect(kbd.height, lessThan(pill.height - 10));
       expect(kbd.center.dy, closeTo(pill.center.dy, 1));
     });

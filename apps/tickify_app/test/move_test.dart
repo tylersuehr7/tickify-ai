@@ -94,7 +94,7 @@ void main() {
   ) async {
     final ws = temp(withDoing);
     final (rec, _) = await pumpShell(tester, ws, const MilestoneTarget('P-ORB-001', 'M0'), size: const Size(2600, 900));
-    await tester.tap(find.text('List'));
+    await tester.tap(find.text('Board'));
     await tester.pumpAndSettle();
     await drag(tester, 'ORB-007', 'In Progress');
     await drag(tester, 'ORB-007', 'Todo'); // its own column: nothing

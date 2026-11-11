@@ -90,13 +90,12 @@ class _MilestonePageState extends State<MilestonePage> {
                 Row(
                   children: [
                     Expanded(child: TText(m.title, kind: TextKind.title)),
-                    for (final tab in const ['Overview', 'Issues'])
-                      TButton(
-                        tab,
-                        key: ValueKey('tab-$tab'),
-                        kind: tab == _tab ? ButtonKind.primary : ButtonKind.ghost,
-                        onPressed: () => setState(() => widget.controller.pageTabs[_key] = tab),
-                      ),
+                    TPillTabs(
+                      tabs: const [TTab('Overview'), TTab('Issues')],
+                      selected: _tab == 'Issues' ? 1 : 0,
+                      onSelect: (k) =>
+                          setState(() => widget.controller.pageTabs[_key] = k == 1 ? 'Issues' : 'Overview'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: TickityThemeTokens.s2),

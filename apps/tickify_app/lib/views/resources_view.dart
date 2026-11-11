@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import '../application/ui/dates.dart';
 import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
@@ -22,20 +25,40 @@ class DocGroup {
   final String folder;
 }
 
-/// A document in a list: its note and the path below its group's folder.
-typedef DocEntry = ({Note note, String title, String snippet, String subfolder});
+/// A document in a list: its note, title, dates, and the path below its group's folder.
+typedef DocEntry = ({Note note, String title, String subfolder, DateTime? created, DateTime? updated});
 
-/// The documents (kind `document`) under [folder], by folder then title.
-List<DocEntry> documentsIn(Workspace ws, String folder) {
+/// The documents (kind `document`) under [folder], by folder then title. Dates come from the frontmatter (`created`,
+/// `updated`) when it has them, else from the file in [root]: modified, and created (the file's birth time).
+List<DocEntry> documentsIn(Workspace ws, String folder, {String? root}) {
+  final notes = [
+    for (final n in ws.notes.values)
+      if (n.kind == NoteKind.document && n.path.startsWith('$folder/')) n,
+  ];
+  final births = root == null
+      ? const <String, DateTime>{}
+      : fileBirthTimes([
+          for (final n in notes)
+            if (n.string('created') == null) p.join(root, n.path),
+        ]);
   final out = <DocEntry>[];
-  for (final n in ws.notes.values) {
-    if (n.kind != NoteKind.document || !n.path.startsWith('$folder/')) continue;
+  for (final n in notes) {
     final below = p.posix.dirname(n.path.substring(folder.length + 1));
+    final abs = root == null ? null : p.join(root, n.path);
+    DateTime? modified;
+    if (abs != null && n.string('updated') == null) {
+      try {
+        modified = File(abs).statSync().modified;
+      } on Object {
+        modified = null;
+      }
+    }
     out.add((
       note: n,
       title: n.h1 ?? p.posix.basenameWithoutExtension(n.path),
-      snippet: _snippet(n),
       subfolder: below == '.' ? '' : below,
+      created: parseDate(n.string('created')) ?? (abs == null ? null : births[abs]),
+      updated: parseDate(n.string('updated')) ?? modified,
     ));
   }
   out.sort((a, b) {
@@ -45,21 +68,33 @@ List<DocEntry> documentsIn(Workspace ws, String folder) {
   return out;
 }
 
-/// The first line of prose: not frontmatter, a heading, a list marker's bullet or an embed.
-String _snippet(Note n) {
-  final lines = n.text.replaceAll('\r\n', '\n').split('\n');
-  for (var k = n.frontmatterEnd == null ? 0 : n.frontmatterEnd! + 1; k < lines.length; k++) {
-    final l = lines[k].trim();
-    if (l.isEmpty || l.startsWith('#') || l.startsWith('![[') || l.startsWith('---') || l.startsWith('|')) continue;
-    return l
-        .replaceAllMapped(RegExp(r'\[\[(?:[^\]|]*\|)?([^\]]*)\]\]'), (m) => m[1]!)
-        .replaceAll(RegExp(r'[*_`>]|^[-+]\s+'), '')
-        .trim();
+final _births = <String, DateTime?>{};
+
+/// When each file was created (macOS keeps a birth time; `dart:io` does not expose it, so one `stat -f %B` call
+/// reads them all). Remembered per path: a file's birth time does not change.
+Map<String, DateTime> fileBirthTimes(List<String> paths) {
+  final missing = [
+    for (final path in paths)
+      if (!_births.containsKey(path)) path,
+  ];
+  if (missing.isNotEmpty && Platform.isMacOS) {
+    try {
+      final r = Process.runSync('stat', ['-f', '%B', ...missing]);
+      final lines = '${r.stdout}'.trim().split('\n');
+      for (final (k, path) in missing.indexed) {
+        final secs = k < lines.length ? int.tryParse(lines[k].trim()) : null;
+        _births[path] = secs == null || secs <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(secs * 1000);
+      }
+    } on Object {
+      for (final path in missing) {
+        _births[path] = null;
+      }
+    }
   }
-  return '';
+  return {for (final path in paths) path: ?_births[path]};
 }
 
-/// A filterable list of documents (PRD: Resources). A team's page groups the team's own documents and each
+/// A list of documents (PRD: Resources). A team's page groups the team's own documents and each
 /// project's; a project's tab lists its own. Click or Enter opens a document in the editor.
 class ResourcesView extends StatefulWidget {
   /// Creates the list.
@@ -96,7 +131,6 @@ class ResourcesView extends StatefulWidget {
 }
 
 class _ResourcesViewState extends State<ResourcesView> {
-  final _filter = TextEditingController();
   var _sel = 0;
   ShellScope? _scope;
   final _keys = <String, GlobalKey>{};
@@ -111,24 +145,13 @@ class _ResourcesViewState extends State<ResourcesView> {
   @override
   void dispose() {
     if (_scope?.keys.value == _onKey) _scope?.keys.value = null;
-    _filter.dispose();
     super.dispose();
   }
 
   List<(DocGroup, List<DocEntry>)> _data() {
     final ws = widget.controller.workspace;
     if (ws == null) return const [];
-    final q = _filter.text.trim().toLowerCase();
-    return [
-      for (final g in widget.groups)
-        (
-          g,
-          [
-            for (final d in documentsIn(ws, g.folder))
-              if (q.isEmpty || '${d.title} ${d.snippet} ${d.note.path}'.toLowerCase().contains(q)) d,
-          ],
-        ),
-    ];
+    return [for (final g in widget.groups) (g, documentsIn(ws, g.folder, root: widget.controller.root))];
   }
 
   List<DocEntry> get _flat => [for (final (_, docs) in _data()) ...docs];
@@ -163,8 +186,7 @@ class _ResourcesViewState extends State<ResourcesView> {
         final ws = widget.controller.workspace;
         if (ws == null) return const SizedBox.shrink();
         final data = _data();
-        final total = data.fold<int>(0, (n, g) => n + g.$2.length);
-        final all = widget.groups.fold<int>(0, (n, g) => n + documentsIn(ws, g.folder).length);
+        final all = data.fold<int>(0, (n, g) => n + g.$2.length);
         final commands = ShellCommands.of(context);
         // On a team's page the button is in the header; on a project's tab it is in the tab bar, and here only as the
         // call to action of an empty list.
@@ -177,17 +199,14 @@ class _ResourcesViewState extends State<ResourcesView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.title != null) PageHeader(title: widget.title!, subtitle: widget.subtitle, actions: [newDoc]),
-            FilterRow(
-              filter: TInput(
-                key: const ValueKey('resources-filter'),
-                controller: _filter,
-                placeholder: 'Filter documents',
-                onChanged: (_) => setState(() => _sel = 0),
+            if (widget.title != null) ...[
+              PageHeader(
+                title: widget.title!,
+                subtitle: [?widget.subtitle, '$all ${all == 1 ? 'document' : 'documents'}'].join(' · '),
+                actions: [newDoc],
               ),
-              trailing: TText('$total of $all', kind: TextKind.small),
-            ),
-            const TDivider(),
+              const TDivider(),
+            ],
             Expanded(
               child: all == 0
                   ? TEmptyState(
@@ -196,8 +215,6 @@ class _ResourcesViewState extends State<ResourcesView> {
                       message: 'Documents are Markdown notes: research, designs, decisions. Everything you write here is a plain .md file in your vault.',
                       action: ws.info.writable && widget.createFolder.isNotEmpty ? newDoc : null,
                     )
-                  : total == 0
-                  ? const Center(child: TText('No documents match', kind: TextKind.dim))
                   : ListView(
                       key: const ValueKey('resources-list'),
                       padding: const EdgeInsets.symmetric(
@@ -205,6 +222,7 @@ class _ResourcesViewState extends State<ResourcesView> {
                         vertical: TickityThemeTokens.s3,
                       ),
                       children: [
+                        const _Heads(),
                         for (final (g, docs) in data)
                           if (docs.isNotEmpty || (widget.groups.length == 1)) ...[
                             if (g.label.isNotEmpty)
@@ -255,6 +273,7 @@ class _DocRowState extends State<_DocRow> {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final d = widget.doc;
+    final now = DateTime.now();
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -265,7 +284,7 @@ class _DocRowState extends State<_DocRow> {
         onTap: widget.onOpen,
         child: AnimatedContainer(
           duration: TickityThemeTokens.quick,
-          height: 52,
+          height: 40,
           padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
           decoration: BoxDecoration(
             color: widget.selected ? t.selected : (_hover ? t.hover : const Color(0x00000000)),
@@ -275,20 +294,66 @@ class _DocRowState extends State<_DocRow> {
             children: [
               DocGlyph(color: widget.selected ? t.accent : t.textFaint),
               const SizedBox(width: TickityThemeTokens.s4),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TText(d.title),
-                    if (d.snippet.isNotEmpty) TText(d.snippet, kind: TextKind.small),
-                  ],
-                ),
-              ),
-              if (d.subfolder.isNotEmpty) TChip(d.subfolder),
+              Flexible(child: TText(d.title)),
+              if (d.subfolder.isNotEmpty) ...[const SizedBox(width: TickityThemeTokens.s3), TChip(d.subfolder)],
+              const Spacer(),
+              _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, now)),
+              _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, now)),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+const _dateWidth = 120.0;
+
+/// The column headings over the documents.
+class _Heads extends StatelessWidget {
+  const _Heads();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TickityThemeTokens.s4 + 16 + TickityThemeTokens.s4,
+        TickityThemeTokens.s1,
+        TickityThemeTokens.s4,
+        TickityThemeTokens.s2,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text('Document', style: style)),
+          SizedBox(
+            width: _dateWidth,
+            child: Text('Created', textAlign: TextAlign.right, style: style),
+          ),
+          SizedBox(
+            width: _dateWidth,
+            child: Text('Updated', textAlign: TextAlign.right, style: style),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DateCell extends StatelessWidget {
+  const _DateCell({super.key, required this.text});
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return SizedBox(
+      width: _dateWidth,
+      child: Text(
+        text ?? '—',
+        textAlign: TextAlign.right,
+        style: t.small.copyWith(color: t.textDim, fontFeatures: const [FontFeature.tabularFigures()]),
       ),
     );
   }

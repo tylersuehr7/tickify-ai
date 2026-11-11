@@ -33,7 +33,7 @@ void main() {
     final ws = buildWorkspace(after);
     expect(ws.teams['NEB']?.name, 'Nebula');
     expect(ws.teams['NEB']?.members, ['Tyler']); // the actor leads a team that names nobody
-    expect(ws.teams['NEB']?.statuses, ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled']);
+    expect(ws.teams['NEB']?.statuses, defaultTeamStatuses);
     expect(problemsAt(after, 'Nebula'), isEmpty);
     final p = plan(ws, const CreateIssue('NEB', 'First'), const Human('Tyler'), clock);
     expect(p, isA<Planned>());
@@ -234,6 +234,82 @@ void main() {
       expect(ws.issues.values.where((i) => i.labels.contains('app')), isEmpty);
       expect(ws.issues.values.where((i) => i.teamKey == 'ORB' && i.labels.contains('ui')), isNotEmpty);
       expect(problemKeys(after).difference(before), isEmpty);
+    });
+  });
+
+  group('Triage', () {
+    Map<String, String> withTriage(Map<String, String> files) => applyInMemory(
+      files,
+      (plan(
+        buildWorkspace(files),
+        const SetTeamList('ORB', 'statuses', defaultTeamStatuses),
+        const Human('Tyler'),
+        clock,
+      ) as Planned).plan.changes,
+    );
+
+    test('new teams have a Triage status, first; it is built in', () {
+      expect(defaultTeamStatuses.first, 'Triage');
+      expect(builtinStatuses, contains('Triage'));
+      final after = run(const CreateTeam('NEB', 'Nebula'));
+      expect(buildWorkspace(after).teams['NEB']!.statuses.first, 'Triage');
+    });
+
+    test('a Triage issue starts in Triage (when the team has it) with no priority', () {
+      final files2 = withTriage(files);
+      final ws = buildWorkspace(files2);
+      final p = (plan(ws, const CreateIssue('ORB', 'Crash on save'), const Human('Tyler'), clock) as Planned).plan;
+      final n = parseNote(p.changes.single.path, (p.changes.single as Create).text);
+      expect((n.string('status'), n.integer('priority')), ('Triage', 0));
+      expect(n.headerLine?.raw, contains('**Priority:** None'));
+      final after = buildWorkspace(applyInMemory(files2, p.changes));
+      expect(lint(after, now: clock.now()).where((x) => x.path == p.changes.single.path), isEmpty);
+    });
+
+    test('a team without Triage: a Triage issue starts in Backlog, still with no priority', () {
+      final p =
+          (plan(buildWorkspace(files), const CreateIssue('ORB', 'Idea'), const Human('Tyler'), clock) as Planned).plan;
+      final n = parseNote(p.changes.single.path, (p.changes.single as Create).text);
+      expect((n.string('status'), n.integer('priority')), ('Backlog', 0));
+    });
+
+    test('a project issue keeps the template\'s priority', () {
+      final p = (plan(
+        buildWorkspace(files),
+        const CreateIssue('ORB', 'Thing', project: 'P-ORB-001'),
+        const Human('Tyler'),
+        clock,
+      ) as Planned).plan;
+      expect(parseNote(p.changes.single.path, (p.changes.single as Create).text).integer('priority'), 3);
+    });
+
+    test('accepting a Triage issue into a project moves it out of the Triage status, to Backlog', () {
+      final files2 = withTriage(files);
+      var ws = buildWorkspace(files2);
+      var p = (plan(ws, const CreateIssue('ORB', 'Crash on save'), const Human('Tyler'), clock) as Planned).plan;
+      final files3 = applyInMemory(files2, p.changes);
+      ws = buildWorkspace(files3);
+      final id = p.changes.single.path.split('/').last.split(' ').first;
+      p = (plan(ws, MoveIssue(id, toProject: 'P-ORB-001'), const Human('Tyler'), clock) as Planned).plan;
+      ws = buildWorkspace(applyInMemory(files3, p.changes));
+      expect((ws.issue(id)!.projectId, ws.issue(id)!.status), ('P-ORB-001', 'Backlog'));
+    });
+  });
+
+  group('document dates', () {
+    test('a new document carries created and updated', () {
+      final after = run(const CreateDocument('Orbit/Resources', 'Launch notes'));
+      final n = parseNote('Orbit/Resources/Launch notes.md', after['Orbit/Resources/Launch notes.md']!);
+      expect((n.string('created'), n.string('updated')), ('2026-11-12', '2026-11-12'));
+      expect(n.h1, 'Launch notes');
+      expect(noteBodyText(n), '\n# Launch notes\n');
+    });
+
+    test('writing a body stamps updated when the note keeps one, and touches no other frontmatter byte', () {
+      const path = 'Orbit/Resources/Dated.md';
+      files = {...files, path: '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-01-02\n---\n\n# D\n'};
+      final after = run(const WriteBody(path, '\n# D\n\nMore.\n'));
+      expect(after[path], '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-11-12\n---\n\n# D\n\nMore.\n');
     });
   });
 }

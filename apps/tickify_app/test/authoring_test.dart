@@ -12,6 +12,7 @@ import 'package:tickify_app/views/home.dart';
 import 'package:tickify_app/views/issue_list.dart';
 import 'package:tickify_app/views/main_views.dart';
 import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 import 'controller_test.dart' show copyFixture;
 
@@ -55,10 +56,10 @@ void main() {
     return (c: c, nav: nav, ws: ws);
   }
 
-  /// Lets real file IO finish (until [done], or a moment), then the frames it causes. A write takes anywhere from a
-  /// few to several hundred milliseconds here (the search index syncs beside it), so tests wait for what they expect.
+  /// Lets real file IO finish (until [done], up to 12 s, or a moment), then the frames it causes. A write takes from a
+  /// few milliseconds to over a second here (the search index syncs beside it), so tests wait for what they expect.
   Future<void> settle(WidgetTester tester, [bool Function()? done]) async {
-    for (var k = 0; k < 60; k++) {
+    for (var k = 0; k < 240; k++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
       if (done != null && done()) break;
@@ -128,7 +129,9 @@ void main() {
     expect(find.byKey(const ValueKey('new-team')), findsNothing);
   });
 
-  testWidgets('Projects lists a team\'s projects, filters them, and opens one on its Overview', (tester) async {
+  testWidgets('Projects lists a team\'s projects, filters them by status, and opens one on its Overview', (
+    tester,
+  ) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const TeamProjectsTarget('ORB'));
     await tester.pumpAndSettle();
@@ -136,15 +139,16 @@ void main() {
     expect(find.byKey(const ValueKey('project-P-ORB-002')), findsOneWidget);
     expect(find.byKey(const ValueKey('project-P-HAR-001')), findsNothing); // another team's
 
-    await tester.enterText(field('projects-filter'), 'docs');
+    // Filtered by status (finding one by name is the search bar's job).
+    await tester.runAsync(() => c.apply(const SetProjectProperty('P-ORB-002', 'status', 'Paused')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('segment-Paused')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-P-ORB-001')), findsNothing);
     expect(find.byKey(const ValueKey('project-P-ORB-002')), findsOneWidget);
-    await tester.enterText(field('projects-filter'), 'nothing like it');
+    await tester.tap(find.byKey(const ValueKey('segment-All')));
     await tester.pumpAndSettle();
-    expect(find.text('No projects match'), findsOneWidget);
-    await tester.enterText(field('projects-filter'), '');
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('project-P-ORB-001')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('project-P-ORB-001')));
     await tester.pumpAndSettle();
@@ -219,11 +223,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
     expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
-    await tester.enterText(field('resources-filter'), 'nothing like this');
-    await tester.pumpAndSettle();
-    expect(find.text('No documents match'), findsOneWidget);
-    await tester.enterText(field('resources-filter'), '');
-    await tester.pumpAndSettle();
+    expect(find.text('Orbit · 1 document'), findsOneWidget);
 
     await tester.tap(find.text('New document'));
     await tester.pumpAndSettle();
@@ -232,20 +232,22 @@ void main() {
     await tester.tap(find.text('Create document'));
     await settle(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Launch plan.md'));
     const path = 'Orbit/Resources/Launch plan.md';
-    expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n');
+    final today = Clock.system().today();
+    final head = '---\ncreated: $today\nupdated: $today\n---\n\n'; // a new document is dated
+    expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n');
     expect(nav.current, const DocTarget(path));
     // Nothing written yet, so it opens ready to type under the heading.
     expect(editor(), findsOneWidget);
     expect(editorText(tester), '');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape); // nothing typed: nothing changes
     await tester.pump(const Duration(seconds: 2));
-    expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n');
+    expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n');
     await tester.tap(find.byKey(const ValueKey('doc-tail')));
     await tester.pumpAndSettle();
     await tester.enterText(editor(), 'First line.');
     await tester.pump(const Duration(seconds: 1));
     await settle(tester, () => File('$ws/$path').readAsStringSync().contains('First line.'));
-    expect(File('$ws/$path').readAsStringSync(), '# Launch plan\n\nFirst line.');
+    expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n\nFirst line.');
   });
 
   testWidgets('a document is shown rendered; clicking a block turns only that block into its source', (tester) async {

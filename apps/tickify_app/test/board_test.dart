@@ -53,7 +53,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('List'));
+    await tester.tap(find.text('Board'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('column-Todo')), findsOneWidget);
     expect(find.byKey(const ValueKey('card-ORB-007')), findsOneWidget);

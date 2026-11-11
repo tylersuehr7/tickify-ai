@@ -48,15 +48,12 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// A row of controls under a [PageHeader]: [filter] at the left, [trailing] at the right, a hairline below.
+/// A row of controls under a [PageHeader]: quick filters ([chips]) at the left, [trailing] at the right.
 class FilterRow extends StatelessWidget {
   /// Creates the row.
-  const FilterRow({super.key, required this.filter, this.chips, this.trailing});
+  const FilterRow({super.key, this.chips, this.trailing});
 
-  /// The filter field.
-  final Widget filter;
-
-  /// Quick filters after the field.
+  /// Quick filters.
   final Widget? chips;
 
   /// Content at the right.
@@ -66,14 +63,7 @@ class FilterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
-      child: Row(
-        children: [
-          SizedBox(width: 260, child: filter),
-          if (chips != null) ...[const SizedBox(width: TickityThemeTokens.s4), chips!],
-          const Spacer(),
-          ?trailing,
-        ],
-      ),
+      child: Row(children: [?chips, const Spacer(), ?trailing]),
     );
   }
 }

@@ -132,9 +132,15 @@ void main() {
     expect(nav.current, const MilestoneTarget('P-ORB-001', 'M0')); // Esc closed the peek, it didn't go back
   });
 
-  testWidgets('typing in the filter is not taken as shortcuts; Esc leaves the field', (tester) async {
-    await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
-    await tester.tap(find.byType(EditableText));
+  testWidgets('typing in a field on a list (Triage\'s quick add) is not taken as shortcuts; Esc leaves it', (
+    tester,
+  ) async {
+    await pumpShell(tester, const TriageTarget('ORB'));
+    final field = find.descendant(
+      of: find.byKey(const ValueKey('triage-quick-add')),
+      matching: find.byType(EditableText),
+    );
+    await tester.tap(field);
     await tester.pump(kDoubleTapTimeout);
     for (final k in [LogicalKeyboardKey.keyJ, LogicalKeyboardKey.space, LogicalKeyboardKey.keyK]) {
       expect(await tester.sendKeyEvent(k), isFalse, reason: '$k');
@@ -142,6 +148,6 @@ void main() {
     expect(c.selectedIssue, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
-    expect(c.selectedIssue, 'ORB-008');
+    expect(c.workspace!.issue(c.selectedIssue ?? '')?.inTriage, isTrue);
   });
 }

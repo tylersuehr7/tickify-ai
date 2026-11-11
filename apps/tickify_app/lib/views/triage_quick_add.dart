@@ -66,7 +66,8 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     final ws = widget.controller.workspace;
     if (ws == null || !ws.info.writable) return const SizedBox.shrink();
     final focused = _focus.hasFocus;
-    return GestureDetector(
+    final team = ws.team(widget.team);
+    final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _focus.requestFocus,
       child: MouseRegion(
@@ -109,6 +110,43 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
           ),
         ),
       ),
+    );
+    if (team == null || team.statuses.contains('Triage')) return row;
+    // A team from before the Triage status: offer it once, here, rather than change its README behind its back.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const ValueKey('triage-status-offer'),
+          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6, vertical: TickityThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: t.warning.withValues(alpha: .07),
+            border: Border(bottom: BorderSide(color: t.border)),
+          ),
+          child: Row(
+            children: [
+              const StatusIcon('Triage'),
+              const SizedBox(width: TickityThemeTokens.s4),
+              Expanded(
+                child: Text(
+                  '${team.name} has no Triage status. With one, new issues here start in Triage until you accept '
+                  'them into a project.',
+                  style: t.dim,
+                ),
+              ),
+              const SizedBox(width: TickityThemeTokens.s4),
+              TButton(
+                'Add Triage status',
+                key: const ValueKey('add-triage-status'),
+                onPressed: () =>
+                    widget.controller.apply(SetTeamList(team.key, 'statuses', ['Triage', ...team.statuses])),
+              ),
+            ],
+          ),
+        ),
+        row,
+      ],
     );
   }
 }

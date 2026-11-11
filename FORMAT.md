@@ -55,7 +55,9 @@ README.md                                  type: workspace (F-1)
 | `updated` | date | no | | |
 
 **F-6 Documents.** Everything under `<Team>/Resources/` and `<project>/Resources/` is a document: indexed for
-search and link resolution, never parsed as an issue, milestone or README.
+search and link resolution, never parsed as an issue, milestone or README. A document may have frontmatter;
+TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated` when it edits one
+that has it.
 
 **F-7 Project.** A folder `<Team>/Projects/P-<KEY>-### <Name>/` whose `README.md` has `type: project`:
 
@@ -83,7 +85,10 @@ An optional `schema:` map in the template's frontmatter overrides a type (`schem
 `schema` key itself is not a property. The template's body (sections after the frontmatter) is the starting body
 of a new issue, except its criteria: those are examples, and a new issue starts with none.
 
-**F-10 Triage.** Issues in `<Team>/Triage/` follow every issue rule except: no `milestone`, no `parent`.
+**F-10 Triage.** Issues in `<Team>/Triage/` follow every issue rule except: no `milestone`, no `parent`. A team's
+statuses may include `Triage` (a new team's list starts with it): an issue created in `Triage/` then starts with
+`status: Triage`, and leaves it for `Backlog` when it is moved into a project. A Triage issue starts with priority `0`
+(none) unless one is given.
 
 ## 2. Issues
 

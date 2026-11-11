@@ -125,14 +125,22 @@ final class TickityThemeTokens {
   /// Row height for dense lists.
   static const double rowHeight = 34;
 
-  static const _family = '.AppleSystemUIFont';
+  /// Inter: drawn for screens at small sizes, with tabular figures (bundled in `assets/fonts`).
+  static const _family = 'Inter';
+
+  /// Inter Display: Inter's cut for large sizes, for page titles.
+  static const _display = 'InterDisplay';
 
   /// Body text.
   TextStyle get body => TextStyle(
     fontFamily: _family,
+    fontFamilyFallback: const ['.AppleSystemUIFont'],
     fontSize: 13,
     height: 1.38,
-    letterSpacing: -0.08,
+    letterSpacing: -0.1,
+    // The extra line height split evenly above and below the glyphs, so text sits centered in its line box and
+    // lines up with the icons beside it.
+    leadingDistribution: TextLeadingDistribution.even,
     color: text,
     decoration: TextDecoration.none,
   );
@@ -147,7 +155,8 @@ final class TickityThemeTokens {
   TextStyle get heading => body.copyWith(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.2);
 
   /// Page titles.
-  TextStyle get title => body.copyWith(fontSize: 24, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.6);
+  TextStyle get title =>
+      body.copyWith(fontFamily: _display, fontSize: 24, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.4);
 
   /// IDs and code.
   TextStyle get mono => body.copyWith(

@@ -34,6 +34,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceController c, Nav na
         title: '${c.workspace?.team(team)?.name ?? team} · Triage',
         query: IssueQuery(triageTeam: team, groupBy: GroupBy.priority),
         header: TriageQuickAdd(key: ValueKey('quick-add-$team'), controller: c, team: team),
+        showCreated: true,
       ),
       IssueTarget(:final issue) => IssuePage(controller: c, nav: nav, id: issue),
       DocTarget(:final path) => DocPage(controller: c, nav: nav, path: path),
@@ -50,7 +51,7 @@ Widget _teamResources(WorkspaceController c, Nav nav, String key) {
     controller: c,
     nav: nav,
     title: 'Resources',
-    subtitle: '${team.name} · documents',
+    subtitle: team.name,
     createFolder: '${team.folder}/Resources',
     groups: [DocGroup('', '${team.folder}/Resources')],
   );

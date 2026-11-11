@@ -33,7 +33,7 @@ String statusGlyphFor(String projectStatus) => switch (projectStatus) {
   return (done: done, total: total);
 }
 
-/// A team's projects (PRD UX-1): filterable by text and status, one row each with progress and target date.
+/// A team's projects (PRD UX-1): filterable by status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
 class ProjectsPage extends StatefulWidget {
   /// Creates the page.
@@ -53,7 +53,6 @@ class ProjectsPage extends StatefulWidget {
 }
 
 class _ProjectsPageState extends State<ProjectsPage> {
-  final _filter = TextEditingController();
   String? _status; // null: all
   var _sel = 0;
   ShellScope? _scope;
@@ -68,7 +67,6 @@ class _ProjectsPageState extends State<ProjectsPage> {
   @override
   void dispose() {
     if (_scope?.keys.value == _onKey) _scope?.keys.value = null;
-    _filter.dispose();
     super.dispose();
   }
 
@@ -85,12 +83,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   List<Project> _shown(Workspace ws) {
-    final q = _filter.text.trim().toLowerCase();
     return [
       for (final p in _all(ws))
-        if ((_status == null || statusOf(p) == _status) &&
-            (q.isEmpty || '${p.id} ${p.title} ${statusOf(p)}'.toLowerCase().contains(q)))
-          p,
+        if (_status == null || statusOf(p) == _status) p,
     ];
   }
 
@@ -144,12 +139,6 @@ class _ProjectsPageState extends State<ProjectsPage> {
               actions: [newProject],
             ),
             FilterRow(
-              filter: TInput(
-                key: const ValueKey('projects-filter'),
-                controller: _filter,
-                placeholder: 'Filter projects',
-                onChanged: (_) => setState(() => _sel = 0),
-              ),
               chips: all.isEmpty
                   ? null
                   : TSegmented(

@@ -576,7 +576,6 @@ class _ShellState extends State<Shell> {
             _keyboardHighlight = false; // a click is not keyboard navigation
             _open(k);
           },
-          onSearch: () => _openPalette(PaletteMode.commands),
           onNew: (anchor, {team}) => team == null ? null : _openMenu(anchor, team),
           onNewTeam: () => _startNew(NewKind.team),
           onShortcuts: () => setState(() => _shortcuts = true),
@@ -604,6 +603,7 @@ class _ShellState extends State<Shell> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            SearchBar(onTap: () => _openPalette(PaletteMode.commands)),
                             if (widget.controller.workspace!.info case WorkspaceInfo(
                               writable: false,
                               :final notWritableReason,
@@ -628,6 +628,91 @@ class _ShellState extends State<Shell> {
       ],
     );
   }
+}
+
+/// The top of the canvas: one wide search field, above every page's title. It opens the command palette (⌘K):
+/// search issues, projects and documents, go anywhere, make things.
+class SearchBar extends StatefulWidget {
+  /// Creates the bar.
+  const SearchBar({super.key, required this.onTap});
+
+  /// Opens the palette.
+  final VoidCallback onTap;
+
+  @override
+  State<SearchBar> createState() => _SearchBarState();
+}
+
+class _SearchBarState extends State<SearchBar> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TickityThemeTokens.s6, TickityThemeTokens.s4, TickityThemeTokens.s6, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: GestureDetector(
+              key: const ValueKey('search-bar'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: AnimatedContainer(
+                duration: TickityThemeTokens.quick,
+                height: 36,
+                padding: const EdgeInsets.only(left: TickityThemeTokens.s4, right: TickityThemeTokens.s3),
+                decoration: BoxDecoration(
+                  color: _hover ? Color.alphaBlend(t.hover, t.raised) : t.raised,
+                  border: Border.all(color: _hover ? t.accent.withValues(alpha: .45) : t.border),
+                  borderRadius: BorderRadius.circular(TickityThemeTokens.radius + 2),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox.square(dimension: 15, child: CustomPaint(painter: _SearchGlyph(t.textFaint))),
+                    const SizedBox(width: TickityThemeTokens.s3),
+                    Expanded(
+                      child: Text(
+                        'Search issues, projects and documents, or run a command',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.body.copyWith(color: t.textFaint),
+                      ),
+                    ),
+                    const TKbd('⌘K'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchGlyph extends CustomPainter {
+  _SearchGlyph(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(Offset(w * .44, w * .44), w * .3, p);
+    canvas.drawLine(Offset(w * .67, w * .67), Offset(w - 1.5, w - 1.5), p);
+  }
+
+  @override
+  bool shouldRepaint(_SearchGlyph old) => old.color != color;
 }
 
 /// The last [Notice], shown for a few seconds at the bottom of the window.

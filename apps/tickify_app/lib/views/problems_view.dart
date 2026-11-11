@@ -5,6 +5,7 @@ import '../application/ui/theme.dart';
 import '../application/ui/widgets.dart';
 import '../state/controller.dart';
 import '../state/nav.dart';
+import 'all_clear.dart';
 
 /// The Problems view (PRD LT-1): lint results grouped by file, worst file first, each with severity, line, rule and
 /// message. Fix buttons are shown for fixable problems but stay disabled until editing lands (M5).
@@ -78,7 +79,7 @@ class ProblemsView extends StatelessWidget {
             child: problems == null
                 ? const Center(child: TText('Linting…', kind: TextKind.dim))
                 : problems.isEmpty
-                ? const Center(child: TText('No problems', kind: TextKind.dim))
+                ? AllClear(files: ws.notes.length)
                 : ListView(
                     key: const ValueKey('problems'),
                     padding: const EdgeInsets.only(bottom: TickityThemeTokens.s6),

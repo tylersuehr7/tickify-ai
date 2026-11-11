@@ -86,7 +86,7 @@ void main() {
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/bulk_dark.png'));
     await keys(tester, [LogicalKeyboardKey.escape]);
     // The board: X on the cursor, Shift+click on a card.
-    await tester.tap(find.text('List'));
+    await tester.tap(find.text('Board'));
     await tester.pumpAndSettle();
     await keys(tester, [x]);
     await shiftTap(tester, find.byKey(const ValueKey('card-ORB-007')));

@@ -209,8 +209,9 @@ final class CreateIssue extends Edit {
 /// The statuses a project can have (F-7).
 const projectStatuses = ['Planning', 'Active', 'Paused', 'Completed', 'Canceled'];
 
-/// The workflow a new team starts with (F-5).
-const defaultTeamStatuses = ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
+/// The workflow a new team starts with (F-5). Triage comes first: issues filed in a team's Triage start in it until
+/// they are accepted into a project (F-10).
+const defaultTeamStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
 
 /// Creates a team (F-5): the folder `<name>/` with a `README.md`. [key] is 2–6 capital letters, unique in the
 /// workspace. A team that names no [members] is led by the actor (a [Human]; an agent must name members).
@@ -270,7 +271,8 @@ final class CreateDocument extends Edit {
 }
 
 /// Replaces everything after the frontmatter of the document, milestone, team README or project README at [path] with [body]
-/// (what [noteBodyText] returns, edited). The frontmatter's bytes are untouched (F-33). With [baseHash], the edit is
+/// (what [noteBodyText] returns, edited). The frontmatter is untouched except `updated`, set to today when the note
+/// has one (F-33). With [baseHash], the edit is
 /// refused (`note-changed`) when the note is no longer the one the body was read from.
 final class WriteBody extends Edit {
   /// Creates the edit.
@@ -366,9 +368,9 @@ final class RenameMilestone extends Edit {
   final String name;
 }
 
-/// Statuses TickifyAI's rules give a meaning to (new issues start in Backlog, Todo is ready, leaving In Progress
-/// releases a claim, In Review checks criteria, Canceled and Done resolve): a team can reorder them, not rename or
-/// remove them.
+/// Statuses TickifyAI's rules give a meaning to (Triage issues start in Triage, project issues in Backlog, Todo is
+/// ready, leaving In Progress releases a claim, In Review checks criteria, Canceled and Done resolve): a team can
+/// reorder them, not rename or remove them.
 const builtinStatuses = defaultTeamStatuses;
 
 /// Sets a team's `statuses` or `labels` (F-5) to [values], in that order. [renames] maps an old value to its new name:
@@ -803,6 +805,10 @@ class _Planner {
       } else {
         r = milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order);
         if (r is TextOk) r = setField(parseNote(i.path, r.text), 'parent', parentLink, order: order);
+        // Accepted into a project: out of the Triage status, into the workflow.
+        if (r is TextOk && i.status == 'Triage' && team.statuses.contains('Backlog')) {
+          r = setField(parseNote(i.path, r.text), 'status', 'Backlog', order: order);
+        }
       }
       return r;
     });
@@ -839,7 +845,15 @@ class _Planner {
 
     set('id', id);
     set('title', t);
-    final values = <String, Object?>{'status': 'Backlog', 'priority': 3, 'type': 'issue', ...fields};
+    // A Triage issue starts in the Triage status (when the team has one) with no priority: it has not been looked at
+    // yet. A project issue starts in Backlog, at the template's priority.
+    final triageStatus = project == null && team.statuses.contains('Triage');
+    final values = <String, Object?>{
+      'status': triageStatus ? 'Triage' : 'Backlog',
+      'priority': project == null ? 0 : 3,
+      'type': 'issue',
+      ...fields,
+    };
     for (final e in values.entries) {
       var v = e.value;
       switch (e.key) {
@@ -1409,7 +1423,14 @@ views:
     final path = '$folder/$name.md';
     if (_pathTaken(path)) return _problem('exists', 'there is already a document "$name" in $folder', path);
     final body = e.body;
-    _extra.add(Create(path, body == null ? '# $title\n' : '# $title\n\n${body.endsWith('\n') ? body : '$body\n'}'));
+    final today = clock.today();
+    _extra.add(
+      Create(
+        path,
+        '---\ncreated: $today\nupdated: $today\n---\n\n# $title\n'
+        '${body == null ? '' : '\n${body.endsWith('\n') ? body : '$body\n'}'}',
+      ),
+    );
     return null;
   }
 
@@ -1429,8 +1450,14 @@ views:
     final end = n.frontmatterEnd;
     final head = end == null ? '' : '${lines.take(end + 1).join('\n')}\n';
     final body = n.crlf ? e.body.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n') : e.body.replaceAll('\r\n', '\n');
+    var text = '$head$body';
+    // A note that keeps `updated` gets today's date; nothing else in the frontmatter changes.
+    if (n.fields['updated'] != null) {
+      final r = setField(parseNote(e.path, text), 'updated', clock.today());
+      if (r is TextOk) text = r.text;
+    }
     _originals.putIfAbsent(e.path, () => n.text);
-    _texts[e.path] = '$head$body';
+    _texts[e.path] = text;
     return null;
   }
 

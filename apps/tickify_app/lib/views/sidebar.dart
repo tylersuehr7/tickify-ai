@@ -78,7 +78,6 @@ class Sidebar extends StatelessWidget {
     required this.current,
     required this.highlight,
     required this.onOpen,
-    this.onSearch,
     this.canBack = false,
     this.canForward = false,
     this.onBack,
@@ -100,9 +99,6 @@ class Sidebar extends StatelessWidget {
 
   /// Opens a row's target.
   final ValueChanged<int> onOpen;
-
-  /// Opens the search palette.
-  final VoidCallback? onSearch;
 
   /// Whether the back arrow does anything.
   final bool canBack;
@@ -148,16 +144,6 @@ class Sidebar extends StatelessWidget {
                   _ArrowButton(key: const ValueKey('nav-forward'), left: false, onTap: canForward ? onForward : null),
                 ],
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3),
-            child: _Pill(
-              key: const ValueKey('sidebar-search'),
-              glyph: _Glyph.search,
-              label: 'Search or run a command',
-              hint: '⌘K',
-              onTap: onSearch,
             ),
           ),
           Expanded(
@@ -292,14 +278,13 @@ class _GearPainter extends CustomPainter {
   bool shouldRepaint(_GearPainter old) => old.color != color;
 }
 
-enum _Glyph { search, plus }
+enum _Glyph { plus }
 
 /// A rounded button-row: a glyph, a label, an optional shortcut hint. [quiet] drops the fill until hovered.
 class _Pill extends StatefulWidget {
-  const _Pill({super.key, required this.glyph, required this.label, this.hint, this.onTap, this.quiet = false});
+  const _Pill({super.key, required this.glyph, required this.label, this.onTap, this.quiet = false});
   final _Glyph glyph;
   final String label;
-  final String? hint;
   final VoidCallback? onTap;
   final bool quiet;
 
@@ -337,7 +322,6 @@ class _PillState extends State<_Pill> {
               Expanded(
                 child: Text(widget.label, maxLines: 1, style: t.body.copyWith(color: t.textDim)),
               ),
-              if (widget.hint != null) TKbd(widget.hint!),
             ],
           ),
         ),
@@ -415,9 +399,6 @@ class _ActionGlyph extends CustomPainter {
       case _Glyph.plus:
         canvas.drawLine(Offset(c.dx, 2), Offset(c.dx, w - 2), paint);
         canvas.drawLine(Offset(2, c.dy), Offset(w - 2, c.dy), paint);
-      case _Glyph.search:
-        canvas.drawCircle(Offset(w * .43, w * .43), w * .3, paint);
-        canvas.drawLine(Offset(w * .66, w * .66), Offset(w - 1.5, w - 1.5), paint);
     }
   }
 

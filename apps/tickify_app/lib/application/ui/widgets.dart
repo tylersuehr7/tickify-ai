@@ -63,7 +63,7 @@ enum TextKind {
   mono,
 }
 
-/// A status glyph: dashed ring (Backlog), ring (Todo), half (In Progress), three-quarters (In Review), filled with a
+/// A status glyph: a disc with opposing arrows (Triage), dashed ring (Backlog), ring (Todo), half (In Progress), three-quarters (In Review), filled with a
 /// check (Done), ring with a cross (Canceled); a team's own statuses get an accent ring with a dot.
 class StatusIcon extends StatelessWidget {
   /// Creates the icon.
@@ -79,6 +79,7 @@ class StatusIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final color = switch (status) {
+      'Triage' => Color.lerp(t.warning, t.danger, .45)!,
       'Backlog' => t.textFaint,
       'Todo' => t.textDim,
       'In Progress' => t.warning,
@@ -109,6 +110,33 @@ class _StatusPainter extends CustomPainter {
       ..strokeWidth = 1.5;
     final fill = Paint()..color = color;
     switch (status) {
+      case 'Triage':
+        // Linear's triage mark: a filled disc with two opposing arrows.
+        canvas.drawCircle(c, r + .5, fill);
+        final arrow = Paint()
+          ..color = bg
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = size.width * .09
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final w = size.width, head = w * .13;
+        final top = w * .38, bottom = w * .62, left = w * .28, right = w * .72;
+        canvas.drawLine(Offset(left, top), Offset(right, top), arrow);
+        canvas.drawPath(
+          Path()
+            ..moveTo(right - head, top - head)
+            ..lineTo(right, top)
+            ..lineTo(right - head, top + head),
+          arrow,
+        );
+        canvas.drawLine(Offset(right, bottom), Offset(left, bottom), arrow);
+        canvas.drawPath(
+          Path()
+            ..moveTo(left + head, bottom - head)
+            ..lineTo(left, bottom)
+            ..lineTo(left + head, bottom + head),
+          arrow,
+        );
       case 'Backlog':
         for (var k = 0; k < 8; k++) {
           canvas.drawArc(Rect.fromCircle(center: c, radius: r), k * math.pi / 4, math.pi / 8, false, ring);
@@ -596,7 +624,108 @@ class TTab {
   final int? count;
 }
 
-/// Page tabs: text with an accent underline under the selected one, [trailing] at the right end.
+/// Tabs as pills: the selected one raised (a soft fill and hairline), counts in small badges, hover tinted.
+class TPillTabs extends StatelessWidget {
+  /// Creates the tabs.
+  const TPillTabs({super.key, required this.tabs, required this.selected, required this.onSelect});
+
+  /// The tabs.
+  final List<TTab> tabs;
+
+  /// The selected index.
+  final int selected;
+
+  /// A tab was chosen.
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (k, tab) in tabs.indexed) ...[
+          if (k > 0) const SizedBox(width: TickityThemeTokens.s1),
+          _PillTab(key: ValueKey('tab-${tab.label}'), tab: tab, selected: k == selected, onTap: () => onSelect(k)),
+        ],
+      ],
+    );
+  }
+}
+
+class _PillTab extends StatefulWidget {
+  const _PillTab({super.key, required this.tab, required this.selected, required this.onTap});
+  final TTab tab;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_PillTab> createState() => _PillTabState();
+}
+
+class _PillTabState extends State<_PillTab> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final on = widget.selected;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s4),
+          decoration: BoxDecoration(
+            color: on ? Color.alphaBlend(t.hover, t.raised) : (_hover ? t.hover : const Color(0x00000000)),
+            border: Border.all(color: on ? t.border : const Color(0x00000000)),
+            borderRadius: BorderRadius.circular(TickityThemeTokens.radius),
+            boxShadow: on ? const [BoxShadow(color: Color(0x1A000000), blurRadius: 2, offset: Offset(0, 1))] : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.tab.label,
+                style: t.body.copyWith(
+                  color: on ? t.text : t.textDim,
+                  fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+              if (widget.tab.count != null) ...[
+                const SizedBox(width: TickityThemeTokens.s2 + 2),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: on ? t.accent.withValues(alpha: .16) : t.hover,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '${widget.tab.count}',
+                    textAlign: TextAlign.center,
+                    style: t.small.copyWith(
+                      fontSize: 10.5,
+                      color: on ? t.accent : t.textFaint,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Page tabs: [TPillTabs] on a band with a hairline under it, [trailing] (the tab's main action) at the right.
 class TTabBar extends StatelessWidget {
   /// Creates the tab bar.
   const TTabBar({super.key, required this.tabs, required this.selected, required this.onSelect, this.trailing});
@@ -620,53 +749,92 @@ class TTabBar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: t.border)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s6),
-      child: Row(
-        children: [
-          for (final (k, tab) in tabs.indexed)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                key: ValueKey('tab-${tab.label}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(k),
-                child: Container(
-                  height: 38,
-                  margin: const EdgeInsets.only(right: TickityThemeTokens.s5),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: k == selected ? t.accent : const Color(0x00000000), width: 2),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        tab.label,
-                        style: t.body.copyWith(
-                          color: k == selected ? t.text : t.textDim,
-                          fontWeight: k == selected ? FontWeight.w600 : FontWeight.w400,
-                        ),
-                      ),
-                      if (tab.count != null) ...[
-                        const SizedBox(width: TickityThemeTokens.s2 + 2),
-                        Text(
-                          '${tab.count}',
-                          style: t.small.copyWith(
-                            color: t.textFaint,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+      padding: const EdgeInsets.fromLTRB(
+        TickityThemeTokens.s6 - 4,
+        TickityThemeTokens.s2,
+        TickityThemeTokens.s6,
+        TickityThemeTokens.s3,
+      ),
+      child: SizedBox(
+        height: 32,
+        child: Row(
+          children: [
+            TPillTabs(tabs: tabs, selected: selected, onSelect: onSelect),
+            const Spacer(),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter that is on or off, as a pill: on, it is tinted with the accent and shows a dot.
+class TFilterChip extends StatefulWidget {
+  /// Creates the chip.
+  const TFilterChip({super.key, required this.label, required this.active, required this.onTap, this.trailing});
+
+  /// The text.
+  final String label;
+
+  /// Whether the filter applies.
+  final bool active;
+
+  /// Toggles it.
+  final VoidCallback onTap;
+
+  /// Text after the label (a chevron for a chooser).
+  final String? trailing;
+
+  @override
+  State<TFilterChip> createState() => _TFilterChipState();
+}
+
+class _TFilterChipState extends State<TFilterChip> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final on = widget.active;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: TickityThemeTokens.quick,
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: TickityThemeTokens.s3 + 2),
+          decoration: BoxDecoration(
+            color: on ? t.accent.withValues(alpha: .14) : (_hover ? t.hover : const Color(0x00000000)),
+            border: Border.all(color: on ? t.accent.withValues(alpha: .45) : t.border),
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (on) ...[
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
                 ),
+                const SizedBox(width: TickityThemeTokens.s2 + 1),
+              ],
+              Text(
+                widget.label,
+                style: t.small.copyWith(fontSize: 12, color: on ? t.accent : t.textDim, fontWeight: FontWeight.w500),
               ),
-            ),
-          const Spacer(),
-          ?trailing,
-        ],
+              if (widget.trailing != null) ...[
+                const SizedBox(width: TickityThemeTokens.s2),
+                Text(widget.trailing!, style: t.small.copyWith(color: t.textFaint)),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

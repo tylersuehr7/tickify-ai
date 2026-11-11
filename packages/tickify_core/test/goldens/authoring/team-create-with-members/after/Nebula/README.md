@@ -4,6 +4,7 @@ key: NEB
 name: Nebula
 format: 1
 statuses:
+  - Triage
   - Backlog
   - Todo
   - In Progress
