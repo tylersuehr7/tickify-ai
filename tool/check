@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 echo "== pub get";  dart pub get >/dev/null
-echo "== format";   dart format --output=none --set-exit-if-changed packages apps/tickify_app/lib apps/tickify_app/test
-echo "== analyze";  dart analyze --fatal-infos packages apps/tickify_app
-for p in packages/*/; do echo "== test $p"; (cd "$p" && dart test --reporter failures-only); done
-echo "== test apps/tickify_app"; (cd apps/tickify_app && flutter test --reporter failures-only)
+echo "== format";   dart format --output=none --set-exit-if-changed tickify_core tickify_cli tickify_app/lib tickify_app/test
+echo "== analyze";  dart analyze --fatal-infos tickify_core tickify_cli tickify_app
+for p in tickify_core/ tickify_cli/; do echo "== test $p"; (cd "$p" && dart test --reporter failures-only); done
+echo "== test tickify_app/"; (cd tickify_app && flutter test --reporter failures-only)
 echo "== check: all green"

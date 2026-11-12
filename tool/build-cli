@@ -4,4 +4,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dart pub get >/dev/null
 mkdir -p build
-dart compile exe packages/tickify_cli/bin/tickify.dart -o build/tickify 2>&1 | tail -1
+dart compile exe tickify_cli/bin/tickify.dart -o build/tickify 2>&1 | tail -1

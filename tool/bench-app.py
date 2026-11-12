@@ -23,7 +23,7 @@ release `tickify` on PATH (tool/install-cli) for the live-reload runs.
 import json, os, re, shutil, statistics, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP = os.path.join(ROOT, "apps", "tickify_app")
+APP = os.path.join(ROOT, "tickify_app")
 EXE = os.path.join(APP, "build/macos/Build/Products/Release/tickify_app.app/Contents/MacOS/tickify_app")
 WS = os.path.join(ROOT, "spike/out/v1")
 args = [a for a in sys.argv[1:] if not a.startswith("--")]

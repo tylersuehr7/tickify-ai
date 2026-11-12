@@ -17,7 +17,7 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - Tests first. Anything that changes how a file is written gets a before/after golden test (TD-14, PRD ED-0).
 - Performance claims are measured, not estimated; the number and how it was taken go in the issue's Log.
 
-## App code layout (`apps/tickify_app/lib`)
+## App code layout (`tickify_app/lib`)
 
 - `application/`: the app root, appearance settings, the version.
 - `common/`: shared, feature-free code: theme tokens, the widget kit (`common/widgets.dart` is the barrel),

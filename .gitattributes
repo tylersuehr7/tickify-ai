@@ -1,2 +1,2 @@
 fixtures/** -text
-packages/*/test/goldens/** -text
+tickify_*/test/goldens/** -text
