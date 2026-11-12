@@ -5,7 +5,6 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
-import 'team_rules.dart';
 
 /// New team: a name, a key, and who is on it. The key is suggested from the name until you edit it.
 class NewTeamDialog extends StatefulWidget {

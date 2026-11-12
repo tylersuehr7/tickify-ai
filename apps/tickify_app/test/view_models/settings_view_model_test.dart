@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/settings/settings_rules.dart';
+import 'package:tickify_app/common/lists.dart';
 import 'package:tickify_app/settings/settings_view_model.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_core/tickify_core.dart';

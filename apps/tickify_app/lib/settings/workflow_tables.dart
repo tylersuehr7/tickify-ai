@@ -110,13 +110,18 @@ class _Statuses extends StatelessWidget {
     final commands = ShellCommands.of(context);
     final statuses = statusesOf(team, kind);
     final uses = statusUseCounts(ws, team, kind);
-    final a = kind.actionPrefix;
+    // Each list's own key prefixes, for rows and buttons: status-Todo and up-Todo, pstatus-Live and up-p-Live.
+    final (row, a) = switch (kind) {
+      StatusKind.issue => ('status', ''),
+      StatusKind.project => ('pstatus', 'p-'),
+      StatusKind.milestone => ('mstatus', 'm-'),
+    };
     final locked = kind == StatusKind.issue;
     return _Table(
       children: [
         for (final (k, s) in statuses.indexed)
           _Row(
-            key: ValueKey('${kind.rowPrefix}-$s'),
+            key: ValueKey('$row-$s'),
             leading: StatusIcon(switch (kind) {
               StatusKind.issue => s,
               StatusKind.project => statusGlyphFor(s),

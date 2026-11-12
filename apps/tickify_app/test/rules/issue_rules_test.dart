@@ -5,21 +5,10 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../support/fixture.dart';
 
-/// Issue rules: sections, where a new issue goes, template property kinds, bulk edits.
+/// Issue rules: where a new issue goes, template property kinds.
 void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
-
-  test('a body splits at ## headings; fenced blocks are opaque', () {
-    final s = splitSections('intro\n## Why\nbecause\n```\n## not a heading\n```\n## Scope\n- a\n');
-    expect(s.map((x) => x.$1), [null, 'Why', 'Scope']);
-    expect(s[1].$2, 'because\n```\n## not a heading\n```');
-    expect(s[2].$2, '- a\n');
-  });
-
-  test('a criteria section without its criteria: the boxes and their indented continuations go, prose stays', () {
-    expect(withoutCriteria('Note.\n- [ ] one\n  more of one\n- [x] two\nAfter.\n'), 'Note.\nAfter.\n');
-  });
 
   test('where a new issue goes: the view\'s project and milestone, its team\'s Triage, or the first project', () {
     expect(createDefaults(ws, const MilestoneTarget('P-ORB-001', 'M1')), (
@@ -47,23 +36,5 @@ void main() {
     expect(propertyKind(ws, i, 'parent'), PropertyKind.link);
     expect(propertyKind(ws, i, 'priority'), PropertyKind.number);
     expect(propertyKind(ws, i, 'nothing_like_this'), PropertyKind.text);
-  });
-
-  test('bulk edits: set only where the value differs; toggle removes from all or adds to those without', () {
-    final a = ws.issue('ORB-007')!, b = ws.issue('ORB-003')!;
-    final set = setOnEach([a, b], 'status', a.status, (i) => i.status);
-    expect(set.map((e) => (e as SetProperty).issue), [if (b.status != a.status) b.id]);
-    expect(
-      toggleOnEach([a, b], 'labels', 'core', (i) => i.labels.contains('core')).length,
-      a.labels.contains('core') && b.labels.contains('core')
-          ? 2
-          : [a, b].where((i) => !i.labels.contains('core')).length,
-    );
-    expect(asOneEdit([]), isNull);
-    expect(asOneEdit([const SetProperty('ORB-007', 'status', 'Todo')]), isA<SetProperty>());
-    expect(
-      asOneEdit([const SetProperty('ORB-007', 'status', 'Todo'), const SetProperty('ORB-003', 'status', 'Todo')]),
-      isA<Batch>(),
-    );
   });
 }

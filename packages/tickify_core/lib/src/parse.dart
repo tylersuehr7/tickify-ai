@@ -342,3 +342,52 @@ Object? _scalar(String s) {
   if (s.startsWith('0x') || s.startsWith('0o') || s.startsWith('.')) return _bail;
   return s;
 }
+
+/// [body] split at `## ` headings outside fenced blocks: (the heading, or null for the text before the first; its
+/// text).
+List<(String?, String)> splitSections(String body) {
+  final out = <(String?, String)>[];
+  String? heading;
+  var lines = <String>[];
+  String? fence;
+  for (final l in body.split('\n')) {
+    final t = l.trimLeft();
+    if (fence != null) {
+      if (t.startsWith(fence)) fence = null;
+    } else if (t.startsWith('```') || t.startsWith('~~~')) {
+      fence = t.substring(0, 3);
+    } else if (l.startsWith('## ')) {
+      out.add((heading, lines.join('\n')));
+      heading = l.substring(3).trim();
+      lines = [];
+      continue;
+    }
+    lines.add(l);
+  }
+  out.add((heading, lines.join('\n')));
+  return out;
+}
+
+/// A criteria section's [text] without its criteria (F-23), read exactly as [parseNote] reads them: top-level
+/// `- [ ] ` lines outside fenced blocks, with the indented lines below them. Everything else stays.
+String withoutCriteria(String text) {
+  final lines = text.split('\n');
+  final out = <String>[];
+  String? fence;
+  for (var i = 0; i < lines.length; i++) {
+    final l = lines[i];
+    final t = l.trimLeft();
+    if (fence != null) {
+      if (t.startsWith(fence)) fence = null;
+    } else if (t.startsWith('```') || t.startsWith('~~~')) {
+      fence = t.substring(0, 3);
+    } else if (_criterion.hasMatch(l)) {
+      while (i + 1 < lines.length && lines[i + 1].startsWith(RegExp(r'\s')) && lines[i + 1].trim().isNotEmpty) {
+        i++;
+      }
+      continue;
+    }
+    out.add(l);
+  }
+  return out.join('\n');
+}

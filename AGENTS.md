@@ -31,6 +31,9 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   (tested in `test/view_models/`). Views take `repository` and `nav` explicitly.
 - `Nav` is the session's UI state: where the main area points, the issue selection (`nav.selection`), and what each
   view remembers (`nav.memory`). Nothing in it touches files.
+- Where a rule goes: if it is about the workspace itself (statuses, progress, the note format, which edits to
+  make) and the CLI could use it, it goes in `tickify_core` (`rules.dart`, `parse.dart`, `edit.dart`). A feature's
+  `*_rules.dart` holds only what is about the app: views, navigation targets, glyphs, which editor to show.
 - Rules of thumb: business rules never live inside a widget; a file stays under about 500 lines (split a big widget
   file into `part` files by section); names say what a thing is (`WorkspaceRepository`, not "controller").
 

@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
-import 'package:tickify_app/home/team_rules.dart';
 import 'package:tickify_app/issues/issue_list.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';

@@ -6,7 +6,7 @@ import 'package:tickify_core/tickify_core.dart';
 import '../common/picker.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import 'project_rules.dart';
+import 'status_glyphs.dart';
 
 /// The status picker for [p]: choosing one writes it to the project's README.
 PickerSpec projectStatusSpec(WorkspaceRepository c, Project p) => PickerSpec(
@@ -15,7 +15,7 @@ PickerSpec projectStatusSpec(WorkspaceRepository c, Project p) => PickerSpec(
     final now = c.workspace?.project(p.id);
     return [
       for (final s in c.workspace?.team(p.teamKey)?.projectStatuses ?? const <String>[])
-        PickerItem(s, s, leading: StatusIcon(statusGlyphFor(s)), checked: now != null && statusOf(now) == s),
+        PickerItem(s, s, leading: StatusIcon(statusGlyphFor(s)), checked: now != null && projectStatus(now) == s),
     ];
   },
   choose: (it) => c.apply(SetProjectProperty(p.id, 'status', it.id)),

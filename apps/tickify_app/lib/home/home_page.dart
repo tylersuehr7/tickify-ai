@@ -5,7 +5,7 @@ import 'package:tickify_core/tickify_core.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import '../projects/project_rules.dart';
+import '../projects/status_glyphs.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'home_rules.dart';
@@ -357,7 +357,7 @@ class _ProjectLineState extends State<_ProjectLine> {
           ),
           child: Row(
             children: [
-              StatusIcon(statusGlyphFor(statusOf(p))),
+              StatusIcon(statusGlyphFor(projectStatus(p))),
               const SizedBox(width: ThemeTokens.s4),
               SizedBox(width: 92, child: TText(p.id, kind: TextKind.mono)),
               Expanded(child: TText(p.title)),

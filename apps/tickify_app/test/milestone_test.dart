@@ -7,7 +7,6 @@ import 'package:tickify_app/common/markdown/note_body.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/documents/embeds.dart';
 import 'package:tickify_app/issues/issue_list.dart';
-import 'package:tickify_app/projects/project_rules.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';

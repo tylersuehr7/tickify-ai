@@ -14,7 +14,7 @@ import '../issues/issue_query.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'milestones_view.dart';
-import 'project_rules.dart';
+import 'status_glyphs.dart';
 import 'status_pickers.dart';
 
 /// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
@@ -117,8 +117,8 @@ class ProjectPage extends StatelessWidget {
                     children: [
                       ValueButton(
                         key: const ValueKey('project-status'),
-                        label: statusOf(p),
-                        leading: StatusIcon(statusGlyphFor(statusOf(p))),
+                        label: projectStatus(p),
+                        leading: StatusIcon(statusGlyphFor(projectStatus(p))),
                         onTap: writable ? () => commands?.pick(projectStatusSpec(repository, p)) : null,
                       ),
                       const SizedBox(height: ThemeTokens.s1),

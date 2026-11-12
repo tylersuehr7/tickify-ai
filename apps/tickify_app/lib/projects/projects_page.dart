@@ -7,7 +7,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
-import 'project_rules.dart';
+import 'status_glyphs.dart';
 
 /// A team's projects (PRD UX-1): filterable by status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
@@ -49,7 +49,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   /// The team's projects, in the order of the team's project statuses (others last), by ID within a status.
   List<Project> _all(Workspace ws) {
     final order = ws.team(widget.team)?.projectStatuses ?? const <String>[];
-    int rank(Project p) => order.contains(statusOf(p)) ? order.indexOf(statusOf(p)) : order.length;
+    int rank(Project p) => order.contains(projectStatus(p)) ? order.indexOf(projectStatus(p)) : order.length;
     return [
       for (final p in ws.projects.values)
         if (p.teamKey == widget.team) p,
@@ -62,7 +62,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   List<Project> _shown(Workspace ws) {
     return [
       for (final p in _all(ws))
-        if (_status == null || statusOf(p) == _status) p,
+        if (_status == null || projectStatus(p) == _status) p,
     ];
   }
 
@@ -100,7 +100,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
         );
         final counts = <String, int>{};
         for (final p in all) {
-          counts[statusOf(p)] = (counts[statusOf(p)] ?? 0) + 1;
+          counts[projectStatus(p)] = (counts[projectStatus(p)] ?? 0) + 1;
         }
         final tabs = [
           'All',
@@ -243,7 +243,7 @@ class _ProjectRowState extends State<_ProjectRow> {
           ),
           child: Row(
             children: [
-              StatusIcon(statusGlyphFor(statusOf(p))),
+              StatusIcon(statusGlyphFor(projectStatus(p))),
               const SizedBox(width: ThemeTokens.s4),
               SizedBox(
                 width: _idWidth,

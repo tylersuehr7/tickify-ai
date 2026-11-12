@@ -233,4 +233,39 @@ void main() {
       expect(parsed, texts.length * 1000);
     });
   });
+
+  group('body sections', () {
+    test('a body splits at ## headings; fenced blocks are opaque', () {
+      final s = splitSections('intro\n## Why\nbecause\n```\n## not a heading\n```\n## Scope\n- a\n');
+      expect(s.map((x) => x.$1), [null, 'Why', 'Scope']);
+      expect(s[1].$2, 'because\n```\n## not a heading\n```');
+      expect(s[2].$2, '- a\n');
+    });
+
+    test('a criteria section without its criteria: the boxes and their continuations go, prose stays', () {
+      expect(withoutCriteria('Note.\n- [ ] one\n  more of one\n- [x] two\nAfter.\n'), 'Note.\nAfter.\n');
+    });
+
+    test('withoutCriteria removes exactly what the parser reads as criteria, nothing more or less', () {
+      const section =
+          'Note.\n'
+          '* [ ] a star box is not a criterion (F-23)\n'
+          '  - [ ] nor is an indented one\n'
+          '```\n- [ ] nor one in a code block\n```\n'
+          '- [ ] a real one\n'
+          ' continued with one space\n'
+          'After.';
+      final note = parseNote(issuePath, issue(body: '# Parse body\n\n## Acceptance criteria\n\n$section\n'));
+      // Only the real one is read (First. and Second. come with the helper's issue).
+      expect(note.criteria.map((c) => c.text), ['a real one\ncontinued with one space', 'First.', 'Second.']);
+      expect(
+        withoutCriteria(section),
+        'Note.\n'
+        '* [ ] a star box is not a criterion (F-23)\n'
+        '  - [ ] nor is an indented one\n'
+        '```\n- [ ] nor one in a code block\n```\n'
+        'After.',
+      );
+    });
+  });
 }

@@ -105,3 +105,110 @@ RuleResult checkStatusChange(Workspace ws, Issue issue, String status, Actor act
   }
   return const Allowed();
 }
+
+/// A project's status; a project whose README names none is in Backlog.
+String projectStatus(Project p) => p.status ?? 'Backlog';
+
+/// Whether a project is underway: In Progress (or Active, an older name).
+bool isUnderway(Project p) => const {'In Progress', 'Active'}.contains(projectStatus(p));
+
+/// Whether a project is finished: Completed, Live or Canceled.
+bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(projectStatus(p));
+
+/// How far along a project is: issues done of those not canceled.
+({int done, int total}) projectProgress(Workspace ws, Project p) {
+  var done = 0, total = 0;
+  for (final i in ws.issues.values) {
+    if (i.projectId != p.id || i.status == 'Canceled') continue;
+    total++;
+    if (i.status == 'Done') done++;
+  }
+  return (done: done, total: total);
+}
+
+/// How far along a milestone is (UX-11): Done and In Review against the total. Statuses that resolve blockers without
+/// being Done or In Review (Canceled) are left out of the total and counted in [left].
+({int done, int inReview, int total, int left}) milestoneProgress(Workspace ws, Project p, String milestone) {
+  final team = ws.team(p.teamKey);
+  final closed = {...?team?.resolvesBlockers}..removeAll(const {'Done', 'In Review'});
+  final issues = ws.index.workOrder(p, milestone: milestone);
+  final counted = issues.where((i) => !closed.contains(i.status)).toList();
+  return (
+    done: counted.where((i) => i.status == 'Done').length,
+    inReview: counted.where((i) => i.status == 'In Review').length,
+    total: counted.length,
+    left: issues.length - counted.length,
+  );
+}
+
+/// Which of a team's three status lists: its issues', its projects' or its milestones'.
+enum StatusKind {
+  /// Its issues' statuses (`statuses`).
+  issue('statuses', 'issue'),
+
+  /// Its projects' statuses (`project_statuses`).
+  project('project_statuses', 'project'),
+
+  /// Its milestones' statuses (`milestone_statuses`).
+  milestone('milestone_statuses', 'milestone');
+
+  const StatusKind(this.key, this.noun);
+
+  /// The team README key that holds the list.
+  final String key;
+
+  /// What is in these statuses: issue, project, milestone.
+  final String noun;
+}
+
+/// [team]'s statuses of [kind], in workflow order.
+List<String> statusesOf(Team team, StatusKind kind) => switch (kind) {
+  StatusKind.issue => team.statuses,
+  StatusKind.project => team.projectStatuses,
+  StatusKind.milestone => team.milestoneStatuses,
+};
+
+/// Where a new status goes in [statuses]: before the closing ones (Done, Canceled; Completed, Live), so it is part of
+/// the open workflow.
+int insertStatusAt(List<String> statuses) {
+  final k = statuses.indexWhere((s) => const {'Done', 'Canceled', 'Completed', 'Live'}.contains(s));
+  return k < 0 ? statuses.length : k;
+}
+
+/// How many of [team]'s issues, projects or milestones are in each status of [kind]. A status nothing is in is absent.
+Map<String, int> statusUseCounts(Workspace ws, Team team, StatusKind kind) {
+  final projects = ws.projects.values.where((p) => p.teamKey == team.key);
+  final used = switch (kind) {
+    StatusKind.issue => [for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) i.status],
+    StatusKind.project => [for (final p in projects) projectStatus(p)],
+    StatusKind.milestone => [
+      for (final p in projects)
+        for (final m in p.milestones.values) ?m.status,
+    ],
+  };
+  final counts = <String, int>{};
+  for (final s in used) {
+    counts[s] = (counts[s] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/// How many of [team]'s issues (or, [forProjects], projects) carry [label].
+int labelUseCount(Workspace ws, Team team, String label, {required bool forProjects}) => forProjects
+    ? ws.projects.values.where((p) => p.teamKey == team.key && p.labels.contains(label)).length
+    : ws.issues.values.where((i) => i.teamKey == team.key && i.labels.contains(label)).length;
+
+/// A team key suggested from [name]: the initials of several words (`Payment Gateway` → `PG`), else the first three
+/// letters (`Nebula` → `NEB`), made unique among [taken] with a trailing letter. Empty when [name] has too few letters.
+String suggestTeamKey(String name, Set<String> taken) {
+  final words = name.toUpperCase().split(RegExp(r'[^A-Z]+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return '';
+  var key = words.length >= 2 ? words.take(4).map((w) => w[0]).join() : words.first;
+  if (key.length > 3 && words.length < 2) key = key.substring(0, 3);
+  if (key.length < 2) return '';
+  var candidate = key;
+  for (var k = 0; taken.contains(candidate) && k < 26; k++) {
+    candidate = '${key.length >= 6 ? key.substring(0, 5) : key}${String.fromCharCode(65 + k)}';
+  }
+  return candidate;
+}

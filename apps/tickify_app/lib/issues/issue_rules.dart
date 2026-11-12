@@ -1,50 +1,10 @@
-/// Rules about issues: their sections, where a new one goes, how template properties are edited, and bulk edits.
+/// Rules about issues in the app: where a new one goes from the current view, and how a template property is edited.
 library;
 
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/dates.dart';
 import '../shell/nav.dart';
-
-/// A criteria section's other text: [text] without its criterion lines and their indented continuations.
-String withoutCriteria(String text) {
-  final out = <String>[];
-  var inCriterion = false;
-  for (final l in text.split('\n')) {
-    if (RegExp(r'^\s*[-*+] \[[ xX]\]').hasMatch(l)) {
-      inCriterion = true;
-      continue;
-    }
-    if (inCriterion && l.startsWith(RegExp(r'\s{2,}\S'))) continue;
-    inCriterion = false;
-    out.add(l);
-  }
-  return out.join('\n');
-}
-
-/// The body split at `## ` headings (outside fences): (heading or null for the text before the first, its text).
-List<(String?, String)> splitSections(String body) {
-  final out = <(String?, String)>[];
-  String? heading;
-  var lines = <String>[];
-  String? fence;
-  for (final l in body.split('\n')) {
-    final t = l.trimLeft();
-    if (fence != null) {
-      if (t.startsWith(fence)) fence = null;
-    } else if (t.startsWith('```') || t.startsWith('~~~')) {
-      fence = t.substring(0, 3);
-    } else if (l.startsWith('## ')) {
-      out.add((heading, lines.join('\n')));
-      heading = l.substring(3).trim();
-      lines = [];
-      continue;
-    }
-    lines.add(l);
-  }
-  out.add((heading, lines.join('\n')));
-  return out;
-}
 
 /// Where a new issue goes by default: the view's project and milestone, or its team's Triage (PRD UX-7).
 ({String team, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
@@ -107,26 +67,3 @@ PropertyKind propertyKind(Workspace ws, Issue i, String key) {
   if (s.startsWith('[[')) return PropertyKind.link;
   return PropertyKind.text;
 }
-
-/// The edits that set [key] to [value] on each of [issues] whose current value ([now]) differs.
-List<Edit> setOnEach(List<Issue> issues, String key, Object? value, Object? Function(Issue i) now) => [
-  for (final i in issues)
-    if (now(i) != value) SetProperty(i.id, key, value),
-];
-
-/// The edits that toggle [item] in list [key] of [issues]: removed from all when every issue [has] it, else added to
-/// the ones that don't.
-List<Edit> toggleOnEach(List<Issue> issues, String key, String item, bool Function(Issue i) has) {
-  final everyone = issues.every(has);
-  return [
-    for (final i in issues)
-      if (everyone) RemoveFromList(i.id, key, item) else if (!has(i)) AddToList(i.id, key, item),
-  ];
-}
-
-/// [edits] as one edit to apply: none, the one, or a [Batch] (one undo step, PRD UX-9).
-Edit? asOneEdit(List<Edit> edits) => switch (edits.length) {
-  0 => null,
-  1 => edits.single,
-  _ => Batch(edits),
-};

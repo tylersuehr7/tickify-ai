@@ -109,4 +109,109 @@ void main() {
       expect(result(checkStatusChange(ws, ws.issue('HAR-003')!, 'Done', agent)), 'rule-forbidden-status');
     });
   });
+
+  group('projects and milestones', () {
+    Project withStatus(String? s) {
+      final p = ws.project('P-ORB-001')!;
+      return Project(
+        id: p.id,
+        title: p.title,
+        folder: p.folder,
+        teamKey: p.teamKey,
+        status: s,
+        targetDate: null,
+        repos: const [],
+        readme: p.readme,
+        template: p.template,
+        milestones: const {},
+        boardPath: p.boardPath,
+      );
+    }
+
+    test('a project with no status is in Backlog', () {
+      expect(projectStatus(withStatus(null)), 'Backlog');
+      expect(projectStatus(withStatus('Live')), 'Live');
+    });
+
+    test('underway and finished', () {
+      expect(isUnderway(withStatus('In Progress')), isTrue);
+      expect(isUnderway(withStatus('Active')), isTrue);
+      expect(isUnderway(withStatus('Backlog')), isFalse);
+      expect(isUnderway(withStatus(null)), isFalse);
+      expect(isFinished(withStatus('Live')), isTrue);
+      expect(isFinished(withStatus('Canceled')), isTrue);
+      expect(isFinished(withStatus('In Progress')), isFalse);
+    });
+
+    test('project progress: done issues out of those not canceled', () {
+      final p = ws.project('P-ORB-001')!;
+      final issues = ws.issues.values.where((i) => i.projectId == p.id).toList();
+      final (:done, :total) = projectProgress(ws, p);
+      expect(total, issues.where((i) => i.status != 'Canceled').length);
+      expect(done, issues.where((i) => i.status == 'Done').length);
+      expect(done, lessThanOrEqualTo(total));
+    });
+
+    test('milestone progress: Done and In Review against the issues not canceled; canceled ones are counted apart', () {
+      final p = ws.project('P-ORB-001')!;
+      final issues = ws.index.workOrder(p, milestone: 'M0');
+      final r = milestoneProgress(ws, p, 'M0');
+      expect(r.total + r.left, issues.length);
+      expect(r.left, issues.where((i) => i.status == 'Canceled').length);
+      expect(r.done, issues.where((i) => i.status == 'Done').length);
+      expect(r.inReview, issues.where((i) => i.status == 'In Review').length);
+    });
+  });
+
+  group('workflow lists', () {
+    test('a new status goes before the closing ones', () {
+      expect(insertStatusAt(['Backlog', 'Todo', 'Done', 'Canceled']), 2);
+      expect(insertStatusAt(['Backlog', 'Completed', 'Live']), 1);
+      expect(insertStatusAt(['A', 'B']), 2);
+    });
+
+    test('each kind reads its own list and counts its own uses', () {
+      final team = ws.team('ORB')!;
+      expect(statusesOf(team, StatusKind.issue), team.statuses);
+      expect(statusesOf(team, StatusKind.project), team.projectStatuses);
+      expect(statusesOf(team, StatusKind.milestone), team.milestoneStatuses);
+      final issues = statusUseCounts(ws, team, StatusKind.issue);
+      expect(issues['Todo'], ws.issues.values.where((i) => i.teamKey == 'ORB' && i.status == 'Todo').length);
+      expect(issues.values.fold(0, (a, b) => a + b), ws.issues.values.where((i) => i.teamKey == 'ORB').length);
+      expect(statusUseCounts(ws, team, StatusKind.milestone)['In Progress'], 3);
+      expect(labelUseCount(ws, team, 'core', forProjects: false), greaterThan(0));
+      expect(labelUseCount(ws, team, 'core', forProjects: true), 0);
+    });
+
+    test('a team key from its name: initials of several words, else three letters, made unique', () {
+      expect(suggestTeamKey('Payment Gateway', {}), 'PG');
+      expect(suggestTeamKey('Nebula', {}), 'NEB');
+      expect(suggestTeamKey('Nebula', {'NEB'}), 'NEBA');
+      expect(suggestTeamKey('X', {}), '');
+      expect(suggestTeamKey('42', {}), '');
+    });
+  });
+
+  group('bulk edits', () {
+    test('set only where the value differs; toggle removes from all or adds to those without', () {
+      final a = ws.issue('ORB-007')!, b = ws.issue('ORB-003')!;
+      final set = setOnEach([a, b], 'status', a.status, (i) => i.status);
+      expect(set.map((e) => (e as SetProperty).issue), [if (b.status != a.status) b.id]);
+      expect(
+        toggleOnEach([a, b], 'labels', 'core', (i) => i.labels.contains('core')).length,
+        a.labels.contains('core') && b.labels.contains('core')
+            ? 2
+            : [a, b].where((i) => !i.labels.contains('core')).length,
+      );
+    });
+
+    test('as one edit: none, the one, or a Batch', () {
+      expect(asOneEdit([]), isNull);
+      expect(asOneEdit([const SetProperty('ORB-007', 'status', 'Todo')]), isA<SetProperty>());
+      expect(
+        asOneEdit([const SetProperty('ORB-007', 'status', 'Todo'), const SetProperty('ORB-003', 'status', 'Todo')]),
+        isA<Batch>(),
+      );
+    });
+  });
 }

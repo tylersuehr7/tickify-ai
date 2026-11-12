@@ -561,6 +561,29 @@ final class Batch extends Edit {
   final List<Edit> edits;
 }
 
+/// [edits] as one edit to apply: none, the one, or a [Batch] (one undo step, PRD UX-9).
+Edit? asOneEdit(List<Edit> edits) => switch (edits.length) {
+  0 => null,
+  1 => edits.single,
+  _ => Batch(edits),
+};
+
+/// The edits that set [key] to [value] on each of [issues] whose current value ([now]) differs.
+List<Edit> setOnEach(List<Issue> issues, String key, Object? value, Object? Function(Issue i) now) => [
+  for (final i in issues)
+    if (now(i) != value) SetProperty(i.id, key, value),
+];
+
+/// The edits that toggle [item] in list [key] of [issues]: removed from all when every issue [has] it, else added to
+/// the ones that don't.
+List<Edit> toggleOnEach(List<Issue> issues, String key, String item, bool Function(Issue i) has) {
+  final everyone = issues.every(has);
+  return [
+    for (final i in issues)
+      if (everyone) RemoveFromList(i.id, key, item) else if (!has(i)) AddToList(i.id, key, item),
+  ];
+}
+
 /// Puts files back exactly as they were: the inverse of every plan. Each entry is guarded by the hash the file must
 /// still have, so a later change is never overwritten.
 final class RestoreFiles extends Edit {

@@ -12,7 +12,7 @@ import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
-import 'project_rules.dart';
+import 'status_glyphs.dart';
 import 'status_pickers.dart';
 
 /// The milestone page (UX-11). Overview: progress, then the note (Goal, exit criteria, the issues embed, Summary).

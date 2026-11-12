@@ -7,7 +7,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
-import 'project_rules.dart';
+import 'status_glyphs.dart';
 import 'status_pickers.dart';
 
 /// A project's milestones, in order: status (click it to change), progress and target date. Click or Enter opens

@@ -10,10 +10,9 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/cli_install.dart';
 import '../data/workspace_repository.dart';
-import '../projects/project_rules.dart';
+import '../projects/status_glyphs.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
-import 'settings_rules.dart';
 import 'settings_view_model.dart';
 
 part 'appearance_section.dart';

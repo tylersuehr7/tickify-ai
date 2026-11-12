@@ -13,7 +13,6 @@ import '../documents/embeds.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import 'issue_pickers.dart';
-import 'issue_rules.dart';
 
 part 'issue_properties.dart';
 part 'issue_body.dart';

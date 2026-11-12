@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:tickify_core/tickify_core.dart';
 
+import '../common/lists.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
-import 'settings_rules.dart';
 
 /// What Settings' Workflow section does: pick a team, and edit its status lists, labels and templates. Every change
 /// is one edit to the team's README (or a template file) through the repository, which refuses what the format
