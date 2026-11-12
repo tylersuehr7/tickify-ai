@@ -221,9 +221,37 @@ const _sectionGuide = {
   'Notes': 'constraints, edge cases, prior decisions and pointers a builder needs (or leave it empty)',
   'Goal': 'the outcome when this is done, for the user, in 2-3 sentences',
   'Summary': 'leave it empty: it is written when the milestone ends',
+  // A project's brief (the built-in project template).
+  'Background': 'why this project exists: the problem it solves, for whom, and why now (a short paragraph)',
+  'Goals': 'the outcomes it is after, as a short list',
+  'Success Metrics': 'how its success is measured: trackable numbers or signals, with targets where possible',
+  'Requirements': 'what it needs and why, as a list: requirements, not tasks',
+  'UI/UX Design': 'the flows and screens at a high level: a Mermaid diagram (```mermaid) and/or links to mockups',
+  'Related Documents': 'links to related documents: [[wikilinks]] to its Resources, specs and issues',
+  'Open Decisions': 'a checklist (`- [ ]`) of open questions; tick (`- [x]`) the decided ones and note the decision',
 };
 
-String _guide(String heading) => _sectionGuide[heading] ?? 'what the heading asks for, briefly and concretely';
+/// What to write under [heading]; a leading emoji (`👀 Background`) does not change it.
+String _guide(String heading) =>
+    _sectionGuide[heading.replaceFirst(RegExp(r'^[^A-Za-z0-9]+'), '')] ??
+    'what the heading asks for, briefly and concretely';
+
+/// The headings of a project overview to write under, as typed (`# 👀 Background`, `## Problem`): its `#` and `##`
+/// lines after the title, outside code blocks.
+List<String> _overviewHeadings(String body) {
+  final out = <String>[];
+  var fenced = false;
+  for (final line in body.split('\n')) {
+    if (line.trimLeft().startsWith('```')) fenced = !fenced;
+    if (!fenced && RegExp(r'^#{1,2} \S').hasMatch(line)) out.add(line.trim());
+  }
+  return out;
+}
+
+/// Whether [body] says anything beyond its headings and `[…]` placeholders.
+bool _hasContent(String body) => body
+    .split('\n')
+    .any((l) => l.trim().isNotEmpty && !l.startsWith('#') && !RegExp(r'^\s*\[[^\]]*\]\s*$').hasMatch(l));
 
 /// The draft rules every "Write with AI" prompt ends with.
 String _draftRules(String? root) {
@@ -231,7 +259,7 @@ String _draftRules(String? root) {
   return '''
 ## Rules
 - Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, FORMAT.md).
-- Keep every `##` heading; write under them. Keep text that is already good; improve the rest.
+- Keep every heading; write under them. Keep text that is already good; improve the rest.
 - Be concrete and brief. Use the project's own words and terms; no filler, no marketing.
 - Don't start the work, and don't change status, priority, labels, dates or claims.
 - Unsure about something? Write your best draft and list your open questions at the end of your reply, not in the file.
@@ -329,14 +357,14 @@ String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
 String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
   final team = ws.team(p.teamKey);
   final n = p.readme;
-  final headings = [for (final s in n.sections) s.name];
   final body = noteBody(n).trim();
+  final headings = _overviewHeadings(body);
   final docs = [
     for (final d in ws.notes.values)
       if (d.kind == NoteKind.document && d.path.startsWith('${p.folder}/Resources/')) d,
   ]..sort((a, b) => a.path.compareTo(b.path));
   final issues = ws.index.workOrder(p);
-  final hasText = body.replaceAll(RegExp(r'^#+ .*$', multiLine: true), '').trim().isNotEmpty;
+  final hasText = _hasContent(body);
   final out = StringBuffer()
     ..writeln('Write the overview of project ${p.id} "${p.title}" (team ${team?.name ?? p.teamKey}), tracked in a')
     ..writeln(
@@ -387,15 +415,13 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
     ..writeln()
     ..writeln('## What to write')
     ..writeln('Edit the body of ${_abs(root, n.path)} in place, under its headings:');
-  if (headings.isEmpty) {
-    out.writeln(
-      '- It has none: use `## Problem`, `## Users`, `## Goals and success metrics`, `## Requirements`, '
-      '`## Non-goals`, `## Risks and open questions`.',
-    );
+  // No headings: the brief new projects start with.
+  final sections = headings.isEmpty ? _overviewHeadings(defaultProjectTemplate).skip(1).toList() : headings;
+  if (headings.isEmpty) out.writeln('- It has none yet: add these, each with what it asks for.');
+  for (final h in sections) {
+    out.writeln('- `$h`: ${_guide(h.replaceFirst(RegExp(r'^#+ '), ''))}.');
   }
-  for (final h in headings) {
-    out.writeln('- `## $h`: ${_guide(h)}.');
-  }
+  out.writeln('- Replace each `[…]` placeholder with what it asks for.');
   out
     ..writeln('- Requirements, not a task list: what and why, for whom, how success is measured, constraints, risks.')
     ..writeln('- Don\'t create milestones or issues. If the overview implies some, list them at the end of your reply.')

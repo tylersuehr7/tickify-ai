@@ -11,16 +11,30 @@ updated: 2026-11-12
 
 # P-ORB-003 Telemetry: v2
 
-One paragraph: what this project is, for whom, and why now.
+# 👀 Background
 
-## Problem
+[Explain the purpose of this project and/or what problem it's solving.]
 
-## Goals
+# 🏆 Goals
 
-## Non-goals
+[High-level goals of this project.]
 
-## Requirements
+# 📊 Success Metrics
 
-## Success metrics
+[Trackable metrics to tell if this project was successful.]
 
-## Open questions
+# 📋 Requirements
+
+[Explain the what this project needs and why it needs it.]
+
+# 🎨 UI/UX Design
+
+[High-level Mermaid flow diagrams and/or fidelity UI mockups.]
+
+# 📜 Related Documents
+
+[Link any related documentations]
+
+# ⚖️ Open Decisions
+
+[Checklist of any open questions / decisions made.]

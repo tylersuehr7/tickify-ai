@@ -365,9 +365,13 @@ void main() {
 
     test('a team\'s project template shapes each new project\'s README; without one the built-in is used', () {
       final builtIn = apply(files, const CreateProject('ORB', 'Plain'));
-      expect(builtIn['Orbit/Projects/P-ORB-003 Plain/README.md'], contains('## Success metrics'));
+      final plain = builtIn['Orbit/Projects/P-ORB-003 Plain/README.md']!;
+      // Its title stays the first heading; the brief's sections follow it.
+      expect(plain, contains('# P-ORB-003 Plain\n\n# 👀 Background\n\n[Explain the purpose'));
+      expect(plain, contains('# 📊 Success Metrics'));
+      expect(plain, endsWith('# ⚖️ Open Decisions\n\n[Checklist of any open questions / decisions made.]\n'));
       var current = apply(files, const CreateTemplate('ORB', 'project'));
-      expect(current['Orbit/Templates/Project.md'], contains('## Success metrics')); // starts as the built-in
+      expect(current['Orbit/Templates/Project.md'], contains('# 📊 Success Metrics')); // starts as the built-in
       current = {...current, 'Orbit/Templates/Project.md': '# {{id}} {{title}}\n\n## Bet\n\n## Appetite\n'};
       current = apply(current, const CreateProject('ORB', 'Search'));
       final readme = current['Orbit/Projects/P-ORB-003 Search/README.md']!;

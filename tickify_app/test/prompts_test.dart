@@ -95,6 +95,23 @@ void main() {
       expect(prompt, contains('Don\'t create milestones or issues'));
     });
 
+    test(
+      'a project made from the built-in brief is drafted under its sections; its [placeholders] are not content',
+      () {
+        final p = ws.project('P-ORB-001')!;
+        final head = p.readme.text.substring(0, p.readme.text.indexOf('\n---\n') + 5);
+        final brief = fillTemplate(defaultProjectTemplate, {'id': p.id, 'title': p.title});
+        final fresh = ws.withText(p.readme.path, '$head\n$brief');
+        final prompt = projectDraftPrompt(fresh, fresh.project('P-ORB-001')!, root: root);
+        expect(prompt, contains('It has only its template headings so far.'));
+        expect(prompt, contains('- `# 👀 Background`: why this project exists'));
+        expect(prompt, contains('- `# 📊 Success Metrics`: how its success is measured'));
+        expect(prompt, contains('- `# ⚖️ Open Decisions`: a checklist'));
+        expect(prompt, isNot(contains('`# ${p.id} ${p.title}`'))); // the title is not a section
+        expect(prompt, contains('Replace each `[…]` placeholder'));
+      },
+    );
+
     test('a milestone draft writes Goal, Exit criteria and Out of scope, and leaves the embed alone', () {
       final p = ws.project('P-ORB-001')!, m = p.milestones['M1']!;
       final prompt = milestoneDraftPrompt(ws, p, m, root: root);
