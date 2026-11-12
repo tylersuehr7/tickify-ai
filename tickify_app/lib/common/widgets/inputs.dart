@@ -20,7 +20,11 @@ class TEditable extends StatefulWidget {
     this.autofocus = false,
     this.onChanged,
     this.onSubmitted,
+    this.editableKey,
   });
+
+  /// The key of the inner [EditableText], for finding where the caret is drawn (to hang a menu from it).
+  final GlobalKey<EditableTextState>? editableKey;
 
   /// The text.
   final TextEditingController controller;
@@ -51,8 +55,10 @@ class TEditable extends StatefulWidget {
 }
 
 class _TEditableState extends State<TEditable> implements TextSelectionGestureDetectorBuilderDelegate {
+  final _ownKey = GlobalKey<EditableTextState>();
+
   @override
-  final editableTextKey = GlobalKey<EditableTextState>();
+  GlobalKey<EditableTextState> get editableTextKey => widget.editableKey ?? _ownKey;
   @override
   bool get forcePressEnabled => false;
   @override

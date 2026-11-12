@@ -1,0 +1,271 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/data/platform.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import 'support/fixture.dart';
+
+/// The document editor in the app: live styling, the / and [[ menus, block selection and dragging, folding,
+/// checkboxes, tables, link previews, dropped files and links that make documents. Goldens for each.
+void main() {
+  final temps = <String>[];
+  final copyText0 = copyText, readText0 = readClipboardText;
+  var clipboard = '';
+  setUp(() {
+    copyText = (t) async => clipboard = t;
+    readClipboardText = () async => clipboard;
+  });
+  tearDown(() {
+    copyText = copyText0;
+    readClipboardText = readText0;
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+
+  const path = 'Orbit/Resources/Plan.md';
+  const body =
+      '## Goals\n\nShip the **parser** and *writer*, then `lint`. See [[ORB-007 Lint]] and [[Roadmap]].\n\n'
+      '- [ ] Draft the spec\n- [x] Pick a name\n\n'
+      '| Part | Owner |\n| --- | --- |\n| Parser | Tyler |\n\n'
+      '## Later\n\nSomething for later.';
+
+  /// The shell on a fixture copy (fixed name: goldens draw the path) showing Plan.md, made with [body].
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = copyFixture(fixedName: 'tks_golden_editor');
+    final support = Directory.systemTemp.createTempSync('tks_support_').path;
+    temps.addAll([ws, support]);
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    c.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
+    await tester.runAsync(() async {
+      await c.open(ws);
+      await c.apply(const CreateDocument('Orbit/Resources', 'Plan', body: body));
+      await c.problemsReady;
+      await c.searchSynced;
+    });
+    final nav = Nav()..go(const DocTarget(path));
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(
+          repository: c,
+          nav: nav,
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (c: c, nav: nav, ws: ws);
+  }
+
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 200 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue);
+  }
+
+  Finder key(String k) => find.byKey(ValueKey(k));
+
+  /// Clicks block [k] near its top left (its middle may be a link).
+  Future<void> edit(WidgetTester tester, String k) async {
+    await tester.tapAt(tester.getTopLeft(key(k)) + const Offset(3, 6));
+    await tester.pumpAndSettle();
+  }
+
+  TextEditingController editing(WidgetTester tester) => (tester.widget(
+    find.descendant(of: key('block-editor'), matching: find.byType(EditableText)),
+  ) as EditableText).controller;
+
+  /// Types [text] at the caret, as the keyboard would.
+  Future<void> type(WidgetTester tester, String text) async {
+    final c = editing(tester);
+    final at = c.selection.baseOffset;
+    c.value = TextEditingValue(
+      text: c.text.replaceRange(at, c.selection.extentOffset, text),
+      selection: TextSelection.collapsed(offset: at + text.length),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(
+    WidgetTester tester,
+    LogicalKeyboardKey k, {
+    bool meta = false,
+    bool shift = false,
+    bool alt = false,
+  }) async {
+    if (meta) await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    if (alt) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(k);
+    if (alt) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    if (meta) await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+  }
+
+  String file(String ws) => File('$ws/$path').readAsStringSync();
+
+  testWidgets('the block being edited is styled as it renders, its Markdown marks dimmed', (tester) async {
+    await boot(tester);
+    await edit(tester, 'block-2'); // the paragraph with bold, italic, code and links
+    expect(editing(tester).text, startsWith('Ship the **parser**'));
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/editor_live_dark.png'));
+  });
+
+  testWidgets('/ opens the command menu at the caret; arrows and Enter insert; it filters as you type', (tester) async {
+    final (:c, nav: _, :ws) = await boot(tester);
+    await tester.tap(key('doc-tail'));
+    await tester.pumpAndSettle();
+    await type(tester, '/');
+    expect(key('slash-menu'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/slash_menu_dark.png'));
+    await type(tester, 'tab');
+    expect(key('slash-table'), findsOneWidget);
+    expect(key('slash-h1'), findsNothing);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(key('slash-menu'), findsNothing);
+    expect(editing(tester).text, '| Column | Column |\n| --- | --- |\n|  |  |');
+    await press(tester, LogicalKeyboardKey.escape); // selects the block
+    await press(tester, LogicalKeyboardKey.escape); // back to reading: the table is a grid
+    expect(key('table-7'), findsOneWidget);
+    await until(
+      tester,
+      () => file(ws).endsWith('Something for later.\n\n| Column | Column |\n| --- | --- |\n|  |  |\n'),
+    );
+    expect(c.workspace!.notes[path]!.text, contains('## Later'));
+  });
+
+  testWidgets('[[ opens the link menu; a click on a suggestion inserts its link', (tester) async {
+    await boot(tester);
+    await tester.tap(key('doc-tail'));
+    await tester.pumpAndSettle();
+    await type(tester, 'See ');
+    await type(tester, '[');
+    await type(tester, '[');
+    await type(tester, 'pars');
+    expect(key('link-menu'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/link_menu_dark.png'));
+    await tester.tap(key('link-item-0'));
+    await tester.pumpAndSettle();
+    expect(editing(tester).text, matches(RegExp(r'^See \[\[ORB-\d+ [^\]]+\]\]$')));
+  });
+
+  testWidgets('Esc selects the block; ⇧↓ extends; ⌥⇧↓ moves them; Backspace deletes; ⌘Z brings them back', (
+    tester,
+  ) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    await edit(tester, 'block-1'); // ## Goals (block 0 is the # Plan title)
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(key('selected-1'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.arrowDown, shift: true);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/block_selection_dark.png'));
+    await press(tester, LogicalKeyboardKey.keyC, meta: true);
+    expect(clipboard, startsWith('## Goals\n\nShip the'));
+    await press(tester, LogicalKeyboardKey.backspace);
+    await until(tester, () => !file(ws).contains('## Goals'));
+    await press(tester, LogicalKeyboardKey.keyZ, meta: true);
+    await until(tester, () => file(ws).contains('## Goals\n\nShip the'));
+  });
+
+  testWidgets('a block dragged by its handle drops where the line shows', (tester) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    // Drag "## Later" (block 5) above "## Goals" (block 1).
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: tester.getCenter(key('block-5')));
+    await tester.pumpAndSettle();
+    final grip = tester.getCenter(key('grip-5'));
+    await gesture.moveTo(grip);
+    await gesture.down(grip);
+    await tester.pump();
+    final target = tester.getTopLeft(key('block-1')) + const Offset(40, 2);
+    await gesture.moveTo(grip + const Offset(0, -20));
+    await tester.pump();
+    await gesture.moveTo(target);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await until(tester, () => file(ws).contains('# Plan\n\n## Later\n\n## Goals'));
+  });
+
+  testWidgets('a heading folds its section away and unfolds it', (tester) async {
+    await boot(tester);
+    expect(find.text('Something for later.'), findsOneWidget);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: tester.getCenter(key('block-5')));
+    await tester.pumpAndSettle();
+    await tester.tap(key('fold-5'));
+    await tester.pumpAndSettle();
+    expect(find.text('Something for later.'), findsNothing);
+    await tester.tap(key('fold-5'));
+    await tester.pumpAndSettle();
+    expect(find.text('Something for later.'), findsOneWidget);
+  });
+
+  testWidgets('a click on a task box ticks it in the file', (tester) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    await tester.tap(key('task-0'));
+    await until(tester, () => file(ws).contains('- [x] Draft the spec'));
+    expect(file(ws), contains('- [x] Pick a name')); // the rest as it was
+  });
+
+  testWidgets('a table is a grid: click a cell, type, Tab on; a row comes after the last cell', (tester) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    await tester.tap(key('cell-4-1-1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: key('cell-4-1-1'), matching: find.byType(EditableText)), 'Ada');
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/table_grid_dark.png'));
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(key('cell-4-2-0'), findsOneWidget); // a new row
+    await press(tester, LogicalKeyboardKey.escape);
+    await until(tester, () => file(ws).contains('| Parser | Ada |\n|  |  |'));
+  });
+
+  testWidgets('hovering a link shows what it leads to', (tester) async {
+    await boot(tester);
+    final link = find.byWidgetPredicate(
+      (w) => w.key is ValueKey && '${(w.key! as ValueKey).value}'.startsWith('link-'),
+    );
+    expect(link, findsOneWidget);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: tester.getCenter(link));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => '${w.key}'.contains('preview-')), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/link_preview_dark.png'));
+  });
+
+  testWidgets('a link to a document that does not exist yet makes it when clicked', (tester) async {
+    final (:c, :nav, ws: _) = await boot(tester);
+    await tester.tap(key('create-link-Roadmap'));
+    await until(tester, () => nav.current == const DocTarget('Orbit/Resources/Roadmap.md'));
+    expect(c.workspace!.notes.containsKey('Orbit/Resources/Roadmap.md'), isTrue);
+  });
+
+  testWidgets('a file dropped on the document is copied beside it and shown', (tester) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    final png = File('${Directory.systemTemp.createTempSync('tks_drop_').path}/diagram.png')
+      ..writeAsBytesSync([137, 80, 78, 71]); // not a whole image: drawn as "can't show", which is fine here
+    temps.add(png.parent.path);
+    debugDropFiles([png.path], tester.getTopLeft(key('block-5')) + const Offset(60, 2));
+    await until(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
+    expect(File('$ws/Orbit/Resources/attachments/diagram.png').existsSync(), isTrue);
+  });
+}

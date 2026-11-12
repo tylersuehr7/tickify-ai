@@ -247,7 +247,7 @@ void main() {
     await tester.enterText(editor(), 'First line.');
     await tester.pump(const Duration(seconds: 1));
     await settle(tester, () => File('$ws/$path').readAsStringSync().contains('First line.'));
-    expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n\nFirst line.');
+    expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n\nFirst line.\n'); // its last line ending kept
   });
 
   testWidgets('a document is shown rendered; clicking a block turns only that block into its source', (tester) async {
@@ -267,9 +267,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(editorText(tester), '# Vision');
     expect(find.byKey(const ValueKey('block-1')), findsOneWidget);
+    // Esc selects the block (arrows, Delete, ⌘C act on blocks then); Esc again is back to reading.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(editor(), findsNothing);
+    expect(find.byKey(const ValueKey('selected-0')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('selected-0')), findsNothing);
     // Looking is not editing: nothing was written.
     await tester.pump(const Duration(seconds: 2));
     expect(c.canUndo, isFalse);

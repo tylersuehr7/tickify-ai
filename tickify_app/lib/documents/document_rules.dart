@@ -27,9 +27,3 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
   team ??= ws.teams.values.firstOrNull;
   return team == null ? null : '${team.folder}/Resources';
 }
-
-/// Whether [body] has nothing but (at most) a heading: a document just created.
-bool isBlankBody(String body) {
-  final t = body.trim();
-  return t.isEmpty || RegExp(r'^#[^\n]*$').hasMatch(t);
-}

@@ -9,7 +9,7 @@ import '../common/markdown/note_body.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import '../documents/embeds.dart';
+import '../document_editor/embeds.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import 'issue_pickers.dart';

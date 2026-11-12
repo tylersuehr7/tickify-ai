@@ -11,12 +11,6 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('a blank body is empty or just a heading', () {
-    expect(isBlankBody(''), isTrue);
-    expect(isBlankBody('\n# Title\n'), isTrue);
-    expect(isBlankBody('# Title\n\nText'), isFalse);
-  });
-
   test('a new document goes to the project\'s Resources from its pages, else the team\'s', () {
     final p = ws.project('P-ORB-001')!;
     expect(defaultDocumentFolder(ws, const ProjectTarget('P-ORB-001')), '${p.folder}/Resources');

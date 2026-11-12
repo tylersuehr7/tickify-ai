@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/theme.dart';
@@ -25,6 +28,46 @@ import '../shell/nav.dart';
       : matches.where((p) => fromPath != null && fromPath.startsWith('${p.folder}/')).firstOrNull;
   if (project == null) return null;
   return (project: project, milestone: project.milestones.containsKey(view) ? view : null);
+}
+
+/// A builder for [MarkdownView.embed] in the note at [fromPath]: board embeds become [EmbeddedIssueList]s, images
+/// in the workspace are shown.
+Widget? Function(String target) noteEmbeds(WorkspaceRepository c, Nav nav, {required String fromPath}) {
+  final boards = boardEmbeds(c, nav, fromPath: fromPath);
+  return (target) => boards(target) ?? imageEmbed(c, target, fromPath: fromPath);
+}
+
+const _imageTypes = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'};
+
+/// The image [target] points to (a path beside [fromPath], or a link the workspace resolves), shown at most 520 high;
+/// null when it is not an image in the workspace.
+Widget? imageEmbed(WorkspaceRepository c, String target, {required String fromPath}) {
+  final ws = c.workspace, root = c.root;
+  final name = target.split('|').first.split('#').first.trim();
+  if (ws == null || root == null || !_imageTypes.contains(p.extension(name).toLowerCase())) return null;
+  final beside = p.posix.normalize(p.posix.join(p.posix.dirname(fromPath), name));
+  final resolved = ws.otherPaths.contains(beside) ? beside : _resolved(ws, name);
+  if (resolved == null) return null;
+  return Align(
+    key: ValueKey('image-$resolved'),
+    alignment: Alignment.centerLeft,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 520),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(ThemeTokens.radius),
+        child: Image.file(
+          File(p.join(root, resolved)),
+          fit: BoxFit.contain,
+          errorBuilder: (context, _, _) => TText('Can\'t show ${p.basename(resolved)}', kind: TextKind.dim),
+        ),
+      ),
+    ),
+  );
+}
+
+String? _resolved(Workspace ws, String name) {
+  final r = ws.resolver.resolve(name);
+  return r is Resolved ? r.path : null;
 }
 
 /// A builder for [MarkdownView.embed]: board embeds become [EmbeddedIssueList]s.

@@ -51,12 +51,59 @@ class MdDoc {
       MdDoc(lead, [...blocks.sublist(0, index), ...pieces, ...blocks.sublist(index + 1)]);
 
   /// This document with block [index] removed; the one before it takes over its gap when it is the last.
-  MdDoc remove(int index) {
-    final out = [...blocks]..removeAt(index);
-    if (index == blocks.length - 1 && out.isNotEmpty) out[out.length - 1] = out.last.copyWith(gap: blocks[index].gap);
+  MdDoc remove(int index) => removeRange(index, index);
+
+  /// This document without blocks [start] to [end] (inclusive). When they were the last ones, the block before them
+  /// takes over the document's closing whitespace.
+  MdDoc removeRange(int start, int end) {
+    final out = [...blocks]..removeRange(start, end + 1);
+    if (end == blocks.length - 1 && out.isNotEmpty) out[out.length - 1] = out.last.copyWith(gap: blocks[end].gap);
     return MdDoc(lead, out);
   }
+
+  /// The Markdown of blocks [start] to [end] (inclusive), with the blank lines between them: what copying them gives.
+  String textOf(int start, int end) {
+    final b = StringBuffer();
+    for (var k = start; k <= end; k++) {
+      b.write(blocks[k].text);
+      if (k < end) b.write(blocks[k].gap);
+    }
+    return b.toString();
+  }
+
+  /// This document with [texts] as new blocks after block [index] (-1: before the first). Each is followed by a
+  /// blank line; the last one takes over the gap that followed block [index], so the document's end stays as it was.
+  MdDoc insertAfter(int index, List<String> texts) {
+    if (texts.isEmpty) return this;
+    final out = [...blocks];
+    final String closing;
+    if (index >= 0) {
+      closing = out[index].gap;
+      out[index] = out[index].copyWith(gap: _separator(out[index].gap));
+    } else {
+      closing = '\n\n';
+    }
+    final added = [
+      for (final (k, t) in texts.indexed) MdBlock(t, k == texts.length - 1 ? (index >= 0 ? closing : '\n\n') : '\n\n'),
+    ];
+    if (index < 0 && out.isEmpty) added[added.length - 1] = added.last.copyWith(gap: '');
+    out.insertAll(index + 1, added);
+    return MdDoc(lead, out);
+  }
+
+  /// This document with blocks [start] to [end] moved so the first of them is at [to] (an index in the document
+  /// without them). The gaps stay where they are: the spacing of the document does not move with the blocks.
+  MdDoc moveRange(int start, int end, int to) {
+    final texts = [for (final b in blocks) b.text];
+    final moving = texts.sublist(start, end + 1);
+    texts.removeRange(start, end + 1);
+    texts.insertAll(to.clamp(0, texts.length), moving);
+    return MdDoc(lead, [for (final (k, b) in blocks.indexed) b.copyWith(text: texts[k])]);
+  }
 }
+
+/// A gap that leaves a blank line: [gap] itself when it has one, else a blank line.
+String _separator(String gap) => '\n'.allMatches(gap).length >= 2 ? gap : '\n\n';
 
 bool _blank(String line) => line.trim().isEmpty;
 

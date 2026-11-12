@@ -26,7 +26,8 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
   function value so tests can replace it) sit beside it.
 - One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
-  `problems/`, `ai/`. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
+  `problems/`, `ai/`. `document_editor/` is the Markdown editor that documents, project overviews and milestones
+  share: its view, view model, editing rules (pure, unit-tested), the block model and how notes render embeds. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
   `test/rules/`), and a `*_view_model.dart` (a `ChangeNotifier`) where the screen has state and logic of its own
   (tested in `test/view_models/`). Views take `repository` and `nav` explicitly.
 - `Nav` is the session's UI state: where the main area points, the issue selection (`nav.selection`), and what each

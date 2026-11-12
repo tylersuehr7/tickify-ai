@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/common/markdown/markdown_blocks.dart';
+import 'package:tickify_app/document_editor/markdown_blocks.dart';
 
 void main() {
   const samples = [
@@ -82,5 +82,36 @@ void main() {
     final d = splitBlocks('a\n\nb\n');
     expect(d.remove(1).join(), 'a\n');
     expect(d.remove(0).join(), 'b\n');
+  });
+
+  group('block operations (moving, copying, inserting): untouched text stays byte for byte', () {
+    const body = '# T\n\nA\n\n\nB\n\nC\n';
+
+    test('the Markdown of a range, with the spacing between its blocks', () {
+      final d = splitBlocks(body);
+      expect(d.textOf(1, 2), 'A\n\n\nB');
+      expect(d.textOf(3, 3), 'C');
+    });
+
+    test('removing a range; removing the end hands the document\'s closing whitespace back', () {
+      final d = splitBlocks(body);
+      expect(d.removeRange(1, 2).join(), '# T\n\nC\n');
+      expect(d.removeRange(2, 3).join(), '# T\n\nA\n');
+    });
+
+    test('inserting after a block: blank lines between, the document\'s end unchanged', () {
+      final d = splitBlocks(body);
+      expect(d.insertAfter(0, ['X', 'Y']).join(), '# T\n\nX\n\nY\n\nA\n\n\nB\n\nC\n');
+      expect(d.insertAfter(3, ['Z']).join(), '# T\n\nA\n\n\nB\n\nC\n\nZ\n');
+      expect(d.insertAfter(-1, ['Top']).join(), 'Top\n\n# T\n\nA\n\n\nB\n\nC\n');
+      expect(splitBlocks('').insertAfter(-1, ['Only']).join(), 'Only');
+    });
+
+    test('moving blocks: the text moves, the spacing stays in place', () {
+      final d = splitBlocks(body);
+      expect(d.moveRange(3, 3, 1).join(), '# T\n\nC\n\n\nA\n\nB\n');
+      expect(d.moveRange(1, 2, 2).join(), '# T\n\nC\n\n\nA\n\nB\n');
+      expect(d.moveRange(0, 0, 3).join(), 'A\n\nB\n\n\nC\n\n# T\n');
+    });
   });
 }

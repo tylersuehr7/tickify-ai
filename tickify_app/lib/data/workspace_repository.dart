@@ -131,6 +131,27 @@ class WorkspaceRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Saves [bytes] as a new attachment (F-4: an image, a PDF) named [name] in [folder] (workspace-relative), never
+  /// over an existing file: `image.png`, then `image 1.png`… Written to a temp file first and renamed into place,
+  /// so nothing ever sees half a file. Returns its workspace-relative path; null in a read-only workspace.
+  Future<String?> addAttachment(String folder, String name, List<int> bytes) async {
+    final r = root, ws = workspace;
+    if (r == null || ws == null || !ws.info.writable) return null;
+    final dir = Directory(p.join(r, folder))..createSync(recursive: true);
+    final ext = p.extension(name),
+        stem = p.basenameWithoutExtension(name).replaceAll(RegExp(r'[\\/:*?"<>|#^\[\]]'), '-');
+    var file = File(p.join(dir.path, '$stem$ext'));
+    for (var k = 1; file.existsSync(); k++) {
+      file = File(p.join(dir.path, '$stem $k$ext'));
+    }
+    final temp = File(p.join(dir.path, '.tickify-tmp-${DateTime.now().microsecondsSinceEpoch}$ext'));
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(file.path);
+    final rel = p.posix.joinAll(p.split(p.relative(file.path, from: r)));
+    replace(ws.withText(rel, '')); // known at once (an attachment's text is never read), not after the watcher
+    return rel;
+  }
+
   /// Replaces the snapshot (the watcher, TAI-042) and keeps the search index and lint current.
   void replace(Workspace ws) {
     workspace = ws;

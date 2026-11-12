@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md;
 
@@ -21,19 +23,49 @@ class _WikiLinkSyntax extends md.InlineSyntax {
   }
 }
 
-/// Parses Markdown (GitHub flavour plus wikilinks) into nodes.
-List<md.Node> parseMarkdown(String text) => md.Document(
-  extensionSet: md.ExtensionSet.gitHubFlavored,
-  inlineSyntaxes: [_WikiLinkSyntax()],
-  encodeHtml: false,
-).parseLines(text.split('\n'));
+/// Parses Markdown (GitHub flavour plus wikilinks) into nodes. The last few hundred results are kept, so a document
+/// re-rendered while one of its blocks is typed into parses only that block again.
+List<md.Node> parseMarkdown(String text) {
+  final hit = _parsed.remove(text);
+  if (hit != null) return _parsed[text] = hit; // most recently used last
+  final nodes = md.Document(
+    extensionSet: md.ExtensionSet.gitHubFlavored,
+    inlineSyntaxes: [_WikiLinkSyntax()],
+    encodeHtml: false,
+  ).parseLines(text.split('\n'));
+  _parsed[text] = nodes;
+  if (_parsed.length > 400) _parsed.remove(_parsed.keys.first);
+  return nodes;
+}
+
+final _parsed = <String, List<md.Node>>{};
 
 /// Read-only Markdown (PRD UX-5): headings, paragraphs, lists and task lists, quotes, code, tables, rules.
-/// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere. An embed (`![[…]]`) that
-/// [embed] builds a widget for is shown as that widget, as a block (OB-6: board embeds as issue lists).
+/// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere, and shows [preview]'s card
+/// while hovered; one that leads nowhere calls [onCreate] when clicked, if given. An embed (`![[…]]`, or an image
+/// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (OB-6: board embeds as issue
+/// lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among the text's tasks.
 class MarkdownView extends StatelessWidget {
   /// Renders [text].
-  const MarkdownView(this.text, {super.key, this.onLink, this.linkable, this.embed});
+  const MarkdownView(
+    this.text, {
+    super.key,
+    this.onLink,
+    this.linkable,
+    this.embed,
+    this.preview,
+    this.onCreate,
+    this.onToggleTask,
+  });
+
+  /// Builds the card shown while a wikilink to [target] is hovered, or null for none.
+  final Widget? Function(String target)? preview;
+
+  /// Click on a wikilink that leads nowhere (makes what it names).
+  final ValueChanged<String>? onCreate;
+
+  /// Click on the [n]th task box.
+  final ValueChanged<int>? onToggleTask;
 
   /// Builds the widget for an embed target, or null to show it as a link.
   final Widget? Function(String target)? embed;
@@ -50,7 +82,7 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final r = _Renderer(t, onLink, linkable, embed);
+    final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: r.blocks(parseMarkdown(text)));
   }
 }
@@ -85,11 +117,17 @@ class MarkdownInline extends StatelessWidget {
 }
 
 class _Renderer {
-  _Renderer(this.t, this.onLink, this.linkable, [this.embed]);
+  _Renderer(this.t, this.onLink, this.linkable, [this.embed, this.preview, this.onCreate, this.onToggleTask]);
   final ThemeTokens t;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
   final Widget? Function(String target)? embed;
+  final Widget? Function(String target)? preview;
+  final ValueChanged<String>? onCreate;
+  final ValueChanged<int>? onToggleTask;
+
+  /// How many task boxes have been drawn so far (each one's place, for [onToggleTask]).
+  var _tasks = 0;
 
   static const _headingSizes = {'h1': 20.0, 'h2': 16.0, 'h3': 14.0, 'h4': 13.0, 'h5': 13.0, 'h6': 13.0};
 
@@ -193,7 +231,7 @@ class _Renderer {
           )
         : Padding(
             padding: const EdgeInsets.only(top: 2, right: ThemeTokens.s3),
-            child: TaskCheckBox(checked: checked),
+            child: _taskBox(checked),
           );
     return Padding(
       padding: EdgeInsets.only(left: depth * 18.0, bottom: ThemeTokens.s1),
@@ -209,6 +247,21 @@ class _Renderer {
           ),
           for (final n in nested) block(n, depth + 1),
         ],
+      ),
+    );
+  }
+
+  Widget _taskBox(bool checked) {
+    final n = _tasks++;
+    final toggle = onToggleTask;
+    if (toggle == null) return TaskCheckBox(checked: checked);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('task-$n'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => toggle(n),
+        child: TaskCheckBox(checked: checked),
       ),
     );
   }
@@ -266,9 +319,11 @@ class _Renderer {
     }
 
     for (final n in nodes) {
-      final w = n is md.Element && n.tag == 'wikilink' && n.attributes['embed'] != null
-          ? embed?.call(n.attributes['target']!)
-          : null;
+      final w = switch (n) {
+        md.Element(tag: 'wikilink') when n.attributes['embed'] != null => embed?.call(n.attributes['target']!),
+        md.Element(tag: 'img') => embed?.call(Uri.decodeFull(n.attributes['src'] ?? '')),
+        _ => null,
+      };
       if (w == null) {
         run.add(n);
       } else {
@@ -317,16 +372,38 @@ class _Renderer {
           final target = n.attributes['target']!;
           final linkStyle = style.copyWith(color: t.accent);
           if (onLink != null && (linkable?.call(target) ?? false)) {
+            Widget link = GestureDetector(
+              key: ValueKey('link-$target'),
+              onTap: () => onLink!(target),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Text(n.textContent, style: linkStyle),
+              ),
+            );
+            if (preview != null) link = HoverCard(card: () => preview!(target), child: link);
+            out.add(
+              WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: link),
+            );
+          } else if (onCreate != null) {
+            // Leads nowhere yet: a dashed underline, and a click makes it.
             out.add(
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
                 child: GestureDetector(
-                  key: ValueKey('link-$target'),
-                  onTap: () => onLink!(target),
+                  key: ValueKey('create-link-$target'),
+                  onTap: () => onCreate!(target),
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    child: Text(n.textContent, style: linkStyle),
+                    child: Text(
+                      n.textContent,
+                      style: style.copyWith(
+                        color: t.accent.withValues(alpha: .7),
+                        decoration: TextDecoration.underline,
+                        decorationStyle: TextDecorationStyle.dashed,
+                        decorationColor: t.accent.withValues(alpha: .5),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -390,4 +467,86 @@ class _TickPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TickPainter old) => old.color != color;
+}
+
+/// Shows [card] in a popover below [child] while the pointer rests on it (after a short pause), as long as the
+/// pointer stays on the child or the card.
+class HoverCard extends StatefulWidget {
+  /// Wraps [child].
+  const HoverCard({super.key, required this.card, required this.child});
+
+  /// Builds the card; null shows nothing.
+  final Widget? Function() card;
+
+  /// What is hovered.
+  final Widget child;
+
+  @override
+  State<HoverCard> createState() => _HoverCardState();
+}
+
+class _HoverCardState extends State<HoverCard> {
+  final _portal = OverlayPortalController();
+  final _link = LayerLink();
+  Timer? _timer;
+  var _onChild = false, _onCard = false;
+
+  void _update() {
+    _timer?.cancel();
+    if (_onChild || _onCard) {
+      if (!_portal.isShowing) _timer = Timer(const Duration(milliseconds: 350), _portal.show);
+    } else {
+      _timer = Timer(const Duration(milliseconds: 120), () {
+        if (mounted && !_onChild && !_onCard) _portal.hide();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CompositedTransformTarget(
+      link: _link,
+      child: OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (context) {
+          final card = widget.card();
+          if (card == null) return const SizedBox.shrink();
+          return Positioned(
+            left: 0,
+            top: 0,
+            child: CompositedTransformFollower(
+              link: _link,
+              targetAnchor: Alignment.bottomLeft,
+              offset: const Offset(0, 6),
+              child: MouseRegion(
+                onEnter: (_) => _onCard = true,
+                onExit: (_) {
+                  _onCard = false;
+                  _update();
+                },
+                child: card,
+              ),
+            ),
+          );
+        },
+        child: MouseRegion(
+          onEnter: (_) {
+            _onChild = true;
+            _update();
+          },
+          onExit: (_) {
+            _onChild = false;
+            _update();
+          },
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }

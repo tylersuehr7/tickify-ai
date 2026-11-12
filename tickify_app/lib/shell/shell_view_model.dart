@@ -495,7 +495,8 @@ class ShellViewModel extends ChangeNotifier {
       case LogicalKeyboardKey.keyF:
         openPalette(PaletteMode.search);
       case LogicalKeyboardKey.keyZ when !typing:
-        unawaited(shift ? repository.redo() : repository.undo());
+        // A document's own undo goes first (its edits are not on the repository's history).
+        if (mainKeys.value?.call(k) != KeyEventResult.handled) unawaited(shift ? repository.redo() : repository.undo());
       case LogicalKeyboardKey.keyC when shift && !typing:
         _copyTargetId();
       default:

@@ -2,10 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/theme.dart';
-
 import '../data/workspace_repository.dart';
+import '../document_editor/document_editor.dart';
 import '../shell/nav.dart';
-import 'document_editor.dart';
 
 /// A note without a page of its own (a document under `Resources/`, a README): read it, or edit it as Markdown.
 class DocPage extends StatelessWidget {

@@ -7,7 +7,7 @@ import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import '../documents/document_editor.dart';
+import '../document_editor/document_editor.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
 import '../shell/nav.dart';
