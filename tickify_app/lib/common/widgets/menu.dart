@@ -215,8 +215,11 @@ class _Row extends StatelessWidget {
           child: Row(
             children: [
               if (item.leading != null) ...[item.leading!, const SizedBox(width: ThemeTokens.s3)],
-              Flexible(child: TText(item.label)),
-              if (item.detail != null) ...[
+              // The label (and its detail) take the width, so a shortcut always sits at the right edge.
+              if (item.detail == null)
+                Expanded(child: TText(item.label))
+              else ...[
+                Flexible(child: TText(item.label)),
                 const SizedBox(width: ThemeTokens.s3),
                 Expanded(
                   child: Text(
@@ -226,9 +229,8 @@ class _Row extends StatelessWidget {
                     style: t.small.copyWith(color: t.textFaint),
                   ),
                 ),
-              ] else
-                const Spacer(),
-              if (item.shortcut != null) TKbd(item.shortcut!),
+              ],
+              if (item.shortcut != null) ...[const SizedBox(width: ThemeTokens.s3), TKbd(item.shortcut!)],
             ],
           ),
         ),

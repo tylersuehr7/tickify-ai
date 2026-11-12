@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
@@ -97,6 +99,10 @@ void main() {
       expect(key(item), findsOneWidget, reason: item);
     }
     expect(key('switch-$other'), findsOneWidget);
+    // A shortcut sits at the right edge of its row, like the menu's other edges.
+    final row = tester.getRect(key('workspace-settings'));
+    final kbd = tester.getRect(find.descendant(of: key('workspace-settings'), matching: find.byType(TKbd)));
+    expect(row.right - kbd.right, lessThanOrEqualTo(ThemeTokens.s3 + 1));
     expect(key('switch-$ws'), findsNothing); // not the open one
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/workspace_menu_dark.png'));
 
