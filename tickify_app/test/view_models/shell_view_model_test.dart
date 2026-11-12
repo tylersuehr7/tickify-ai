@@ -37,7 +37,7 @@ void main() {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
-    // Row 0 is the workspace; J → Needs attention, Problems, Settings, Harbor's Triage (its header skipped).
+    // Row 0 is Home; J → Needs attention, Problems, Settings, Harbor's Triage (its header skipped).
     for (var k = 0; k < 4; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }

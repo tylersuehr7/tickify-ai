@@ -33,11 +33,11 @@ class SidebarEntry {
 bool inTriageView(Team t, Issue i) =>
     t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
 
-/// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, Projects and Resources.
+/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views, then each team with its Triage, Projects and Resources.
 /// Projects and milestones are not rows: they are reached from Projects (and the palette).
 List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   final out = <SidebarEntry>[
-    SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
+    const SidebarEntry('Home', WorkspaceTarget(), depth: 1),
     SidebarEntry(
       'Needs attention',
       const NeedsAttentionTarget(),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import '../application/version.dart';
 import '../common/motion.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
+import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../settings/settings_page.dart';
 import '../shell/nav.dart';

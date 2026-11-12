@@ -25,3 +25,9 @@ Future<void> showInFolder(String absPath) => launcher(['-R', absPath]);
 
 /// Puts [text] on the clipboard (replaced in tests).
 Future<void> Function(String text) copyText = (text) => Clipboard.setData(ClipboardData(text: text));
+
+/// [path] for reading: the home folder shown as `~`.
+String friendlyPath(String path) {
+  final home = Platform.environment['HOME'];
+  return home != null && (path == home || path.startsWith('$home/')) ? '~${path.substring(home.length)}' : path;
+}

@@ -30,7 +30,7 @@ void main() {
     final rows = sidebarEntries(c.workspace!)
         .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
     expect(rows, [
-      'Fixture workspace v1',
+      '  Home',
       '  Needs attention (3)',
       '  Problems',
       '  Settings',

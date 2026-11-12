@@ -10,25 +10,28 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('the sidebar: the workspace rows, then each team (by name) with Triage, Issues, Projects, Resources', () {
-    final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
-    expect(rows.take(4), ['Fixture workspace v1', 'Needs attention', 'Problems', 'Settings']);
-    expect(rows.skip(4), [
-      'Harbor',
-      'Triage',
-      'Issues',
-      'Projects',
-      'Resources',
-      'Orbit',
-      'Triage',
-      'Issues',
-      'Projects',
-      'Resources',
-    ]);
-    expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
-    final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
-    expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
-  });
+  test(
+    'the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Resources',
+    () {
+      final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
+      expect(rows.take(4), ['Home', 'Needs attention', 'Problems', 'Settings']);
+      expect(rows.skip(4), [
+        'Harbor',
+        'Triage',
+        'Issues',
+        'Projects',
+        'Resources',
+        'Orbit',
+        'Triage',
+        'Issues',
+        'Projects',
+        'Resources',
+      ]);
+      expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
+      final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
+      expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
+    },
+  );
 
   test('an issue lives in its team\'s Projects, or in Triage while it is in the Triage view, else in Issues', () {
     expect(issueSection(ws, ws.issue('ORB-007')!), const TeamProjectsTarget('ORB'));

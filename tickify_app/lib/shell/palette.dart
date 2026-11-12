@@ -319,6 +319,10 @@ List<PaletteItem> Function(String) paletteCommands(
   void Function(NewKind kind)? create,
   VoidCallback? shortcuts,
   void Function(String title, String text, {PromptKind kind})? prompt,
+  void Function(String root)? switchWorkspace,
+  VoidCallback? openWorkspace,
+  VoidCallback? createWorkspace,
+  VoidCallback? closeWorkspace,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -380,6 +384,19 @@ List<PaletteItem> Function(String) paletteCommands(
       id: 'attention',
     ),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
+    if (switchWorkspace != null)
+      for (final r in c.recents.roots())
+        if (r != c.root)
+          PaletteItem(
+            'Workspace',
+            'Switch to ${p.basename(r)}',
+            () => switchWorkspace(r),
+            detail: friendlyPath(p.dirname(r)),
+            id: 'switch-$r',
+          ),
+    if (openWorkspace != null) PaletteItem('Workspace', 'Open workspace…', openWorkspace, id: 'open-workspace'),
+    if (createWorkspace != null) PaletteItem('Workspace', 'Create workspace…', createWorkspace, id: 'create-workspace'),
+    if (closeWorkspace != null) PaletteItem('Workspace', 'Close workspace', closeWorkspace, id: 'close-workspace'),
     PaletteItem(
       'Commands',
       'Install Command Line Tool',

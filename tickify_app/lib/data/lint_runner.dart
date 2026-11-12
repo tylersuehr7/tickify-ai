@@ -48,6 +48,14 @@ class LintRunner {
     });
   }
 
+  /// Drops the pending run and the result of one still running (the workspace was closed); [ready] completes.
+  void cancel() {
+    _timer?.cancel();
+    _root = null;
+    _run++;
+    if (_done case final done? when !done.isCompleted) done.complete();
+  }
+
   /// Stops any pending run.
   void dispose() => _timer?.cancel();
 

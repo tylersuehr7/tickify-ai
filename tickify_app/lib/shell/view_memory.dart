@@ -14,6 +14,13 @@ class ViewMemory {
   /// The tab each page last showed (a milestone's Overview or Issues).
   final pageTabs = <String, String>{};
 
+  /// Forgets everything.
+  void clear() {
+    queries.clear();
+    scrollOffsets.clear();
+    pageTabs.clear();
+  }
+
   /// The scroll controller of the list on screen (for the scroll benchmark only).
   ScrollController? debugActiveScroll;
 }

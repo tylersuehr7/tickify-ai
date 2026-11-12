@@ -95,6 +95,7 @@ class WorkspaceWatcher {
 
   Future<void> _flush() async {
     _timer = null;
+    if (repository.root == null) return; // closed meanwhile
     final paths = {..._pending, ..._changedIn(_dirtyFolders)};
     _pending.clear();
     _dirtyFolders.clear();
@@ -102,7 +103,7 @@ class WorkspaceWatcher {
     _folderEvent = false;
     if (folder || paths.length > rescanAbove) {
       await repository.reload();
-      _stats = _statAll(repository.root!);
+      if (repository.root case final root?) _stats = _statAll(root);
       if (!applied.isClosed) applied.add(paths.length);
       return;
     }
@@ -178,5 +179,41 @@ class WorkspaceWatcher {
 
     walk(Directory(root));
     return out;
+  }
+}
+
+/// Keeps a [WorkspaceWatcher] on whichever workspace [repository] has open: one starts when a workspace opens, moves
+/// when another one opens, and stops when it closes.
+class OpenWorkspaceWatcher {
+  /// Starts following [repository].
+  OpenWorkspaceWatcher(this.repository, {this.reconcileEvery = const Duration(seconds: 30)}) {
+    repository.addListener(_follow);
+    _follow();
+  }
+
+  /// The workspace to follow.
+  final WorkspaceRepository repository;
+
+  /// How often each watcher runs its reconcile pass (null: never, for tests).
+  final Duration? reconcileEvery;
+
+  WorkspaceWatcher? _watcher;
+  String? _root;
+
+  /// The watcher on the open workspace; null when none is open.
+  WorkspaceWatcher? get watcher => _watcher;
+
+  void _follow() {
+    final root = repository.root;
+    if (root == _root) return;
+    unawaited(_watcher?.stop());
+    _root = root;
+    _watcher = root == null ? null : (WorkspaceWatcher(repository)..start(reconcileEvery: reconcileEvery));
+  }
+
+  /// Stops following and watching.
+  Future<void> dispose() async {
+    repository.removeListener(_follow);
+    await _watcher?.stop();
   }
 }

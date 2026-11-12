@@ -230,9 +230,7 @@ class _RecentRowState extends State<_RecentRow> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final home = Platform.environment['HOME'];
-    final parent = p.dirname(widget.root);
-    final where = home != null && parent.startsWith(home) ? '~${parent.substring(home.length)}' : parent;
+    final where = friendlyPath(p.dirname(widget.root));
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -251,19 +249,7 @@ class _RecentRowState extends State<_RecentRow> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 22,
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: t.accent.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  p.basename(widget.root).characters.first.toUpperCase(),
-                  style: t.small.copyWith(color: t.accent, fontWeight: FontWeight.w700),
-                ),
-              ),
+              WorkspaceMark(p.basename(widget.root)),
               const SizedBox(width: ThemeTokens.s3),
               Text(p.basename(widget.root), style: t.body.copyWith(fontWeight: FontWeight.w500)),
               const SizedBox(width: ThemeTokens.s3),

@@ -163,13 +163,12 @@ class _SidebarRow extends StatefulWidget {
     required this.entry,
     required this.selected,
     required this.highlighted,
-    required this.first,
     required this.onTap,
     this.onNew,
   });
 
   final SidebarEntry entry;
-  final bool selected, highlighted, first;
+  final bool selected, highlighted;
   final VoidCallback? onTap;
   final void Function(Rect anchor)? onNew;
 
@@ -189,7 +188,7 @@ class _SidebarRowState extends State<_SidebarRow> {
         ? t.selected
         : (_hover && tappable || widget.highlighted ? t.hover : const Color(0x00000000));
     final label = e.header
-        ? t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: widget.first ? t.text : t.textFaint)
+        ? t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: t.textFaint)
         : t.body.copyWith(
             color: widget.selected ? t.text : t.textDim,
             fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
@@ -259,8 +258,8 @@ class _SidebarRowState extends State<_SidebarRow> {
         ),
       ),
     );
-    // Team headers get air above them; the workspace title (the first row) does not.
-    return e.header && !widget.first
+    // Team headers get air above them.
+    return e.header
         ? Padding(
             padding: const EdgeInsets.only(top: ThemeTokens.s5),
             child: row,
@@ -362,6 +361,19 @@ class _GlyphPainter extends CustomPainter {
         canvas.drawLine(Offset(w * .44, w * .84), Offset(w * .56, w * .84), stroke);
       case SettingsTarget():
         _GearPainter(color).paint(canvas, size);
+      case WorkspaceTarget():
+        // A house.
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * .14, w * .5)
+            ..lineTo(c.dx, w * .14)
+            ..lineTo(w * .86, w * .5)
+            ..moveTo(w * .26, w * .4)
+            ..lineTo(w * .26, w * .86)
+            ..lineTo(w * .74, w * .86)
+            ..lineTo(w * .74, w * .4),
+          stroke,
+        );
       case ProblemsTarget():
         canvas.drawPath(
           Path()
@@ -379,4 +391,64 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlyphPainter old) => old.target != target || old.color != color || old.alert != alert;
+}
+
+/// The workspace's name at the top of the sidebar: a click opens the workspace menu below it.
+class _WorkspaceButton extends StatefulWidget {
+  const _WorkspaceButton({super.key, required this.name, required this.onTap});
+  final String name;
+  final void Function(Rect anchor)? onTap;
+
+  @override
+  State<_WorkspaceButton> createState() => _WorkspaceButtonState();
+}
+
+class _WorkspaceButtonState extends State<_WorkspaceButton> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final onTap = widget.onTap;
+    return MouseRegion(
+      cursor: onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap == null ? null : () => onTap(_rectOf(context)),
+        child: AnimatedContainer(
+          duration: ThemeTokens.quick,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s2),
+          decoration: BoxDecoration(
+            color: _hover && onTap != null ? t.hover : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(ThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              WorkspaceMark(widget.name),
+              const SizedBox(width: ThemeTokens.s3),
+              Flexible(
+                child: Text(
+                  widget.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.body.copyWith(fontWeight: FontWeight.w600, color: t.text),
+                ),
+              ),
+              const SizedBox(width: ThemeTokens.s1),
+              RotatedBox(
+                quarterTurns: 1,
+                child: SizedBox.square(
+                  dimension: 12,
+                  child: CustomPaint(painter: ChevronPainter(t.textFaint, left: false)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

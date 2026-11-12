@@ -28,6 +28,7 @@ import 'shell_scope.dart';
 import 'shell_view_model.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
+import 'workspace_menu.dart';
 
 /// The app shell: the sidebar and the main area, with whatever is open over them (dialogs, menus, pickers, the
 /// palette), the toast and the conflict dialog. Keys go to the [ShellViewModel]; this widget keeps the keyboard
@@ -242,6 +243,7 @@ class _ShellState extends State<Shell> {
         repository: repository,
         onClose: ({done = false}) => _vm.finishInit(done: done),
       ),
+      WorkspaceMenuOverlay(:final anchor) => WorkspaceMenu(vm: _vm, anchor: anchor),
       ShortcutsOverlay() => ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _vm.close),
       NewMenuOverlay(:final anchor, :final team) => NewMenu(
         anchor: anchor,
@@ -264,6 +266,10 @@ class _ShellState extends State<Shell> {
                 prompt: (title, text, {kind = PromptKind.work}) =>
                     _afterPalette(() => _vm.showPrompt(title, text, kind: kind)),
                 shortcuts: () => _afterPalette(() => _vm.show(const ShortcutsOverlay())),
+                switchWorkspace: (root) => _afterPalette(() => _vm.switchWorkspace(root)),
+                openWorkspace: () => _afterPalette(_vm.pickAndOpenWorkspace),
+                createWorkspace: () => _afterPalette(_vm.pickAndCreateWorkspace),
+                closeWorkspace: () => _afterPalette(_vm.closeWorkspace),
               ),
         onClose: _vm.close,
       ),
@@ -314,6 +320,8 @@ class _ShellState extends State<Shell> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Sidebar(
+          workspaceName: workspaceName(repository.workspace?.info.title, repository.root ?? ''),
+          onWorkspaceMenu: _vm.openWorkspaceMenu,
           canBack: nav.canGoBack,
           canForward: nav.canGoForward,
           onBack: nav.back,

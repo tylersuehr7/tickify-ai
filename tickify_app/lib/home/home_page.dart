@@ -1,4 +1,3 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -23,11 +22,6 @@ class Home extends StatelessWidget {
   /// Navigation.
   final Nav nav;
 
-  Future<void> _pick() async {
-    final dir = await getDirectoryPath(confirmButtonText: 'Open workspace');
-    if (dir != null) await repository.open(dir);
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
@@ -49,30 +43,17 @@ class Home extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        if (welcome)
-                          const Spacer()
-                        else
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TText(ws?.info.title ?? 'TickifyAI', kind: TextKind.title),
-                                if (repository.root != null) ...[
-                                  const SizedBox(height: ThemeTokens.s2),
-                                  TText(repository.root!, kind: TextKind.mono),
-                                ],
-                              ],
-                            ),
-                          ),
-                        TButton(
-                          ws == null ? 'Open workspace…' : 'Open another…',
-                          kind: ws == null ? ButtonKind.primary : (welcome ? ButtonKind.ghost : ButtonKind.secondary),
-                          onPressed: repository.loading ? null : _pick,
-                        ),
-                      ],
-                    ),
+                    if (!welcome)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TText(ws?.info.title ?? 'TickifyAI', kind: TextKind.title),
+                          if (repository.root != null) ...[
+                            const SizedBox(height: ThemeTokens.s2),
+                            TText(repository.root!, kind: TextKind.mono),
+                          ],
+                        ],
+                      ),
                     if (repository.loading) ...[
                       const SizedBox(height: ThemeTokens.s5),
                       const TText('Loading…', kind: TextKind.dim),

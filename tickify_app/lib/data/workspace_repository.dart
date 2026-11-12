@@ -113,6 +113,24 @@ class WorkspaceRepository extends ChangeNotifier {
     return null;
   }
 
+  /// Closes the workspace: nothing is open and the next launch shows the Start view. Nothing of it is kept: no undo
+  /// history, no problems, no pending conflict. The search index stays open, so reopening it is quick.
+  void close() {
+    if (root == null) return;
+    _lint.cancel();
+    root = null;
+    workspace = null;
+    lastLoad = null;
+    error = null;
+    problems = null;
+    _undo.clear();
+    _redo.clear();
+    notice.value = null;
+    conflict.value = null;
+    recents.clearLast();
+    notifyListeners();
+  }
+
   /// Replaces the snapshot (the watcher, TAI-042) and keeps the search index and lint current.
   void replace(Workspace ws) {
     workspace = ws;

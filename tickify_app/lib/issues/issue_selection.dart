@@ -46,6 +46,15 @@ class IssueSelection extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forgets everything: the cursor, the marks and an inline title edit.
+  void clear() {
+    current = null;
+    marked.clear();
+    _anchor = null;
+    editingTitle.value = null;
+    notifyListeners();
+  }
+
   /// Unmarks everything.
   void clearMarks() {
     if (marked.isEmpty) return;

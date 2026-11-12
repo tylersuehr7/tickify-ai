@@ -222,6 +222,18 @@ class Nav extends ChangeNotifier {
     }
   }
 
+  /// Starts over at Home with nothing remembered: no history, no selection, no filters, scroll positions or tabs.
+  /// For when another workspace opens, or this one closes.
+  void reset() {
+    current = const WorkspaceTarget();
+    _history.clear();
+    _forward.clear();
+    _tabs.clear();
+    selection.clear();
+    memory.clear();
+    notifyListeners();
+  }
+
   /// Whether [back] has somewhere to go.
   bool get canGoBack => _history.isNotEmpty;
 

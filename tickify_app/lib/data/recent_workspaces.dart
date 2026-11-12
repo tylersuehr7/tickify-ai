@@ -56,6 +56,12 @@ class RecentWorkspaces extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forgets the last folder, so the next launch shows the Start view. The recent workspaces stay.
+  void clearLast() {
+    _write(_read()..remove('lastWorkspace'));
+    notifyListeners();
+  }
+
   /// Drops [root] from the recent workspaces.
   void forget(String root) {
     final prefs = _read();

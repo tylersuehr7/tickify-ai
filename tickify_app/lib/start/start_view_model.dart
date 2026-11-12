@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
+import 'workspace_switching.dart';
 
 /// What the Start view does: open a folder, make a new workspace, reopen or forget a recent one, show Settings.
 /// The view draws from here and from the repository; this holds what is only the Start view's (the error shown,
@@ -58,9 +59,7 @@ class StartViewModel extends ChangeNotifier {
   /// Opens [folder]. Once it is a workspace the shell takes over, so nothing here depends on the view staying.
   Future<void> open(String folder) async {
     _setError(null);
-    await repository.open(folder);
-    nav.go(const WorkspaceTarget());
-    if (repository.error != null) _setError('Could not open ${p.basename(folder)}: ${repository.error}');
+    _setError(await openWorkspace(repository, nav, folder));
   }
 
   /// Asks for a folder and opens it.
@@ -74,10 +73,8 @@ class StartViewModel extends ChangeNotifier {
     final dir = await pickNewFolder();
     if (dir == null) return;
     _setError(null);
-    final problem = await repository.createWorkspace(dir);
+    final problem = await createWorkspace(repository, nav, dir);
     if (problem != null) return _setError(problem);
-    nav.go(const WorkspaceTarget());
-    repository.notice.value = Notice('${p.basename(dir)} is ready. Make its first team.');
     onCreated();
   }
 

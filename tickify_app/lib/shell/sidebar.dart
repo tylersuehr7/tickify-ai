@@ -9,13 +9,14 @@ import 'navigation_rules.dart';
 
 part 'sidebar_widgets.dart';
 
-/// The sidebar: a search pill and a New button on top, the rows (with a keyboard highlight and the current target
+/// The sidebar: the workspace's name on top (it opens the workspace menu), the rows (with a keyboard highlight and the current target
 /// marked), and "New team" and the shortcuts sheet at the bottom. It has no panel of its own: it sits straight on
 /// the window frame, and the content canvas floats beside it.
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
   const Sidebar({
     super.key,
+    required this.workspaceName,
     required this.entries,
     required this.current,
     required this.highlight,
@@ -27,7 +28,11 @@ class Sidebar extends StatelessWidget {
     this.onNew,
     this.onNewTeam,
     this.onShortcuts,
+    this.onWorkspaceMenu,
   });
+
+  /// The open workspace's name.
+  final String workspaceName;
 
   /// The rows.
   final List<SidebarEntry> entries;
@@ -62,6 +67,9 @@ class Sidebar extends StatelessWidget {
   /// Opens the shortcuts sheet.
   final VoidCallback? onShortcuts;
 
+  /// Opens the workspace menu below [anchor] (the workspace's name).
+  final void Function(Rect anchor)? onWorkspaceMenu;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -84,10 +92,18 @@ class Sidebar extends StatelessWidget {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, 0),
+            child: _WorkspaceButton(
+              key: const ValueKey('workspace-button'),
+              name: workspaceName,
+              onTap: onWorkspaceMenu,
+            ),
+          ),
           Expanded(
             child: ListView.builder(
               key: const ValueKey('sidebar-list'),
-              padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s4, ThemeTokens.s3, ThemeTokens.s4),
+              padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s4),
               itemCount: entries.length,
               itemBuilder: (context, k) {
                 final e = entries[k];
@@ -96,7 +112,6 @@ class Sidebar extends StatelessWidget {
                   entry: e,
                   selected: e.target != null && e.target == current,
                   highlighted: k == highlight,
-                  first: k == 0,
                   onTap: e.target == null ? null : () => onOpen(k),
                   onNew: e.header && e.team != null && onNew != null ? (rect) => onNew!(rect, team: e.team) : null,
                 );

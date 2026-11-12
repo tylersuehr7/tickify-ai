@@ -11,6 +11,7 @@ import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../issues/issue_pickers.dart';
 import '../start/start_rules.dart';
+import '../start/workspace_switching.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
 import 'new_menu.dart';
@@ -88,6 +89,15 @@ final class NewMenuOverlay extends ShellOverlay {
 
   /// The team it is scoped to.
   final String team;
+}
+
+/// The workspace menu, hanging from [anchor] (the sidebar's workspace name).
+final class WorkspaceMenuOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const WorkspaceMenuOverlay(this.anchor);
+
+  /// Where it hangs.
+  final Rect anchor;
 }
 
 /// The keyboard shortcuts sheet (?).
@@ -202,6 +212,60 @@ class ShellViewModel extends ChangeNotifier {
   void close() {
     if (overlay == null) return;
     overlay = null;
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Workspaces (the workspace menu and the palette)
+
+  /// Opens the workspace menu below [anchor].
+  void openWorkspaceMenu(Rect anchor) => show(WorkspaceMenuOverlay(anchor));
+
+  /// The recent workspaces other than the open one, latest first.
+  List<String> get otherWorkspaces => [
+    for (final r in repository.recents.roots())
+      if (r != repository.root) r,
+  ];
+
+  /// Opens [root] in place of the open workspace.
+  Future<void> switchWorkspace(String root) async {
+    close();
+    _afterSwitch(await openWorkspace(repository, nav, root));
+  }
+
+  /// Asks for a folder and opens it in place of the open workspace.
+  Future<void> pickAndOpenWorkspace() async {
+    close();
+    final dir = await pickFolder();
+    if (dir != null) _afterSwitch(await openWorkspace(repository, nav, dir));
+  }
+
+  /// Asks where a new workspace goes, makes it, opens it, and asks for its first team.
+  Future<void> pickAndCreateWorkspace() async {
+    close();
+    final dir = await pickNewFolder();
+    if (dir == null) return;
+    final problem = await createWorkspace(repository, nav, dir);
+    _afterSwitch(problem);
+    if (problem == null) startNew(NewKind.team);
+  }
+
+  /// Closes the open workspace: the Start view comes back, and the next launch starts there too.
+  void closeWorkspace() {
+    close();
+    repository.close();
+    nav.reset();
+    _afterSwitch(null);
+  }
+
+  /// After a switch: the sidebar highlight starts over, or the reason it failed is shown.
+  void _afterSwitch(String? problem) {
+    if (problem != null) {
+      repository.notice.value = Notice(problem, error: true);
+      return;
+    }
+    highlight = 0;
+    keyboardHighlight = false;
     notifyListeners();
   }
 

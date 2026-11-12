@@ -108,23 +108,9 @@ Future<void> main() async {
     return;
   }
 
-  WorkspaceWatcher? watcher;
-  AppLifecycleListener(onResume: () => watcher?.reconcile(), onShow: () => watcher?.reconcile());
-
-  if (folder != null) {
-    await repository.open(folder);
-  }
-
-  repository.addListener(() {
-    if (repository.root != null && watcher?.repository.root != repository.root) {
-      watcher?.stop();
-      watcher = WorkspaceWatcher(repository)..start();
-    }
-  });
-
-  if (repository.root != null) {
-    watcher = WorkspaceWatcher(repository)..start();
-  }
+  final watching = OpenWorkspaceWatcher(repository);
+  AppLifecycleListener(onResume: () => watching.watcher?.reconcile(), onShow: () => watching.watcher?.reconcile());
+  if (folder != null) await repository.open(folder);
 }
 
 /// The app as used: shell, a project list on screen, the watcher running, search indexed and lint done; then idle.
