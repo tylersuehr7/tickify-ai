@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// A new workspace's welcome, the empty scenes of Triage and Needs attention, and the way in from the Start view.
 void main() {
@@ -37,22 +37,22 @@ void main() {
     return dir.resolveSymbolicLinksSync();
   }
 
-  Future<({WorkspaceController c, Nav nav})> boot(WidgetTester tester, {String? open}) async {
+  Future<({WorkspaceRepository c, Nav nav})> boot(WidgetTester tester, {String? open}) async {
     tester.view.physicalSize = const Size(1440, 920);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.add(support);
-    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     if (open != null) await tester.runAsync(() => c.open(open));
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );

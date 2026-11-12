@@ -1,0 +1,15 @@
+/// The app's own widgets, Material-free, styled from the theme tokens.
+library;
+
+export 'widgets/buttons.dart';
+export 'widgets/dialog.dart';
+export 'widgets/dropdown.dart';
+export 'widgets/empty_scene.dart';
+export 'widgets/inputs.dart';
+export 'widgets/page_header.dart';
+export 'widgets/panels.dart';
+export 'widgets/path_bar.dart';
+export 'widgets/status_icons.dart';
+export 'widgets/tabs.dart';
+export 'widgets/text.dart';
+export 'widgets/value_button.dart';

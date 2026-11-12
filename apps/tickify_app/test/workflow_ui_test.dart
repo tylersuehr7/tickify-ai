@@ -6,16 +6,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/application/settings.dart';
-import 'package:tickify_app/application/ui/theme.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/issue_query.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/issues/issue_query.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// Settings in the sidebar, backgrounds, templates, Triage's header, columns and grouping, closed issues, and the
 /// project header.
@@ -28,7 +28,7 @@ void main() {
     temps.clear();
   });
 
-  Future<({WorkspaceController c, Nav nav, String ws, AppSettings settings})> boot(
+  Future<({WorkspaceRepository c, Nav nav, String ws, AppSettings settings})> boot(
     WidgetTester tester, {
     AppSettings? settings,
     Brightness? brightness = Brightness.dark,
@@ -42,7 +42,7 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -54,9 +54,9 @@ void main() {
         brightness: brightness,
         settings: s,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -75,8 +75,7 @@ void main() {
   }
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
-  TickityThemeTokens tokens(WidgetTester tester) =>
-      TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
+  ThemeTokens tokens(WidgetTester tester) => TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
 
   group('settings', () {
     testWidgets('Settings is a row under Problems; the footer has no gear', (tester) async {
@@ -103,7 +102,7 @@ void main() {
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
       final before = tokens(tester);
-      expect(before.chrome, TickityThemeTokens.dark.chrome); // Lavender: the theme's own
+      expect(before.chrome, ThemeTokens.dark.chrome); // Lavender: the theme's own
       await tester.tap(find.byKey(const ValueKey('background-forest')));
       await tester.pumpAndSettle();
       final dark = tokens(tester);

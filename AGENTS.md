@@ -17,6 +17,23 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - Tests first. Anything that changes how a file is written gets a before/after golden test (TD-14, PRD ED-0).
 - Performance claims are measured, not estimated; the number and how it was taken go in the issue's Log.
 
+## App code layout (`apps/tickify_app/lib`)
+
+- `application/`: the app root, appearance settings, the version.
+- `common/`: shared, feature-free code: theme tokens, the widget kit (`common/widgets.dart` is the barrel),
+  Markdown rendering, the picker, motion helpers.
+- `data/`: the data layer. `WorkspaceRepository` is the open workspace and every change to it (apply, undo, redo,
+  lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
+  function value so tests can replace it) sit beside it.
+- One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
+  `problems/`, `ai/`. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
+  `test/rules/`), and a `*_view_model.dart` (a `ChangeNotifier`) where the screen has state and logic of its own
+  (tested in `test/view_models/`). Views take `repository` and `nav` explicitly.
+- `Nav` is the session's UI state: where the main area points, the issue selection (`nav.selection`), and what each
+  view remembers (`nav.memory`). Nothing in it touches files.
+- Rules of thumb: business rules never live inside a widget; a file stays under about 500 lines (split a big widget
+  file into `part` files by section); names say what a thing is (`WorkspaceRepository`, not "controller").
+
 ## Working an issue (with the `tickify` CLI)
 
 Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`). Set who you are for the session:

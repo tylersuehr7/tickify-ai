@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
 import 'picker_test.dart' show Recorder, filesOf;
+import 'support/fixture.dart';
 
 final goldens = '${Directory.current.path}/../../packages/tickify_core/test/goldens';
 
@@ -36,13 +36,14 @@ void main() {
     tester.view.physicalSize = const Size(1600, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final rec = Recorder(support())..pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
+    final rec = Recorder(support());
     await tester.runAsync(() => rec.open(ws));
     final nav = Nav()..go(at);
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -93,7 +94,7 @@ void main() {
       for (final MapEntry(key: golden, value: edit) in recorded.entries) {
         final dir = temp(copyFixture);
         final j = jsonDecode(File('$goldens/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
-        final c = WorkspaceController(supportDir: support())
+        final c = WorkspaceRepository(supportDir: support())
           ..clock = Clock.fixed(DateTime.parse(j['now']! as String), offset: const Duration(hours: -5))
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);
@@ -111,7 +112,7 @@ void main() {
 
   test('a rename keeps every link resolving, and undo restores the old name and links', () async {
     final dir = temp(copyFixture);
-    final c = WorkspaceController(supportDir: support())..lintDelay = const Duration(hours: 1);
+    final c = WorkspaceRepository(supportDir: support())..lintDelay = const Duration(hours: 1);
     await c.open(dir);
     final before = filesOf(dir);
     expect(await c.apply(const SetTitle('ORB-003', 'Parse YAML frontmatter')), isA<Applied>());

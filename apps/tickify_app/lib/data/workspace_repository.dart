@@ -1,0 +1,320 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:tickify_core/tickify_core.dart';
+import 'package:tickify_core/tickify_core.dart' as core show apply;
+
+import 'edit_results.dart';
+import 'lint_runner.dart';
+import 'recent_workspaces.dart';
+import 'search_index.dart';
+import 'workspace_loader.dart';
+
+/// The open workspace and every change made to it (TDP TD-10): the snapshot, loaded in a background isolate through
+/// the cache (TD-12); edits applied through core `apply`, with undo and redo; lint results; and the search index.
+/// Views listen and read slices. What the user has selected or scrolled to is not here: see `Nav`.
+class WorkspaceRepository extends ChangeNotifier {
+  /// Creates a repository. [supportDir] defaults to `~/Library/Application Support/TickifyAI` (tests pass a temp dir).
+  WorkspaceRepository({String? supportDir}) : supportDir = supportDir ?? appSupportDir() {
+    _lint = LintRunner(
+      supportDir: this.supportDir,
+      onProblems: (found) {
+        problems = found;
+        notifyListeners();
+      },
+    );
+    recents = RecentWorkspaces(p.join(this.supportDir, 'prefs.json'));
+  }
+
+  /// Where caches and preferences live.
+  final String supportDir;
+
+  /// The folders opened before.
+  late final RecentWorkspaces recents;
+
+  late final LintRunner _lint;
+
+  /// The open workspace's root, if any.
+  String? root;
+
+  /// The current snapshot.
+  Workspace? workspace;
+
+  /// How the last load went.
+  LoadStats? lastLoad;
+
+  /// Whether a load is running.
+  bool loading = false;
+
+  /// The last load error, if any.
+  Object? error;
+
+  /// The clock edits are stamped with (fixed in tests).
+  Clock clock = Clock.system();
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Opening
+
+  /// Opens [folder]: loads it in a background isolate (cache-backed) and remembers it.
+  Future<void> open(String folder) async {
+    // Resolve symlinks: FSEvents reports real paths (e.g. /private/var for /var), and the watcher compares against root.
+    final abs = p.normalize(p.absolute(folder));
+    final r = Directory(abs).existsSync() ? Directory(abs).resolveSymbolicLinksSync() : abs;
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final cache = cachePathFor(r, baseDir: supportDir);
+      final loaded = await Isolate.run(() => loadWithCache(r, cache));
+      root = r;
+      workspace = loaded.workspace;
+      lastLoad = loaded.stats;
+      if (search?.cachePath != cache) {
+        unawaited(search?.close());
+        search = SearchIndex(cache);
+      }
+      searchSynced = search!.sync(loaded.workspace);
+      problems = null;
+      _lint.schedule(r, now: clock.now, immediately: true);
+      recents.remember(r, isWorkspace: loaded.workspace.info.format != null);
+    } on Object catch (e) {
+      error = e;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Loads the current workspace again (cache-backed).
+  Future<void> reload() async {
+    if (root != null) await open(root!);
+  }
+
+  /// Makes a new workspace in [folder] (created when missing; it may already hold notes) titled after its name, and
+  /// opens it. A folder that is a workspace already is just opened. Returns why not, or null when it worked.
+  Future<String?> createWorkspace(String folder) async {
+    if (FileSystemEntity.typeSync(folder) == FileSystemEntityType.file) return '$folder is a file, not a folder';
+    try {
+      Directory(folder).createSync(recursive: true);
+    } on FileSystemException catch (e) {
+      return 'Could not make the folder: ${e.osError?.message ?? e.message}';
+    }
+    await open(folder);
+    final ws = workspace;
+    if (error != null || ws == null) return 'Could not open it: $error';
+    if (ws.info.writable) return null;
+    if (!ws.info.canInitialize) return ws.info.notWritableReason ?? 'This folder can\'t be made a workspace';
+    final r = await apply(InitWorkspace(p.basename(root ?? folder)));
+    if (r is! Applied) return r is Rejected ? r.problem.message : 'The folder changed meanwhile; try again';
+    await reload();
+    return null;
+  }
+
+  /// Replaces the snapshot (the watcher, TAI-042) and keeps the search index and lint current.
+  void replace(Workspace ws) {
+    workspace = ws;
+    if (search != null) searchSynced = search!.sync(ws);
+    if (root != null) _lint.schedule(root!, now: clock.now);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Lint and search
+
+  /// Lint results for the workspace on disk (PRD LT-1), or null until the first run finishes.
+  List<Problem>? problems;
+
+  /// How long after the last change lint waits.
+  set lintDelay(Duration d) => _lint.delay = d;
+
+  /// Completes when the lint run that was pending at the time of the call is in.
+  Future<void> get problemsReady => _lint.ready;
+
+  /// Full-text search over the open workspace (UX-10), kept current on open and on every [replace].
+  SearchIndex? search;
+
+  /// Completes when the search index has caught up with the last [open] or [replace].
+  Future<void> searchSynced = Future.value();
+
+  @override
+  void dispose() {
+    _lint.dispose();
+    recents.dispose();
+    unawaited(search?.close());
+    super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Editing (TDP TD-10, PRD FI-3, FI-6)
+
+  /// Who the app's edits are made as: the lead (the first member) of the first team.
+  String? get me => workspace?.teams.values.firstOrNull?.lead ?? userName ?? _systemUser;
+
+  /// Who edits are made as when the workspace has no team to say (the first team's lead is then this person); the
+  /// system user when null.
+  String? userName;
+
+  /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the system user.
+  static String? get _systemUser {
+    final u = Platform.environment['TICKIFY_USER'] ?? Platform.environment['USER'];
+    return u == null || u.isEmpty ? null : '${u[0].toUpperCase()}${u.substring(1)}';
+  }
+
+  final _undo = <_Step>[];
+  final _redo = <_Step>[];
+
+  /// Whether [undo] has something to undo.
+  bool get canUndo => _undo.isNotEmpty;
+
+  /// Whether [redo] has something to redo.
+  bool get canRedo => _redo.isNotEmpty;
+
+  /// The last result worth telling: an applied edit, an undo, a refusal. The shell shows it for a few seconds.
+  final notice = ValueNotifier<Notice?>(null);
+
+  /// A same-key conflict waiting for a choice (PRD FI-3): the shell shows both values.
+  final conflict = ValueNotifier<PendingConflict?>(null);
+
+  /// Applies [edit] as [me] through core `apply` (base hashes, re-plan on stale, the workspace lock), updates the
+  /// snapshot without waiting for the watcher, and remembers the inverse for [undo]. Refusals and conflicts come back
+  /// to the caller and as a [notice]; nothing is written for them.
+  ///
+  /// [history] false keeps the edit off the undo stack and [announce] false keeps it out of the toast: for autosaves
+  /// (the document editor has its own "Saved" and its own undo).
+  Future<ApplyResult> apply(Edit edit, {bool history = true, bool announce = true}) async {
+    final ws = workspace, r = root, actor = me;
+    if (ws == null || r == null) throw StateError('no workspace open');
+    // A read-only folder takes one edit: the one that makes it a workspace.
+    if ((!ws.info.writable && edit is! InitWorkspace) || actor == null) {
+      return _refuse(Problem('not-writable', ws.info.notWritableReason ?? 'this workspace has no team lead', path: ''));
+    }
+    final result = await core.apply(LocalFs(r), ws, edit, Human(actor), clock: clock);
+    switch (result) {
+      case Applied(:final plan):
+        _merge(result);
+        if (history) {
+          _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit)));
+          _redo.clear();
+        }
+        if (announce) _say(describeEdit(edit));
+      case Rejected(:final problem):
+        _refuse(problem);
+      case Conflict():
+        conflict.value = PendingConflict(result, edit);
+    }
+    return result;
+  }
+
+  /// Resolves [conflict]: keeping mine re-applies the edit on the file as it is now (other keys' changes stay);
+  /// keeping theirs leaves the file as the other writer left it. Either way the snapshot re-reads the file first.
+  Future<ApplyResult?> resolveConflict({required bool keepMine}) async {
+    final pending = conflict.value, r = root;
+    if (pending == null || r == null) return null;
+    conflict.value = null;
+    final path = pending.conflict.path;
+    replace(workspace!.withText(path, await LocalFs(r).read(path)));
+    if (keepMine) return apply(pending.edit);
+    _say('Kept theirs: ${pending.conflict.key} is ${showValue(pending.conflict.theirs)}');
+    return null;
+  }
+
+  /// Undoes the last edit (Cmd+Z). A file changed since is merged, or the undo is refused and stays on the stack.
+  /// Null when there is nothing to undo.
+  Future<ApplyResult?> undo() => _step(_undo, _redo, 'Undid');
+
+  /// Redoes the last undone edit (Cmd+Shift+Z), with the same merging as [undo].
+  Future<ApplyResult?> redo() => _step(_redo, _undo, 'Redid');
+
+  Future<ApplyResult?> _step(List<_Step> from, List<_Step> to, String verb) async {
+    final r = root, actor = me;
+    if (from.isEmpty || r == null || actor == null) return null;
+    final s = from.removeLast();
+    final fs = LocalFs(r);
+    // The snapshot can lag the disk by one watcher batch: read what the undo touches first.
+    var ws = workspace!;
+    for (final path in _paths(s.inverse.changes)) {
+      ws = ws.withText(path, await fs.read(path));
+    }
+    final planned = planUndo(ws, s.inverse, s.written, clock);
+    if (planned is Rejected) {
+      from.add(s);
+      return _refuse(planned.problem);
+    }
+    final result = await core.apply(
+      fs,
+      ws,
+      RestoreFiles((planned as Planned).plan.changes),
+      Human(actor),
+      clock: clock,
+    );
+    if (result case Applied(:final plan)) {
+      _merge(result);
+      to.add(_Step(plan.inverse, _written(plan), s.label));
+      _say('$verb: ${s.label}');
+    } else {
+      from.add(s);
+      if (result case Rejected(:final problem)) _refuse(problem);
+    }
+    return result;
+  }
+
+  /// Puts the files [result] wrote into the current snapshot (which the watcher may have moved on meanwhile).
+  void _merge(Applied result) {
+    var ws = workspace!;
+    for (final path in _paths(result.plan.changes)) {
+      ws = ws.withText(path, result.workspace.notes[path]?.text);
+    }
+    replace(ws);
+  }
+
+  static Iterable<String> _paths(List<FileChange> changes) => {
+    for (final c in changes) ...(c is Move ? [c.from, c.path] : [c.path]),
+  };
+
+  static Map<String, String> _written(Plan plan) => {
+    for (final c in plan.changes)
+      if (c case Patch(:final path, :final text) || Create(:final path, :final text)) path: text,
+  };
+
+  Rejected _refuse(Problem problem) {
+    _say(problem.message, error: true);
+    return Rejected(problem);
+  }
+
+  void _say(String text, {bool error = false}) => notice.value = Notice(text, error: error);
+}
+
+/// One undo (or redo) step: how to put the files back, what the step wrote, and what it was.
+class _Step {
+  const _Step(this.inverse, this.written, this.label);
+  final RestoreFiles inverse;
+  final Map<String, String> written;
+  final String label;
+}
+
+/// A [Conflict] and the edit that ran into it.
+class PendingConflict {
+  /// Creates the pending conflict.
+  const PendingConflict(this.conflict, this.edit);
+
+  /// Which key, both values.
+  final Conflict conflict;
+
+  /// What I asked for (re-applied on Keep mine).
+  final Edit edit;
+}
+
+/// Something to tell after an edit.
+class Notice {
+  /// Creates a notice.
+  const Notice(this.text, {this.error = false});
+
+  /// What happened.
+  final String text;
+
+  /// Whether it is a refusal or failure.
+  final bool error;
+}

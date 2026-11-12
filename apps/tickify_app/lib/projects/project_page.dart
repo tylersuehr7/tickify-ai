@@ -1,0 +1,244 @@
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../ai/prompt_dialog.dart';
+import '../ai/prompts.dart';
+import '../common/picker.dart';
+import '../common/theme.dart';
+import '../common/widgets.dart';
+import '../data/workspace_repository.dart';
+import '../documents/document_editor.dart';
+import '../documents/resources_view.dart';
+import '../issues/issue_list.dart';
+import '../issues/issue_query.dart';
+import '../shell/nav.dart';
+import '../shell/shell_scope.dart';
+import 'milestones_view.dart';
+import 'project_rules.dart';
+import 'status_pickers.dart';
+
+/// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
+/// README as an editable Markdown document (the requirements), **Issues** the list and board, **Milestones** where
+/// they are made and managed, **Resources** the project's documents.
+class ProjectPage extends StatelessWidget {
+  /// Creates the page.
+  const ProjectPage({super.key, required this.repository, required this.nav, required this.project});
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation (holds the selected tab).
+  final Nav nav;
+
+  /// Project ID.
+  final String project;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([repository, nav]),
+      builder: (context, _) {
+        final ws = repository.workspace, p = ws?.project(project);
+        if (ws == null || p == null) return Center(child: TText('No project $project', kind: TextKind.dim));
+        final tab = nav.tabOf(project);
+        final progress = projectProgress(ws, p);
+        final issues = ws.issues.values.where((i) => i.projectId == p.id).length;
+        final docs = ws.notes.values
+            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${p.folder}/Resources/'))
+            .length;
+        final commands = ShellCommands.of(context);
+        final writable = ws.info.writable;
+        final action = switch (tab) {
+          ProjectTab.overview => AiPromptButton(
+            title: '${p.id} ${p.title}',
+            kind: PromptKind.draft,
+            build: () {
+              final now = repository.workspace, latest = now?.project(p.id);
+              return projectDraftPrompt(now ?? ws, latest ?? p, root: repository.root);
+            },
+          ),
+          ProjectTab.issues => TButton(
+            'New issue',
+            kind: ButtonKind.primary,
+            shortcut: 'C',
+            onPressed: writable ? commands?.newIssue : null,
+          ),
+          ProjectTab.milestones => TButton(
+            'New milestone',
+            kind: ButtonKind.primary,
+            onPressed: writable ? () => commands?.newMilestone(project: p.id) : null,
+          ),
+          ProjectTab.resources => TButton(
+            'New document',
+            kind: ButtonKind.primary,
+            onPressed: writable ? () => commands?.newDocument(folder: '${p.folder}/Resources') : null,
+          ),
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s5 + 4, ThemeTokens.s6, ThemeTokens.s4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // The title and its line at the left; status, with the target date under it, at the right.
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TText(p.title, kind: TextKind.title, maxLines: 2),
+                        const SizedBox(height: ThemeTokens.s1),
+                        TText('${ws.team(p.teamKey)?.name ?? p.teamKey} · ${p.id}', kind: TextKind.dim),
+                        if (p.labels.isNotEmpty ||
+                            (writable && (ws.team(p.teamKey)?.projectLabels.isNotEmpty ?? false))) ...[
+                          const SizedBox(height: ThemeTokens.s3),
+                          _ProjectLabels(repository: repository, project: p, writable: writable),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (progress.total > 0) ...[
+                    const SizedBox(width: ThemeTokens.s5),
+                    TProgress(progress.done / progress.total, width: 80),
+                    const SizedBox(width: ThemeTokens.s3),
+                    TText('${progress.done}/${progress.total} done', kind: TextKind.dim),
+                  ],
+                  Container(
+                    width: 1,
+                    height: 44,
+                    margin: const EdgeInsets.symmetric(horizontal: ThemeTokens.s5),
+                    color: t.border,
+                  ),
+                  Column(
+                    key: const ValueKey('project-facts'),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      ValueButton(
+                        key: const ValueKey('project-status'),
+                        label: statusOf(p),
+                        leading: StatusIcon(statusGlyphFor(statusOf(p))),
+                        onTap: writable ? () => commands?.pick(projectStatusSpec(repository, p)) : null,
+                      ),
+                      const SizedBox(height: ThemeTokens.s1),
+                      ValueButton(
+                        key: const ValueKey('project-target'),
+                        label: p.targetDate == null ? 'Set target date' : 'Target ${p.targetDate}',
+                        faint: p.targetDate == null,
+                        onTap: writable
+                            ? () => commands?.pick(
+                                dateSpec(
+                                  title: 'Target date · ${p.id}',
+                                  current: p.targetDate,
+                                  apply: (d) => repository.apply(SetProjectProperty(p.id, 'target_date', d)),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            TTabBar(
+              tabs: [
+                const TTab('Overview'),
+                TTab('Issues', count: issues),
+                TTab('Milestones', count: p.milestones.length),
+                TTab('Resources', count: docs),
+              ],
+              selected: tab.index,
+              onSelect: (k) => nav.setTab(project, ProjectTab.values[k]),
+              trailing: Padding(
+                padding: const EdgeInsets.symmetric(vertical: ThemeTokens.s2),
+                child: action,
+              ),
+            ),
+            Expanded(
+              child: switch (tab) {
+                ProjectTab.overview => DocEditor(
+                  key: ValueKey('overview-${p.id}'),
+                  repository: repository,
+                  nav: nav,
+                  path: p.readme.path,
+                  showTitle: false,
+                ),
+                ProjectTab.issues => IssueList(
+                  key: ValueKey('issues-${p.id}'),
+                  repository: repository,
+                  nav: nav,
+                  viewKey: 'project:${p.id}',
+                  query: IssueQuery(project: p.id),
+                ),
+                ProjectTab.milestones => MilestonesView(
+                  key: ValueKey('milestones-${p.id}'),
+                  repository: repository,
+                  nav: nav,
+                  project: p.id,
+                ),
+                ProjectTab.resources => ResourcesView(
+                  key: ValueKey('resources-${p.id}'),
+                  repository: repository,
+                  nav: nav,
+                  groups: [DocGroup('', '${p.folder}/Resources')],
+                  createFolder: '${p.folder}/Resources',
+                ),
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A project's labels as chips, and a "Label" chooser of its team's project labels.
+class _ProjectLabels extends StatelessWidget {
+  const _ProjectLabels({required this.repository, required this.project, required this.writable});
+  final WorkspaceRepository repository;
+  final Project project;
+  final bool writable;
+
+  @override
+  Widget build(BuildContext context) {
+    final team = repository.workspace?.team(project.teamKey);
+    final commands = ShellCommands.of(context);
+    return Wrap(
+      key: const ValueKey('project-labels'),
+      spacing: ThemeTokens.s2,
+      runSpacing: ThemeTokens.s2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final l in project.labels) TChip(l),
+        if (writable && team != null && team.projectLabels.isNotEmpty)
+          ValueButton(
+            key: const ValueKey('project-labels-edit'),
+            label: project.labels.isEmpty ? 'Add label' : 'Labels',
+            faint: true,
+            onTap: () => commands?.pick(
+              PickerSpec(
+                title: 'Labels · ${project.id}',
+                multi: true,
+                items: () {
+                  final now = repository.workspace?.project(project.id)?.labels ?? const <String>[];
+                  return [for (final l in team.projectLabels) PickerItem(l, l, checked: now.contains(l))];
+                },
+                choose: (it) {
+                  final now = [...?repository.workspace?.project(project.id)?.labels];
+                  it.checked ? now.remove(it.id) : now.add(it.id);
+                  // In the team's order.
+                  repository.apply(
+                    SetProjectProperty(project.id, 'labels', [
+                      for (final l in team.projectLabels)
+                        if (now.contains(l)) l,
+                    ]),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

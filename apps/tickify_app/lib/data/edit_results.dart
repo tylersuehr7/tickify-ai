@@ -1,0 +1,58 @@
+/// Reading the results of edits.
+library;
+
+import 'package:tickify_core/tickify_core.dart';
+
+/// The ID of what [r] created: the first group of [re] in the path of a file it wrote, or '' when it made nothing.
+String newIdFrom(ApplyResult r, RegExp re) {
+  if (r case Applied(:final plan)) {
+    for (final c in plan.changes) {
+      final m = re.firstMatch(c.path);
+      if (m != null) return m[1]!;
+    }
+  }
+  return '';
+}
+
+/// A frontmatter value as shown to a person: lists joined, null as "empty".
+String showValue(Object? v) => switch (v) {
+  null => 'empty',
+  final List<Object?> l => l.isEmpty ? 'empty' : l.join(', '),
+  final bool b => b ? 'checked' : 'unchecked',
+  _ => '$v',
+};
+
+/// A short description of [edit] for notices and the undo menu ("status of ORB-007 → In Review").
+String describeEdit(Edit edit) => switch (edit) {
+  SetProperty(:final issue, :final key, :final value) =>
+    '$key of $issue → ${value is List ? value.join(', ') : value ?? 'empty'}',
+  AddToList(:final issue, :final key, :final item) => '$item added to $key of $issue',
+  RemoveFromList(:final issue, :final key, :final item) => '$item removed from $key of $issue',
+  SetTitle(:final issue, :final title) => '$issue renamed to $title',
+  ToggleCriterion(:final issue, :final index, :final checked) =>
+    '${checked ? 'Checked' : 'Unchecked'} criterion ${index + 1} of $issue',
+  AddCriterion(:final issue) => 'Criterion added to $issue',
+  AppendLog(:final issue) => 'Log line added to $issue',
+  CreateIssue(:final team, :final title) => 'Created "$title" in $team',
+  CreateTeam(:final name) => 'Created team $name',
+  CreateProject(:final title) => 'Created project $title',
+  CreateDocument(:final title) => 'Created document $title',
+  WriteBody(:final path) => 'Edited ${path.split('/').last}',
+  SetProjectProperty(:final project, :final key, :final value) =>
+    '${key == 'target_date' ? 'Target date' : 'Status'} of $project → ${value ?? 'none'}',
+  SetMilestoneProperty(:final project, :final milestone, :final key, :final value) =>
+    '${key == 'target_date' ? 'Target date' : 'Status'} of $milestone ($project) → ${value ?? 'none'}',
+  CreateMilestone(:final name) => 'Created milestone $name',
+  RenameMilestone(:final milestone, :final name) => '$milestone renamed to $name',
+  SetTeamList(:final team, :final key) => 'Updated the ${key == 'statuses' ? 'statuses' : 'labels'} of $team',
+  InitWorkspace() => 'This folder is now a TickifyAI workspace',
+  CreateTemplate(:final kind, :final name) =>
+    kind == 'project' ? 'Project template customized' : 'Created template $name',
+  DeleteTemplate(:final path) => 'Removed template ${path.split('/').last.replaceAll('.md', '')}',
+  RenameTemplate(:final name) => 'Template renamed to $name',
+  MoveIssue(:final issue) => '$issue moved',
+  ClaimIssue(:final issue) => '$issue claimed',
+  ReleaseIssue(:final issue) => '$issue released',
+  Batch(:final edits) => '${edits.length} changes',
+  _ => 'Edit',
+};

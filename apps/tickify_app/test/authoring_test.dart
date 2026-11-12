@@ -5,16 +5,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/authoring_dialogs.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/issue_list.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/home/team_rules.dart';
+import 'package:tickify_app/issues/issue_list.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// Making things from the UI: the New menu, teams, projects, documents, and the Markdown editor, against real files.
 void main() {
@@ -26,7 +26,7 @@ void main() {
     temps.clear();
   });
 
-  Future<({WorkspaceController c, Nav nav, String ws})> boot(WidgetTester tester, {String? workspace}) async {
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester, {String? workspace}) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -35,7 +35,7 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support);
+    final c = WorkspaceRepository(supportDir: support);
     await tester.runAsync(() async {
       await c.open(ws);
       // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
@@ -46,9 +46,9 @@ void main() {
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );

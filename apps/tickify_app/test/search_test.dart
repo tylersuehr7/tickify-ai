@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/state/search.dart';
+import 'package:tickify_app/data/search_index.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 void main() {
   late String ws;

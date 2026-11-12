@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// Navigation and management: back/forward, the team "+" menu, the new-issue dialog's team and project, project and
 /// milestone status, dates and names, the Milestones tab; against real files.
@@ -25,9 +25,9 @@ void main() {
     temps.clear();
   });
 
-  WorkspaceController? lastController;
+  WorkspaceRepository? lastController;
 
-  Future<({WorkspaceController c, Nav nav, String ws})> boot(WidgetTester tester) async {
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -36,7 +36,7 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support);
+    final c = WorkspaceRepository(supportDir: support);
     lastController = c;
     await tester.runAsync(() async {
       await c.open(ws);
@@ -48,9 +48,9 @@ void main() {
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -519,7 +519,7 @@ void main() {
       final first = c.workspace!.issues.values.firstWhere((i) => i.title == 'Billing is down');
       expect((first.teamKey, first.projectId, first.inTriage), ('HAR', null, true));
       expect(File('$ws/Harbor/Triage/${first.id} Billing is down.md').existsSync(), isTrue);
-      expect(c.selectedIssue, first.id);
+      expect(nav.selection.current, first.id);
       expect((tester.widget(input) as EditableText).controller.text, '');
       expect((tester.widget(input) as EditableText).focusNode.hasFocus, isTrue); // ready for the next
 

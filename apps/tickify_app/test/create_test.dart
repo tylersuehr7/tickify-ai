@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
 import 'picker_test.dart' show Recorder, filesOf;
+import 'support/fixture.dart';
 
 final goldens = '${Directory.current.path}/../../packages/tickify_core/test/goldens/creates';
 final cli = '${Directory.current.path}/../../build/tickify';
@@ -46,7 +46,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     Future<void> open(NavTarget at) async {
@@ -119,7 +119,7 @@ void main() {
       for (final (golden, edit) in [('create-in-triage', triage), ('create-minimal-uses-template-defaults', minimal)]) {
         final dir = temp(copyFixture);
         final j = jsonDecode(File('$goldens/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
-        final c = WorkspaceController(supportDir: support())
+        final c = WorkspaceRepository(supportDir: support())
           ..clock = Clock.fixed(DateTime.parse(j['now']! as String), offset: const Duration(hours: -5))
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);
@@ -134,7 +134,7 @@ void main() {
   test('the app and a tickify new at the same moment get different IDs', () async {
     if (!File(cli).existsSync()) markTestSkipped('build the CLI first (tool/build-cli)');
     final dir = temp(copyFixture);
-    final c = WorkspaceController(supportDir: support())..lintDelay = const Duration(hours: 1);
+    final c = WorkspaceRepository(supportDir: support())..lintDelay = const Duration(hours: 1);
     await c.open(dir);
     final ids = <String>{};
     for (var round = 0; round < 5; round++) {

@@ -1,0 +1,272 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../ai/prompt_dialog.dart';
+import '../ai/prompts.dart';
+import '../common/markdown/markdown_view.dart';
+import '../common/markdown/note_body.dart';
+import '../common/theme.dart';
+import '../common/widgets.dart';
+import '../data/workspace_repository.dart';
+import '../documents/embeds.dart';
+import '../shell/nav.dart';
+import '../shell/navigation_rules.dart';
+import 'issue_pickers.dart';
+import 'issue_rules.dart';
+
+part 'issue_properties.dart';
+part 'issue_body.dart';
+
+const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
+
+/// Keys shown in the property sidebar's fixed rows or elsewhere on the page; the rest are listed generically.
+const _shownKeys = {
+  'id', 'title', 'type', 'status', 'priority', 'milestone', 'labels', 'parent', 'waiting_on', 'blocked_by', //
+  'claimed_by', 'claimed_at', 'created', 'updated',
+};
+
+/// The issue page (PRD UX-5): body on the left, properties on the right, relations and Activity below the body.
+/// With [peek] it is one narrow column for the side panel beside a list (UX-6).
+class IssuePage extends StatelessWidget {
+  /// Creates the page for [id].
+  const IssuePage({
+    super.key,
+    required this.repository,
+    required this.nav,
+    required this.id,
+    this.peek = false,
+    this.onClose,
+  });
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation (links and relations open issues).
+  final Nav nav;
+
+  /// The issue.
+  final String id;
+
+  /// The side-panel layout.
+  final bool peek;
+
+  /// Closes the peek panel.
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: repository,
+    builder: (context, _) {
+      final ws = repository.workspace;
+      final i = ws?.issue(id);
+      if (ws == null || i == null) return Center(child: TText('$id is not in the workspace', kind: TextKind.dim));
+      return peek ? _peek(context, ws, i) : _page(context, ws, i);
+    },
+  );
+
+  void _open(String id) => nav.go(IssueTarget(id));
+
+  Widget _header(Workspace ws, Issue i) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          TText(i.id, kind: TextKind.mono),
+          if (i.type == IssueType.epic) ...[const SizedBox(width: ThemeTokens.s3), const TChip('epic')],
+          const Spacer(),
+          if (!peek) ...[
+            AiPromptButton(
+              title: '${i.id} ${i.title}',
+              kind: PromptKind.draft,
+              build: () => issueDraftPrompt(
+                repository.workspace ?? ws,
+                repository.workspace?.issue(i.id) ?? i,
+                root: repository.root,
+              ),
+            ),
+            const SizedBox(width: ThemeTokens.s2),
+          ],
+          if (!peek)
+            AiPromptButton(
+              title: '${i.id} ${i.title}',
+              build: () => issuePrompt(
+                repository.workspace ?? ws,
+                repository.workspace?.issue(i.id) ?? i,
+                root: repository.root,
+              ),
+            ),
+          if (peek) ...[
+            TButton('Open', kind: ButtonKind.ghost, shortcut: '↵', onPressed: () => _open(i.id)),
+            TButton('Close', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: onClose),
+          ],
+        ],
+      ),
+      const SizedBox(height: ThemeTokens.s3),
+      ValueListenableBuilder(
+        valueListenable: nav.selection.editingTitle,
+        builder: (context, editing, _) => editing == i.id && !peek
+            ? _TitleEditor(
+                key: ValueKey('title-editor-${i.id}'),
+                title: i.title,
+                onDone: (title) {
+                  nav.selection.editingTitle.value = null;
+                  if (title != null && title.trim().isNotEmpty && title.trim() != i.title) {
+                    repository.apply(SetTitle(i.id, title.trim()));
+                  }
+                },
+              )
+            : GestureDetector(
+                key: const ValueKey('title'),
+                onTap: peek ? null : () => nav.selection.editingTitle.value = i.id,
+                child: TText(i.title, kind: TextKind.title, maxLines: null),
+              ),
+      ),
+    ],
+  );
+
+  Widget _main(BuildContext context, Workspace ws, Issue i) {
+    final body = noteBody(i.note);
+    final sections = splitSections(body);
+    // The add field goes under the first section new criteria go to (a note may repeat the heading).
+    final addAt = sections.indexWhere((s) => s.$1 == _addSection(i));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (k, (heading, text)) in sections.indexed)
+          if (heading != null && _criteriaSections(i).contains(heading)) ...[
+            MarkdownView('## $heading'),
+            _Criteria(repository: repository, issue: i, section: heading, addField: k == addAt),
+            if (withoutCriteria(text).trim().isNotEmpty)
+              MarkdownView(
+                withoutCriteria(text),
+                onLink: (t) => _followLink(ws, i, t),
+                linkable: (t) => _linkTarget(ws, i, t) != null,
+                embed: boardEmbeds(repository, nav, fromPath: i.path),
+              ),
+          ] else if (heading != null && !_fixedSections.contains(heading))
+            // Why, Scope, Out of scope, Notes…: click to edit in place (just that section is written).
+            _ProseSection(
+              key: ValueKey('section-${i.id}-$heading'),
+              repository: repository,
+              issue: i.id,
+              heading: heading,
+              text: text,
+              writable: ws.info.writable && !peek,
+              render: (md) => MarkdownView(
+                md,
+                onLink: (t) => _followLink(ws, i, t),
+                linkable: (t) => _linkTarget(ws, i, t) != null,
+                embed: boardEmbeds(repository, nav, fromPath: i.path),
+              ),
+            )
+          else if ('${heading ?? ''}$text'.trim().isNotEmpty)
+            MarkdownView(
+              heading == null ? text : '## $heading\n$text',
+              onLink: (t) => _followLink(ws, i, t),
+              linkable: (t) => _linkTarget(ws, i, t) != null,
+              embed: boardEmbeds(repository, nav, fromPath: i.path),
+            ),
+        _Relations(ws: ws, issue: i, onOpen: _open),
+        const SizedBox(height: ThemeTokens.s5),
+        _Activity(
+          ws: ws,
+          issue: i,
+          onLog: (text) => repository.apply(AppendLog(i.id, text)),
+          onLink: (t) => _followLink(ws, i, t),
+          linkable: (t) => _linkTarget(ws, i, t) != null,
+        ),
+      ],
+    );
+  }
+
+  /// Sections that are not prose to edit: an epic's issue list (an embed).
+  static const _fixedSections = {'Issues'};
+
+  /// Sections drawn as criteria (clickable boxes, an add field): those holding criteria, plus the one new criteria go to.
+  static Set<String> _criteriaSections(Issue i) => {for (final c in i.note.criteria) c.section, _addSection(i)};
+
+  static String _addSection(Issue i) => i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria';
+
+  Issue? _linkTarget(Workspace ws, Issue from, String target) =>
+      ws.index.resolveIssue(target, from.teamKey, fromPath: from.path);
+
+  void _followLink(Workspace ws, Issue from, String target) {
+    final to = _linkTarget(ws, from, target);
+    if (to != null) _open(to.id);
+  }
+
+  Widget _page(BuildContext context, Workspace ws, Issue i) {
+    final t = TickifyTheme.of(context);
+    // The issue, then where its file is at the bottom (its edits are written at once: no save state).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _columns(context, t, ws, i)),
+        PathBar(root: repository.root, path: i.path, crumbs: _crumbs(ws, i)),
+      ],
+    );
+  }
+
+  /// Where the issue is in the app (not its file's folders: a Triage-folder issue moved to Backlog is in Issues).
+  List<Crumb> _crumbs(Workspace ws, Issue i) {
+    final team = ws.team(i.teamKey);
+    final project = i.projectId == null ? null : ws.project(i.projectId!);
+    final section = issueSection(ws, i);
+    return [
+      (label: team?.name ?? i.teamKey, onTap: null),
+      switch (section) {
+        TriageTarget() => (label: 'Triage', onTap: () => nav.go(section)),
+        TeamIssuesTarget() => (label: 'Issues', onTap: () => nav.go(section)),
+        _ => (label: 'Projects', onTap: () => nav.go(section)),
+      },
+      if (project != null) (label: '${project.id} ${project.title}', onTap: () => nav.go(ProjectTarget(project.id))),
+      (label: '${i.id} ${i.title}', onTap: null),
+    ];
+  }
+
+  Widget _columns(BuildContext context, ThemeTokens t, Workspace ws, Issue i) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            key: const ValueKey('issue-main'),
+            padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s5, ThemeTokens.s6, ThemeTokens.s6),
+            children: [
+              _header(ws, i),
+              const SizedBox(height: ThemeTokens.s5),
+              _main(context, ws, i),
+            ],
+          ),
+        ),
+        Container(
+          width: 280,
+          decoration: BoxDecoration(
+            color: t.surface,
+            border: Border(left: BorderSide(color: t.border)),
+          ),
+          child: ListView(
+            key: const ValueKey('issue-properties'),
+            padding: const EdgeInsets.all(ThemeTokens.s5),
+            children: [_Properties(ws: ws, issue: i, onOpen: _open)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _peek(BuildContext context, Workspace ws, Issue i) => ListView(
+    key: const ValueKey('issue-peek'),
+    padding: const EdgeInsets.all(ThemeTokens.s5),
+    children: [
+      _header(ws, i),
+      const SizedBox(height: ThemeTokens.s4),
+      _Properties(ws: ws, issue: i, onOpen: _open, compact: true),
+      const SizedBox(height: ThemeTokens.s4),
+      const TDivider(),
+      const SizedBox(height: ThemeTokens.s4),
+      _main(context, ws, i),
+    ],
+  );
+}

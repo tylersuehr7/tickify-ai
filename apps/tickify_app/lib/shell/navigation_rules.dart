@@ -1,0 +1,149 @@
+/// Where things are in the app: the sidebar's rows, and which row a view or an issue belongs to.
+library;
+
+import 'package:tickify_core/tickify_core.dart';
+
+import 'nav.dart';
+
+/// One sidebar row.
+class SidebarEntry {
+  /// Creates an entry.
+  const SidebarEntry(this.label, this.target, {this.depth = 0, this.count, this.header = false, this.team});
+
+  /// The text.
+  final String label;
+
+  /// Where it goes (null for headers that only group).
+  final NavTarget? target;
+
+  /// Indent level.
+  final int depth;
+
+  /// A count shown on the right.
+  final int? count;
+
+  /// Whether it is a group header.
+  final bool header;
+
+  /// The team it belongs to.
+  final String? team;
+}
+
+/// Whether a Triage issue is in the Triage view: in the Triage status when [t] has one, else not closed.
+bool inTriageView(Team t, Issue i) =>
+    t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
+
+/// The sidebar's rows for [ws] (PRD UX-1): the workspace, then each team with its Triage, Projects and Resources.
+/// Projects and milestones are not rows: they are reached from Projects (and the palette).
+List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
+  final out = <SidebarEntry>[
+    SidebarEntry(ws.info.title ?? 'Workspace', const WorkspaceTarget(), header: true),
+    SidebarEntry(
+      'Needs attention',
+      const NeedsAttentionTarget(),
+      depth: 1,
+      count: ws.issues.values.where((i) => i.status == 'In Review').length,
+    ),
+    SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
+    const SidebarEntry('Settings', SettingsTarget(), depth: 1),
+  ];
+  for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
+    out.add(SidebarEntry(t.name, null, header: true, team: t.key));
+    final projects = ws.projects.values.where((p) => p.teamKey == t.key).toList()..sort((a, b) => a.id.compareTo(b.id));
+    out.add(
+      SidebarEntry(
+        'Triage',
+        TriageTarget(t.key),
+        depth: 1,
+        // As the Triage view counts: in the Triage status when the team has one, else still open.
+        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && inTriageView(t, i)).length,
+        team: t.key,
+      ),
+    );
+    out.add(
+      SidebarEntry(
+        'Issues',
+        TeamIssuesTarget(t.key),
+        depth: 1,
+        // As the Issues view opens: not in Triage, not closed.
+        count: ws.issues.values
+            .where((i) => i.teamKey == t.key && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status))
+            .length,
+        team: t.key,
+      ),
+    );
+    out.add(SidebarEntry('Projects', TeamProjectsTarget(t.key), depth: 1, count: projects.length, team: t.key));
+    out.add(
+      SidebarEntry(
+        'Resources',
+        TeamResourcesTarget(t.key),
+        depth: 1,
+        count: ws.notes.values
+            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/Resources/'))
+            .length,
+        team: t.key,
+      ),
+    );
+  }
+  return out;
+}
+
+/// Where an issue lives in the app: its project's team's Projects; for a Triage issue, Triage while it is in the
+/// Triage view, else the team's Issues (a Triage-folder issue moved on to Backlog is listed there).
+NavTarget issueSection(Workspace ws, Issue i) {
+  if (i.projectId != null) return TeamProjectsTarget(i.teamKey);
+  final team = ws.team(i.teamKey);
+  return team != null && inTriageView(team, i) ? TriageTarget(i.teamKey) : TeamIssuesTarget(i.teamKey);
+}
+
+/// The sidebar row a view belongs to: itself when it is a row, else its team's section (a project, milestone or
+/// project issue → Projects; a Triage issue → Triage; a document → Resources, or Projects for a project's).
+NavTarget sidebarSection(Workspace? ws, NavTarget at) {
+  if (ws == null) return at;
+  String? teamOfPath(String path) => ws.teams.values.where((t) => path.startsWith('${t.folder}/')).firstOrNull?.key;
+  switch (at) {
+    case ProjectTarget(:final project) || MilestoneTarget(:final project):
+      final p = ws.project(project);
+      return p == null ? at : TeamProjectsTarget(p.teamKey);
+    case IssueTarget(:final issue):
+      final i = ws.issue(issue);
+      return i == null ? at : issueSection(ws, i);
+    case DocTarget(:final path):
+      final team = teamOfPath(path);
+      if (team == null) return at;
+      if (path.startsWith('${ws.team(team)!.folder}/Templates/')) return const SettingsTarget(); // editing a template
+      return path.startsWith('${ws.team(team)!.folder}/Resources/')
+          ? TeamResourcesTarget(team)
+          : TeamProjectsTarget(team);
+    default:
+      return at;
+  }
+}
+
+/// Where a note at [path] opens: its issue, milestone or project page, else as a doc.
+NavTarget targetForPath(Workspace ws, String path) {
+  switch (ws.notes[path]?.kind) {
+    case NoteKind.issue:
+      final i = ws.issues.values.where((i) => i.path == path).firstOrNull;
+      if (i != null) return IssueTarget(i.id);
+    case NoteKind.milestone:
+      for (final p in ws.projects.values) {
+        for (final m in p.milestones.values) {
+          if (m.note.path == path) return MilestoneTarget(p.id, m.id);
+        }
+      }
+    case NoteKind.projectReadme:
+      for (final p in ws.projects.values) {
+        if (p.readme.path == path) return ProjectTarget(p.id);
+      }
+    default:
+  }
+  return DocTarget(path);
+}
+
+/// The project a view belongs to (its page, a milestone, an issue in it), if any.
+Project? projectInView(Workspace ws, NavTarget at) => switch (at) {
+  ProjectTarget(:final project) || MilestoneTarget(:final project) => ws.project(project),
+  IssueTarget(:final issue) => ws.issue(issue)?.projectId == null ? null : ws.project(ws.issue(issue)!.projectId!),
+  _ => null,
+};

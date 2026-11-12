@@ -4,14 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/issue_query.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/issues/issue_query.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v1.md's NOW
 
@@ -25,11 +25,11 @@ List<String> render(List<ListRow> rows) => [
 
 void main() {
   late String ws, support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   setUp(() async {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_').path;
-    c = WorkspaceController(supportDir: support);
+    c = WorkspaceRepository(supportDir: support);
   });
   tearDown(() {
     Directory(ws).deleteSync(recursive: true);
@@ -95,7 +95,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
       ),
     );
     return nav;
@@ -103,16 +103,16 @@ void main() {
 
   testWidgets('J/K move the selection in the list, Enter opens the issue', (tester) async {
     final nav = await pumpShell(tester);
-    c.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     nav.go(const MilestoneTarget('P-ORB-001', 'M0'));
     await tester.pumpAndSettle();
     expect(find.text('Lint'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.pump();
-    expect(c.selectedIssue, 'ORB-004');
+    expect(nav.selection.current, 'ORB-004');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    expect(c.selectedIssue, 'ORB-008');
+    expect(nav.selection.current, 'ORB-008');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(nav.current, const IssueTarget('ORB-008'));
@@ -141,7 +141,7 @@ void main() {
     await tester.pumpAndSettle();
     final scrollable = tester.state<ScrollableState>(find.byType(Scrollable).last);
     scrollable.position.jumpTo(1500);
-    c.select('ORB-150');
+    nav.selection.select('ORB-150');
     await tester.pump();
     // An agent changes another issue on disk; the snapshot is replaced.
     final lint = File('$dir/ORB-007 Lint.md');
@@ -150,7 +150,7 @@ void main() {
     c.replace(fresh!);
     await tester.pump();
     expect(c.workspace!.issue('ORB-007')!.status, 'In Review');
-    expect(c.selectedIssue, 'ORB-150');
+    expect(nav.selection.current, 'ORB-150');
     expect(tester.state<ScrollableState>(find.byType(Scrollable).last).position.pixels, 1500);
     // replace() scheduled a lint run on a fake timer; unmount, then dispose to cancel it.
     await tester.pumpWidget(const SizedBox());

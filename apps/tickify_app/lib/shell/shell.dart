@@ -1,0 +1,556 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../ai/prompt_dialog.dart';
+import '../ai/prompts.dart';
+import '../common/picker.dart';
+import '../common/theme.dart';
+import '../common/widgets.dart';
+import '../data/workspace_repository.dart';
+import '../documents/new_document_dialog.dart';
+import '../home/new_team_dialog.dart';
+import '../issues/create_issue_dialog.dart';
+import '../issues/move_issue_dialog.dart';
+import '../projects/new_milestone_dialog.dart';
+import '../projects/new_project_dialog.dart';
+import '../start/init_workspace_dialog.dart';
+import '../start/start_view.dart';
+import 'conflict_dialog.dart';
+import 'nav.dart';
+import 'navigation_rules.dart';
+import 'new_menu.dart';
+import 'palette.dart';
+import 'shell_scope.dart';
+import 'shell_view_model.dart';
+import 'shortcuts_dialog.dart';
+import 'sidebar.dart';
+
+/// The app shell: the sidebar and the main area, with whatever is open over them (dialogs, menus, pickers, the
+/// palette), the toast and the conflict dialog. Keys go to the [ShellViewModel]; this widget keeps the keyboard
+/// focus where the next shortcut will land.
+class Shell extends StatefulWidget {
+  /// Creates the shell.
+  const Shell({super.key, required this.repository, required this.nav, required this.main});
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation and selection.
+  final Nav nav;
+
+  /// Builds the main area for a target.
+  final Widget Function(BuildContext context, NavTarget target) main;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late var _vm = ShellViewModel(repository: widget.repository, nav: widget.nav);
+  final _focus = FocusNode(debugLabel: 'shell');
+  ShellOverlay? _wasOpen;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  void _listen() {
+    _vm.addListener(_overlayChanged);
+    widget.nav.addListener(_takeFocusSoon);
+    widget.nav.selection.editingTitle.addListener(_titleEditChanged);
+  }
+
+  void _unlisten(Nav nav) {
+    _vm.removeListener(_overlayChanged);
+    nav.removeListener(_takeFocusSoon);
+    nav.selection.editingTitle.removeListener(_titleEditChanged);
+  }
+
+  @override
+  void didUpdateWidget(Shell old) {
+    super.didUpdateWidget(old);
+    if (old.repository != widget.repository || old.nav != widget.nav) {
+      _unlisten(old.nav);
+      _vm.dispose();
+      _vm = ShellViewModel(repository: widget.repository, nav: widget.nav);
+      _listen();
+    }
+  }
+
+  @override
+  void dispose() {
+    _unlisten(widget.nav);
+    _vm.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// A dialog that closed took the keyboard with it: take it back.
+  void _overlayChanged() {
+    if (_wasOpen != null && _vm.overlay == null) _focus.requestFocus();
+    _wasOpen = _vm.overlay;
+  }
+
+  /// The title field took focus with it when it closed: take it back.
+  void _titleEditChanged() {
+    if (widget.nav.selection.editingTitle.value == null) _takeFocusSoon();
+  }
+
+  /// A field that had focus (the Log composer, a filter) goes away with the old view: take focus back, or the
+  /// next shortcut would go nowhere.
+  void _takeFocusSoon() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !_focus.hasFocus) _focus.requestFocus();
+  });
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final hw = HardwareKeyboard.instance;
+    final typing = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+    final result = _vm.onKey(event.logicalKey, meta: hw.isMetaPressed, shift: hw.isShiftPressed, typing: typing);
+    // Esc in a text field hands the keyboard back to the shell.
+    if (typing && event.logicalKey == LogicalKeyboardKey.escape && result == KeyEventResult.handled) {
+      _focus.requestFocus();
+    }
+    return result;
+  }
+
+  /// Runs [action] after the palette's own close has settled (its item callbacks fire while it is closing).
+  void _afterPalette(VoidCallback action) => WidgetsBinding.instance.addPostFrameCallback((_) => action());
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final repository = widget.repository, nav = widget.nav;
+    return Listener(
+      // The mouse's back and forward buttons.
+      onPointerDown: (e) {
+        if (e.buttons & kBackMouseButton != 0) nav.back();
+        if (e.buttons & kForwardMouseButton != 0) nav.forward();
+      },
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([repository, nav, _vm]),
+          builder: (context, _) => Stack(
+            children: [
+              Positioned.fill(
+                child: ShellCommands(
+                  newIssue: _vm.newIssue,
+                  newProject: ({team}) => _vm.startNew(NewKind.project, team: team),
+                  newDocument: ({folder}) => _vm.startNew(NewKind.document, folder: folder),
+                  newTeam: () => _vm.startNew(NewKind.team),
+                  newMilestone: ({project}) => _vm.startNew(NewKind.milestone, project: project),
+                  pick: (spec) => _vm.show(PickerOverlay(spec)),
+                  initWorkspace: _vm.offerInit,
+                  showPrompt: _vm.showPrompt,
+                  editProperty: _vm.editProperty,
+                  child: _body(t),
+                ),
+              ),
+              if (_vm.overlay case final overlay?) Positioned.fill(child: _overlay(overlay)),
+              // Keyed: the layers above come and go (dialogs); unkeyed, the toast would be matched to another layer's
+              // element when one closes in the same frame, and lose the notice it shows.
+              Positioned(
+                key: const ValueKey('toast-layer'),
+                left: 0,
+                right: 0,
+                bottom: ThemeTokens.s6,
+                child: NoticeToast(notice: repository.notice),
+              ),
+              Positioned.fill(
+                key: const ValueKey('conflict-layer'),
+                child: ValueListenableBuilder(
+                  valueListenable: repository.conflict,
+                  builder: (context, pending, _) => pending == null
+                      ? const SizedBox.shrink()
+                      : ConflictDialog(
+                          key: ObjectKey(pending),
+                          pending: pending,
+                          onResolve: (mine) {
+                            unawaited(repository.resolveConflict(keepMine: mine));
+                            _focus.requestFocus();
+                          },
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The dialog, menu, picker or palette for [overlay].
+  Widget _overlay(ShellOverlay overlay) {
+    final repository = widget.repository, nav = widget.nav;
+    return switch (overlay) {
+      MoveIssueOverlay(:final issue) => MoveDialog(repository: repository, issue: issue, onClose: _vm.close),
+      CreateIssueOverlay(:final team) => CreateDialog(
+        repository: repository,
+        nav: nav,
+        at: nav.current,
+        team: team,
+        onClose: _vm.close,
+      ),
+      NewThingOverlay(kind: NewKind.team) => NewTeamDialog(
+        key: const ValueKey('new-team'),
+        repository: repository,
+        nav: nav,
+        onClose: _vm.close,
+      ),
+      NewThingOverlay(kind: NewKind.project, :final team) => NewProjectDialog(
+        key: const ValueKey('new-project'),
+        repository: repository,
+        nav: nav,
+        team: team ?? _vm.currentTeam,
+        onClose: _vm.close,
+      ),
+      NewThingOverlay(kind: NewKind.document, :final folder) => NewDocumentDialog(
+        key: const ValueKey('new-document'),
+        repository: repository,
+        nav: nav,
+        folder: folder,
+        onClose: _vm.close,
+      ),
+      NewThingOverlay(kind: NewKind.milestone, :final project) => NewMilestoneDialog(
+        key: const ValueKey('new-milestone'),
+        repository: repository,
+        nav: nav,
+        project: project!,
+        onClose: _vm.close,
+      ),
+      NewThingOverlay() => const SizedBox.shrink(),
+      PickerOverlay(:final spec) => Picker(key: ObjectKey(spec), spec: spec, refresh: repository, onClose: _vm.close),
+      PromptOverlay(:final title, :final text, :final kind) => PromptDialog(
+        key: const ValueKey('prompt'),
+        repository: repository,
+        title: title,
+        text: text,
+        kind: kind,
+        onClose: _vm.close,
+      ),
+      InitWorkspaceOverlay() => InitWorkspaceDialog(
+        key: const ValueKey('init-workspace'),
+        repository: repository,
+        onClose: ({done = false}) => _vm.finishInit(done: done),
+      ),
+      ShortcutsOverlay() => ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _vm.close),
+      NewMenuOverlay(:final anchor, :final team) => NewMenu(
+        anchor: anchor,
+        teamName: repository.workspace?.team(team)?.name,
+        onClose: _vm.close,
+        onPick: (kind) => _vm.startNew(kind, team: team, folder: _vm.teamFolder(team)),
+      ),
+      PaletteOverlay(:final mode, :final query) => Palette(
+        key: ValueKey((mode, query)),
+        mode: mode,
+        initialQuery: query,
+        results: mode == PaletteMode.search
+            ? searchResults(repository, nav)
+            : paletteCommands(
+                repository,
+                nav,
+                openSearch: () => _afterPalette(() => _vm.openPalette(PaletteMode.search)),
+                move: (id) => _afterPalette(() => _vm.editProperty(id, 'move')),
+                create: (kind) => _afterPalette(() => _vm.startNew(kind)),
+                prompt: (title, text, {kind = PromptKind.work}) =>
+                    _afterPalette(() => _vm.showPrompt(title, text, kind: kind)),
+                shortcuts: () => _afterPalette(() => _vm.show(const ShortcutsOverlay())),
+              ),
+        onClose: _vm.close,
+      ),
+    };
+  }
+
+  /// The sidebar on the window frame, and the main view on a rounded canvas that floats beside it (Arc-style); the
+  /// Start view, alone, until a workspace is open.
+  Widget _body(ThemeTokens t) {
+    // Opening a workspace from the Start view: the Start view zooms past and fades, the workspace settles in.
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 560),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, a) {
+        final leavingStart = child.key == const ValueKey('start-layer');
+        return FadeTransition(
+          opacity: a,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: leavingStart ? 1.06 : .97, end: 1).animate(a),
+            child: child,
+          ),
+        );
+      },
+      child: _vm.atStart
+          ? KeyedSubtree(
+              key: const ValueKey('start-layer'),
+              child: MainViewKeys(
+                handler: _vm.mainKeys,
+                child: StartView(
+                  repository: widget.repository,
+                  nav: widget.nav,
+                  onInit: _vm.offerInit,
+                  onCreated: () => _vm.startNew(NewKind.team),
+                ),
+              ),
+            )
+          : KeyedSubtree(key: const ValueKey('shell-layer'), child: _workspaceBody(t)),
+    );
+  }
+
+  /// The sidebar and the canvas.
+  Widget _workspaceBody(ThemeTokens t) {
+    final repository = widget.repository, nav = widget.nav;
+    const inset = ThemeTokens.canvasInset;
+    final radius = BorderRadius.circular(ThemeTokens.radiusCanvas);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Sidebar(
+          canBack: nav.canGoBack,
+          canForward: nav.canGoForward,
+          onBack: nav.back,
+          onForward: nav.forward,
+          entries: _vm.entries,
+          current: sidebarSection(repository.workspace, nav.current),
+          highlight: _vm.keyboardHighlight ? _vm.highlight : -1,
+          onOpen: (k) => _vm.openEntry(k, byKeyboard: false),
+          onNew: (anchor, {team}) => team == null ? null : _vm.openMenu(anchor, team),
+          onNewTeam: () => _vm.startNew(NewKind.team),
+          onShortcuts: () => _vm.show(const ShortcutsOverlay()),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, inset, inset, inset),
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: radius, boxShadow: ThemeTokens.canvasShadow),
+              child: Container(
+                key: const ValueKey('canvas'),
+                clipBehavior: Clip.antiAlias,
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: t.border),
+                ),
+                decoration: BoxDecoration(color: t.bg, borderRadius: radius),
+                child: repository.workspace == null
+                    ? Center(child: TText(repository.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim))
+                    : MainViewKeys(
+                        handler: _vm.mainKeys,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SearchBar(onTap: () => _vm.openPalette(PaletteMode.commands)),
+                            if (repository.workspace!.info case WorkspaceInfo(
+                              writable: false,
+                              :final notWritableReason,
+                            ))
+                              ReadOnlyBanner(
+                                reason: notWritableReason ?? 'this folder is not writable',
+                                onInit: repository.workspace!.info.canInitialize ? _vm.offerInit : null,
+                              ),
+                            Expanded(
+                              child: KeyedSubtree(key: ValueKey(nav.current), child: widget.main(context, nav.current)),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The top of the canvas: one wide search field, above every page's title. It opens the command palette (⌘K):
+/// search issues, projects and documents, go anywhere, make things.
+class SearchBar extends StatefulWidget {
+  /// Creates the bar.
+  const SearchBar({super.key, required this.onTap});
+
+  /// Opens the palette.
+  final VoidCallback onTap;
+
+  @override
+  State<SearchBar> createState() => _SearchBarState();
+}
+
+class _SearchBarState extends State<SearchBar> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s4, ThemeTokens.s6, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: GestureDetector(
+              key: const ValueKey('search-bar'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: AnimatedContainer(
+                duration: ThemeTokens.quick,
+                height: 36,
+                padding: const EdgeInsets.only(left: ThemeTokens.s4, right: ThemeTokens.s3),
+                decoration: BoxDecoration(
+                  color: _hover ? Color.alphaBlend(t.hover, t.raised) : t.raised,
+                  border: Border.all(color: _hover ? t.accent.withValues(alpha: .45) : t.border),
+                  borderRadius: BorderRadius.circular(ThemeTokens.radius + 2),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox.square(dimension: 15, child: CustomPaint(painter: _SearchGlyph(t.textFaint))),
+                    const SizedBox(width: ThemeTokens.s3),
+                    Expanded(
+                      child: Text(
+                        'Search issues, projects and documents, or run a command',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.body.copyWith(color: t.textFaint),
+                      ),
+                    ),
+                    const TKbd('⌘K'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchGlyph extends CustomPainter {
+  _SearchGlyph(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(Offset(w * .44, w * .44), w * .3, p);
+    canvas.drawLine(Offset(w * .67, w * .67), Offset(w - 1.5, w - 1.5), p);
+  }
+
+  @override
+  bool shouldRepaint(_SearchGlyph old) => old.color != color;
+}
+
+/// The last [Notice], shown for a few seconds at the bottom of the window.
+class NoticeToast extends StatefulWidget {
+  /// Creates the toast.
+  const NoticeToast({super.key, required this.notice});
+
+  /// The notice to show.
+  final ValueNotifier<Notice?> notice;
+
+  @override
+  State<NoticeToast> createState() => _NoticeToastState();
+}
+
+class _NoticeToastState extends State<NoticeToast> {
+  Notice? _shown;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.notice.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.notice.removeListener(_changed);
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  void _changed() {
+    _hide?.cancel();
+    setState(() => _shown = widget.notice.value);
+    _hide = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _shown = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final n = _shown;
+    if (n == null) return const SizedBox.shrink();
+    return Center(
+      child: Container(
+        key: const ValueKey('notice'),
+        constraints: const BoxConstraints(maxWidth: 560),
+        padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6 - 4, vertical: ThemeTokens.s3 + 1),
+        decoration: BoxDecoration(
+          color: t.surface,
+          border: Border.all(color: n.error ? t.danger.withValues(alpha: .6) : t.border),
+          borderRadius: BorderRadius.circular(99),
+          boxShadow: ThemeTokens.popoverShadow,
+        ),
+        child: TText(n.text, color: n.error ? t.danger : null, maxLines: 2),
+      ),
+    );
+  }
+}
+
+/// The read-only banner (PRD WS-6, WS-7): this folder isn't a format v1 workspace, so TickifyAI won't write to it.
+class ReadOnlyBanner extends StatelessWidget {
+  /// Creates the banner.
+  const ReadOnlyBanner({super.key, required this.reason, this.onInit});
+
+  /// Why (from `WorkspaceInfo.notWritableReason`).
+  final String reason;
+
+  /// Offers to make the folder a workspace, when it can be one.
+  final VoidCallback? onInit;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      key: const ValueKey('read-only'),
+      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
+      decoration: BoxDecoration(
+        color: t.warning.withValues(alpha: .14),
+        border: Border(bottom: BorderSide(color: t.warning.withValues(alpha: .5))),
+      ),
+      child: Row(
+        children: [
+          TText('Read-only', color: t.warning),
+          const SizedBox(width: ThemeTokens.s4),
+          Expanded(child: TText('$reason. TickifyAI will not write to this folder.', maxLines: null)),
+          if (onInit != null) ...[
+            const SizedBox(width: ThemeTokens.s4),
+            TButton(
+              'Make TickifyAI workspace…',
+              key: const ValueKey('banner-init'),
+              kind: ButtonKind.primary,
+              onPressed: onInit,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

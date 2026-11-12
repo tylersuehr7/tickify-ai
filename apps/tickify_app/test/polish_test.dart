@@ -4,17 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/application/ui/dates.dart';
-import 'package:tickify_app/application/ui/theme.dart';
-import 'package:tickify_app/application/ui/widgets.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/dates.dart';
+import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/common/widgets.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// The look and the small product details: type, the header search, tabs and filters, the all-clear state, Triage's
 /// status and dates, and dated documents.
@@ -27,7 +27,7 @@ void main() {
     temps.clear();
   });
 
-  Future<({WorkspaceController c, Nav nav, String ws})> boot(WidgetTester tester, {String? workspace}) async {
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester, {String? workspace}) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -36,7 +36,7 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -46,9 +46,9 @@ void main() {
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -69,7 +69,7 @@ void main() {
 
   group('type', () {
     test('Inter for text, Inter Display for titles, with the line height split evenly around the glyphs', () {
-      for (final t in [TickityThemeTokens.dark, TickityThemeTokens.light]) {
+      for (final t in [ThemeTokens.dark, ThemeTokens.light]) {
         expect(t.body.fontFamily, 'Inter');
         expect(t.body.leadingDistribution, TextLeadingDistribution.even);
         expect(t.small.leadingDistribution, TextLeadingDistribution.even);
@@ -161,7 +161,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-Issues')));
       await tester.pumpAndSettle();
-      expect(c.pageTabs['milestone:P-ORB-001:M1'], 'Issues');
+      expect(nav.memory.pageTabs['milestone:P-ORB-001:M1'], 'Issues');
     });
   });
 

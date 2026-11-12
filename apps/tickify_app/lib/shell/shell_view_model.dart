@@ -1,0 +1,468 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
+import 'package:tickify_core/tickify_core.dart';
+
+import '../ai/prompts.dart';
+import '../common/picker.dart';
+import '../data/platform.dart';
+import '../data/workspace_repository.dart';
+import '../issues/issue_pickers.dart';
+import '../start/start_rules.dart';
+import 'nav.dart';
+import 'navigation_rules.dart';
+import 'new_menu.dart';
+import 'palette.dart';
+
+/// What is open over the shell: one thing at a time.
+sealed class ShellOverlay {
+  const ShellOverlay();
+}
+
+/// The command palette or the search (⌘K, /, ⌘F).
+final class PaletteOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const PaletteOverlay(this.mode, {this.query = ''});
+
+  /// Commands or search.
+  final PaletteMode mode;
+
+  /// What the input starts with ("New " from ⌘N).
+  final String query;
+}
+
+/// A property picker over the page (PRD ED-1).
+final class PickerOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const PickerOverlay(this.spec);
+
+  /// What it picks.
+  final PickerSpec spec;
+}
+
+/// The new-issue dialog (C, PRD UX-7), in [team] when it came from a team's "+".
+final class CreateIssueOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const CreateIssueOverlay({this.team});
+
+  /// The team it starts in, if any.
+  final String? team;
+}
+
+/// The team, project, document or milestone dialog, with where it starts.
+final class NewThingOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const NewThingOverlay(this.kind, {this.team, this.folder, this.project});
+
+  /// What is being made.
+  final NewKind kind;
+
+  /// The team a project starts in.
+  final String? team;
+
+  /// The `Resources` folder a document starts in.
+  final String? folder;
+
+  /// The project a milestone belongs to.
+  final String? project;
+}
+
+/// The move dialog for [issue] (PRD FI-4).
+final class MoveIssueOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const MoveIssueOverlay(this.issue);
+
+  /// The issue being moved.
+  final String issue;
+}
+
+/// A team's "+" menu, hanging from [anchor].
+final class NewMenuOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const NewMenuOverlay(this.anchor, this.team);
+
+  /// Where it hangs.
+  final Rect anchor;
+
+  /// The team it is scoped to.
+  final String team;
+}
+
+/// The keyboard shortcuts sheet (?).
+final class ShortcutsOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const ShortcutsOverlay();
+}
+
+/// The make-this-folder-a-workspace dialog.
+final class InitWorkspaceOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const InitWorkspaceOverlay();
+}
+
+/// An AI prompt to read and copy.
+final class PromptOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const PromptOverlay(this.title, this.text, this.kind);
+
+  /// What it is for.
+  final String title;
+
+  /// The prompt.
+  final String text;
+
+  /// Work the item, or write it.
+  final PromptKind kind;
+}
+
+/// What the shell does: keeps the sidebar's keyboard highlight, opens and closes the one thing shown over the pages
+/// (dialogs, menus, pickers, the palette), and routes every key (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes
+/// back, G then T opens the current team's Triage, C creates, S/P/L… edit a property. The widget draws from here and
+/// handles focus; nothing here touches the widget tree.
+class ShellViewModel extends ChangeNotifier {
+  /// Creates the model.
+  ShellViewModel({required this.repository, required this.nav}) {
+    repository.addListener(_pruneSelection);
+  }
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation and selection.
+  final Nav nav;
+
+  /// What is shown over the pages, if anything.
+  ShellOverlay? overlay;
+
+  /// The sidebar row the keyboard is on.
+  int highlight = 0;
+
+  /// Whether the highlight is drawn: only once J/K or the arrows have been used (a click is not keyboard navigation).
+  bool keyboardHighlight = false;
+
+  /// The main view's key handler, when one registered (a list takes J/K/Enter while it is shown).
+  final mainKeys = ValueNotifier<KeyEventResult Function(LogicalKeyboardKey key)?>(null);
+
+  Timer? _chord; // a pending "G"
+
+  /// The sidebar's rows.
+  List<SidebarEntry> get entries {
+    final ws = repository.workspace;
+    return ws == null ? const [] : sidebarEntries(ws, problems: repository.problems?.length);
+  }
+
+  /// The team the highlighted row belongs to, else the first team's.
+  String? get currentTeam {
+    final e = entries;
+    if (e.isEmpty) return null;
+    return e[highlight.clamp(0, e.length - 1)].team ?? e.where((x) => x.team != null).firstOrNull?.team;
+  }
+
+  /// Whether the Start view is shown (no workspace to navigate yet).
+  bool get atStart => showsStart(repository);
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The sidebar
+
+  /// Moves the highlight by [delta] rows, skipping headers.
+  void moveHighlight(int delta) {
+    final e = entries;
+    if (e.isEmpty) return;
+    var k = highlight;
+    do {
+      k = (k + delta).clamp(0, e.length - 1);
+    } while (e[k].target == null && k > 0 && k < e.length - 1);
+    highlight = k;
+    keyboardHighlight = true;
+    notifyListeners();
+  }
+
+  /// Opens row [k] (a click or Enter); [byKeyboard] false hides the highlight.
+  void openEntry(int k, {bool byKeyboard = true}) {
+    final e = entries;
+    if (k < 0 || k >= e.length || e[k].target == null) return;
+    highlight = k;
+    keyboardHighlight = byKeyboard;
+    nav.go(e[k].target!);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Overlays
+
+  /// Shows [o] over the pages (closing whatever was open).
+  void show(ShellOverlay o) {
+    overlay = o;
+    notifyListeners();
+  }
+
+  /// Closes what is open.
+  void close() {
+    if (overlay == null) return;
+    overlay = null;
+    notifyListeners();
+  }
+
+  /// Opens the palette in [mode] (null closes it); nothing opens without a workspace.
+  void openPalette(PaletteMode? mode, {String query = ''}) {
+    if (mode == null || repository.workspace == null) return close();
+    show(PaletteOverlay(mode, query: query));
+  }
+
+  /// Offers to make the open folder a workspace, when it can be one.
+  void offerInit() {
+    if (repository.workspace?.info.canInitialize ?? false) show(const InitWorkspaceOverlay());
+  }
+
+  /// The make-it-a-workspace dialog closed; [done] means it worked, and the next step is the first team.
+  void finishInit({required bool done}) {
+    close();
+    if (done) startNew(NewKind.team);
+  }
+
+  /// Opens the new-issue dialog, in [team] when given.
+  void newIssue({String? team}) {
+    if (_cannotMake()) return;
+    show(CreateIssueOverlay(team: team));
+  }
+
+  /// Opens the dialog for [kind]: the same from the menu, the palette, a page's button or a key.
+  void startNew(NewKind kind, {String? team, String? folder, String? project}) {
+    if (kind == NewKind.issue) return newIssue(team: team);
+    if (_cannotMake(needsTeam: kind != NewKind.team)) return;
+    var inProject = project;
+    if (kind == NewKind.milestone) {
+      inProject ??= projectInView(repository.workspace!, nav.current)?.id;
+      if (inProject == null) {
+        repository.notice.value = const Notice('Open a project first: milestones belong to one', error: true);
+        return;
+      }
+    }
+    show(NewThingOverlay(kind, team: team, folder: folder, project: inProject));
+  }
+
+  /// Opens a team's "+" menu at [anchor].
+  void openMenu(Rect anchor, String team) => show(NewMenuOverlay(anchor, team));
+
+  /// A team's `Resources` folder, for a document made from its "+" menu; null leaves it to the current view.
+  String? teamFolder(String? team) {
+    final t = team == null ? null : repository.workspace?.team(team);
+    return t == null ? null : '${t.folder}/Resources';
+  }
+
+  /// Opens property [key]'s picker for [issue]; `move` opens the move dialog.
+  void editProperty(String issue, String key) {
+    if (key == 'move') {
+      if (repository.workspace?.info.writable ?? false) show(MoveIssueOverlay(issue));
+      return;
+    }
+    pickFor([issue], key);
+  }
+
+  /// Opens property [key]'s picker for [ids] (a multi-selection edits them as one step).
+  void pickFor(List<String> ids, String key) {
+    final spec = pickerFor(repository, ids, key);
+    if (spec != null) show(PickerOverlay(spec));
+  }
+
+  /// Shows an AI prompt to copy.
+  void showPrompt(String title, String text, {PromptKind kind = PromptKind.work}) =>
+      show(PromptOverlay(title, text, kind));
+
+  /// Copies the shown prompt (⌘↵ in its dialog) and closes it.
+  void copyPrompt() {
+    if (overlay case PromptOverlay(:final title, :final text)) {
+      unawaited(copyText(text));
+      repository.notice.value = Notice('Copied the prompt for $title. Paste it into your agent.');
+      close();
+    }
+  }
+
+  /// A notice that making things isn't possible right now; false when it is.
+  bool _cannotMake({bool needsTeam = true}) {
+    final ws = repository.workspace;
+    if (ws == null) return true;
+    if (!ws.info.writable) {
+      repository.notice.value = Notice(ws.info.notWritableReason ?? 'This folder is read-only', error: true);
+      return true;
+    }
+    if (needsTeam && ws.teams.isEmpty) {
+      repository.notice.value = const Notice('Create a team first: issues and projects belong to one', error: true);
+      show(const NewThingOverlay(NewKind.team));
+      return true;
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Keys
+
+  /// The issue property keys act on: the issue page's, else the list's (or peek's) cursor.
+  String? get targetIssue => switch (nav.current) {
+    IssueTarget(:final issue) => issue,
+    _ => nav.selection.current,
+  };
+
+  /// What a picker key edits: the marked issues (outside an issue page) if there are any, else [targetIssue].
+  List<String> get targets {
+    final ws = repository.workspace, marked = nav.selection.marked;
+    if (ws != null && nav.current is! IssueTarget && marked.isNotEmpty) {
+      return [
+        for (final id in marked)
+          if (ws.issue(id) != null) id,
+      ]..sort((a, b) => ws.issue(a)!.number.compareTo(ws.issue(b)!.number));
+    }
+    final one = targetIssue;
+    return one != null && ws?.issue(one) != null ? [one] : const [];
+  }
+
+  /// Routes a key press. [typing] is whether a text field has focus (then only Esc is the shell's).
+  KeyEventResult onKey(LogicalKeyboardKey k, {required bool meta, required bool shift, required bool typing}) {
+    switch (overlay) {
+      case PromptOverlay():
+        if (k == LogicalKeyboardKey.escape) close();
+        if (k == LogicalKeyboardKey.enter && meta) copyPrompt();
+        return KeyEventResult.handled;
+      case ShortcutsOverlay():
+        if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) close();
+        return KeyEventResult.handled;
+      case NewMenuOverlay():
+        // The menu has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
+        if (k == LogicalKeyboardKey.escape) close();
+        return KeyEventResult.handled;
+      default:
+    }
+    // The Start view has its own few keys (⌘O, ⌘N, ⌘,); nothing to navigate, nothing to search yet.
+    if (atStart) {
+      if (overlay is InitWorkspaceOverlay || overlay is NewThingOverlay || overlay is PickerOverlay) {
+        return KeyEventResult.ignored;
+      }
+      return mainKeys.value?.call(k) ?? KeyEventResult.ignored;
+    }
+    // The shell's own ⌘ shortcuts; any other ⌘ combination goes on to the main view (⌘A marks every row).
+    final handledMeta = meta && _onMetaKey(k, shift: shift, typing: typing);
+    if (handledMeta) return KeyEventResult.handled;
+    if (overlay is PaletteOverlay && k == LogicalKeyboardKey.escape) {
+      close();
+      return KeyEventResult.handled;
+    }
+    // Typing in a text field is the field's; Esc hands focus back to the shell (the widget does that).
+    if (typing) return k == LogicalKeyboardKey.escape ? KeyEventResult.handled : KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.slash) {
+      shift ? show(const ShortcutsOverlay()) : openPalette(PaletteMode.search);
+      return KeyEventResult.handled;
+    }
+    // The main view (a list) gets first say, unless a G-chord is pending.
+    final main = mainKeys.value;
+    if (_chord == null && main != null && main(k) == KeyEventResult.handled) return KeyEventResult.handled;
+    if (_chord != null) {
+      _chord!.cancel();
+      _chord = null;
+      final go = switch (k) {
+        LogicalKeyboardKey.keyT => TriageTarget.new,
+        LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
+        LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
+        LogicalKeyboardKey.keyR => TeamResourcesTarget.new,
+        _ => null,
+      };
+      if (go != null) {
+        final team = currentTeam;
+        if (team != null) openEntry(entries.indexWhere((x) => x.target == go(team)));
+        return KeyEventResult.handled;
+      }
+    }
+    if (k == LogicalKeyboardKey.keyO && !meta) {
+      final i = _target;
+      if (i != null && repository.root != null) {
+        unawaited(openInObsidian(p.join(repository.root!, i.path)));
+        repository.notice.value = Notice('Opened ${i.id} in Obsidian');
+        return KeyEventResult.handled;
+      }
+    }
+    if (k == LogicalKeyboardKey.keyC && !meta && repository.workspace != null) {
+      newIssue();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.keyE && !meta) {
+      final issue = targetIssue;
+      if (issue != null && repository.workspace?.issue(issue) != null) {
+        if (nav.current != IssueTarget(issue)) nav.go(IssueTarget(issue));
+        nav.selection.editingTitle.value = issue;
+        return KeyEventResult.handled;
+      }
+    }
+    final property = meta ? null : pickerKeys[k == LogicalKeyboardKey.keyP && shift ? 'Shift+P' : k.keyLabel];
+    if (property != null && targets.isNotEmpty) {
+      pickFor(targets, property);
+      return KeyEventResult.handled;
+    }
+    switch (k) {
+      case LogicalKeyboardKey.keyJ || LogicalKeyboardKey.arrowDown:
+        moveHighlight(1);
+      case LogicalKeyboardKey.keyK || LogicalKeyboardKey.arrowUp:
+        moveHighlight(-1);
+      case LogicalKeyboardKey.enter:
+        openEntry(highlight);
+      case LogicalKeyboardKey.escape:
+        nav.back();
+      case LogicalKeyboardKey.keyG:
+        _chord = Timer(const Duration(seconds: 1), () => _chord = null);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// The ⌘ shortcuts that are the shell's; false for any other combination.
+  bool _onMetaKey(LogicalKeyboardKey k, {required bool shift, required bool typing}) {
+    switch (k) {
+      case LogicalKeyboardKey.keyN:
+        openPalette(PaletteMode.commands, query: 'New ');
+      case LogicalKeyboardKey.comma:
+        nav.go(const SettingsTarget());
+      case LogicalKeyboardKey.bracketLeft:
+        nav.back();
+      case LogicalKeyboardKey.bracketRight:
+        nav.forward();
+      case LogicalKeyboardKey.keyK:
+        openPalette(overlay is PaletteOverlay ? null : PaletteMode.commands);
+      case LogicalKeyboardKey.keyF:
+        openPalette(PaletteMode.search);
+      case LogicalKeyboardKey.keyZ when !typing:
+        unawaited(shift ? repository.redo() : repository.undo());
+      case LogicalKeyboardKey.keyC when shift && !typing:
+        _copyTargetId();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  Issue? get _target {
+    final id = targetIssue;
+    return id == null ? null : repository.workspace?.issue(id);
+  }
+
+  void _copyTargetId() {
+    final i = _target;
+    if (i == null) return;
+    unawaited(copyText(i.id));
+    repository.notice.value = Notice('Copied ${i.id}');
+  }
+
+  /// An issue that is gone (deleted, moved out by an external change) leaves the selection.
+  void _pruneSelection() {
+    final ws = repository.workspace;
+    if (ws != null) nav.selection.keepOnly(ws);
+  }
+
+  @override
+  void dispose() {
+    repository.removeListener(_pruneSelection);
+    _chord?.cancel();
+    mainKeys.dispose();
+    super.dispose();
+  }
+}

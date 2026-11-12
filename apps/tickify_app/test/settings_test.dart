@@ -6,16 +6,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/application/settings.dart';
-import 'package:tickify_app/application/ui/theme.dart';
 import 'package:tickify_app/application/version.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// Settings (appearance, workflow, about) and making a plain folder a workspace; against real files.
 void main() {
@@ -28,7 +28,7 @@ void main() {
   });
   String temp([String prefix = 'tks_']) => Directory.systemTemp.createTempSync(prefix).path..let(temps.add);
 
-  Future<({WorkspaceController c, Nav nav, String ws, AppSettings settings})> boot(
+  Future<({WorkspaceRepository c, Nav nav, String ws, AppSettings settings})> boot(
     WidgetTester tester, {
     String? workspace,
     AppSettings? settings,
@@ -38,7 +38,7 @@ void main() {
     addTearDown(tester.view.reset);
     final ws = workspace ?? copyFixture()
       ..let(temps.add);
-    final c = WorkspaceController(supportDir: temp('tks_support_'))..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: temp('tks_support_'))..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
       // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
@@ -50,9 +50,9 @@ void main() {
       TickifyApp(
         settings: s,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -69,8 +69,7 @@ void main() {
     expect(done(), isTrue, reason: 'it happened');
   }
 
-  TickityThemeTokens tokens(WidgetTester tester) =>
-      TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
+  ThemeTokens tokens(WidgetTester tester) => TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
 
   Finder pickerInput() =>
       find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText));
@@ -365,7 +364,11 @@ void main() {
   });
 
   testWidgets('golden: Settings', (tester) async {
-    await boot(tester, settings: AppSettings()..mode = AppearanceMode.dark);
+    await boot(
+      tester,
+      workspace: copyFixture(fixedName: 'tks_golden_settings'),
+      settings: AppSettings()..mode = AppearanceMode.dark,
+    );
     await openSettings(tester);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/settings_dark.png'));
   });

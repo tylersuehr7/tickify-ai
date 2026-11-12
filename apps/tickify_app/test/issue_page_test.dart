@@ -5,23 +5,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/markdown_view.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/markdown/note_body.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 void main() {
   late String ws;
   late Directory support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   setUp(() {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_');
-    c = WorkspaceController(supportDir: support.path)..pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
+    c = WorkspaceRepository(supportDir: support.path);
   });
   tearDown(() {
     Directory(ws).deleteSync(recursive: true);
@@ -44,10 +44,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(at);
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -135,7 +136,7 @@ void main() {
   testWidgets('typing in a field on a list (Triage\'s quick add) is not taken as shortcuts; Esc leaves it', (
     tester,
   ) async {
-    await pumpShell(tester, const TriageTarget('ORB'));
+    final nav = await pumpShell(tester, const TriageTarget('ORB'));
     final field = find.descendant(
       of: find.byKey(const ValueKey('triage-quick-add')),
       matching: find.byType(EditableText),
@@ -145,9 +146,9 @@ void main() {
     for (final k in [LogicalKeyboardKey.keyJ, LogicalKeyboardKey.space, LogicalKeyboardKey.keyK]) {
       expect(await tester.sendKeyEvent(k), isFalse, reason: '$k');
     }
-    expect(c.selectedIssue, isNull);
+    expect(nav.selection.current, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
-    expect(c.workspace!.issue(c.selectedIssue ?? '')?.inTriage, isTrue);
+    expect(c.workspace!.issue(nav.selection.current ?? '')?.inTriage, isTrue);
   });
 }

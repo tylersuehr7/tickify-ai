@@ -4,14 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/state/watcher.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/data/workspace_watcher.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 const lintId = 'ORB-007';
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
@@ -19,11 +19,11 @@ final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: c
 void main() {
   late String ws;
   late Directory support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   setUp(() {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_');
-    c = WorkspaceController(supportDir: support.path)
+    c = WorkspaceRepository(supportDir: support.path)
       ..clock = fixed
       ..lintDelay = const Duration(hours: 1); // keep background lint out of the way
   });
@@ -141,7 +141,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -166,7 +166,7 @@ void main() {
   });
 }
 
-class _Recording extends WorkspaceController {
+class _Recording extends WorkspaceRepository {
   _Recording(String support) : super(supportDir: support);
   final calls = <String>[];
 

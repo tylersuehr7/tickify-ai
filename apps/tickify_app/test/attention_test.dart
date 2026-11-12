@@ -5,15 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/application/ui/widgets.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/widgets.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// Needs attention, AI prompts, the path bar, Triage's status filter, Settings' tables (issue and project statuses
 /// and labels, the issue template), alignment, and the app icon.
@@ -26,19 +26,20 @@ void main() {
     temps.clear();
   });
 
-  Future<({WorkspaceController c, Nav nav, String ws})> boot(
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(
     WidgetTester tester, {
     Size size = const Size(1600, 1100),
+    String? fixedName,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final ws = copyFixture();
+    final ws = copyFixture(fixedName: fixedName); // goldens draw the path: a fixed one for them
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -48,9 +49,9 @@ void main() {
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -367,7 +368,7 @@ void main() {
   });
 
   testWidgets('goldens: needs attention, the prompt, settings tables, the project labels', (tester) async {
-    final (:c, :nav, :ws) = await boot(tester);
+    final (:c, :nav, :ws) = await boot(tester, fixedName: 'tks_golden_attention');
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
     nav.go(const NeedsAttentionTarget());
     await tester.pumpAndSettle();

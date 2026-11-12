@@ -3,20 +3,22 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/shell.dart';
-import 'package:tickify_app/views/sidebar.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
+import 'package:tickify_app/shell/shell.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
+
+import 'support/placeholder_main.dart';
 
 void main() {
   late String ws, support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   setUp(() {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_').path;
-    c = WorkspaceController(supportDir: support);
+    c = WorkspaceRepository(supportDir: support);
   });
   tearDown(() {
     Directory(ws).deleteSync(recursive: true);
@@ -54,7 +56,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: c, nav: nav, main: placeholderMain),
+        home: Shell(repository: c, nav: nav, main: placeholderMain),
       ),
     );
     await tester.pump();

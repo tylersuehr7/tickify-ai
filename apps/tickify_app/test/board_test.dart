@@ -4,14 +4,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/issue_query.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/issues/issue_query.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 void main() {
   late String ws;
@@ -39,17 +39,17 @@ void main() {
     addTearDown(tester.view.reset);
     final support = Directory.systemTemp.createTempSync('tks_app_support_');
     addTearDown(() => support.deleteSync(recursive: true));
-    final c = WorkspaceController(supportDir: support.path);
+    final c = WorkspaceRepository(supportDir: support.path);
     // ORB-008 gets a status outside Orbit's list, so the board shows an extra column.
     final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('ORB-008 '));
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
     await tester.runAsync(() => c.open(ws));
-    c.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -69,7 +69,7 @@ void main() {
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('card-ORB-007')));
-    expect(c.selectedIssue, 'ORB-007');
+    expect(nav.selection.current, 'ORB-007');
     await tester.pump(kDoubleTapTimeout);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/board_dark.png'));
   });

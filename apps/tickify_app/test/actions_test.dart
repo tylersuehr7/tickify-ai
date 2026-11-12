@@ -4,16 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/application/ui/widgets.dart';
-import 'package:tickify_app/state/actions.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/widgets.dart';
+import 'package:tickify_app/data/cli_install.dart';
+import 'package:tickify_app/data/platform.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
 import 'picker_test.dart' show Recorder, filesOf;
+import 'support/fixture.dart';
 
 final repo = '${Directory.current.path}/../..';
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
@@ -85,7 +86,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -111,7 +112,7 @@ void main() {
       await tester.runAsync(() async {
         await rec.search?.close();
         final dir = temp(() => lintCase(source));
-        final c = WorkspaceController(supportDir: support())
+        final c = WorkspaceRepository(supportDir: support())
           ..clock = fixed
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);

@@ -5,18 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/edit_results.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 final goldens = '${Directory.current.path}/../../packages/tickify_core/test/goldens/edits';
 
 /// Records edits instead of writing them, so widget tests stay free of file IO in the fake-time zone.
-class Recorder extends WorkspaceController {
+class Recorder extends WorkspaceRepository {
   Recorder(String support) : super(supportDir: support);
   final edits = <Edit>[];
 
@@ -48,13 +49,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final rec = Recorder(temp(() => Directory.systemTemp.createTempSync('tks_support_').path));
-    rec.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.runAsync(() => rec.open(ws));
     final nav = Nav()..go(at);
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
@@ -127,7 +128,7 @@ void main() {
         final dir = temp(copyFixture);
         final support = temp(() => Directory.systemTemp.createTempSync('tks_support_').path);
         final j = jsonDecode(File('$goldens/$name/edit.json').readAsStringSync()) as Map<String, Object?>;
-        final c = WorkspaceController(supportDir: support)
+        final c = WorkspaceRepository(supportDir: support)
           ..clock = Clock.fixed(DateTime.parse(j['now']! as String), offset: const Duration(hours: -5))
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);
@@ -218,7 +219,7 @@ void main() {
     ]);
     await tester.runAsync(() async {
       final dir = temp(withSchema);
-      final c = WorkspaceController(supportDir: temp(() => Directory.systemTemp.createTempSync('tks_support_').path))
+      final c = WorkspaceRepository(supportDir: temp(() => Directory.systemTemp.createTempSync('tks_support_').path))
         ..lintDelay = const Duration(hours: 1);
       await c.open(dir);
       for (final e in edits) {

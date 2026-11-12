@@ -4,22 +4,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/fuzzy.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/fuzzy.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 void main() {
   late String ws;
   late Directory support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   setUp(() {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_');
-    c = WorkspaceController(supportDir: support.path);
+    c = WorkspaceRepository(supportDir: support.path);
   });
   tearDown(() async {
     await c.search?.close();
@@ -56,7 +56,7 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();

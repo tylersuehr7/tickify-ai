@@ -5,14 +5,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/actions.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/platform.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// The Start view: what the app shows until a workspace is open.
 void main() {
@@ -33,20 +33,20 @@ void main() {
     return d;
   }
 
-  Future<({WorkspaceController c, Nav nav})> boot(WidgetTester tester, {String? open, String? support}) async {
+  Future<({WorkspaceRepository c, Nav nav})> boot(WidgetTester tester, {String? open, String? support}) async {
     tester.view.physicalSize = const Size(1440, 920);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final c = WorkspaceController(supportDir: support ?? temp('tks_support_'))..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support ?? temp('tks_support_'))..userName = 'Tyler';
     if (open != null) await tester.runAsync(() => c.open(open));
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );
@@ -90,7 +90,7 @@ void main() {
     expect(key('start'), findsNothing);
     expect(key('sidebar-list'), findsOneWidget);
     expect(key('search-bar'), findsOneWidget);
-    expect(c.recentRoots(), [c.root]);
+    expect(c.recents.roots(), [c.root]);
   });
 
   testWidgets('Create a workspace makes the folder a workspace named after it, then asks for its first team', (
@@ -155,7 +155,7 @@ void main() {
     final ws = copyFixture();
     temps.add(ws);
     final support = temp('tks_support_');
-    final seed = WorkspaceController(supportDir: support);
+    final seed = WorkspaceRepository(supportDir: support);
     await tester.runAsync(() => seed.open(ws));
     final root = seed.root!;
     final (:c, :nav) = await boot(tester, support: support);
@@ -163,22 +163,22 @@ void main() {
     await tester.tap(key('recent-$root'));
     await until(tester, () => c.workspace != null && !c.loading);
     expect(key('sidebar-list'), findsOneWidget);
-    c.forgetRecent(root);
-    expect(c.recentRoots(), isEmpty);
+    c.recents.forget(root);
+    expect(c.recents.roots(), isEmpty);
   });
 
   test('only workspaces become recent; a plain folder does not', () async {
     final support = temp('tks_support_');
     final plain = temp();
-    final c = WorkspaceController(supportDir: support);
+    final c = WorkspaceRepository(supportDir: support);
     await c.open(plain);
     await c.searchSynced; // the search index writes in the background: done before the folder is cleaned up
-    expect(c.recentRoots(), isEmpty);
-    expect(c.lastRoot(), plain, reason: 'it still reopens next time');
+    expect(c.recents.roots(), isEmpty);
+    expect(c.recents.last(), plain, reason: 'it still reopens next time');
     final made = p.join(temp(), 'Fresh');
     expect(await c.createWorkspace(made), isNull);
     await c.searchSynced;
-    expect(c.recentRoots(), [made]);
+    expect(c.recents.roots(), [made]);
     // A workspace already: just opened.
     expect(await c.createWorkspace(made), isNull);
     await c.searchSynced;
@@ -193,7 +193,7 @@ void main() {
     final ws = Directory(copyFixture()).renameSync(fixed.path).path;
     temps.add(ws);
     final support = temp('tks_support_');
-    await tester.runAsync(() => WorkspaceController(supportDir: support).open(ws));
+    await tester.runAsync(() => WorkspaceRepository(supportDir: support).open(ws));
     await boot(tester, support: support);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/start_dark.png'));
     final plain = Directory('${Directory.systemTemp.path}/Ideas');

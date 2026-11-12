@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/views/md_blocks.dart';
+import 'package:tickify_app/common/markdown/markdown_blocks.dart';
 
 void main() {
   const samples = [

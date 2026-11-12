@@ -4,15 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/issue_query.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/data/edit_results.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/issues/issue_query.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
 import 'picker_test.dart' show Recorder, filesOf;
+import 'support/fixture.dart';
 
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
 
@@ -32,22 +33,23 @@ void main() {
 
   String support() => temp(() => Directory.systemTemp.createTempSync('tks_support_').path);
 
-  Future<Recorder> pumpList(WidgetTester tester, {Size size = const Size(1600, 1000)}) async {
+  Future<(Recorder, Nav)> pumpList(WidgetTester tester, {Size size = const Size(1600, 1000)}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final rec = Recorder(support())..pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
+    final rec = Recorder(support());
     await tester.runAsync(() => rec.open(temp(copyFixture)));
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
-        home: Shell(controller: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
       ),
     );
     await tester.pumpAndSettle();
     addTearDown(() => tester.runAsync(() async => rec.search?.close()));
-    return rec;
+    return (rec, nav);
   }
 
   Future<void> keys(WidgetTester tester, List<LogicalKeyboardKey> ks, {LogicalKeyboardKey? hold}) async {
@@ -69,25 +71,25 @@ void main() {
   const j = LogicalKeyboardKey.keyJ, x = LogicalKeyboardKey.keyX;
 
   testWidgets('X, Shift+X, Shift+click and Cmd+A select in the list and the board; Esc clears', (tester) async {
-    final rec = await pumpList(tester, size: const Size(2600, 1000));
+    final (rec, nav) = await pumpList(tester, size: const Size(2600, 1000));
     // M0 in work order: ORB-008 (Backlog), ORB-004…007 (Todo), ORB-001, ORB-003, ORB-002, ORB-009.
     await keys(tester, [j, x]);
-    expect(rec.selection, {'ORB-008'});
+    expect(nav.selection.marked, {'ORB-008'});
     await keys(tester, [j, j]);
     await keys(tester, [x], hold: LogicalKeyboardKey.shiftLeft);
-    expect(rec.selection, {'ORB-008', 'ORB-004', 'ORB-005'});
+    expect(nav.selection.marked, {'ORB-008', 'ORB-004', 'ORB-005'});
     expect(find.text('3 selected'), findsOneWidget);
     await keys(tester, [LogicalKeyboardKey.escape]);
-    expect(rec.selection, isEmpty);
+    expect(nav.selection.marked, isEmpty);
     await keys(tester, [x]); // toggles ORB-005 (the cursor) and anchors there
     await shiftTap(tester, find.byKey(const ValueKey('row-ORB-001')));
-    expect(rec.selection, {'ORB-005', 'ORB-006', 'ORB-007', 'ORB-001'});
+    expect(nav.selection.marked, {'ORB-005', 'ORB-006', 'ORB-007', 'ORB-001'});
     await keys(tester, [LogicalKeyboardKey.keyA], hold: LogicalKeyboardKey.metaLeft);
     // Every issue the list shows (it leaves out Done and Canceled until asked).
     final shown = rec.workspace!.issues.values.where(
       (i) => i.projectId == 'P-ORB-001' && i.milestone == 'M0' && !closedStatuses.contains(i.status),
     );
-    expect(rec.selection, hasLength(shown.length));
+    expect(nav.selection.marked, hasLength(shown.length));
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/bulk_dark.png'));
     await keys(tester, [LogicalKeyboardKey.escape]);
     // The board: X on the cursor, Shift+click on a card.
@@ -95,15 +97,15 @@ void main() {
     await tester.pumpAndSettle();
     await keys(tester, [x]);
     await shiftTap(tester, find.byKey(const ValueKey('card-ORB-007')));
-    expect(rec.selection, {'ORB-001', 'ORB-007'}); // the Shift+click above left the cursor on ORB-001
+    expect(nav.selection.marked, {'ORB-001', 'ORB-007'}); // the Shift+click above left the cursor on ORB-001
   });
 
   testWidgets('a picker edits every selected issue as one Batch: each file as if edited alone; one undo', (
     tester,
   ) async {
-    final rec = await pumpList(tester);
+    final (rec, nav) = await pumpList(tester);
     await keys(tester, [j, x, j, j, j, j, x]); // ORB-008 and ORB-007
-    expect(rec.selection, {'ORB-008', 'ORB-007'});
+    expect(nav.selection.marked, {'ORB-008', 'ORB-007'});
     Future<void> pick(LogicalKeyboardKey key, String text, {bool multi = false}) async {
       await keys(tester, [key]);
       expect(find.textContaining('2 issues'), findsOneWidget);
@@ -128,10 +130,10 @@ void main() {
     await tester.runAsync(() async {
       for (final bulk in rec.edits.cast<Batch>()) {
         final dir = temp(copyFixture), alone = temp(copyFixture);
-        final c = WorkspaceController(supportDir: support())
+        final c = WorkspaceRepository(supportDir: support())
           ..clock = fixed
           ..lintDelay = const Duration(hours: 1);
-        final one = WorkspaceController(supportDir: support())
+        final one = WorkspaceRepository(supportDir: support())
           ..clock = fixed
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);

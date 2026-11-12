@@ -2,19 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/watcher.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/data/workspace_watcher.dart';
+import 'package:tickify_app/shell/nav.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 void main() {
   late String ws, support;
-  late WorkspaceController c;
+  late WorkspaceRepository c;
   late WorkspaceWatcher w;
   setUp(() async {
     ws = copyFixture();
     support = Directory.systemTemp.createTempSync('tks_app_support_').path;
-    c = WorkspaceController(supportDir: support);
+    c = WorkspaceRepository(supportDir: support);
     await c.open(ws);
     w = WorkspaceWatcher(c)..start(reconcileEvery: null);
     await Future<void>.delayed(const Duration(milliseconds: 300)); // let FSEvents settle
@@ -41,13 +42,13 @@ void main() {
   }
 
   test('an external edit, a new file and a deletion show up; the selection is kept', () async {
-    c.select('ORB-007');
+    final nav = Nav()..selection.select('ORB-007');
     final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
     final ms = await change(
       () => lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Progress')),
       () => c.workspace!.issue('ORB-007')!.status == 'In Progress',
     );
-    expect(c.selectedIssue, 'ORB-007');
+    expect(nav.selection.current, 'ORB-007');
     final newIssue = File('$ws/Orbit/Triage/ORB-099 Watched.md');
     final ms2 = await change(
       () => newIssue.writeAsStringSync(

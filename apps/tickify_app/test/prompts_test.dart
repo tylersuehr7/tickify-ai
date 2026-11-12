@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tickify_app/state/prompts.dart';
+import 'package:tickify_app/ai/prompts.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 /// The AI prompts: everything an agent needs to work an issue or a milestone, from the workspace itself.

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../application/ui/theme.dart';
+import '../common/theme.dart';
 import 'settings.dart';
 
 /// The app root: a `WidgetsApp` (no Material) themed from [settings] (appearance, accent), unless [brightness] is
@@ -44,7 +44,7 @@ class _RootState extends State<_Root> {
   @override
   Widget build(BuildContext context) {
     return WidgetsApp(
-      color: TickityThemeTokens.dark.accent,
+      color: ThemeTokens.dark.accent,
       debugShowCheckedModeBanner: false,
       builder: (context, _) => ListenableBuilder(
         listenable: _settings,
@@ -56,7 +56,7 @@ class _RootState extends State<_Root> {
                 AppearanceMode.dark => Brightness.dark,
                 AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
               };
-          final base = brightness == Brightness.dark ? TickityThemeTokens.dark : TickityThemeTokens.light;
+          final base = brightness == Brightness.dark ? ThemeTokens.dark : ThemeTokens.light;
           final theme = base.withBackground(_settings.background.tint).withAccent(_settings.accent.on(brightness));
           return AppSettingsScope(
             settings: _settings,

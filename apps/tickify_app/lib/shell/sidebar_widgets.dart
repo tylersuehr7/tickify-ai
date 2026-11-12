@@ -1,0 +1,382 @@
+// The sidebar's pieces: rows, buttons, and the glyph for each target.
+part of 'sidebar.dart';
+
+class _GearPainter extends CustomPainter {
+  _GearPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero), r = size.width / 2;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      canvas.drawLine(
+        c + Offset(math.cos(a), math.sin(a)) * (r * .62),
+        c + Offset(math.cos(a), math.sin(a)) * (r - .8),
+        stroke,
+      );
+    }
+    canvas.drawCircle(c, r * .58, stroke);
+    canvas.drawCircle(c, r * .22, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_GearPainter old) => old.color != color;
+}
+
+enum _Glyph { plus }
+
+/// A rounded button-row: a glyph, a label, an optional shortcut hint. [quiet] drops the fill until hovered.
+class _Pill extends StatefulWidget {
+  const _Pill({super.key, required this.glyph, required this.label, this.onTap, this.quiet = false});
+  final _Glyph glyph;
+  final String label;
+  final VoidCallback? onTap;
+  final bool quiet;
+
+  @override
+  State<_Pill> createState() => _PillState();
+}
+
+class _PillState extends State<_Pill> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: widget.onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ThemeTokens.quick,
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: widget.quiet && !_hover
+                ? const Color(0x00000000)
+                : (_hover ? t.selected.withValues(alpha: .6) : t.hover),
+            borderRadius: BorderRadius.circular(ThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 14, child: CustomPaint(painter: _ActionGlyph(widget.glyph, t.textDim))),
+              const SizedBox(width: ThemeTokens.s3),
+              Expanded(
+                child: Text(widget.label, maxLines: 1, style: t.body.copyWith(color: t.textDim)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A back or forward arrow in the strip beside the window buttons; dimmed when there is nowhere to go.
+class _ArrowButton extends StatefulWidget {
+  const _ArrowButton({super.key, required this.left, required this.onTap});
+  final bool left;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ArrowButton> createState() => _ArrowButtonState();
+}
+
+class _ArrowButtonState extends State<_ArrowButton> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final enabled = widget.onTap != null;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ThemeTokens.quick,
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: enabled && _hover ? t.hover : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(ThemeTokens.radius),
+          ),
+          child: Center(
+            child: SizedBox.square(
+              dimension: 16,
+              child: CustomPaint(
+                painter: ChevronPainter(enabled ? t.textDim : t.textFaint.withValues(alpha: .45), left: widget.left),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [context]'s box in window coordinates.
+Rect _rectOf(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+class _ActionGlyph extends CustomPainter {
+  _ActionGlyph(this.glyph, this.color);
+  final _Glyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final w = size.width, c = size.center(Offset.zero);
+    switch (glyph) {
+      case _Glyph.plus:
+        canvas.drawLine(Offset(c.dx, 2), Offset(c.dx, w - 2), paint);
+        canvas.drawLine(Offset(2, c.dy), Offset(w - 2, c.dy), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ActionGlyph old) => old.glyph != glyph || old.color != color;
+}
+
+class _SidebarRow extends StatefulWidget {
+  const _SidebarRow({
+    super.key,
+    required this.entry,
+    required this.selected,
+    required this.highlighted,
+    required this.first,
+    required this.onTap,
+    this.onNew,
+  });
+
+  final SidebarEntry entry;
+  final bool selected, highlighted, first;
+  final VoidCallback? onTap;
+  final void Function(Rect anchor)? onNew;
+
+  @override
+  State<_SidebarRow> createState() => _SidebarRowState();
+}
+
+class _SidebarRowState extends State<_SidebarRow> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final e = widget.entry;
+    final tappable = widget.onTap != null;
+    final bg = widget.selected
+        ? t.selected
+        : (_hover && tappable || widget.highlighted ? t.hover : const Color(0x00000000));
+    final label = e.header
+        ? t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: widget.first ? t.text : t.textFaint)
+        : t.body.copyWith(
+            color: widget.selected ? t.text : t.textDim,
+            fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+          );
+    final row = MouseRegion(
+      cursor: tappable ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: ThemeTokens.quick,
+          height: e.header ? 28 : 30,
+          padding: EdgeInsets.only(left: ThemeTokens.s3 + e.depth * 14, right: ThemeTokens.s3),
+          decoration: BoxDecoration(
+            color: bg,
+            border: widget.highlighted ? Border.all(color: t.accent.withValues(alpha: 0.55), width: 1.5) : null,
+            borderRadius: BorderRadius.circular(ThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              if (!e.header && e.target != null) ...[
+                SizedBox.square(
+                  dimension: 14,
+                  child: CustomPaint(
+                    painter: _GlyphPainter(
+                      e.target!,
+                      widget.selected ? t.accent : t.textFaint,
+                      alert: e.target is ProblemsTarget && (e.count ?? 0) > 0 ? t.danger : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: ThemeTokens.s3),
+              ],
+              Expanded(
+                child: Text(e.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: label),
+              ),
+              if (widget.onNew != null && _hover)
+                Builder(
+                  builder: (context) => MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: ValueKey('team-new-${e.team}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => widget.onNew!(_rectOf(context)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: SizedBox.square(
+                          dimension: 14,
+                          child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, t.textDim)),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else if (e.count != null && e.count! > 0)
+                Text(
+                  '${e.count}',
+                  style: t.small.copyWith(
+                    color: widget.selected ? t.textDim : t.textFaint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // Team headers get air above them; the workspace title (the first row) does not.
+    return e.header && !widget.first
+        ? Padding(
+            padding: const EdgeInsets.only(top: ThemeTokens.s5),
+            child: row,
+          )
+        : row;
+  }
+}
+
+/// A 14px glyph for a sidebar target: Triage's mark, projects, resources, problems, settings.
+class _GlyphPainter extends CustomPainter {
+  _GlyphPainter(this.target, this.color, {this.alert});
+  final NavTarget target;
+  final Color color;
+  final Color? alert;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = alert ?? color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    final w = size.width, c = size.center(Offset.zero);
+    switch (target) {
+      case TriageTarget():
+        // The Triage status's mark (a circle with opposing arrows), in the sidebar's colour.
+        canvas.drawCircle(c, w / 2 - 1, stroke);
+        final arrow = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final head = w * .12, top = w * .4, bottom = w * .6, left = w * .3, right = w * .7;
+        canvas.drawLine(Offset(left, top), Offset(right, top), arrow);
+        canvas.drawPath(
+          Path()
+            ..moveTo(right - head, top - head)
+            ..lineTo(right, top)
+            ..lineTo(right - head, top + head),
+          arrow,
+        );
+        canvas.drawLine(Offset(right, bottom), Offset(left, bottom), arrow);
+        canvas.drawPath(
+          Path()
+            ..moveTo(left + head, bottom - head)
+            ..lineTo(left, bottom)
+            ..lineTo(left + head, bottom + head),
+          arrow,
+        );
+      case TeamIssuesTarget():
+        // An issue: a ring with a filled half, like a status in progress.
+        canvas.drawCircle(c, w / 2 - 1.2, stroke);
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy - w * .24)
+            ..arcTo(Rect.fromCircle(center: c, radius: w * .24), -1.5708, 3.1416, false)
+            ..close(),
+          Paint()..color = alert ?? color,
+        );
+      case TeamProjectsTarget():
+        // Two stacked layers.
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w * .66, w * .66), const Radius.circular(3)),
+          stroke,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * .3, w * .3, w * .66 - 1.5, w * .66 - 1.5),
+            const Radius.circular(3),
+          ),
+          stroke,
+        );
+      case TeamResourcesTarget():
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * .2, 1.5)
+            ..lineTo(w * .62, 1.5)
+            ..lineTo(w * .84, w * .3)
+            ..lineTo(w * .84, w - 1.5)
+            ..lineTo(w * .2, w - 1.5)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
+      case NeedsAttentionTarget():
+        // A bell.
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * .22, w * .7)
+            ..lineTo(w * .78, w * .7)
+            ..quadraticBezierTo(w * .7, w * .6, w * .7, w * .45)
+            ..cubicTo(w * .7, w * .22, w * .3, w * .22, w * .3, w * .45)
+            ..quadraticBezierTo(w * .3, w * .6, w * .22, w * .7)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(w * .44, w * .84), Offset(w * .56, w * .84), stroke);
+      case SettingsTarget():
+        _GearPainter(color).paint(canvas, size);
+      case ProblemsTarget():
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, 1.5)
+            ..lineTo(w - 1.5, w - 2)
+            ..lineTo(1.5, w - 2)
+            ..close(),
+          stroke,
+        );
+        canvas.drawLine(Offset(c.dx, w * .42), Offset(c.dx, w * .64), stroke);
+      default:
+        canvas.drawCircle(c, w / 2 - 1.5, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) => old.target != target || old.color != color || old.alert != alert;
+}

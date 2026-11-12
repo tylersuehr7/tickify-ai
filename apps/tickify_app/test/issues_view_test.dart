@@ -5,15 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
-import 'package:tickify_app/application/ui/flat_svg.dart';
-import 'package:tickify_app/state/controller.dart';
-import 'package:tickify_app/state/nav.dart';
-import 'package:tickify_app/views/home.dart';
-import 'package:tickify_app/views/main_views.dart';
-import 'package:tickify_app/views/shell.dart';
+import 'package:tickify_app/common/flat_svg.dart';
+import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
+import 'package:tickify_app/shell/main_views.dart';
+import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import 'controller_test.dart' show copyFixture;
+import 'support/fixture.dart';
 
 /// A team's Issues view, filters only where they mean something, editable issue sections, milestone statuses,
 /// Settings' layout and footer, Write with AI, and no platform-specific words.
@@ -26,7 +26,7 @@ void main() {
     temps.clear();
   });
 
-  Future<({WorkspaceController c, Nav nav, String ws})> boot(
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(
     WidgetTester tester, {
     Size size = const Size(1600, 1100),
     String? fixedName,
@@ -45,7 +45,7 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceController(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -55,9 +55,9 @@ void main() {
       TickifyApp(
         brightness: Brightness.dark,
         home: Shell(
-          controller: c,
+          repository: c,
           nav: nav,
-          main: mainViews(c, nav, () => Home(controller: c, nav: nav)),
+          main: mainViews(c, nav, () => Home(repository: c, nav: nav)),
         ),
       ),
     );

@@ -1,0 +1,70 @@
+import 'package:flutter/foundation.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+/// Which issues the user has picked: the one under the cursor ([current]), the set marked with X, Shift+X,
+/// Shift+click or Cmd+A ([marked], which pickers then edit as one step, PRD UX-9), and the one whose title is being
+/// edited inline. Rows are keyed by ID, so a selection survives reloads (PRD OB-4).
+class IssueSelection extends ChangeNotifier {
+  /// The issue under the cursor, if any.
+  String? current;
+
+  /// The issues marked for a bulk edit.
+  final marked = <String>{};
+
+  /// Where a Shift range starts.
+  String? _anchor;
+
+  /// The issue whose title is being edited inline (E), if any.
+  final editingTitle = ValueNotifier<String?>(null);
+
+  /// Puts the cursor on [id] (null clears it).
+  void select(String? id) {
+    current = id;
+    notifyListeners();
+  }
+
+  /// Marks or unmarks [id], and makes it the anchor for ranges.
+  void toggleMark(String id) {
+    if (!marked.remove(id)) marked.add(id);
+    _anchor = id;
+    notifyListeners();
+  }
+
+  /// Marks from the anchor (or the cursor) to [to] in [ids], the view's order.
+  void markRange(List<String> ids, String to) {
+    final from = ids.indexOf(_anchor ?? current ?? to), end = ids.indexOf(to);
+    if (end < 0) return;
+    final a = from < 0 ? end : from;
+    marked.addAll(ids.sublist(a < end ? a : end, (a < end ? end : a) + 1));
+    _anchor ??= to;
+    notifyListeners();
+  }
+
+  /// Marks every issue in [ids].
+  void markAll(List<String> ids) {
+    marked.addAll(ids);
+    notifyListeners();
+  }
+
+  /// Unmarks everything.
+  void clearMarks() {
+    if (marked.isEmpty) return;
+    marked.clear();
+    _anchor = null;
+    notifyListeners();
+  }
+
+  /// Drops what [ws] no longer has (after a reload or an external change).
+  void keepOnly(Workspace ws) {
+    final before = marked.length, cursor = current;
+    marked.removeWhere((id) => ws.issue(id) == null);
+    if (current != null && ws.issue(current!) == null) current = null;
+    if (marked.length != before || cursor != current) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    editingTitle.dispose();
+    super.dispose();
+  }
+}
