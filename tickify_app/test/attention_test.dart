@@ -177,7 +177,7 @@ void main() {
       final bar = tester.getRect(find.byKey(const ValueKey('path-bar')));
       expect(canvas.bottom - bar.bottom, lessThan(4)); // at the bottom
       expect(find.byKey(const ValueKey('save-status')), findsNothing); // an issue's edits are written at once
-      expect(find.byKey(const ValueKey('open-obsidian')), findsOneWidget);
+      expect(find.text('Open in Obsidian'), findsNothing); // the app is where you work on it
 
       await at(const DocTarget('Orbit/Resources/Vision.md'));
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);

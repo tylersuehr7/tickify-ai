@@ -202,7 +202,7 @@ class IssuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _columns(context, t, ws, i)),
-        PathBar(root: repository.root, path: i.path, crumbs: _crumbs(ws, i)),
+        PathBar(path: i.path, crumbs: _crumbs(ws, i)),
       ],
     );
   }

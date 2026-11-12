@@ -175,9 +175,16 @@ class _MilestonePageState extends State<MilestonePage> {
     key: const ValueKey('milestone-overview'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      // In the document's centred column, so it lines up with the text below.
       Padding(
         padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s4, ThemeTokens.s6, 0),
-        child: _Progress(milestoneProgress(ws, p, m.id)),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: documentWidth),
+            child: _Progress(milestoneProgress(ws, p, m.id)),
+          ),
+        ),
       ),
       Expanded(
         child: DocEditor(

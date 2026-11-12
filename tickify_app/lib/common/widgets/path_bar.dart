@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
-import '../../data/platform.dart';
 import '../theme.dart';
 
 /// Whether a page's edits are on disk, for the [PathBar].
@@ -30,17 +27,13 @@ enum SaveState {
 typedef Crumb = ({String label, VoidCallback? onTap});
 
 /// The bottom of a page that shows a file (an issue, a project's overview, a milestone, a document): where the file
-/// is, as a breadcrumb, with "Open in Obsidian"; and, where the page edits it, whether it is saved.
+/// is, as a breadcrumb; and, where the page edits it, whether it is saved.
 class PathBar extends StatelessWidget {
   /// Creates the bar for the file at [path] (workspace-relative).
-  const PathBar({super.key, required this.root, required this.path, this.state, this.crumbs});
+  const PathBar({super.key, required this.path, this.state, this.crumbs});
 
-  /// Where the page is in the app, instead of the file's folders (an issue: Team › Issues › ID Title). "Open in
-  /// Obsidian" still opens the file at [path].
+  /// Where the page is in the app, instead of the file's folders (an issue: Team › Issues › ID Title).
   final List<Crumb>? crumbs;
-
-  /// The workspace folder (absolute), for "Open in Obsidian"; without one the link is left out.
-  final String? root;
 
   /// Workspace-relative path.
   final String path;
@@ -108,14 +101,6 @@ class PathBar extends StatelessWidget {
               style: t.small.copyWith(color: state == SaveState.failed ? t.danger : t.textFaint),
             ),
           ],
-          if (root case final root?) ...[
-            const SizedBox(width: ThemeTokens.s5),
-            _Link(
-              key: const ValueKey('open-obsidian'),
-              label: 'Open in Obsidian',
-              onTap: () => unawaited(openInObsidian(p.join(root, path))),
-            ),
-          ],
         ],
       ),
     );
@@ -152,34 +137,6 @@ class _CrumbState extends State<_Crumb> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: text),
-    );
-  }
-}
-
-class _Link extends StatefulWidget {
-  const _Link({super.key, required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  State<_Link> createState() => _LinkState();
-}
-
-class _LinkState extends State<_Link> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Text(widget.label, style: t.small.copyWith(color: _hover ? t.accent : t.textFaint)),
-      ),
     );
   }
 }

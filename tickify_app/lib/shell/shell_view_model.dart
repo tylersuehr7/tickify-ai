@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompts.dart';
@@ -434,14 +433,6 @@ class ShellViewModel extends ChangeNotifier {
       if (go != null) {
         final team = currentTeam;
         if (team != null) openEntry(entries.indexWhere((x) => x.target == go(team)));
-        return KeyEventResult.handled;
-      }
-    }
-    if (k == LogicalKeyboardKey.keyO && !meta) {
-      final i = _target;
-      if (i != null && repository.root != null) {
-        unawaited(openInObsidian(p.join(repository.root!, i.path)));
-        repository.notice.value = Notice('Opened ${i.id} in Obsidian');
         return KeyEventResult.handled;
       }
     }

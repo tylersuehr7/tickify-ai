@@ -20,6 +20,9 @@ part 'editor_blocks.dart';
 part 'editor_menus.dart';
 part 'table_grid.dart';
 
+/// How wide a document's text is at most: a comfortable line to read.
+const documentWidth = 820.0;
+
 /// A Markdown note you read and write in the same place: documents (Resources), project overviews (README),
 /// milestones. It is shown rendered; click a block and just that block turns into its Markdown source, styled as you
 /// type. Lists continue on Enter, Tab nests them, ⌘B/⌘I/⌘E/⌘K format, `/` inserts blocks and `[[` links to pages.
@@ -230,18 +233,18 @@ class _DocEditorState extends State<DocEditor> {
                 child: ListView(
                   key: const ValueKey('doc'),
                   controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(
-                    ThemeTokens.s6 - _gutter,
-                    ThemeTokens.s3,
-                    ThemeTokens.s6,
-                    ThemeTokens.s6 * 2,
-                  ),
+                  padding: const EdgeInsets.only(top: ThemeTokens.s3, bottom: ThemeTokens.s6 * 2),
                   children: [
+                    // A centred reading column: the gutter on the left, as much room on the right, so the text
+                    // itself is centred in the page.
                     Align(
-                      alignment: Alignment.topLeft,
+                      alignment: Alignment.topCenter,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 820 + _gutter),
-                        child: _body(context, t),
+                        constraints: const BoxConstraints(maxWidth: documentWidth + 2 * _gutter),
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: _gutter),
+                          child: _body(context, t),
+                        ),
                       ),
                     ),
                   ],
@@ -249,7 +252,7 @@ class _DocEditorState extends State<DocEditor> {
               ),
             ),
             // Where the file is, and whether it is saved: at the bottom, as on every page that shows a file.
-            PathBar(root: widget.repository.root, path: widget.path, state: _vm.writable ? _vm.status : null),
+            PathBar(path: widget.path, state: _vm.writable ? _vm.status : null),
           ],
         );
       },

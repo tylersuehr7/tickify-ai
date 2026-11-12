@@ -43,7 +43,6 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('Rename', 'E'),
       ('Peek at the selected issue', 'space'),
       ('Select / extend selection', 'X / ⇧X'),
-      ('Open in Obsidian', 'O'),
       ('Copy ID', '⇧⌘C'),
     ],
   ),

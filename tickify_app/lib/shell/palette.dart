@@ -362,7 +362,6 @@ List<PaletteItem> Function(String) paletteCommands(
       if (move != null)
         PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
       PaletteItem('Commands', 'Show ${issue.id} in its folder', () => showInFolder(abs(issue.path)), id: 'reveal'),
-      PaletteItem('Commands', 'Open ${issue.id} in Obsidian', () => openInObsidian(abs(issue.path)), id: 'obsidian'),
     ],
     if (create != null) ...[
       PaletteItem('Create', 'New issue', () => create(NewKind.issue), detail: 'C', id: 'new-issue'),

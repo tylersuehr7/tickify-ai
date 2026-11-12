@@ -134,7 +134,7 @@ void main() {
     }
   });
 
-  testWidgets('O opens the issue in Obsidian; Cmd+Shift+C copies its ID', (tester) async {
+  testWidgets('Cmd+Shift+C copies the issue\'s ID; O opens nothing outside the app', (tester) async {
     final launched = <List<String>>[];
     final saved = launcher;
     launcher = (args) async => launched.add(args);
@@ -148,11 +148,7 @@ void main() {
     final (rec, _) = await pumpShell(tester, ws, const IssueTarget('ORB-007'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
     await tester.pumpAndSettle();
-    expect(launched.single.single, startsWith('obsidian://open?path='));
-    expect(
-      Uri.decodeComponent(launched.single.single.substring('obsidian://open?path='.length)),
-      '${rec.root}/${rec.workspace!.issue('ORB-007')!.path}',
-    );
+    expect(launched, isEmpty);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);

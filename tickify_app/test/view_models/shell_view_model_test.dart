@@ -117,15 +117,14 @@ void main() {
     vm.dispose();
   });
 
-  test('O opens the issue in Obsidian; ⌘⇧C copies its ID; typing in a field keeps every key but Esc', () async {
+  test('O opens nothing outside the app; ⌘⇧C copies its ID; typing in a field keeps every key but Esc', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     final launched = <List<String>>[];
     launcher = (args) async => launched.add(args);
     nav.selection.select('ORB-007');
-    expect(press(vm, LogicalKeyboardKey.keyO), KeyEventResult.handled);
-    expect(launched.single.single, startsWith('obsidian://open?path='));
-    expect(repository.notice.value?.text, 'Opened ORB-007 in Obsidian');
+    expect(press(vm, LogicalKeyboardKey.keyO), KeyEventResult.ignored);
+    expect(launched, isEmpty);
     expect(press(vm, LogicalKeyboardKey.keyJ, typing: true), KeyEventResult.ignored);
     expect(
       press(vm, LogicalKeyboardKey.keyZ, meta: true, typing: true),
