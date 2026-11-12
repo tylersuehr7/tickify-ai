@@ -60,6 +60,8 @@ flutter:
   assets:
     - pubspec.yaml
     - assets/suehr-studios-full-logo.svg
+    # Mermaid (MIT, assets/mermaid/LICENSE): draws ```mermaid diagrams, offline, in a hidden web view on macOS.
+    - assets/mermaid/mermaid.min.js
 
   # Inter (SIL Open Font License, assets/fonts/Inter-LICENSE.txt): the UI face; Inter Display for page titles.
   fonts:

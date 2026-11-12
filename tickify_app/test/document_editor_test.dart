@@ -41,12 +41,15 @@ void main() {
       '| Part | Owner |\n| --- | --- |\n| Parser | Tyler |\n\n'
       '## Later\n\nSomething for later.';
 
-  /// The shell on a fixture copy (fixed name: goldens draw the path) showing Plan.md, made with [body].
+  var tests = 0;
+
+  /// The shell on a fixture copy showing Plan.md, made with [body]. Each test has its own fixed folder name (goldens
+  /// draw the path; and a test's editor may still save as it is torn down, which must not land in the next test's).
   Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final ws = copyFixture(fixedName: 'tks_golden_editor');
+    final ws = copyFixture(fixedName: 'tks_golden_editor_${++tests}');
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
@@ -257,6 +260,7 @@ void main() {
     await tester.tap(key('create-link-Roadmap'));
     await until(tester, () => nav.current == const DocTarget('Orbit/Resources/Roadmap.md'));
     expect(c.workspace!.notes.containsKey('Orbit/Resources/Roadmap.md'), isTrue);
+    await tester.pump(const Duration(seconds: 1)); // lint's wait after the change
   });
 
   testWidgets('a file dropped on the document is copied beside it and shown', (tester) async {

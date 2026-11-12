@@ -12,6 +12,10 @@ const cacheVersion = 2;
 /// `~/Library/Application Support/TickifyAI`.
 String appSupportDir() => p.join(Platform.environment['HOME']!, 'Library', 'Application Support', 'TickifyAI');
 
+/// How long a connection to the cache waits for another writer (the loader, lint and search all write to it, each from
+/// its own isolate) before giving up.
+const cacheBusyTimeout = 'PRAGMA busy_timeout = 10000';
+
 /// The cache file for [root] (TDP TD-12): `<appSupport>/<sha1(root)>/cache.sqlite`.
 String cachePathFor(String root, {String? baseDir}) =>
     p.join(baseDir ?? appSupportDir(), sha1.convert(utf8.encode(p.normalize(root))).toString(), 'cache.sqlite');
@@ -57,7 +61,7 @@ Loaded loadWithCache(String root, String cachePath) {
   final db = sqlite3.open(cachePath);
   try {
     // The busy timeout first: switching to WAL needs the file's lock too, and the search index may hold it.
-    db.execute('PRAGMA busy_timeout = 2000');
+    db.execute(cacheBusyTimeout);
     db.execute('PRAGMA journal_mode = WAL');
     db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
     db.execute('CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, parsed TEXT)');
@@ -101,7 +105,7 @@ Loaded loadWithCache(String root, String cachePath) {
       }
     }
     if (fresh.isNotEmpty || cached.isNotEmpty) {
-      db.execute('BEGIN');
+      db.execute('BEGIN IMMEDIATE'); // the write lock up front (see SearchIndex._apply)
       final put = db.prepare('INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)');
       for (final (rel, mtime, size, n) in fresh) {
         put.execute([rel, mtime, size, jsonEncode(n.toJson())]);

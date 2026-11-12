@@ -65,6 +65,51 @@ Stream<FileDrop> get fileDrops {
 /// For tests: as if [paths] were dropped on the window at [at].
 void debugDropFiles(List<String> paths, Offset at) => _drops.add((paths: paths, at: at));
 
+/// A drawn Mermaid diagram: PNG bytes and their size in logical pixels; or, with [error], why it could not be drawn.
+typedef MermaidImage = ({Uint8List? png, double width, double height, String? error});
+
+const _mermaid = MethodChannel('tickify/mermaid');
+var _mermaidLoaded = false;
+
+/// Draws Mermaid [code] in the light or [dark] theme (replaced in tests). macOS draws it with the bundled mermaid.js,
+/// through the `tickify/mermaid` channel in `MainFlutterWindow.swift`; the script is handed over on first use.
+Future<MermaidImage> Function(String code, {required bool dark}) renderMermaid = (code, {required dark}) async {
+  try {
+    if (!_mermaidLoaded) {
+      _mermaidLoaded = true;
+      await _mermaid.invokeMethod('load', await rootBundle.loadString('assets/mermaid/mermaid.min.js'));
+    }
+    final r = await _mermaid.invokeMapMethod<String, Object?>('render', {'code': code, 'dark': dark}) ?? const {};
+    final png = r['png'];
+    return (
+      png: png is Uint8List ? png : null,
+      width: (r['width'] as num? ?? 0).toDouble(),
+      height: (r['height'] as num? ?? 0).toDouble(),
+      error: r['error'] as String? ?? (png == null ? 'the diagram could not be drawn' : null),
+    );
+  } on MissingPluginException {
+    return (png: null, width: 0.0, height: 0.0, error: 'diagrams can\'t be drawn here');
+  }
+};
+
+/// Asks where an exported file goes, suggesting [name]; its path (replaced in tests).
+Future<String?> Function(String name, String extension) pickSaveFile = (name, extension) async =>
+    (await getSaveLocation(
+      suggestedName: name,
+      acceptedTypeGroups: [
+        XTypeGroup(label: extension.toUpperCase(), extensions: [extension]),
+      ],
+      confirmButtonText: 'Export',
+    ))?.path;
+
+const _export = MethodChannel('tickify/export');
+
+/// Prints the page [html] to a paginated PDF at [path] (replaced in tests). macOS lays it out and prints it through
+/// the `tickify/export` channel in `MainFlutterWindow.swift`.
+Future<void> Function(String html, String path) printPdf = (html, path) async {
+  await _export.invokeMethod('pdf', {'html': html, 'path': path});
+};
+
 /// Asks for an image file to insert; its path (replaced in tests).
 Future<String?> Function() pickImage = () async => (await openFile(
   acceptedTypeGroups: const [

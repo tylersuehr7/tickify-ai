@@ -27,7 +27,13 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   function value so tests can replace it) sit beside it.
 - One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
   `problems/`, `ai/`. `document_editor/` is the Markdown editor that documents, project overviews and milestones
-  share: its view, view model, editing rules (pure, unit-tested), the block model and how notes render embeds. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
+  share: its view, view model, editing rules (pure, unit-tested), the block model, how notes render embeds and
+  Mermaid diagrams, "Linked from", the History panel and Share (export as HTML or PDF).
+- Native macOS pieces live in `macos/Runner/MainFlutterWindow.swift`, each behind a hook in `data/platform.dart` that
+  tests replace: clipboard images and file drops (`tickify/pasteboard`), Mermaid drawing with the bundled
+  `assets/mermaid/mermaid.min.js` (`tickify/mermaid`), and PDF printing (`tickify/export`).
+- Note history (earlier versions, for the History panel) is kept in the app's support folder, never in the
+  workspace: `data/note_history.dart`. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
   `test/rules/`), and a `*_view_model.dart` (a `ChangeNotifier`) where the screen has state and logic of its own
   (tested in `test/view_models/`). Views take `repository` and `nav` explicitly.
 - `Nav` is the session's UI state: where the main area points, the issue selection (`nav.selection`), and what each

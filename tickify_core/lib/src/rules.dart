@@ -1,4 +1,6 @@
+import 'links.dart';
 import 'model.dart';
+import 'note.dart';
 import 'problem.dart';
 import 'workspace.dart';
 
@@ -211,4 +213,52 @@ String suggestTeamKey(String name, Set<String> taken) {
     candidate = '${key.length >= 6 ? key.substring(0, 5) : key}${String.fromCharCode(65 + k)}';
   }
   return candidate;
+}
+
+/// A mention of a note in another note: the linking note's [path], the 0-based [line] the link is on, and that line's
+/// [text] (trimmed), to show it in context.
+final class Backlink {
+  /// Creates a backlink.
+  const Backlink(this.path, this.line, this.text);
+
+  /// The linking note.
+  final String path;
+
+  /// The line the link is on (0-based).
+  final int line;
+
+  /// That line, trimmed.
+  final String text;
+}
+
+final _backlinks = Expando<Map<String, List<Backlink>>>('backlinks');
+
+/// The notes that mention [path]: their wikilinks that resolve to it (F-30, so by path, name or alias, with or without
+/// a heading), once per line, in path then line order. Structure is not a mention, so frontmatter (an issue's
+/// `blocked_by`, `parent`), an issue's header line (its milestone) and a milestone's `**Project:**` line are left
+/// out, and templates link nothing. Worked out once per workspace snapshot.
+List<Backlink> backlinksTo(Workspace ws, String path) => (_backlinks[ws] ??= _indexBacklinks(ws))[path] ?? const [];
+
+Map<String, List<Backlink>> _indexBacklinks(Workspace ws) {
+  final out = <String, List<Backlink>>{};
+  final paths = ws.notes.keys.toList()..sort();
+  for (final from in paths) {
+    final n = ws.notes[from]!;
+    if (n.kind == NoteKind.template || n.kind == NoteKind.board) continue;
+    final lines = n.text.split('\n');
+    final skip = <int>{?n.headerLine?.line};
+    if (n.h1Line case final h?) {
+      final next = lines.indexWhere((l) => l.trim().isNotEmpty, h + 1);
+      if (next >= 0 && lines[next].startsWith('**Project:**')) skip.add(next);
+    }
+    final bodyStart = n.frontmatterEnd == null ? 0 : n.frontmatterEnd! + 1;
+    final seen = <(String, int)>{};
+    for (final (line, link) in linksWithLines(n.text)) {
+      if (line < bodyStart || skip.contains(line)) continue;
+      final r = ws.resolver.resolve(link.target);
+      if (r is! Resolved || r.path == from || !seen.add((r.path, line))) continue;
+      (out[r.path] ??= []).add(Backlink(from, line, lines[line].trim()));
+    }
+  }
+  return out;
 }

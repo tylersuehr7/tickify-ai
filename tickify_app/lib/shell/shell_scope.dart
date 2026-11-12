@@ -35,8 +35,16 @@ class ShellCommands extends InheritedWidget {
     this.initWorkspace,
     required this.showPrompt,
     required this.editProperty,
+    this.showHistory,
+    this.share,
     required super.child,
   });
+
+  /// Opens the earlier versions of the note at [path].
+  final void Function(String path)? showHistory;
+
+  /// Opens the Share menu (export as PDF or HTML) for the note at [path], below [anchor].
+  final void Function(Rect anchor, String path)? share;
 
   /// Opens the new-issue dialog (for the current view).
   final VoidCallback newIssue;

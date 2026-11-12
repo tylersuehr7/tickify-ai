@@ -9,6 +9,7 @@ import 'package:tickify_core/tickify_core.dart' as core show apply;
 
 import 'edit_results.dart';
 import 'lint_runner.dart';
+import 'note_history.dart';
 import 'recent_workspaces.dart';
 import 'search_index.dart';
 import 'workspace_loader.dart';
@@ -55,6 +56,12 @@ class WorkspaceRepository extends ChangeNotifier {
   /// The clock edits are stamped with (fixed in tests).
   Clock clock = Clock.system();
 
+  /// Earlier versions of the open workspace's notes (kept in the support folder).
+  NoteHistory? noteHistory;
+
+  /// Whether the change being merged is this app's own edit (for [noteHistory]).
+  var _merging = false;
+
   // ---------------------------------------------------------------------------------------------------------------
   // Opening
 
@@ -69,6 +76,7 @@ class WorkspaceRepository extends ChangeNotifier {
     try {
       final cache = cachePathFor(r, baseDir: supportDir);
       final loaded = await Isolate.run(() => loadWithCache(r, cache));
+      if (root != r) noteHistory = NoteHistory(p.join(p.dirname(cache), 'history'));
       root = r;
       workspace = loaded.workspace;
       lastLoad = loaded.stats;
@@ -123,6 +131,7 @@ class WorkspaceRepository extends ChangeNotifier {
     lastLoad = null;
     error = null;
     problems = null;
+    noteHistory = null;
     _undo.clear();
     _redo.clear();
     notice.value = null;
@@ -154,10 +163,33 @@ class WorkspaceRepository extends ChangeNotifier {
 
   /// Replaces the snapshot (the watcher, TAI-042) and keeps the search index and lint current.
   void replace(Workspace ws) {
+    final before = workspace;
+    if (before != null && !identical(before.notes, ws.notes)) _keepVersions(before, ws);
     workspace = ws;
     if (search != null) searchSynced = search!.sync(ws);
     if (root != null) _lint.schedule(root!, now: clock.now);
     notifyListeners();
+  }
+
+  /// Keeps the previous text of every note [after] changed (or removed) in [noteHistory].
+  void _keepVersions(Workspace before, Workspace after) {
+    final history = noteHistory;
+    if (history == null) return;
+    final at = clock.now();
+    for (final MapEntry(key: path, value: was) in before.notes.entries) {
+      final current = after.notes[path];
+      if (identical(current, was) || current?.text == was.text) continue;
+      history.record(path, was.text, at: at, mine: _merging);
+    }
+  }
+
+  /// Puts back [version] (an earlier text of the note at [path], from [noteHistory]): its body is written over the
+  /// current one, as one edit that undo takes back. The frontmatter stays as it is now (F-33).
+  Future<ApplyResult> restoreVersion(String path, String version) async {
+    final body = noteBodyText(parseNote(path, version));
+    final r = await apply(WriteBody(path, body, baseHash: workspace?.notes[path]?.hash), announce: false);
+    if (r is Applied) _say('Restored an earlier version');
+    return r;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -306,7 +338,12 @@ class WorkspaceRepository extends ChangeNotifier {
     for (final path in _paths(result.plan.changes)) {
       ws = ws.withText(path, result.workspace.notes[path]?.text);
     }
-    replace(ws);
+    _merging = true;
+    try {
+      replace(ws);
+    } finally {
+      _merging = false;
+    }
   }
 
   static Iterable<String> _paths(List<FileChange> changes) => {

@@ -23,16 +23,20 @@ class _WikiLinkSyntax extends md.InlineSyntax {
   }
 }
 
-/// Parses Markdown (GitHub flavour plus wikilinks) into nodes. The last few hundred results are kept, so a document
-/// re-rendered while one of its blocks is typed into parses only that block again.
+/// Parses Markdown (GitHub flavour plus wikilinks: `wikilink` elements with a `target`, and `embed` when `![[…]]`) into
+/// fresh nodes, safe to change.
+List<md.Node> parseMarkdownFresh(String text, {bool encodeHtml = false}) => md.Document(
+  extensionSet: md.ExtensionSet.gitHubFlavored,
+  inlineSyntaxes: [_WikiLinkSyntax()],
+  encodeHtml: encodeHtml,
+).parseLines(text.split('\n'));
+
+/// Parses Markdown like [parseMarkdownFresh]. The last few hundred results are kept (do not change them), so a
+/// document re-rendered while one of its blocks is typed into parses only that block again.
 List<md.Node> parseMarkdown(String text) {
   final hit = _parsed.remove(text);
   if (hit != null) return _parsed[text] = hit; // most recently used last
-  final nodes = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    inlineSyntaxes: [_WikiLinkSyntax()],
-    encodeHtml: false,
-  ).parseLines(text.split('\n'));
+  final nodes = parseMarkdownFresh(text);
   _parsed[text] = nodes;
   if (_parsed.length > 400) _parsed.remove(_parsed.keys.first);
   return nodes;
@@ -56,7 +60,11 @@ class MarkdownView extends StatelessWidget {
     this.preview,
     this.onCreate,
     this.onToggleTask,
+    this.codeBlock,
   });
+
+  /// Builds the widget for a fenced code block in [language] (a diagram), or null to show its code.
+  final Widget? Function(String language, String code)? codeBlock;
 
   /// Builds the card shown while a wikilink to [target] is hovered, or null for none.
   final Widget? Function(String target)? preview;
@@ -82,7 +90,7 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask);
+    final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask, codeBlock);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: r.blocks(parseMarkdown(text)));
   }
 }
@@ -117,7 +125,16 @@ class MarkdownInline extends StatelessWidget {
 }
 
 class _Renderer {
-  _Renderer(this.t, this.onLink, this.linkable, [this.embed, this.preview, this.onCreate, this.onToggleTask]);
+  _Renderer(
+    this.t,
+    this.onLink,
+    this.linkable, [
+    this.embed,
+    this.preview,
+    this.onCreate,
+    this.onToggleTask,
+    this.codeBlock,
+  ]);
   final ThemeTokens t;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
@@ -125,6 +142,7 @@ class _Renderer {
   final Widget? Function(String target)? preview;
   final ValueChanged<String>? onCreate;
   final ValueChanged<int>? onToggleTask;
+  final Widget? Function(String language, String code)? codeBlock;
 
   /// How many task boxes have been drawn so far (each one's place, for [onToggleTask]).
   var _tasks = 0;
@@ -185,6 +203,12 @@ class _Renderer {
           ),
         );
       case 'pre':
+        final code = e.children?.whereType<md.Element>().firstOrNull;
+        final language = code?.attributes['class']?.replaceFirst('language-', '');
+        final custom = language == null
+            ? null
+            : codeBlock?.call(language, e.textContent.replaceFirst(RegExp(r'\n$'), ''));
+        if (custom != null) return custom;
         return Container(
           margin: const EdgeInsets.only(bottom: ThemeTokens.s3),
           padding: const EdgeInsets.all(ThemeTokens.s4),

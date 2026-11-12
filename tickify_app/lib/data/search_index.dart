@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tickify_core/tickify_core.dart';
+
+import 'workspace_loader.dart';
 
 /// A full-text search hit (UX-10).
 class SearchHit {
@@ -33,7 +36,7 @@ typedef SearchRow = ({String path, String kind, String title, String text, int s
 class SearchIndex {
   /// Opens the index in the cache at [cachePath].
   SearchIndex(this.cachePath) : _db = sqlite3.open(cachePath) {
-    _db.execute('PRAGMA busy_timeout = 2000');
+    _db.execute(cacheBusyTimeout);
     _db.execute('PRAGMA journal_mode = WAL');
     _ensureSchema(_db);
   }
@@ -65,8 +68,21 @@ class SearchIndex {
     ];
     _indexed = notes;
     final cache = cachePath;
-    return _pending = _pending.then((_) => Isolate.run(() => _apply(cache, rows, removed, prune: first)));
+    return _pending = _pending
+        .then((_) => _applyInIsolate(cache, rows, removed, first))
+        .then(
+          (_) {},
+          onError: (Object e) {
+            // Never left half done: the next sync sends every note again and catches up.
+            _indexed = const {};
+            debugPrint('search index: $e (it catches up on the next change)');
+          },
+        );
   }
+
+  // Static, so the isolate's closure captures only its arguments (never this index or its pending future).
+  static Future<int> _applyInIsolate(String cache, List<SearchRow> rows, List<String> removed, bool prune) =>
+      Isolate.run(() => _apply(cache, rows, removed, prune: prune));
 
   static bool _searchable(NoteKind k) => k != NoteKind.template && k != NoteKind.board;
 
@@ -94,8 +110,11 @@ class SearchIndex {
   static int _apply(String cachePath, List<SearchRow> rows, List<String> removed, {required bool prune}) {
     final db = sqlite3.open(cachePath);
     try {
-      db.execute('PRAGMA busy_timeout = 2000');
+      db.execute(cacheBusyTimeout);
       _ensureSchema(db);
+      // The write lock first, then the read: a read followed by a write could find another writer committed in
+      // between, which SQLite refuses at once (SQLITE_BUSY_SNAPSHOT) rather than waiting.
+      db.execute('BEGIN IMMEDIATE');
       final known = {
         for (final r in db.select('SELECT path, hash FROM notes_fts_state')) r['path'] as String: r['hash'] as String,
       };
@@ -104,7 +123,6 @@ class SearchIndex {
         if (prune) ...known.keys.toSet().difference({for (final r in rows) r.path}),
       ];
       var written = 0;
-      db.execute('BEGIN');
       final del = db.prepare('DELETE FROM notes_fts WHERE path = ?');
       final delState = db.prepare('DELETE FROM notes_fts_state WHERE path = ?');
       final put = db.prepare('INSERT INTO notes_fts (path, title, body, kind) VALUES (?, ?, ?, ?)');

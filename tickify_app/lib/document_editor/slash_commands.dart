@@ -28,6 +28,9 @@ class SlashCommand {
   static const image = 'image';
 }
 
+/// What a new diagram starts as: a two-step flowchart to change.
+const _diagramStarter = '```mermaid\nflowchart TD\n  A[Start] --> B[Finish]\n```';
+
 /// Every command; [boardPath] adds one that embeds that project board (when the document is in a project).
 List<SlashCommand> slashCommands({String? boardPath}) => [
   const SlashCommand('text', 'Text', LinePrefix(''), keywords: 'paragraph plain'),
@@ -45,6 +48,13 @@ List<SlashCommand> slashCommands({String? boardPath}) => [
     InsertBlock('| Column | Column |\n| --- | --- |\n|  |  |', 2),
     hint: '|',
     keywords: 'grid',
+  ),
+  SlashCommand(
+    'diagram',
+    'Mermaid diagram',
+    InsertBlock(_diagramStarter, _diagramStarter.lastIndexOf('\n```')),
+    hint: '```mermaid',
+    keywords: 'flowchart chart sequence graph architecture',
   ),
   const SlashCommand(
     'divider',

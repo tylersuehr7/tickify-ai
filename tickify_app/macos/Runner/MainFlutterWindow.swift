@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import WebKit
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -26,6 +27,235 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // The Dart side's `tickify/pasteboard` channel (lib/data/platform.dart): an image on the clipboard, and files
+    // dropped on the window from Finder.
+    let channel = FlutterMethodChannel(
+      name: "tickify/pasteboard", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "readImage": result(MainFlutterWindow.clipboardPNG())
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+    pasteboard = channel
+    registerForDraggedTypes([.fileURL])
+
+    // `tickify/export` (lib/data/platform.dart): a shared page printed to a paginated PDF.
+    let export = FlutterMethodChannel(
+      name: "tickify/export", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    export.setMethodCallHandler { [weak self] call, result in
+      guard let self, call.method == "pdf", let args = call.arguments as? [String: Any],
+        let html = args["html"] as? String, let path = args["path"] as? String
+      else { return result(FlutterMethodNotImplemented) }
+      self.printer.print(html: html, to: path, from: self, result: result)
+    }
+
+    // `tickify/mermaid` (lib/data/platform.dart): Mermaid diagrams, drawn by the bundled mermaid.js.
+    let diagrams = FlutterMethodChannel(
+      name: "tickify/mermaid", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    diagrams.setMethodCallHandler { [weak self] call, result in
+      guard let self, let view = self.contentView else { return result(nil) }
+      switch call.method {
+      case "load":
+        self.mermaid.load(script: call.arguments as? String ?? "", in: view)
+        result(nil)
+      case "render":
+        let args = call.arguments as? [String: Any] ?? [:]
+        self.mermaid.render(args["code"] as? String ?? "", dark: args["dark"] as? Bool ?? true, result: result)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+
     super.awakeFromNib()
   }
+
+  private var pasteboard: FlutterMethodChannel?
+  private let mermaid = MermaidRenderer()
+  private let printer = PdfPrinter()
+
+  /// The image on the clipboard as PNG (a screenshot, a copied picture), or nil.
+  static func clipboardPNG() -> FlutterStandardTypedData? {
+    let board = NSPasteboard.general
+    if let png = board.data(forType: .png) { return FlutterStandardTypedData(bytes: png) }
+    guard let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
+      let bitmap = NSBitmapImageRep(data: tiff),
+      let png = bitmap.representation(using: .png, properties: [:])
+    else { return nil }
+    return FlutterStandardTypedData(bytes: png)
+  }
+
+  private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+    info.draggingPasteboard.readObjects(
+      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+  }
+
+  @objc func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    droppedFiles(sender).isEmpty ? [] : .copy
+  }
+
+  @objc func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    droppedFiles(sender).isEmpty ? [] : .copy
+  }
+
+  /// Sends the dropped files' paths, and where they were dropped (logical pixels from the top left), to Dart.
+  @objc func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let files = droppedFiles(sender)
+    guard !files.isEmpty, let content = contentView else { return false }
+    let at = content.convert(sender.draggingLocation, from: nil)
+    let y = content.isFlipped ? at.y : content.bounds.height - at.y
+    pasteboard?.invokeMethod("drop", arguments: ["paths": files.map { $0.path }, "x": at.x, "y": y])
+    return true
+  }
 }
+
+/// Draws Mermaid diagrams: a web view outside the visible area of the window runs the bundled mermaid.js; each diagram
+/// comes back as a PNG with its size in points, or as the reason it could not be drawn. One at a time, in order.
+final class MermaidRenderer: NSObject, WKNavigationDelegate {
+  private var web: WKWebView?
+  private var ready = false
+  private var busy = false
+  private var queue: [(code: String, dark: Bool, result: FlutterResult)] = []
+
+  /// The page that draws: [script] (mermaid.js) goes in as a user script, so nothing in it can end a script tag.
+  func load(script: String, in view: NSView) {
+    guard web == nil else { return }
+    let config = WKWebViewConfiguration()
+    config.userContentController.addUserScript(
+      WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    let web = WKWebView(frame: NSRect(x: -20000, y: -20000, width: 1600, height: 1200), configuration: config)
+    web.setValue(false, forKey: "drawsBackground")
+    web.navigationDelegate = self
+    view.addSubview(web)
+    self.web = web
+    web.loadHTMLString(MermaidRenderer.page, baseURL: nil)
+  }
+
+  private static let page = """
+    <!doctype html><html><head><meta charset="utf-8"><style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+    #out { display: inline-block; padding: 6px; }
+    </style></head><body><div id="out"></div><script>
+    let n = 0;
+    async function draw(code, dark) {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default',
+        fontFamily: '-apple-system, BlinkMacSystemFont, Inter, sans-serif' });
+      const out = document.getElementById('out');
+      try {
+        await mermaid.parse(code);
+        const { svg } = await mermaid.render('d' + (n++), code);
+        out.innerHTML = svg;
+        const r = out.getBoundingClientRect();
+        return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
+      } catch (e) {
+        out.innerHTML = '';
+        return { error: String((e && e.message) || e) };
+      }
+    }
+    </script></body></html>
+    """
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    ready = true
+    next()
+  }
+
+  func render(_ code: String, dark: Bool, result: @escaping FlutterResult) {
+    queue.append((code, dark, result))
+    next()
+  }
+
+  private func next() {
+    guard ready, !busy, let web, !queue.isEmpty else { return }
+    busy = true
+    let job = queue.removeFirst()
+    web.callAsyncJavaScript(
+      "return await draw(code, dark)", arguments: ["code": job.code, "dark": job.dark], in: nil, in: .page
+    ) { [weak self] outcome in
+      guard let self else { return }
+      guard case .success(let value) = outcome, let drawn = value as? [String: Any] else {
+        return self.finish(job.result, ["error": "the diagram could not be drawn"])
+      }
+      if let error = drawn["error"] as? String { return self.finish(job.result, ["error": error]) }
+      let w = (drawn["w"] as? NSNumber)?.doubleValue ?? 0
+      let h = (drawn["h"] as? NSNumber)?.doubleValue ?? 0
+      guard w > 0, h > 0 else { return self.finish(job.result, ["error": "the diagram is empty"]) }
+      web.setFrameSize(NSSize(width: max(w, 16), height: max(h, 16)))
+      // A moment to lay out at that size, then the picture.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        let shot = WKSnapshotConfiguration()
+        shot.rect = NSRect(x: 0, y: 0, width: w, height: h)
+        web.takeSnapshot(with: shot) { image, _ in
+          guard let image, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+            let png = bitmap.representation(using: .png, properties: [:])
+          else { return self.finish(job.result, ["error": "the diagram could not be drawn"]) }
+          self.finish(job.result, ["png": FlutterStandardTypedData(bytes: png), "width": w, "height": h])
+        }
+      }
+    }
+  }
+
+  private func finish(_ result: FlutterResult, _ value: [String: Any]) {
+    result(value)
+    busy = false
+    next()
+  }
+}
+
+/// Prints an HTML page to a paginated PDF file: the page is laid out in a web view outside the visible area of the
+/// window, then printed to the file with no panels shown. One at a time.
+final class PdfPrinter: NSObject, WKNavigationDelegate {
+  private var web: WKWebView?
+  private var job: (path: String, result: FlutterResult)?
+  private weak var window: NSWindow?
+
+  func print(html: String, to path: String, from window: NSWindow, result: @escaping FlutterResult) {
+    guard job == nil, let view = window.contentView else {
+      return result(FlutterError(code: "busy", message: "another PDF is being made", details: nil))
+    }
+    let web = WKWebView(frame: NSRect(x: -20000, y: -20000, width: 800, height: 1100))
+    web.navigationDelegate = self
+    view.addSubview(web)
+    self.web = web
+    self.window = window
+    job = (path, result)
+    web.loadHTMLString(html, baseURL: nil)
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    // A moment for images to decode before the page is printed.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.save() }
+  }
+
+  private func save() {
+    guard let web, let job, let window else { return }
+    let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+    info.jobDisposition = .save
+    info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = URL(fileURLWithPath: job.path)
+    info.horizontalPagination = .fit
+    info.verticalPagination = .automatic
+    info.topMargin = 40
+    info.bottomMargin = 40
+    info.leftMargin = 40
+    info.rightMargin = 40
+    let operation = web.printOperation(with: info)
+    operation.showsPrintPanel = false
+    operation.showsProgressPanel = false
+    operation.view?.frame = web.bounds
+    operation.runModal(
+      for: window, delegate: self, didRun: #selector(printed(_:success:contextInfo:)), contextInfo: nil)
+  }
+
+  /// AppKit calls this on the print operation's own thread; WebKit and Flutter must only be touched on the main one.
+  @objc private func printed(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
+    DispatchQueue.main.async { self.finish(success: success) }
+  }
+
+  private func finish(success: Bool) {
+    guard let job else { return }
+    web?.removeFromSuperview()
+    web = nil
+    self.job = nil
+    job.result(success ? nil : FlutterError(code: "print", message: "the PDF could not be saved", details: nil))
+  }
+}
+

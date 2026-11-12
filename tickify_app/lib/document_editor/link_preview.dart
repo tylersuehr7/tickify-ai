@@ -22,26 +22,35 @@ String previewExcerpt(String body, {int maxChars = 220}) {
   return prose.length <= maxChars ? prose : '${prose.substring(0, maxChars).trimRight()}…';
 }
 
+/// How a note is named in the app: its status glyph ([StatusIcon]; null for a document), a kicker (an issue's or
+/// project's ID) and its title.
+({String? glyph, String? kicker, String title}) describeNote(Workspace ws, String path) {
+  final note = ws.notes[path];
+  final issue = ws.issues.values.where((i) => i.path == path).firstOrNull;
+  if (issue != null) return (glyph: issue.status, kicker: issue.id, title: issue.title);
+  final project = ws.projects.values.where((pr) => pr.readme.path == path).firstOrNull;
+  if (project != null) {
+    return (glyph: statusGlyphFor(projectStatus(project)), kicker: project.id, title: project.title);
+  }
+  for (final pr in ws.projects.values) {
+    for (final m in pr.milestones.values) {
+      if (m.note.path == path) return (glyph: milestoneGlyphFor(m.status), kicker: m.id, title: m.title);
+    }
+  }
+  return (glyph: null, kicker: null, title: note?.h1 ?? p.basenameWithoutExtension(path));
+}
+
 /// The card shown while a link to [path] is hovered: an issue's status, ID and title, a project's or milestone's
 /// status, a document's title; then the first lines of what it says. Null for what has no note (a board, a file).
 Widget? linkPreview(Workspace ws, String path) {
   final note = ws.notes[path];
   if (note == null) return null;
-  final issue = ws.issues.values.where((i) => i.path == path).firstOrNull;
-  final project = ws.projects.values.where((pr) => pr.readme.path == path).firstOrNull;
-  final milestone = [for (final pr in ws.projects.values) ...pr.milestones.values.where((m) => m.note.path == path)]
-      .firstOrNull;
-  final (String? glyph, String? kicker, String title) = switch ((issue, project, milestone)) {
-    (final i?, _, _) => (i.status, i.id, i.title),
-    (_, final pr?, _) => (statusGlyphFor(projectStatus(pr)), pr.id, pr.title),
-    (_, _, final m?) => (milestoneGlyphFor(m.status), m.id, m.title),
-    _ => (null, null, note.h1 ?? p.basenameWithoutExtension(path)),
-  };
+  final d = describeNote(ws, path);
   return _PreviewCard(
     key: ValueKey('preview-$path'),
-    glyph: glyph,
-    kicker: kicker,
-    title: title,
+    glyph: d.glyph,
+    kicker: d.kicker,
+    title: d.title,
     excerpt: previewExcerpt(noteBody(note)),
   );
 }

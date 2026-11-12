@@ -9,7 +9,9 @@ import '../common/markdown/note_body.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
+import '../document_editor/backlinks.dart';
 import '../document_editor/embeds.dart';
+import '../document_editor/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import 'issue_pickers.dart';
@@ -141,7 +143,8 @@ class IssuePage extends StatelessWidget {
                 withoutCriteria(text),
                 onLink: (t) => _followLink(ws, i, t),
                 linkable: (t) => _linkTarget(ws, i, t) != null,
-                embed: boardEmbeds(repository, nav, fromPath: i.path),
+                embed: noteEmbeds(repository, nav, fromPath: i.path),
+                codeBlock: diagramBlocks,
               ),
           ] else if (heading != null && !_fixedSections.contains(heading))
             // Why, Scope, Out of scope, Notes…: click to edit in place (just that section is written).
@@ -156,7 +159,8 @@ class IssuePage extends StatelessWidget {
                 md,
                 onLink: (t) => _followLink(ws, i, t),
                 linkable: (t) => _linkTarget(ws, i, t) != null,
-                embed: boardEmbeds(repository, nav, fromPath: i.path),
+                embed: noteEmbeds(repository, nav, fromPath: i.path),
+                codeBlock: diagramBlocks,
               ),
             )
           else if ('${heading ?? ''}$text'.trim().isNotEmpty)
@@ -164,9 +168,11 @@ class IssuePage extends StatelessWidget {
               heading == null ? text : '## $heading\n$text',
               onLink: (t) => _followLink(ws, i, t),
               linkable: (t) => _linkTarget(ws, i, t) != null,
-              embed: boardEmbeds(repository, nav, fromPath: i.path),
+              embed: noteEmbeds(repository, nav, fromPath: i.path),
+              codeBlock: diagramBlocks,
             ),
         _Relations(ws: ws, issue: i, onOpen: _open),
+        Backlinks(repository: repository, nav: nav, path: i.path),
         const SizedBox(height: ThemeTokens.s5),
         _Activity(
           ws: ws,

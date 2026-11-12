@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 import '../common/markdown/markdown_view.dart';
 import '../common/theme.dart';
@@ -10,10 +11,12 @@ import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
+import 'backlinks.dart';
 import 'document_editor_view_model.dart';
 import 'embeds.dart';
 import 'link_preview.dart';
 import 'live_preview.dart';
+import 'mermaid_diagram.dart';
 import 'table_rules.dart';
 
 part 'editor_blocks.dart';
@@ -252,7 +255,20 @@ class _DocEditorState extends State<DocEditor> {
               ),
             ),
             // Where the file is, and whether it is saved: at the bottom, as on every page that shows a file.
-            PathBar(path: widget.path, state: _vm.writable ? _vm.status : null),
+            PathBar(
+              path: widget.path,
+              state: _vm.writable ? _vm.status : null,
+              actions: [
+                if (ShellCommands.of(context)?.showHistory case final history?)
+                  PathBarAction('History', key: const ValueKey('history-button'), onTap: (_) => history(widget.path)),
+                if (ShellCommands.of(context)?.share case final share?)
+                  PathBarAction(
+                    'Share',
+                    key: const ValueKey('share-button'),
+                    onTap: (anchor) => share(anchor, widget.path),
+                  ),
+              ],
+            ),
           ],
         );
       },
@@ -262,6 +278,7 @@ class _DocEditorState extends State<DocEditor> {
   Widget _body(BuildContext context, ThemeTokens t) {
     final visible = _vm.visible;
     final writable = _vm.writable;
+    final linked = backlinksTo(widget.repository.workspace!, widget.path).isNotEmpty;
     _rowKeys.removeWhere((i, _) => i >= _vm.doc.blocks.length);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,7 +305,8 @@ class _DocEditorState extends State<DocEditor> {
               behavior: HitTestBehavior.opaque,
               onTap: _vm.openTail,
               child: SizedBox(
-                height: visible.isEmpty ? 160 : 240,
+                // Room to click below the last block; less when "Linked from" follows.
+                height: visible.isEmpty ? 160 : (linked ? 72 : 240),
                 child: visible.isEmpty && _vm.active == null
                     ? Padding(
                         padding: const EdgeInsets.only(top: ThemeTokens.s4, left: _gutter),
@@ -298,6 +316,10 @@ class _DocEditorState extends State<DocEditor> {
               ),
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.only(left: _gutter),
+          child: Backlinks(repository: widget.repository, nav: widget.nav, path: widget.path),
+        ),
       ],
     );
   }
@@ -322,6 +344,20 @@ class _DocEditorState extends State<DocEditor> {
               maxLines: null,
             ),
           ),
+        ),
+        // A diagram being written is drawn below its code as you type.
+        below: ListenableBuilder(
+          listenable: _vm.text,
+          builder: (context, _) {
+            final source = mermaidSource(_vm.text.text);
+            return source == null || source.trim().isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    key: const ValueKey('mermaid-preview'),
+                    padding: const EdgeInsets.only(top: ThemeTokens.s3),
+                    child: MermaidDiagram(source, debounce: const Duration(milliseconds: 300)),
+                  );
+          },
         ),
       ),
     );
@@ -357,6 +393,7 @@ class _DocEditorState extends State<DocEditor> {
                 },
                 onCreate: writable ? (target) => unawaited(_vm.createLinkedDocument(target)) : null,
                 onToggleTask: writable ? (n) => _vm.toggleTaskAt(i, n) : null,
+                codeBlock: diagramBlocks,
               ),
       ),
     );

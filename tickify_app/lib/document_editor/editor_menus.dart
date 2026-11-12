@@ -3,10 +3,13 @@ part of 'document_editor.dart';
 
 /// Shows the editor's open menu (if any) in the window's overlay, just below where the `/` or `[[` was typed.
 class _CaretMenu extends StatefulWidget {
-  const _CaretMenu({required this.vm, required this.caretKey, required this.child});
+  const _CaretMenu({required this.vm, required this.caretKey, required this.child, this.below});
   final DocumentEditorViewModel vm;
   final GlobalKey<EditableTextState> caretKey;
   final Widget child;
+
+  /// Shown under the block being edited (a diagram's live drawing).
+  final Widget? below;
 
   @override
   State<_CaretMenu> createState() => _CaretMenuState();
@@ -65,7 +68,9 @@ class _CaretMenuState extends State<_CaretMenu> {
           child: _MenuList(vm: widget.vm, maxHeight: height),
         );
       },
-      child: widget.child,
+      child: widget.below == null
+          ? widget.child
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [widget.child, widget.below!]),
     );
   }
 }

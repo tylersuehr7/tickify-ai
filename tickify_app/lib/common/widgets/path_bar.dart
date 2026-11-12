@@ -30,7 +30,10 @@ typedef Crumb = ({String label, VoidCallback? onTap});
 /// is, as a breadcrumb; and, where the page edits it, whether it is saved.
 class PathBar extends StatelessWidget {
   /// Creates the bar for the file at [path] (workspace-relative).
-  const PathBar({super.key, required this.path, this.state, this.crumbs});
+  const PathBar({super.key, required this.path, this.state, this.crumbs, this.actions = const []});
+
+  /// Small actions at the right end (History, Share).
+  final List<Widget> actions;
 
   /// Where the page is in the app, instead of the file's folders (an issue: Team › Issues › ID Title).
   final List<Crumb>? crumbs;
@@ -101,6 +104,7 @@ class PathBar extends StatelessWidget {
               style: t.small.copyWith(color: state == SaveState.failed ? t.danger : t.textFaint),
             ),
           ],
+          for (final action in actions) ...[const SizedBox(width: ThemeTokens.s5), action],
         ],
       ),
     );
@@ -137,6 +141,43 @@ class _CrumbState extends State<_Crumb> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: text),
+    );
+  }
+}
+
+/// A small text action at the right end of a [PathBar]; [onTap] gets the action's rectangle (to hang a menu from it).
+class PathBarAction extends StatefulWidget {
+  /// Creates the action.
+  const PathBarAction(this.label, {super.key, required this.onTap});
+
+  /// What it says.
+  final String label;
+
+  /// What a click does.
+  final void Function(Rect anchor) onTap;
+
+  @override
+  State<PathBarAction> createState() => _PathBarActionState();
+}
+
+class _PathBarActionState extends State<PathBarAction> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final box = context.findRenderObject() as RenderBox;
+          widget.onTap(box.localToGlobal(Offset.zero) & box.size);
+        },
+        child: Text(widget.label, style: t.small.copyWith(color: _hover ? t.text : t.textDim)),
+      ),
     );
   }
 }

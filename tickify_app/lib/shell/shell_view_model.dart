@@ -8,6 +8,7 @@ import '../ai/prompts.dart';
 import '../common/picker.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
+import '../document_editor/export.dart';
 import '../issues/issue_pickers.dart';
 import '../start/start_rules.dart';
 import '../start/workspace_switching.dart';
@@ -97,6 +98,27 @@ final class WorkspaceMenuOverlay extends ShellOverlay {
 
   /// Where it hangs.
   final Rect anchor;
+}
+
+/// The earlier versions of the note at [path].
+final class HistoryOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const HistoryOverlay(this.path);
+
+  /// The note.
+  final String path;
+}
+
+/// The Share menu (export as PDF or HTML) for the note at [path], hanging from [anchor].
+final class ShareMenuOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const ShareMenuOverlay(this.anchor, this.path);
+
+  /// Where it hangs.
+  final Rect anchor;
+
+  /// The note.
+  final String path;
 }
 
 /// The keyboard shortcuts sheet (?).
@@ -212,6 +234,33 @@ class ShellViewModel extends ChangeNotifier {
     if (overlay == null) return;
     overlay = null;
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Documents: history and sharing
+
+  /// The note the page on screen edits as a document (a document, a project's overview, a milestone), if any.
+  String? get documentInView {
+    final ws = repository.workspace;
+    if (ws == null) return null;
+    return switch (nav.current) {
+      DocTarget(:final path) => ws.notes.containsKey(path) ? path : null,
+      ProjectTarget(:final project) when nav.tabOf(project) == ProjectTab.overview => ws.project(project)?.readme.path,
+      MilestoneTarget(:final project, :final milestone) => ws.project(project)?.milestones[milestone]?.note.path,
+      _ => null,
+    };
+  }
+
+  /// Opens the earlier versions of the note at [path].
+  void showHistory(String path) => show(HistoryOverlay(path));
+
+  /// Opens the Share menu for the note at [path] below [anchor].
+  void openShareMenu(Rect anchor, String path) => show(ShareMenuOverlay(anchor, path));
+
+  /// Exports the note at [path] as [format] (it asks where).
+  Future<void> export(String path, ExportFormat format) async {
+    close();
+    await exportNote(repository, path, format);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -391,8 +440,8 @@ class ShellViewModel extends ChangeNotifier {
       case ShortcutsOverlay():
         if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) close();
         return KeyEventResult.handled;
-      case NewMenuOverlay():
-        // The menu has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
+      case NewMenuOverlay() || ShareMenuOverlay() || HistoryOverlay():
+        // The menu or dialog has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
         if (k == LogicalKeyboardKey.escape) close();
         return KeyEventResult.handled;
       default:

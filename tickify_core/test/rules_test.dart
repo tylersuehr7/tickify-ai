@@ -214,4 +214,37 @@ void main() {
       );
     });
   });
+
+  group('backlinks', () {
+    test('every note linking to a note, by any form of link (heading, alias), once per line', () {
+      final vision = backlinksTo(ws, 'Orbit/Resources/Vision.md');
+      expect(vision.map((b) => (b.path, b.line)), [
+        ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 5), // [[Vision#Goals]]
+        ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 6), // [[North Star]] (its alias)
+      ]);
+      expect(vision.first.text, '- Heading: [[Vision#Goals]]');
+    });
+
+    test('an issue is linked from a document and from its epic\'s list; not from frontmatter or header lines', () {
+      final from = backlinksTo(ws, ws.issue('ORB-003')!.path).map((b) => b.path).toSet();
+      expect(from, {
+        'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md',
+        ws.issue('ORB-001')!.path, // the epic's ## Issues list
+      });
+      // ORB-006 names ORB-004 in blocked_by (frontmatter): a relation, not a mention.
+      expect(backlinksTo(ws, ws.issue('ORB-004')!.path).map((b) => b.path), isNot(contains(ws.issue('ORB-006')!.path)));
+      // Every issue's header line links its milestone: structure, not a mention.
+      final m0 = ws.project('P-ORB-001')!.milestones['M0']!.note.path;
+      expect(backlinksTo(ws, m0).where((b) => ws.notes[b.path]?.kind == NoteKind.issue), isEmpty);
+    });
+
+    test('templates are not linkers, and a note does not link to itself', () {
+      for (final n in ws.notes.values) {
+        for (final b in backlinksTo(ws, n.path)) {
+          expect(b.path, isNot(n.path));
+          expect(ws.notes[b.path]!.kind, isNot(NoteKind.template));
+        }
+      }
+    });
+  });
 }

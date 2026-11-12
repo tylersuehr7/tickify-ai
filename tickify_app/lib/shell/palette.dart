@@ -11,6 +11,7 @@ import '../data/cli_install.dart';
 import '../data/platform.dart';
 import '../data/search_index.dart';
 import '../data/workspace_repository.dart';
+import '../document_editor/export.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
 import 'new_menu.dart';
@@ -323,6 +324,9 @@ List<PaletteItem> Function(String) paletteCommands(
   VoidCallback? openWorkspace,
   VoidCallback? createWorkspace,
   VoidCallback? closeWorkspace,
+  String? document,
+  void Function(String path)? showHistory,
+  void Function(String path, ExportFormat format)? export,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -382,6 +386,18 @@ List<PaletteItem> Function(String) paletteCommands(
       detail: 'In Review',
       id: 'attention',
     ),
+    if (document != null) ...[
+      if (showHistory != null)
+        PaletteItem('Document', 'Document history', () => showHistory(document), id: 'document-history'),
+      if (export != null)
+        for (final format in ExportFormat.values.reversed)
+          PaletteItem(
+            'Document',
+            'Export as ${format.label}…',
+            () => export(document, format),
+            id: 'export-${format.extension}',
+          ),
+    ],
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
     if (switchWorkspace != null)
       for (final r in c.recents.roots())

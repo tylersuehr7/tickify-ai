@@ -11,6 +11,8 @@ import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
+import '../document_editor/export.dart';
+import '../document_editor/history_dialog.dart';
 import '../documents/new_document_dialog.dart';
 import '../home/new_team_dialog.dart';
 import '../issues/create_issue_dialog.dart';
@@ -153,6 +155,8 @@ class _ShellState extends State<Shell> {
                   initWorkspace: _vm.offerInit,
                   showPrompt: _vm.showPrompt,
                   editProperty: _vm.editProperty,
+                  showHistory: _vm.showHistory,
+                  share: _vm.openShareMenu,
                   child: _body(t),
                 ),
               ),
@@ -244,6 +248,17 @@ class _ShellState extends State<Shell> {
         onClose: ({done = false}) => _vm.finishInit(done: done),
       ),
       WorkspaceMenuOverlay(:final anchor) => WorkspaceMenu(vm: _vm, anchor: anchor),
+      HistoryOverlay(:final path) => HistoryDialog(repository: repository, path: path, onClose: _vm.close),
+      ShareMenuOverlay(:final anchor, :final path) => PopoverMenu(
+        id: 'share-menu',
+        anchor: anchor,
+        width: 220,
+        onClose: _vm.close,
+        entries: [
+          for (final format in ExportFormat.values.reversed)
+            MenuItem('export-${format.extension}', 'Export as ${format.label}…', () => _vm.export(path, format)),
+        ],
+      ),
       ShortcutsOverlay() => ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _vm.close),
       NewMenuOverlay(:final anchor, :final team) => NewMenu(
         anchor: anchor,
@@ -270,6 +285,9 @@ class _ShellState extends State<Shell> {
                 openWorkspace: () => _afterPalette(_vm.pickAndOpenWorkspace),
                 createWorkspace: () => _afterPalette(_vm.pickAndCreateWorkspace),
                 closeWorkspace: () => _afterPalette(_vm.closeWorkspace),
+                document: _vm.documentInView,
+                showHistory: (path) => _afterPalette(() => _vm.showHistory(path)),
+                export: (path, format) => _afterPalette(() => _vm.export(path, format)),
               ),
         onClose: _vm.close,
       ),

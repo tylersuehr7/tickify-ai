@@ -129,57 +129,56 @@ class _PopoverMenuState extends State<PopoverMenu> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final size = MediaQuery.sizeOf(context);
     final items = _items;
     return Stack(
       children: [
         Positioned.fill(
           child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onClose),
         ),
-        Positioned(
-          left: widget.anchor.left.clamp(8.0, size.width - widget.width - 8),
-          top: widget.anchor.bottom + 6,
-          width: widget.width,
-          child: Focus(
-            focusNode: _focus,
-            onKeyEvent: _onKey,
-            child: Container(
-              key: ValueKey(widget.id),
-              padding: const EdgeInsets.all(ThemeTokens.s2 + 2),
-              decoration: BoxDecoration(
-                color: t.surface,
-                border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(ThemeTokens.radiusLg),
-                boxShadow: ThemeTokens.popoverShadow,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ?widget.header,
-                  for (final entry in widget.entries)
-                    switch (entry) {
-                      MenuItem() => _Row(
-                        item: entry,
-                        selected: items.indexOf(entry) == _selected,
-                        onHover: () => setState(() => _selected = items.indexOf(entry)),
-                      ),
-                      MenuLabel(:final text) => Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          ThemeTokens.s3,
-                          ThemeTokens.s2,
-                          ThemeTokens.s3,
-                          ThemeTokens.s2,
+        Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _BelowOrAbove(widget.anchor, widget.width),
+            child: Focus(
+              focusNode: _focus,
+              onKeyEvent: _onKey,
+              child: Container(
+                key: ValueKey(widget.id),
+                padding: const EdgeInsets.all(ThemeTokens.s2 + 2),
+                decoration: BoxDecoration(
+                  color: t.surface,
+                  border: Border.all(color: t.border),
+                  borderRadius: BorderRadius.circular(ThemeTokens.radiusLg),
+                  boxShadow: ThemeTokens.popoverShadow,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?widget.header,
+                    for (final entry in widget.entries)
+                      switch (entry) {
+                        MenuItem() => _Row(
+                          item: entry,
+                          selected: items.indexOf(entry) == _selected,
+                          onHover: () => setState(() => _selected = items.indexOf(entry)),
                         ),
-                        child: Text(text, style: t.small.copyWith(color: t.textFaint)),
-                      ),
-                      MenuDivider() => Container(
-                        height: 1,
-                        margin: const EdgeInsets.symmetric(vertical: ThemeTokens.s2 - 2),
-                        color: t.border,
-                      ),
-                    },
-                ],
+                        MenuLabel(:final text) => Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            ThemeTokens.s3,
+                            ThemeTokens.s2,
+                            ThemeTokens.s3,
+                            ThemeTokens.s2,
+                          ),
+                          child: Text(text, style: t.small.copyWith(color: t.textFaint)),
+                        ),
+                        MenuDivider() => Container(
+                          height: 1,
+                          margin: const EdgeInsets.symmetric(vertical: ThemeTokens.s2 - 2),
+                          color: t.border,
+                        ),
+                      },
+                  ],
+                ),
               ),
             ),
           ),
@@ -187,6 +186,28 @@ class _PopoverMenuState extends State<PopoverMenu> {
       ],
     );
   }
+}
+
+/// Puts the menu below [anchor], or above it when there is no room below, and inside the window.
+class _BelowOrAbove extends SingleChildLayoutDelegate {
+  _BelowOrAbove(this.anchor, this.width);
+  final Rect anchor;
+  final double width;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(minWidth: width, maxWidth: width, maxHeight: constraints.maxHeight - 16);
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final left = anchor.left.clamp(8.0, size.width - child.width - 8);
+    final below = anchor.bottom + 6;
+    final top = below + child.height <= size.height - 8 ? below : anchor.top - 6 - child.height;
+    return Offset(left, top.clamp(8.0, size.height - child.height - 8));
+  }
+
+  @override
+  bool shouldRelayout(_BelowOrAbove old) => old.anchor != anchor || old.width != width;
 }
 
 class _Row extends StatelessWidget {
