@@ -11,13 +11,13 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/backlinks.dart';
 import '../document_editor/embeds.dart';
-import '../document_editor/mermaid_diagram.dart';
+import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import 'issue_pickers.dart';
 
-part 'issue_properties.dart';
 part 'issue_body.dart';
+part 'issue_properties.dart';
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 

@@ -109,6 +109,15 @@ final class HistoryOverlay extends ShellOverlay {
   final String path;
 }
 
+/// A Mermaid diagram full screen.
+final class MermaidDiagramOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const MermaidDiagramOverlay(this.code);
+
+  /// The diagram's source.
+  final String code;
+}
+
 /// The Share menu (export as PDF or HTML) for the note at [path], hanging from [anchor].
 final class ShareMenuOverlay extends ShellOverlay {
   /// Creates the overlay.
@@ -253,6 +262,9 @@ class ShellViewModel extends ChangeNotifier {
 
   /// Opens the earlier versions of the note at [path].
   void showHistory(String path) => show(HistoryOverlay(path));
+
+  /// Opens the Mermaid diagram [code] full screen.
+  void showMermaidDiagram(String code) => show(MermaidDiagramOverlay(code));
 
   /// Opens the Share menu for the note at [path] below [anchor].
   void openShareMenu(Rect anchor, String path) => show(ShareMenuOverlay(anchor, path));
@@ -440,7 +452,7 @@ class ShellViewModel extends ChangeNotifier {
       case ShortcutsOverlay():
         if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) close();
         return KeyEventResult.handled;
-      case NewMenuOverlay() || ShareMenuOverlay() || HistoryOverlay():
+      case NewMenuOverlay() || ShareMenuOverlay() || HistoryOverlay() || MermaidDiagramOverlay():
         // The menu or dialog has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
         if (k == LogicalKeyboardKey.escape) close();
         return KeyEventResult.handled;

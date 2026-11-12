@@ -37,8 +37,12 @@ class ShellCommands extends InheritedWidget {
     required this.editProperty,
     this.showHistory,
     this.share,
+    this.showMermaidDiagram,
     required super.child,
   });
+
+  /// Opens the Mermaid diagram [code] full screen, to zoom.
+  final void Function(String code)? showMermaidDiagram;
 
   /// Opens the earlier versions of the note at [path].
   final void Function(String path)? showHistory;

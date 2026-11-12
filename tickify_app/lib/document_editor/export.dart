@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Color;
 
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -7,8 +8,10 @@ import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/markdown/markdown_view.dart';
+import '../common/theme.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
+import '../mermaid_viewer/mermaid_style.dart';
 import 'embeds.dart';
 import 'link_preview.dart';
 
@@ -50,7 +53,7 @@ List<String> mermaidSources(String body) => [
 /// workspace and the drawn [diagrams] (PNG by Mermaid source) are inside it; wikilinks read as the names they show,
 /// since the notes they lead to are not part of it; a board embed is a list of its issues; task boxes are drawn. HTML
 /// typed into the note is shown as text: nothing in a shared page runs.
-String noteHtml(Workspace ws, String root, String path, {Map<String, Uint8List> diagrams = const {}, DateTime? at}) {
+String noteHtml(Workspace ws, String root, String path, {Map<String, MermaidImage> diagrams = const {}, DateTime? at}) {
   final note = ws.notes[path]!;
   final title = describeNote(ws, path).title;
   final nodes = parseMarkdownFresh(noteBodyText(note), encodeHtml: true);
@@ -70,7 +73,7 @@ $body
 }
 
 /// Rewrites [nodes] in place for a page that stands alone (see [noteHtml]).
-void _rewrite(List<md.Node> nodes, Workspace ws, String root, String fromPath, Map<String, Uint8List> diagrams) {
+void _rewrite(List<md.Node> nodes, Workspace ws, String root, String fromPath, Map<String, MermaidImage> diagrams) {
   for (var k = 0; k < nodes.length; k++) {
     final n = nodes[k];
     // Text is HTML-escaped by now; a literal `<` means HTML typed into the note. It is shown as text, never run.
@@ -118,7 +121,7 @@ md.Element? _image(md.Element e, Workspace ws, String root, String fromPath) {
   return md.Element.withTag('img')..attributes.addAll({...e.attributes, 'src': data});
 }
 
-md.Element? _diagram(md.Element e, Map<String, Uint8List> diagrams) {
+md.Element? _diagram(md.Element e, Map<String, MermaidImage> diagrams) {
   final code = e.children?.whereType<md.Element>().firstOrNull;
   if (code?.attributes['class'] != 'language-mermaid') return null;
   // The page's text is HTML-escaped by now; the diagrams are keyed by their source as typed.
@@ -129,10 +132,17 @@ md.Element? _diagram(md.Element e, Map<String, Uint8List> diagrams) {
       .replaceAll('&quot;', '"')
       .replaceAll('&#39;', "'")
       .replaceAll('&amp;', '&');
-  final png = diagrams[source];
-  if (png == null) return null;
+  final drawn = diagrams[source];
+  final png = drawn?.png;
+  if (drawn == null || png == null) return null;
   return md.Element.withTag('img')
-    ..attributes.addAll({'src': 'data:image/png;base64,${base64Encode(png)}', 'alt': 'Diagram', 'class': 'diagram'});
+    ..attributes.addAll({
+      'src': 'data:image/png;base64,${base64Encode(png)}',
+      'alt': 'Diagram',
+      'class': 'diagram',
+      // Its size in points: the picture has more pixels than that, for print.
+      if (drawn.width > 0) 'width': drawn.width.round().toString(),
+    });
 }
 
 /// An image in the workspace (beside [fromPath], or one a link resolves to) as a data URI, or null.
@@ -157,10 +167,12 @@ Future<String?> exportNote(WorkspaceRepository repository, String path, ExportFo
   final ws = repository.workspace, root = repository.root;
   final note = ws?.notes[path];
   if (ws == null || root == null || note == null) return null;
-  final diagrams = <String, Uint8List>{};
+  final diagrams = <String, MermaidImage>{};
+  // A shared page is light, on white, and printed: the app's light diagram style, twice as sharp.
+  final theme = mermaidTheme(ThemeTokens.light, canvas: const Color(0xFFFFFFFF));
   for (final code in mermaidSources(noteBodyText(note))) {
-    final drawn = await renderMermaid(code, dark: false); // a shared page is light
-    if (drawn.png case final png?) diagrams[code] = png;
+    final drawn = await renderMermaid(code, theme: theme, scale: 2);
+    if (drawn.png != null) diagrams[code] = drawn;
   }
   final html = noteHtml(ws, root, path, diagrams: diagrams);
   final name = '${sanitizeTitle(describeNote(ws, path).title)}.${format.extension}';
@@ -200,7 +212,7 @@ pre code { background: none; padding: 0; }
 blockquote { border-left: 3px solid #d0d7de; padding: 0 1em; color: #57606a; }
 table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #d0d7de; padding: 6px 10px;
   text-align: left; } th { background: #f6f8fa; }
-img { max-width: 100%; border-radius: 6px; } img.diagram { display: block; margin: 0 0 1em; }
+img { max-width: 100%; border-radius: 6px; } img.diagram { display: block; height: auto; margin: 0 auto 1em; border-radius: 0; }
 hr { border: 0; border-top: 1px solid #d8dee4; margin: 2em 0; }
 .embed { border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 16px 2px; margin: 0 0 1em; }
 .embed p { font-weight: 600; margin-bottom: .4em; }

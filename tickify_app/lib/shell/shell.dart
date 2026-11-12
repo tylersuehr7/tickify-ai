@@ -17,6 +17,7 @@ import '../documents/new_document_dialog.dart';
 import '../home/new_team_dialog.dart';
 import '../issues/create_issue_dialog.dart';
 import '../issues/move_issue_dialog.dart';
+import '../mermaid_viewer/mermaid_diagram_viewer.dart';
 import '../projects/new_milestone_dialog.dart';
 import '../projects/new_project_dialog.dart';
 import '../start/init_workspace_dialog.dart';
@@ -157,6 +158,7 @@ class _ShellState extends State<Shell> {
                   editProperty: _vm.editProperty,
                   showHistory: _vm.showHistory,
                   share: _vm.openShareMenu,
+                  showMermaidDiagram: _vm.showMermaidDiagram,
                   child: _body(t),
                 ),
               ),
@@ -249,6 +251,7 @@ class _ShellState extends State<Shell> {
       ),
       WorkspaceMenuOverlay(:final anchor) => WorkspaceMenu(vm: _vm, anchor: anchor),
       HistoryOverlay(:final path) => HistoryDialog(repository: repository, path: path, onClose: _vm.close),
+      MermaidDiagramOverlay(:final code) => MermaidDiagramViewer(code: code, onClose: _vm.close),
       ShareMenuOverlay(:final anchor, :final path) => PopoverMenu(
         id: 'share-menu',
         anchor: anchor,

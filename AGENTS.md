@@ -26,9 +26,11 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
   function value so tests can replace it) sit beside it.
 - One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
-  `problems/`, `ai/`. `document_editor/` is the Markdown editor that documents, project overviews and milestones
-  share: its view, view model, editing rules (pure, unit-tested), the block model, how notes render embeds and
-  Mermaid diagrams, "Linked from", the History panel and Share (export as HTML or PDF).
+  `problems/`, `ai/`, `mermaid_viewer/`. `document_editor/` is the Markdown editor that documents, project
+  overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
+  notes render embeds, "Linked from", the History panel and Share (export as HTML or PDF). `mermaid_viewer/` is
+  Mermaid: the diagram card, its theme (made from the app's), and the full-screen viewer; the editor, issue pages
+  and Share use it.
 - Native macOS pieces live in `macos/Runner/MainFlutterWindow.swift`, each behind a hook in `data/platform.dart` that
   tests replace: clipboard images and file drops (`tickify/pasteboard`), Mermaid drawing with the bundled
   `assets/mermaid/mermaid.min.js` (`tickify/mermaid`), and PDF printing (`tickify/export`).

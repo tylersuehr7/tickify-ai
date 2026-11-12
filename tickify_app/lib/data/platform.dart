@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/services.dart';
 
 /// Runs `open` with [args] (replaced in tests, so they don't open a file manager).
@@ -71,26 +72,62 @@ typedef MermaidImage = ({Uint8List? png, double width, double height, String? er
 const _mermaid = MethodChannel('tickify/mermaid');
 var _mermaidLoaded = false;
 
-/// Draws Mermaid [code] in the light or [dark] theme (replaced in tests). macOS draws it with the bundled mermaid.js,
-/// through the `tickify/mermaid` channel in `MainFlutterWindow.swift`; the script is handed over on first use.
-Future<MermaidImage> Function(String code, {required bool dark}) renderMermaid = (code, {required dark}) async {
-  try {
-    if (!_mermaidLoaded) {
-      _mermaidLoaded = true;
-      await _mermaid.invokeMethod('load', await rootBundle.loadString('assets/mermaid/mermaid.min.js'));
-    }
-    final r = await _mermaid.invokeMapMethod<String, Object?>('render', {'code': code, 'dark': dark}) ?? const {};
-    final png = r['png'];
-    return (
-      png: png is Uint8List ? png : null,
-      width: (r['width'] as num? ?? 0).toDouble(),
-      height: (r['height'] as num? ?? 0).toDouble(),
-      error: r['error'] as String? ?? (png == null ? 'the diagram could not be drawn' : null),
-    );
-  } on MissingPluginException {
-    return (png: null, width: 0.0, height: 0.0, error: 'diagrams can\'t be drawn here');
-  }
-};
+/// How Mermaid draws a diagram: its `base` theme with these [variables] (colors as `#rrggbb`, the font), and extra
+/// [css] for the drawing. Made from the app's theme by `mermaidTheme` (mermaid_viewer/mermaid_style.dart).
+@immutable
+class MermaidTheme {
+  /// Creates a theme.
+  const MermaidTheme({required this.dark, required this.variables, this.css = ''});
+
+  /// Whether it is for a dark background.
+  final bool dark;
+
+  /// Mermaid's `themeVariables`.
+  final Map<String, String> variables;
+
+  /// Mermaid's `themeCSS`.
+  final String css;
+
+  /// Says which theme this is, for caches.
+  String get key => '$dark|$css|${variables.entries.map((e) => '${e.key}=${e.value}').join(';')}';
+
+  @override
+  bool operator ==(Object other) => other is MermaidTheme && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// Draws Mermaid [code] in [theme], with [scale] times as many pixels as points (more, for zooming in), replaced in
+/// tests. macOS draws it with the bundled mermaid.js, through the `tickify/mermaid` channel in
+/// `MainFlutterWindow.swift`; the script is handed over on first use.
+Future<MermaidImage> Function(String code, {required MermaidTheme theme, double scale}) renderMermaid =
+    (code, {required theme, scale = 1}) async {
+      try {
+        if (!_mermaidLoaded) {
+          _mermaidLoaded = true;
+          await _mermaid.invokeMethod('load', await rootBundle.loadString('assets/mermaid/mermaid.min.js'));
+        }
+        final r =
+            await _mermaid.invokeMapMethod<String, Object?>('render', {
+              'code': code,
+              'dark': theme.dark,
+              'variables': theme.variables,
+              'css': theme.css,
+              'scale': scale,
+            }) ??
+            const {};
+        final png = r['png'];
+        return (
+          png: png is Uint8List ? png : null,
+          width: (r['width'] as num? ?? 0).toDouble(),
+          height: (r['height'] as num? ?? 0).toDouble(),
+          error: r['error'] as String? ?? (png == null ? 'the diagram could not be drawn' : null),
+        );
+      } on MissingPluginException {
+        return (png: null, width: 0.0, height: 0.0, error: 'diagrams can\'t be drawn here');
+      }
+    };
 
 /// Asks where an exported file goes, suggesting [name]; its path (replaced in tests).
 Future<String?> Function(String name, String extension) pickSaveFile = (name, extension) async =>

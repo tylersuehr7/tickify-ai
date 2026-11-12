@@ -61,7 +61,14 @@ class MainFlutterWindow: NSWindow {
         result(nil)
       case "render":
         let args = call.arguments as? [String: Any] ?? [:]
-        self.mermaid.render(args["code"] as? String ?? "", dark: args["dark"] as? Bool ?? true, result: result)
+        self.mermaid.render(
+          MermaidRenderer.Job(
+            code: args["code"] as? String ?? "",
+            dark: args["dark"] as? Bool ?? true,
+            variables: args["variables"] as? [String: String] ?? [:],
+            css: args["css"] as? String ?? "",
+            scale: (args["scale"] as? NSNumber)?.doubleValue ?? 1,
+            result: result))
       default: result(FlutterMethodNotImplemented)
       }
     }
@@ -114,7 +121,17 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   private var web: WKWebView?
   private var ready = false
   private var busy = false
-  private var queue: [(code: String, dark: Bool, result: FlutterResult)] = []
+  private var queue: [Job] = []
+
+  /// One diagram to draw: its source, Mermaid's theme variables and CSS, and how many pixels per point.
+  struct Job {
+    let code: String
+    let dark: Bool
+    let variables: [String: String]
+    let css: String
+    let scale: Double
+    let result: FlutterResult
+  }
 
   /// The page that draws: [script] (mermaid.js) goes in as a user script, so nothing in it can end a script tag.
   func load(script: String, in view: NSView) {
@@ -136,14 +153,28 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     #out { display: inline-block; padding: 6px; }
     </style></head><body><div id="out"></div><script>
     let n = 0;
-    async function draw(code, dark) {
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default',
-        fontFamily: '-apple-system, BlinkMacSystemFont, Inter, sans-serif' });
+    async function draw(code, dark, variables, css) {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', darkMode: dark,
+        themeVariables: Object.assign({ darkMode: dark }, variables), themeCSS: css,
+        fontFamily: variables.fontFamily,
+        flowchart: { padding: 14, nodeSpacing: 44, rankSpacing: 52, diagramPadding: 12 },
+        sequence: { actorMargin: 56, boxMargin: 12, noteMargin: 12, messageMargin: 40, mirrorActors: false } });
       const out = document.getElementById('out');
+      // The card's own color behind it (a snapshot does not keep transparency everywhere).
+      document.body.style.background = variables.background || 'transparent';
       try {
         await mermaid.parse(code);
         const { svg } = await mermaid.render('d' + (n++), code);
         out.innerHTML = svg;
+        // Mermaid's SVG is width 100% of a box that shrinks to fit it, which the browser resolves to 300 points:
+        // give it its own size instead.
+        const el = out.querySelector('svg');
+        const box = el && el.viewBox && el.viewBox.baseVal;
+        if (box && box.width > 0) {
+          el.setAttribute('width', box.width);
+          el.setAttribute('height', box.height);
+          el.style.maxWidth = 'none';
+        }
         const r = out.getBoundingClientRect();
         return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
       } catch (e) {
@@ -159,8 +190,8 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     next()
   }
 
-  func render(_ code: String, dark: Bool, result: @escaping FlutterResult) {
-    queue.append((code, dark, result))
+  func render(_ job: Job) {
+    queue.append(job)
     next()
   }
 
@@ -169,7 +200,9 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     busy = true
     let job = queue.removeFirst()
     web.callAsyncJavaScript(
-      "return await draw(code, dark)", arguments: ["code": job.code, "dark": job.dark], in: nil, in: .page
+      "return await draw(code, dark, variables, css)",
+      arguments: ["code": job.code, "dark": job.dark, "variables": job.variables, "css": job.css], in: nil,
+      in: .page
     ) { [weak self] outcome in
       guard let self else { return }
       guard case .success(let value) = outcome, let drawn = value as? [String: Any] else {
@@ -184,6 +217,10 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
         let shot = WKSnapshotConfiguration()
         shot.rect = NSRect(x: 0, y: 0, width: w, height: h)
+        // More pixels for zooming in, but no wider than 8192 (at the screen's own backing scale).
+        let backing = web.window?.backingScaleFactor ?? 2
+        let scale = max(1, min(job.scale, 8192 / (w * backing)))
+        shot.snapshotWidth = NSNumber(value: w * scale)
         web.takeSnapshot(with: shot) { image, _ in
           guard let image, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
             let png = bitmap.representation(using: .png, properties: [:])

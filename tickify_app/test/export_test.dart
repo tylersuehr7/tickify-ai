@@ -64,7 +64,7 @@ void main() {
       c.workspace!,
       c.root!,
       path,
-      diagrams: {code: Uint8List.fromList(pixel)},
+      diagrams: {code: (png: Uint8List.fromList(pixel), width: 120.0, height: 60.0, error: null)},
       at: DateTime(2026, 11, 12),
     );
     expect(html, contains('<title>Plan</title>'));
@@ -74,6 +74,7 @@ void main() {
     expect(html, contains('checked'));
     expect(RegExp('data:image/png;base64,').allMatches(html).length, 2); // the picture and the diagram
     expect(html, contains('class="diagram"'));
+    expect(html, contains('width="120"')); // its size in points, sharper than that
     expect(html, contains('M0 Foundations · ')); // the board embed as a list of its issues
     expect(html, isNot(contains('<script>alert'))); // typed HTML is shown as text, never run
     expect(html, contains('Shared from TickifyAI · 2026-11-12'));
@@ -117,8 +118,12 @@ void main() {
   testWidgets('Share › Export as HTML writes the page where you pick; Export as PDF prints the same page', (
     tester,
   ) async {
-    renderMermaid = (code, {required dark}) async =>
-        (png: Uint8List.fromList(pixel), width: 10.0, height: 10.0, error: null);
+    final scales = <double>[];
+    renderMermaid = (code, {required theme, scale = 1}) async {
+      // The page on screen draws it dark; the shared page light, on white.
+      if (!theme.dark && theme.variables['background'] == '#ffffff') scales.add(scale);
+      return (png: Uint8List.fromList(pixel), width: 10.0, height: 10.0, error: null);
+    };
     final out = Directory.systemTemp.createTempSync('tks_export_').path;
     temps.add(out);
     String? suggested;
@@ -135,6 +140,7 @@ void main() {
     await tester.tap(key('export-html'));
     await until(tester, () => c.notice.value?.text == 'Exported Plan.html');
     expect(suggested, 'Plan.html');
+    expect(scales, [2]); // drawn sharper, for print
     expect(File('$out/Plan.html').readAsStringSync(), contains('<h1>Plan</h1>'));
     await tester.tap(key('share-button'));
     await tester.pumpAndSettle();

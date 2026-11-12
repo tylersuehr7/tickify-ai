@@ -9,6 +9,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
+import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'backlinks.dart';
@@ -16,7 +17,6 @@ import 'document_editor_view_model.dart';
 import 'embeds.dart';
 import 'link_preview.dart';
 import 'live_preview.dart';
-import 'mermaid_diagram.dart';
 import 'table_rules.dart';
 
 part 'editor_blocks.dart';
