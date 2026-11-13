@@ -3,12 +3,13 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
+import '../common/markdown/prose_style.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/document_editor.dart';
-import '../documents/resources_view.dart';
+import '../documents/documents_view.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
 import '../shell/nav.dart';
@@ -69,7 +70,7 @@ class ProjectPage extends StatelessWidget {
             kind: ButtonKind.primary,
             onPressed: writable ? () => commands?.newMilestone(project: p.id) : null,
           ),
-          ProjectTab.resources => TButton(
+          ProjectTab.documents => TButton(
             'New document',
             kind: ButtonKind.primary,
             onPressed: writable ? () => commands?.newDocument(folder: '${p.folder}/Resources') : null,
@@ -88,7 +89,7 @@ class ProjectPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TText(p.title, kind: TextKind.title, maxLines: 2),
+                        NoteTitle(p.title, maxLines: 2),
                         const SizedBox(height: ThemeTokens.s1),
                         TText('${ws.team(p.teamKey)?.name ?? p.teamKey} · ${p.id}', kind: TextKind.dim),
                         if (p.labels.isNotEmpty ||
@@ -146,7 +147,7 @@ class ProjectPage extends StatelessWidget {
                 const TTab('Overview'),
                 TTab('Issues', count: issues),
                 TTab('Milestones', count: p.milestones.length),
-                TTab('Resources', count: docs),
+                TTab('Documents', count: docs),
               ],
               selected: tab.index,
               onSelect: (k) => nav.setTab(project, ProjectTab.values[k]),
@@ -177,7 +178,7 @@ class ProjectPage extends StatelessWidget {
                   nav: nav,
                   project: p.id,
                 ),
-                ProjectTab.resources => ResourcesView(
+                ProjectTab.documents => DocumentsView(
                   key: ValueKey('resources-${p.id}'),
                   repository: repository,
                   nav: nav,

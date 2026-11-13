@@ -138,4 +138,43 @@ void main() {
     expect(isBlankBody('\n# Title\n'), isTrue);
     expect(isBlankBody('# Title\n\nText'), isFalse);
   });
+
+  test('the outline: headings under the title, in order, as they read', () {
+    const blocks = [
+      '# Launch plan',
+      'Intro.',
+      '## Goals',
+      '### The **beta** for `ten` teams',
+      '- not a heading',
+      '## [[Risks|What could go wrong]] ##',
+      '```\n# not a heading either\n```',
+      '#### See [the spec](http://x)',
+      '##   ',
+    ];
+    final all = List.generate(blocks.length, (i) => i);
+    expect(outlineOf(blocks, all, titleBlock: 0), [
+      (block: 2, level: 2, text: 'Goals'),
+      (block: 3, level: 3, text: 'The beta for ten teams'),
+      (block: 5, level: 2, text: 'What could go wrong'),
+      (block: 7, level: 4, text: 'See the spec'),
+    ]);
+    // With no title, the first heading is in it; blocks out of sight (folded) are not.
+    expect(outlineOf(blocks, [0, 2, 5]).map((e) => e.text), ['Launch plan', 'Goals', 'What could go wrong']);
+  });
+
+  test('plain text: marks dropped, links as their words', () {
+    expect(plainText('**Bold** and _it_ and ~~gone~~'), 'Bold and it and gone');
+    expect(plainText('[[Vision]] · [[Plan#Goals|the plan]] · ![[pic.png]]'), 'Vision · the plan · pic.png');
+    expect(plainText('snake_case_name stays'), 'snake_case_name stays');
+  });
+
+  test('the current outline entry: the last heading scrolled up to the top', () {
+    expect(currentOutlineEntry([]), isNull);
+    expect(currentOutlineEntry([200, 600]), isNull); // above the first heading
+    expect(currentOutlineEntry([40, 600]), 0);
+    expect(currentOutlineEntry([-900, -300, 90, 700]), 2);
+    // At the end of the page the last sections cannot reach the top: the last heading on screen is the one.
+    expect(currentOutlineEntry([-900, 220, 500], atEnd: true, viewHeight: 800), 2);
+    expect(currentOutlineEntry([-900, 220, 900], atEnd: true, viewHeight: 800), 1);
+  });
 }

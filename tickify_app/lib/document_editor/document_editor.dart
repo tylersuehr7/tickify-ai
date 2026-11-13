@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/markdown/markdown_view.dart';
+import '../common/markdown/prose_style.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/platform.dart';
@@ -14,9 +15,11 @@ import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'backlinks.dart';
 import 'document_editor_view_model.dart';
+import 'editing_rules.dart';
 import 'embeds.dart';
 import 'link_preview.dart';
 import 'live_preview.dart';
+import 'outline.dart';
 import 'table_rules.dart';
 
 part 'editor_blocks.dart';
@@ -63,6 +66,8 @@ class _DocEditorState extends State<DocEditor> {
   final _scroll = ScrollController();
   final _caretKey = GlobalKey<EditableTextState>();
   final _rowKeys = <int, GlobalKey>{};
+  var _outline = const <OutlineEntry>[];
+  final _outlineAt = ValueNotifier<int?>(null); // the outline entry being read
   MainViewKeys? _scope;
   EditorFocus _focusWas = EditorFocus.none;
   StreamSubscription<FileDrop>? _drops;
@@ -78,6 +83,7 @@ class _DocEditorState extends State<DocEditor> {
   void initState() {
     super.initState();
     _drops = fileDrops.listen(_onDrop);
+    _scroll.addListener(_trackOutline);
     if (_vm.focus != EditorFocus.none) _onModel(); // a new, empty note opens ready to type
   }
 
@@ -110,6 +116,7 @@ class _DocEditorState extends State<DocEditor> {
     _blocksFocus.dispose();
     _cellFocus.dispose();
     _scroll.dispose();
+    _outlineAt.dispose();
     super.dispose();
   }
 
@@ -193,20 +200,29 @@ class _DocEditorState extends State<DocEditor> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    _vm.text.look = LivePreviewStyle(
-      marker: t.textFaint,
-      link: t.accent,
-      dim: t.textDim,
-      codeBackground: t.raised,
-      mono: t.mono,
-    );
+    final prose = ProseTheme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([widget.repository, _vm]),
       builder: (context, _) {
+        _vm.text.look = LivePreviewStyle(
+          marker: t.textFaint,
+          link: t.accent,
+          dim: t.textDim,
+          codeBackground: t.raised,
+          mono: t.mono,
+          prose: prose,
+          title: _vm.active != null && _vm.isTitle(_vm.active!) ? prose.titleStyle(t) : null,
+        );
         final ws = widget.repository.workspace;
         if (ws == null || !_vm.exists) {
           return Center(child: TText('${widget.path} is not in the workspace', kind: TextKind.dim));
         }
+        _outline = outlineOf(
+          [for (final b in _vm.doc.blocks) b.text],
+          _vm.visible,
+          titleBlock: _vm.isTitle(0) ? 0 : null,
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _trackOutline() : null);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -230,26 +246,22 @@ class _DocEditorState extends State<DocEditor> {
                 ),
               ),
             Expanded(
-              child: Focus(
-                focusNode: _blocksFocus,
-                onKeyEvent: _onBlocksKey,
-                child: ListView(
-                  key: const ValueKey('doc'),
-                  controller: _scroll,
-                  padding: const EdgeInsets.only(top: ThemeTokens.s3, bottom: ThemeTokens.s6 * 2),
+              child: LayoutBuilder(
+                builder: (context, box) => Stack(
                   children: [
-                    // A centred reading column: the gutter on the left, as much room on the right, so the text
-                    // itself is centred in the page.
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: documentWidth + 2 * _gutter),
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: _gutter),
-                          child: _body(context, t),
+                    Positioned.fill(child: _page(context, t)),
+                    // The outline, where the page has a margin wide enough for it.
+                    if (_outline.length >= 2 && box.maxWidth >= documentWidth + 2 * _gutter + 2 * 64)
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: ThemeTokens.s4,
+                        // Centred on the page's height; clicks beside it still reach the page.
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: DocumentOutline(entries: _outline, current: _outlineAt, onPick: _jumpTo),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -273,6 +285,57 @@ class _DocEditorState extends State<DocEditor> {
         );
       },
     );
+  }
+
+  /// The page: the document's column, centred, in its scroll view.
+  Widget _page(BuildContext context, ThemeTokens t) => Focus(
+    focusNode: _blocksFocus,
+    onKeyEvent: _onBlocksKey,
+    child: ListView(
+      key: const ValueKey('doc'),
+      controller: _scroll,
+      padding: const EdgeInsets.only(top: ThemeTokens.s3, bottom: ThemeTokens.s6 * 2),
+      children: [
+        // A centred reading column: the gutter on the left, as much room on the right, so the text
+        // itself is centred in the page.
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: documentWidth + 2 * _gutter),
+            child: Padding(
+              padding: const EdgeInsets.only(right: _gutter),
+              child: _body(context, t),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Which outline entry is being read, from where the headings are on screen.
+  void _trackOutline() {
+    final view = _scroll.hasClients ? _scroll.position.context.notificationContext?.findRenderObject() : null;
+    if (view is! RenderBox || !view.attached || _outline.isEmpty) return;
+    final top = view.localToGlobal(Offset.zero).dy;
+    final tops = <double>[];
+    for (final e in _outline) {
+      final row = _rowKeys[e.block]?.currentContext?.findRenderObject();
+      if (row is! RenderBox || !row.attached) return;
+      tops.add(row.localToGlobal(Offset.zero).dy - top);
+    }
+    final at = _scroll.position;
+    _outlineAt.value = currentOutlineEntry(
+      tops,
+      atEnd: at.maxScrollExtent > 0 && at.pixels >= at.maxScrollExtent - 1,
+      viewHeight: view.size.height,
+    );
+  }
+
+  /// Scrolls heading [e] to the top.
+  void _jumpTo(OutlineEntry e) {
+    final row = _rowKeys[e.block]?.currentContext;
+    if (row == null) return;
+    unawaited(Scrollable.ensureVisible(row, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic));
   }
 
   Widget _body(BuildContext context, ThemeTokens t) {
@@ -340,7 +403,7 @@ class _DocEditorState extends State<DocEditor> {
               editableKey: _caretKey,
               controller: _vm.text,
               focusNode: _textFocus,
-              style: t.body,
+              style: ProseTheme.of(context).bodyStyle(t),
               maxLines: null,
             ),
           ),
@@ -394,6 +457,7 @@ class _DocEditorState extends State<DocEditor> {
                 onCreate: writable ? (target) => unawaited(_vm.createLinkedDocument(target)) : null,
                 onToggleTask: writable ? (n) => _vm.toggleTaskAt(i, n) : null,
                 codeBlock: diagramBlocks,
+                title: _vm.isTitle(i),
               ),
       ),
     );

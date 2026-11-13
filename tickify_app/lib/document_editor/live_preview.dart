@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../common/markdown/prose_style.dart';
+
 /// What a stretch of Markdown is. Several can apply at once (bold inside a link), so they are bit flags.
 abstract final class Mark {
   /// Markdown syntax: `**`, `#`, `[[`, a list bullet's spacing. Dimmed.
@@ -184,7 +186,15 @@ class LivePreviewStyle {
     required this.dim,
     required this.codeBackground,
     required this.mono,
+    this.prose = ProseStyle.standard,
+    this.title,
   });
+
+  /// The sizes headings and code are set in.
+  final ProseStyle prose;
+
+  /// How a `#` heading looks when it is the note's title (its first block), or null when it is not.
+  final TextStyle? title;
 
   /// Markdown syntax.
   final Color marker;
@@ -206,8 +216,6 @@ class LivePreviewStyle {
 class LivePreviewController extends TextEditingController {
   /// The look; set by the view from the theme before each build.
   LivePreviewStyle? look;
-
-  static const _headingSizes = [20.0, 16.0, 14.0, 13.0, 13.0, 13.0];
 
   String? _cachedFor;
   List<StyledRun> _cached = const [];
@@ -233,8 +241,12 @@ class LivePreviewController extends TextEditingController {
   TextStyle _styleOf(StyledRun r, TextStyle base, LivePreviewStyle s) {
     var out = base;
     final f = r.flags;
-    if (r.heading > 0) out = out.copyWith(fontSize: _headingSizes[r.heading - 1], fontWeight: FontWeight.w600);
-    if (f & Mark.codeBlock != 0) out = s.mono.copyWith(fontSize: (base.fontSize ?? 13) - 1, height: base.height);
+    if (r.heading == 1 && s.title != null) {
+      out = s.title!.copyWith(height: base.height);
+    } else if (r.heading > 0) {
+      out = out.copyWith(fontSize: s.prose.headingSize(r.heading), fontWeight: FontWeight.w600);
+    }
+    if (f & Mark.codeBlock != 0) out = s.mono.copyWith(fontSize: s.prose.code, height: base.height);
     if (f & Mark.bold != 0) out = out.copyWith(fontWeight: FontWeight.w600);
     if (f & Mark.italic != 0) out = out.copyWith(fontStyle: FontStyle.italic);
     if (f & (Mark.strike | Mark.done) != 0) out = out.copyWith(decoration: TextDecoration.lineThrough);

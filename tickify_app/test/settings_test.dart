@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -7,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/application/settings.dart';
 import 'package:tickify_app/application/version.dart';
+import 'package:tickify_app/common/markdown/prose_style.dart';
 import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
@@ -141,6 +144,62 @@ void main() {
       final s = AppSettings(file: file);
       expect((s.mode, s.accent.id), (AppearanceMode.system, 'violet'));
     });
+  });
+
+  group('editor', () {
+    testWidgets(
+      'sizes and line height change with − and +, show in the preview and in documents, are saved, and reset',
+      (tester) async {
+        final file = '${temp()}/appearance.json';
+        final s = AppSettings(file: file)..mode = AppearanceMode.dark;
+        final (:c, :nav, ws: _, settings: _) = await boot(tester, settings: s);
+        await tester.runAsync(
+          () => c.apply(const CreateDocument('Orbit/Resources', 'Plan', body: 'A paragraph to read.\n\n## Goals')),
+        );
+        await openSettings(tester);
+        Finder key(String k) => find.byKey(ValueKey(k));
+        String value(String id) => tester.widget<Text>(key('editor-$id-value')).data!;
+        double sizeIn(Finder scope, String text) {
+          final rich = tester.widgetList<RichText>(find.descendant(of: scope, matching: find.byType(RichText)));
+          final span = rich.firstWhere((r) => r.text.toPlainText().startsWith(text)).text;
+          double? size;
+          span.visitChildren((s) {
+            size ??= s.style?.fontSize;
+            return size == null;
+          });
+          return size ?? span.style!.fontSize!;
+        }
+
+        expect(key('section-Editor'), findsOneWidget);
+        expect(value('body'), '13');
+        expect(tester.widget<TButton>(key('editor-reset')).onPressed, isNull); // nothing to reset yet
+        await expectLater(key('section-Editor'), matchesGoldenFile('goldens/settings_editor_dark.png'));
+        for (var k = 0; k < 3; k++) {
+          await tester.tap(key('editor-body-plus'));
+        }
+        await tester.tap(key('editor-title-plus'));
+        await tester.tap(key('editor-lineHeight-plus'));
+        await tester.pumpAndSettle();
+        expect((value('body'), value('title'), value('lineHeight')), ('16', '25', '1.5'));
+        expect(sizeIn(key('editor-preview'), 'Ship the'), 16); // the preview is drawn with it
+        expect(sizeIn(key('editor-preview'), 'Launch plan'), 25);
+        // Saved, and read back.
+        final saved = AppSettings(file: file).prose;
+        expect((saved.body, saved.title, saved.lineHeight), (16.0, 25.0, 1.5));
+        // A document is drawn with it.
+        nav.go(const DocTarget('Orbit/Resources/Plan.md'));
+        await tester.pumpAndSettle();
+        expect(sizeIn(find.byKey(const ValueKey('doc')), 'A paragraph'), 16);
+        expect(sizeIn(find.byKey(const ValueKey('doc')), 'Plan'), 25); // its title
+        expect(sizeIn(find.byKey(const ValueKey('doc')), 'Goals'), 16); // ## is unchanged
+        await openSettings(tester);
+        await tester.tap(key('editor-reset'));
+        await tester.pumpAndSettle();
+        expect(s.prose, ProseStyle.standard);
+        expect(value('body'), '13');
+        expect(jsonDecode(File(file).readAsStringSync()), isNot(contains('editor'))); // the defaults are not written
+      },
+    );
   });
 
   group('workflow', () {

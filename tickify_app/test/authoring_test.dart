@@ -157,7 +157,9 @@ void main() {
     expect(find.text('Fixture project.'), findsOneWidget); // the README, rendered
   });
 
-  testWidgets('G then P and G then R go to the team\'s Projects and Resources', (tester) async {
+  testWidgets('G then P and G then D go to the team\'s Projects and Documents (G then R, its old name, too)', (
+    tester,
+  ) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const TriageTarget('ORB'));
     await tester.pumpAndSettle();
@@ -166,9 +168,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(nav.current, isA<TeamProjectsTarget>());
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.pumpAndSettle();
+    expect(nav.current, isA<TeamDocumentsTarget>());
+    nav.go(const TriageTarget('ORB'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
     await tester.pumpAndSettle();
-    expect(nav.current, isA<TeamResourcesTarget>());
+    expect(nav.current, isA<TeamDocumentsTarget>());
   });
 
   testWidgets('New project makes P-ORB-003 with its files and opens its Overview', (tester) async {
@@ -194,17 +202,17 @@ void main() {
     expect(find.byType(IssueList), findsOneWidget);
   });
 
-  testWidgets('a project page has Overview, Issues, Milestones and Resources tabs; Resources lists its documents', (
+  testWidgets('a project page has Overview, Issues, Milestones and Documents tabs; Documents lists its documents', (
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const ProjectTarget('P-ORB-001'));
     await tester.pumpAndSettle();
     expect(find.byType(IssueList), findsOneWidget); // Issues is where work happens: the first stop
-    for (final tab in ['Overview', 'Issues', 'Milestones', 'Resources']) {
+    for (final tab in ['Overview', 'Issues', 'Milestones', 'Documents']) {
       expect(find.byKey(ValueKey('tab-$tab')), findsOneWidget, reason: tab);
     }
-    await tester.tap(find.byKey(const ValueKey('tab-Resources')));
+    await tester.tap(find.byKey(const ValueKey('tab-Documents')));
     await tester.pumpAndSettle();
     const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
     expect(find.byKey(const ValueKey('doc-$design')), findsOneWidget);
@@ -214,12 +222,12 @@ void main() {
     expect(nav.current, const DocTarget(design));
     nav.back();
     await tester.pumpAndSettle();
-    expect(nav.tabOf('P-ORB-001'), ProjectTab.resources); // back to the tab it was left on
+    expect(nav.tabOf('P-ORB-001'), ProjectTab.documents); // back to the tab it was left on
   });
 
-  testWidgets('team Resources lists the team\'s documents; New document makes one to write in', (tester) async {
+  testWidgets('team Documents lists the team\'s documents; New document makes one to write in', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const TeamResourcesTarget('ORB'));
+    nav.go(const TeamDocumentsTarget('ORB'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
     expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
@@ -227,7 +235,7 @@ void main() {
 
     await tester.tap(find.text('New document'));
     await tester.pumpAndSettle();
-    expect(find.text('Orbit · Resources'), findsOneWidget); // where it will go
+    expect(find.text('Orbit · Documents'), findsOneWidget); // where it will go
     await tester.enterText(field('doc-title'), 'Launch plan');
     await tester.tap(find.text('Create document'));
     await settle(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Launch plan.md'));
@@ -449,7 +457,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsOneWidget);
-    expect(find.text('Go to its Resources'), findsOneWidget);
+    expect(find.text('Go to its Documents'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsNothing);
@@ -522,11 +530,11 @@ void main() {
       await tester.pumpAndSettle();
       await golden(tester, 'project_overview_dark');
 
-      nav.setTab('P-ORB-001', ProjectTab.resources);
+      nav.setTab('P-ORB-001', ProjectTab.documents);
       await tester.pumpAndSettle();
       await golden(tester, 'project_resources_dark');
 
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       await golden(tester, 'team_resources_dark');
 

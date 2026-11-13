@@ -157,9 +157,9 @@ void main() {
     nav.go(const TeamProjectsTarget('SID'));
     await tester.pumpAndSettle();
     expect(key('projects-empty'), findsOneWidget);
-    nav.go(const TeamResourcesTarget('SID'));
+    nav.go(const TeamDocumentsTarget('SID'));
     await tester.pumpAndSettle();
-    expect(key('resources-empty'), findsOneWidget);
+    expect(key('documents-empty'), findsOneWidget);
     unawaited(c.apply(const CreateProject('SID', 'Launch')));
     await until(tester, () => c.workspace!.projects.isNotEmpty);
     final p = c.workspace!.projects.keys.single;
@@ -235,7 +235,7 @@ void main() {
     nav.go(const TeamIssuesTarget('SID'));
     await tester.pumpAndSettle();
     await golden('issues_empty_dark');
-    nav.go(const TeamResourcesTarget('SID'));
+    nav.go(const TeamDocumentsTarget('SID'));
     await tester.pumpAndSettle();
     await golden('resources_empty_dark');
   });

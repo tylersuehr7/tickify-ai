@@ -71,14 +71,14 @@ final class TeamProjectsTarget extends NavTarget {
 }
 
 /// A team's documents: its `Resources/` and, grouped below, each project's.
-final class TeamResourcesTarget extends NavTarget {
+final class TeamDocumentsTarget extends NavTarget {
   /// Creates the target.
-  const TeamResourcesTarget(this.team);
+  const TeamDocumentsTarget(this.team);
 
   /// Team key.
   final String team;
   @override
-  bool operator ==(Object other) => other is TeamResourcesTarget && other.team == team;
+  bool operator ==(Object other) => other is TeamDocumentsTarget && other.team == team;
   @override
   int get hashCode => Object.hash('resources', team);
 }
@@ -95,7 +95,7 @@ enum ProjectTab {
   milestones('Milestones'),
 
   /// The project's documents.
-  resources('Resources');
+  documents('Documents');
 
   const ProjectTab(this.label);
 

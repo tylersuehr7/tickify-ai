@@ -3,6 +3,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
+import '../common/markdown/prose_style.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -73,7 +74,7 @@ class _MilestonePageState extends State<MilestonePage> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: TText(m.title, kind: TextKind.title)),
+                    Expanded(child: NoteTitle(m.title)),
                     TPillTabs(
                       tabs: const [TTab('Overview'), TTab('Issues')],
                       selected: _tab == 'Issues' ? 1 : 0,

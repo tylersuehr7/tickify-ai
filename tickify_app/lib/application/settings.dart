@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import '../common/markdown/prose_style.dart';
+
 /// Which appearance the app uses.
 enum AppearanceMode {
   /// Follow the system.
@@ -81,8 +83,8 @@ const backgroundPresets = [
   BackgroundPreset('sand', 'Sand', Color(0xFFB08A4E)),
 ];
 
-/// The app's own preferences (not the workspace's): appearance, accent and background, kept in `appearance.json` in the support
-/// folder. Changing one notifies, so the app re-themes at once, and saves.
+/// The app's own preferences (not the workspace's): appearance, accent, background and the editor's text, kept in
+/// `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
   AppSettings({this.file}) {
@@ -95,6 +97,16 @@ class AppSettings extends ChangeNotifier {
   var _mode = AppearanceMode.system;
   var _accent = accentPresets.first;
   var _background = backgroundPresets.first;
+  var _prose = ProseStyle.standard;
+
+  /// How notes' text is set (Settings › Editor).
+  ProseStyle get prose => _prose;
+
+  set prose(ProseStyle p) {
+    if (p == _prose) return;
+    _prose = p;
+    _changed();
+  }
 
   /// The appearance.
   AppearanceMode get mode => _mode;
@@ -130,7 +142,14 @@ class AppSettings extends ChangeNotifier {
     try {
       File(f)
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode({'appearance': _mode.name, 'accent': _accent.id, 'background': _background.id}));
+        ..writeAsStringSync(
+          jsonEncode({
+            'appearance': _mode.name,
+            'accent': _accent.id,
+            'background': _background.id,
+            if (_prose != ProseStyle.standard) 'editor': _prose.toJson(),
+          }),
+        );
     } on Object {
       // A preference that cannot be saved still applies for this run.
     }
@@ -144,6 +163,7 @@ class AppSettings extends ChangeNotifier {
       _mode = AppearanceMode.values.asNameMap()[j['appearance']] ?? _mode;
       _accent = accentPresets.where((a) => a.id == j['accent']).firstOrNull ?? _accent;
       _background = backgroundPresets.where((b) => b.id == j['background']).firstOrNull ?? _background;
+      _prose = ProseStyle.fromJson(j['editor']);
     } on Object {
       // A damaged file means defaults.
     }

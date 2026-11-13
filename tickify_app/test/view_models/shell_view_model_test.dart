@@ -60,7 +60,7 @@ void main() {
       (LogicalKeyboardKey.keyT, const TriageTarget('HAR')),
       (LogicalKeyboardKey.keyI, const TeamIssuesTarget('HAR')),
       (LogicalKeyboardKey.keyP, const TeamProjectsTarget('HAR')),
-      (LogicalKeyboardKey.keyR, const TeamResourcesTarget('HAR')),
+      (LogicalKeyboardKey.keyR, const TeamDocumentsTarget('HAR')),
     ]) {
       expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
       expect(press(vm, key), KeyEventResult.handled);

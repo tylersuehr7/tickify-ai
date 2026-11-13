@@ -282,3 +282,37 @@ bool isBlankBody(String body) {
   final t = body.trim();
   return t.isEmpty || RegExp(r'^#[^\n]*$').hasMatch(t);
 }
+
+/// One heading in a document's outline: its block, its level (`#` is 1) and its text without Markdown.
+typedef OutlineEntry = ({int block, int level, String text});
+
+final _headingLine = RegExp(r'^(#{1,6})\s+(.*?)\s*#*\s*$');
+
+/// The outline of a document: the headings among its [visible] blocks (by index into [blocks]), in order. The note's
+/// own title ([titleBlock], when there is one) is left out: the outline is what is under it.
+List<OutlineEntry> outlineOf(List<String> blocks, Iterable<int> visible, {int? titleBlock}) => [
+  for (final i in visible)
+    if (i != titleBlock)
+      if (_headingLine.firstMatch(blocks[i].split('\n').first) case final m?)
+        if (plainText(m[2]!) case final text when text.isNotEmpty) (block: i, level: m[1]!.length, text: text),
+];
+
+/// Inline Markdown [text] as it reads: emphasis, code and strike marks dropped, links and wikilinks as the words they
+/// show.
+String plainText(String text) => text
+    .replaceAllMapped(RegExp(r'!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]'), (m) => m[2] ?? m[1]!)
+    .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
+    .replaceAll(RegExp(r'(\*\*|__|~~|`)'), '')
+    .replaceAllMapped(RegExp(r'(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)'), (m) => '${m[1]}${m[2]}')
+    .trim();
+
+/// Which outline entry the reader is in: the last one whose heading's top ([tops], in order, measured from the top
+/// of the view) has scrolled to within [reach] of the top; null above the first. At the end of the page ([atEnd]),
+/// where the last sections can never reach the top, it is the last heading on screen (above [viewHeight]).
+int? currentOutlineEntry(List<double> tops, {double reach = 96, bool atEnd = false, double viewHeight = 0}) {
+  int? out;
+  for (final (k, top) in tops.indexed) {
+    if (top <= reach || (atEnd && top < viewHeight)) out = k;
+  }
+  return out;
+}

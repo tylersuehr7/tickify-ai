@@ -117,7 +117,7 @@ void main() {
         ProjectTarget('P-ORB-001'),
         TriageTarget('ORB'),
         TeamProjectsTarget('ORB'),
-        TeamResourcesTarget('ORB'),
+        TeamDocumentsTarget('ORB'),
         MilestoneTarget('P-ORB-001', 'M1'),
       ]) {
         nav.go(target);
@@ -236,7 +236,7 @@ void main() {
   group('resources', () {
     testWidgets('a document row is its title and its dates: no preview of its text', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       const vision = 'Orbit/Resources/Vision.md';
       expect(
@@ -265,7 +265,7 @@ void main() {
       File('$ws/Orbit/Resources/Old.md')
           .writeAsStringSync('---\ncreated: 2024-03-05\nupdated: 2025-01-09\n---\n\n# Old\n');
       final (:c, :nav, ws: _) = await boot(tester, workspace: ws);
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       const old = 'Orbit/Resources/Old.md';
       expect(

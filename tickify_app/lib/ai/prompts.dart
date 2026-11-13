@@ -227,7 +227,7 @@ const _sectionGuide = {
   'Success Metrics': 'how its success is measured: trackable numbers or signals, with targets where possible',
   'Requirements': 'what it needs and why, as a list: requirements, not tasks',
   'UI/UX Design': 'the flows and screens at a high level: a Mermaid diagram (```mermaid) and/or links to mockups',
-  'Related Documents': 'links to related documents: [[wikilinks]] to its Resources, specs and issues',
+  'Related Documents': 'links to related documents: [[wikilinks]] to its documents, specs and issues',
   'Open Decisions': 'a checklist (`- [ ]`) of open questions; tick (`- [x]`) the decided ones and note the decision',
 };
 

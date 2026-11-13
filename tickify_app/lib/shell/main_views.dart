@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../documents/document_page.dart';
-import '../documents/resources_view.dart';
+import '../documents/documents_view.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_page.dart';
 import '../issues/issue_query.dart';
@@ -22,7 +22,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
       WorkspaceTarget() => home(),
       ProjectTarget(:final project) => ProjectPage(repository: c, nav: nav, project: project),
       TeamProjectsTarget(:final team) => ProjectsPage(repository: c, nav: nav, team: team),
-      TeamResourcesTarget(:final team) => _teamResources(c, nav, team),
+      TeamDocumentsTarget(:final team) => _teamDocuments(c, nav, team),
       MilestoneTarget(:final project, :final milestone) => MilestonePage(
         repository: c,
         nav: nav,
@@ -97,13 +97,13 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
 
 /// A team's documents: what lives in its `Resources/`. A project's documents are on the project's own Resources tab;
 /// projects, milestones and issues are never listed here.
-Widget _teamResources(WorkspaceRepository c, Nav nav, String key) {
+Widget _teamDocuments(WorkspaceRepository c, Nav nav, String key) {
   final ws = c.workspace, team = ws?.team(key);
   if (ws == null || team == null) return const SizedBox.shrink();
-  return ResourcesView(
+  return DocumentsView(
     repository: c,
     nav: nav,
-    title: 'Resources',
+    title: 'Documents',
     subtitle: team.name,
     createFolder: '${team.folder}/Resources',
     groups: [DocGroup('', '${team.folder}/Resources')],

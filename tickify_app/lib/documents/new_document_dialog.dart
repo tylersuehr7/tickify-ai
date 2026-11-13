@@ -49,9 +49,9 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
   /// Every place a document can go: (folder, label).
   List<(String, String)> get _places => [
     for (final t in _ws.teams.values) ...[
-      ('${t.folder}/Resources', '${t.name} · Resources'),
+      ('${t.folder}/Resources', '${t.name} · Documents'),
       for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
-        ('${p.folder}/Resources', '${p.id} ${p.title} · Resources'),
+        ('${p.folder}/Resources', '${p.id} ${p.title} · Documents'),
     ],
   ];
 

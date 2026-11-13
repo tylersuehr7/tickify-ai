@@ -6,6 +6,7 @@ import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/markdown/note_body.dart';
+import '../common/markdown/prose_style.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
@@ -120,7 +121,7 @@ class IssuePage extends StatelessWidget {
             : GestureDetector(
                 key: const ValueKey('title'),
                 onTap: peek ? null : () => nav.selection.editingTitle.value = i.id,
-                child: TText(i.title, kind: TextKind.title, maxLines: null),
+                child: NoteTitle(i.title, maxLines: null),
               ),
       ),
     ],

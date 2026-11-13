@@ -11,7 +11,7 @@ void main() {
   setUpAll(() async => ws = await fixtureWorkspace());
 
   test(
-    'the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Resources',
+    'the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Documents',
     () {
       final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
       expect(rows.take(4), ['Home', 'Needs attention', 'Problems', 'Settings']);
@@ -20,12 +20,12 @@ void main() {
         'Triage',
         'Issues',
         'Projects',
-        'Resources',
+        'Documents',
         'Orbit',
         'Triage',
         'Issues',
         'Projects',
-        'Resources',
+        'Documents',
       ]);
       expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
       final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
@@ -49,7 +49,7 @@ void main() {
     expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const IssueTarget('ORB-007')), const TeamProjectsTarget('ORB'));
-    expect(sidebarSection(ws, const DocTarget('Orbit/Resources/Vision.md')), const TeamResourcesTarget('ORB'));
+    expect(sidebarSection(ws, const DocTarget('Orbit/Resources/Vision.md')), const TeamDocumentsTarget('ORB'));
     expect(sidebarSection(ws, const DocTarget('Orbit/Templates/Issue.md')), const SettingsTarget());
     expect(sidebarSection(ws, const SettingsTarget()), const SettingsTarget());
     expect(sidebarSection(null, const ProblemsTarget()), const ProblemsTarget());

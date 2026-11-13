@@ -20,12 +20,13 @@ class _TableGridState extends State<_TableGrid> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
+    final body = ProseTheme.of(context).bodyStyle(t);
     final vm = widget.vm, i = widget.index;
     final rows = tableRows(vm.doc.blocks[i].text);
     final width = rows.first.length;
     final editing = vm.cell?.block == i ? vm.cell : null;
     Widget cell(int r, int c) {
-      final style = r == 0 ? t.body.copyWith(fontWeight: FontWeight.w600) : t.body;
+      final style = r == 0 ? body.copyWith(fontWeight: FontWeight.w600) : body;
       final Widget content;
       if (editing != null && editing.row == r && editing.col == c) {
         content = Focus(

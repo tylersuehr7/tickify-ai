@@ -28,9 +28,10 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
   `problems/`, `ai/`, `mermaid_viewer/`. `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
-  notes render embeds, "Linked from", the History panel and Share (export as HTML or PDF). `mermaid_viewer/` is
-  Mermaid: the diagram card, its theme (made from the app's), and the full-screen viewer; the editor, issue pages
-  and Share use it.
+  notes render embeds, the outline, "Linked from", the History panel and Share (export as HTML or PDF). How big
+  notes' text is (Settings › Editor) is a `ProseStyle` in `common/markdown/prose_style.dart`, kept in
+  `AppSettings`. `mermaid_viewer/` is Mermaid: the diagram card, its theme (made from the app's), and the
+  full-screen viewer; the editor, issue pages and Share use it.
 - Native macOS pieces live in `macos/Runner/MainFlutterWindow.swift`, each behind a hook in `data/platform.dart` that
   tests replace: clipboard images and file drops (`tickify/pasteboard`), Mermaid drawing with the bundled
   `assets/mermaid/mermaid.min.js` (`tickify/mermaid`), and PDF printing (`tickify/export`).

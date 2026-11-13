@@ -146,7 +146,7 @@ void main() {
         tester,
         () => c.workspace!.notes[tpl]!.text.contains('## Decision'),
       ); // in the snapshot, not just on disk
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('New document'));
       await tester.pumpAndSettle();
@@ -233,7 +233,7 @@ void main() {
 
   group('triage', () {
     testWidgets(
-      'the header is Triage over "<team> · N issues", like Projects and Resources; rows have column headings',
+      'the header is Triage over "<team> · N issues", like Projects and Documents; rows have column headings',
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(tester);
         nav.go(const TriageTarget('ORB'));

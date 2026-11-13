@@ -5,6 +5,8 @@ import 'package:tickify_core/tickify_core.dart';
 import '../application/settings.dart';
 import '../application/version.dart';
 import '../common/flat_svg.dart';
+import '../common/markdown/markdown_view.dart';
+import '../common/markdown/prose_style.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -16,10 +18,12 @@ import '../shell/shell_scope.dart';
 import 'settings_view_model.dart';
 
 part 'appearance_section.dart';
+part 'editor_section.dart';
 part 'workflow_tables.dart';
 part 'about_section.dart';
 
-/// Settings: **Appearance** (theme and accent, for this computer), **Workflow** (each team's statuses and labels, kept in
+/// Settings: **Appearance** (theme and accent, for this computer), **Editor** (how notes' text is set, for this
+/// computer too), **Workflow** (each team's statuses and labels, kept in
 /// its README), and **About** (version, build, the workspace).
 class SettingsPage extends StatefulWidget {
   /// Creates the page.
@@ -82,7 +86,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     const TText('Settings', kind: TextKind.title),
                     const SizedBox(height: ThemeTokens.s2),
                     Text(
-                      'Appearance is for this computer. Workflow belongs to the workspace, in each team\'s README.',
+                      'Appearance and the editor are for this computer. Workflow belongs to the workspace, in each '
+                      'team\'s README.',
                       style: t.dim,
                     ),
                     if (settings != null) ...[
@@ -106,6 +111,23 @@ class _SettingsPageState extends State<SettingsPage> {
                             child: _Backgrounds(settings: settings),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: ThemeTokens.s6),
+                      // Its own layer: the preview redraws as sizes change, without the rest of Settings.
+                      RepaintBoundary(
+                        child: _Section(
+                          title: 'Editor',
+                          subtitle: 'How notes read and edit: documents, project overviews, milestones and issues.',
+                          trailing: TButton(
+                            'Reset',
+                            key: const ValueKey('editor-reset'),
+                            kind: ButtonKind.ghost,
+                            onPressed: settings.prose == ProseStyle.standard
+                                ? null
+                                : () => settings.prose = ProseStyle.standard,
+                          ),
+                          children: [_EditorText(settings: settings)],
+                        ),
                       ),
                     ],
                     if (ws != null && team != null) ...[

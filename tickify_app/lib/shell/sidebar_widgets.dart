@@ -334,7 +334,7 @@ class _GlyphPainter extends CustomPainter {
           ),
           stroke,
         );
-      case TeamResourcesTarget():
+      case TeamDocumentsTarget():
         canvas.drawPath(
           Path()
             ..moveTo(w * .2, 1.5)

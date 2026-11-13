@@ -116,7 +116,7 @@ void main() {
       await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('Triage'));
       unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Triage')));
       await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
-      // Orbit's rows: its header, Triage, Issues, Projects, Resources.
+      // Orbit's rows: its header, Triage, Issues, Projects, Documents.
       final labels = [
         for (var k = 9; k <= 13; k++)
           find
@@ -125,7 +125,7 @@ void main() {
               .map((e) => (e.widget as Text).data)
               .first,
       ];
-      expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Resources']);
+      expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Documents']);
       final open = c.workspace!.issues.values.where(
         (i) => i.teamKey == 'ORB' && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status),
       );

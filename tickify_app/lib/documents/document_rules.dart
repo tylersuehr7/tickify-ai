@@ -13,7 +13,7 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
       final p = ws.project(project);
       if (p != null) return '${p.folder}/Resources';
     case TeamProjectsTarget(team: final k) ||
-        TeamResourcesTarget(team: final k) ||
+        TeamDocumentsTarget(team: final k) ||
         TriageTarget(team: final k) ||
         TeamIssuesTarget(team: final k):
       team = ws.team(k);

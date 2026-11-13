@@ -95,9 +95,9 @@ Map<String, DateTime> fileBirthTimes(List<String> paths) {
 
 /// A list of documents (PRD: Resources). A team's page groups the team's own documents and each
 /// project's; a project's tab lists its own. Click or Enter opens a document in the editor.
-class ResourcesView extends StatefulWidget {
+class DocumentsView extends StatefulWidget {
   /// Creates the list.
-  const ResourcesView({
+  const DocumentsView({
     super.key,
     required this.repository,
     required this.nav,
@@ -126,10 +126,10 @@ class ResourcesView extends StatefulWidget {
   final String? subtitle;
 
   @override
-  State<ResourcesView> createState() => _ResourcesViewState();
+  State<DocumentsView> createState() => _DocumentsViewState();
 }
 
-class _ResourcesViewState extends State<ResourcesView> {
+class _DocumentsViewState extends State<DocumentsView> {
   var _sel = 0;
   MainViewKeys? _scope;
   final _keys = <String, GlobalKey>{};
@@ -209,14 +209,14 @@ class _ResourcesViewState extends State<ResourcesView> {
             Expanded(
               child: all == 0
                   ? EmptyScene(
-                      key: const ValueKey('resources-empty'),
+                      key: const ValueKey('documents-empty'),
                       kind: SceneKind.documents,
                       title: 'No documents yet',
                       message: 'Research, designs, decisions: each document is a plain Markdown file in your vault.',
                       footer: ws.info.writable && widget.createFolder.isNotEmpty ? newDoc : null,
                     )
                   : ListView(
-                      key: const ValueKey('resources-list'),
+                      key: const ValueKey('documents-list'),
                       padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
                       children: [
                         const _Heads(),

@@ -11,12 +11,12 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('a new document goes to the project\'s Resources from its pages, else the team\'s', () {
+  test('a new document goes to the project\'s Resources folder from its pages, else the team\'s', () {
     final p = ws.project('P-ORB-001')!;
     expect(defaultDocumentFolder(ws, const ProjectTarget('P-ORB-001')), '${p.folder}/Resources');
     expect(defaultDocumentFolder(ws, const IssueTarget('ORB-007')), '${p.folder}/Resources');
     expect(defaultDocumentFolder(ws, const TriageTarget('ORB')), 'Orbit/Resources');
-    expect(defaultDocumentFolder(ws, const TeamResourcesTarget('HAR')), 'Harbor/Resources');
+    expect(defaultDocumentFolder(ws, const TeamDocumentsTarget('HAR')), 'Harbor/Resources');
     expect(defaultDocumentFolder(ws, const SettingsTarget()), isNotNull); // the first team's
   });
 

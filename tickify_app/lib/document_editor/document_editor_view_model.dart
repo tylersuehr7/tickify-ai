@@ -210,6 +210,9 @@ class DocumentEditorViewModel extends ChangeNotifier {
     return titled && i == 1 && doc.blocks[1].text.startsWith('**Project:**');
   }
 
+  /// Whether block [i] is the note's title: a `#` heading as its first block (FORMAT.md F-9), drawn at the title size.
+  bool isTitle(int i) => i == 0 && doc.blocks.isNotEmpty && RegExp(r'^# [^\n]*$').hasMatch(doc.blocks.first.text);
+
   /// The heading level of block [i] (from its first line), or null when it is not a heading.
   int? headingLevel(int i) {
     final m = RegExp(r'^(#{1,6})\s').firstMatch(doc.blocks[i].text);

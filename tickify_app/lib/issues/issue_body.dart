@@ -209,7 +209,7 @@ class _ProseSectionState extends State<_ProseSection> {
             TEditable(
               controller: _text,
               focusNode: _focus,
-              style: t.body.copyWith(height: 1.55),
+              style: ProseTheme.of(context).bodyStyle(t),
               maxLines: null,
               minLines: 3,
             ),

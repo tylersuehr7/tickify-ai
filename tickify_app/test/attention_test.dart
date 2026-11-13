@@ -342,9 +342,9 @@ void main() {
       expect(chevron.center.dy, closeTo(text.center.dy, 1));
     });
 
-    testWidgets('Resources: the Created and Updated headings sit over their values', (tester) async {
+    testWidgets('Documents: the Created and Updated headings sit over their values', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       const doc = 'Orbit/Resources/Vision.md';
       expect(

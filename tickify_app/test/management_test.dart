@@ -269,28 +269,28 @@ void main() {
   });
 
   group('resources', () {
-    testWidgets('a team\'s Resources are only its documents: no project documents, no project headings', (
+    testWidgets('a team\'s Documents are only its documents: no project documents, no project headings', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamResourcesTarget('ORB'));
+      nav.go(const TeamDocumentsTarget('ORB'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
       expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
-      final list = find.byKey(const ValueKey('resources-list'));
+      final list = find.byKey(const ValueKey('documents-list'));
       expect(find.descendant(of: list, matching: find.text('P-ORB-001 Engine')), findsNothing);
       expect(find.descendant(of: list, matching: find.text('P-ORB-002 Docs')), findsNothing);
     });
 
-    testWidgets('a project\'s Resources tab has its own documents and its New document button in the tab bar', (
+    testWidgets('a project\'s Documents tab has its own documents and its New document button in the tab bar', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.openProject('P-ORB-001', tab: ProjectTab.resources);
+      nav.openProject('P-ORB-001', tab: ProjectTab.documents);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsOneWidget);
       expect(find.text('New document'), findsOneWidget);
-      final tabs = tester.getRect(find.byKey(const ValueKey('tab-Resources')));
+      final tabs = tester.getRect(find.byKey(const ValueKey('tab-Documents')));
       final button = tester.getRect(find.text('New document'));
       expect((button.center.dy - tabs.center.dy).abs(), lessThan(2), reason: 'level with the tabs');
     });
@@ -461,7 +461,7 @@ void main() {
   });
 
   group('sidebar rows and the search pill', () {
-    testWidgets('only Triage, Projects and Resources per team; inside a project its team\'s Projects is marked', (
+    testWidgets('only Triage, Projects and Documents per team; inside a project its team\'s Projects is marked', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
@@ -469,7 +469,7 @@ void main() {
         final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
         expect(inSidebar, findsNothing, reason: gone);
       }
-      // Orbit's rows are 10 (Triage), 11 (Issues), 12 (Projects), 13 (Resources). A project page marks Projects.
+      // Orbit's rows are 10 (Triage), 11 (Issues), 12 (Projects), 13 (Documents). A project page marks Projects.
       Color? fill(int k) =>
           ((tester.widget(
                     find

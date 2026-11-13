@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../common/markdown/prose_style.dart';
 import '../common/theme.dart';
 import 'settings.dart';
 
@@ -62,11 +63,14 @@ class _RootState extends State<_Root> {
             settings: _settings,
             child: TickifyTheme(
               tokens: theme,
-              child: DefaultTextStyle(
-                style: theme.body,
-                child: ColoredBox(
-                  color: theme.chrome,
-                  child: _OverlayRoot(home: widget.home),
+              child: ProseTheme(
+                style: _settings.prose,
+                child: DefaultTextStyle(
+                  style: theme.body,
+                  child: ColoredBox(
+                    color: theme.chrome,
+                    child: _OverlayRoot(home: widget.home),
+                  ),
                 ),
               ),
             ),

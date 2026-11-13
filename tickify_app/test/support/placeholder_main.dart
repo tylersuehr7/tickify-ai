@@ -11,7 +11,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     TriageTarget(:final team) => '$team · Triage',
     TeamIssuesTarget(:final team) => '$team · Issues',
     TeamProjectsTarget(:final team) => '$team · Projects',
-    TeamResourcesTarget(:final team) => '$team · Resources',
+    TeamDocumentsTarget(:final team) => '$team · Documents',
     ProjectTarget(:final project) => project,
     MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
     IssueTarget(:final issue) => issue,

@@ -5,6 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../theme.dart';
 import '../widgets.dart';
+import 'prose_style.dart';
 
 /// `[[target|alias]]` and `![[embed]]` as a `wikilink` element whose `target` attribute is the raw link text.
 class _WikiLinkSyntax extends md.InlineSyntax {
@@ -61,7 +62,11 @@ class MarkdownView extends StatelessWidget {
     this.onCreate,
     this.onToggleTask,
     this.codeBlock,
+    this.title = false,
   });
+
+  /// Whether a `#` heading here is the note's title (a document's first block), set at the title size.
+  final bool title;
 
   /// Builds the widget for a fenced code block in [language] (a diagram), or null to show its code.
   final Widget? Function(String language, String code)? codeBlock;
@@ -90,7 +95,9 @@ class MarkdownView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask, codeBlock);
+    final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask, codeBlock)
+      ..prose = ProseTheme.of(context)
+      ..title = title;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: r.blocks(parseMarkdown(text)));
   }
 }
@@ -147,11 +154,17 @@ class _Renderer {
   /// How many task boxes have been drawn so far (each one's place, for [onToggleTask]).
   var _tasks = 0;
 
-  static const _headingSizes = {'h1': 20.0, 'h2': 16.0, 'h3': 14.0, 'h4': 13.0, 'h5': 13.0, 'h6': 13.0};
+  /// The sizes text is set in (a note's, from Settings; the app's own for inline text).
+  ProseStyle prose = ProseStyle.standard;
+
+  /// Whether a `#` heading is the note's title.
+  bool title = false;
+
+  late final TextStyle _body = prose.bodyStyle(t);
 
   List<Widget> blocks(List<md.Node> nodes, {int depth = 0}) => [
     for (final n in nodes)
-      if (n is md.Element) block(n, depth) else if (n.textContent.trim().isNotEmpty) _para([n], t.body),
+      if (n is md.Element) block(n, depth) else if (n.textContent.trim().isNotEmpty) _para([n], _body),
   ];
 
   Widget block(md.Element e, int depth) {
@@ -166,7 +179,7 @@ class _Renderer {
             TextSpan(
               children: inlines(
                 e.children ?? const [],
-                t.body.copyWith(fontSize: _headingSizes[e.tag], fontWeight: FontWeight.w600),
+                title && e.tag == 'h1' ? prose.titleStyle(t) : prose.headingStyle(t, int.parse(e.tag.substring(1))),
               ),
             ),
           ),
@@ -174,7 +187,7 @@ class _Renderer {
       case 'p':
         return Padding(
           padding: const EdgeInsets.only(bottom: ThemeTokens.s3),
-          child: _para(e.children ?? const [], t.body),
+          child: _para(e.children ?? const [], _body),
         );
       case 'ul' || 'ol':
         final ordered = e.tag == 'ol';
@@ -213,7 +226,7 @@ class _Renderer {
           margin: const EdgeInsets.only(bottom: ThemeTokens.s3),
           padding: const EdgeInsets.all(ThemeTokens.s4),
           decoration: BoxDecoration(color: t.raised, borderRadius: BorderRadius.circular(ThemeTokens.radius)),
-          child: Text(e.textContent.replaceFirst(RegExp(r'\n$'), ''), style: t.mono),
+          child: Text(e.textContent.replaceFirst(RegExp(r'\n$'), ''), style: prose.codeStyle(t)),
         );
       case 'hr':
         return const Padding(
@@ -223,7 +236,7 @@ class _Renderer {
       case 'table':
         return _table(e);
       default:
-        return _para(e.children ?? [e], t.body);
+        return _para(e.children ?? [e], _body);
     }
   }
 
@@ -266,7 +279,7 @@ class _Renderer {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               lead,
-              Expanded(child: _para(inline, checked ? t.body.copyWith(color: t.textDim) : t.body)),
+              Expanded(child: _para(inline, checked ? _body.copyWith(color: t.textDim) : _body)),
             ],
           ),
           for (final n in nested) block(n, depth + 1),
@@ -320,7 +333,7 @@ class _Renderer {
                     child: k < r.length
                         ? _para(
                             r[k].children ?? const [],
-                            r[k].tag == 'th' ? t.body.copyWith(fontWeight: FontWeight.w600) : t.body,
+                            r[k].tag == 'th' ? _body.copyWith(fontWeight: FontWeight.w600) : _body,
                           )
                         : const SizedBox.shrink(),
                   ),

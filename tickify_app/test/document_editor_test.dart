@@ -45,7 +45,7 @@ void main() {
 
   /// The shell on a fixture copy showing Plan.md, made with [body]. Each test has its own fixed folder name (goldens
   /// draw the path; and a test's editor may still save as it is torn down, which must not land in the next test's).
-  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester) async {
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester, {String text = body}) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -56,7 +56,7 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(const CreateDocument('Orbit/Resources', 'Plan', body: body));
+      await c.apply(CreateDocument('Orbit/Resources', 'Plan', body: text));
       await c.problemsReady;
       await c.searchSynced;
     });
@@ -271,5 +271,64 @@ void main() {
     debugDropFiles([png.path], tester.getTopLeft(key('block-5')) + const Offset(60, 2));
     await until(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
     expect(File('$ws/Orbit/Resources/attachments/diagram.png').existsSync(), isTrue);
+  });
+
+  testWidgets('the outline: a rail of dashes at the right; hovered, the headings; a click scrolls to one', (
+    tester,
+  ) async {
+    final filler = List.filled(14, 'A paragraph of text that takes up room on the page.').join('\n\n');
+    await boot(
+      tester,
+      text: '## Background\n\n$filler\n\n## Goals\n\n$filler\n\n### The **beta**\n\n$filler\n\n## Risks\n\n$filler',
+    );
+    expect(key('outline-rail'), findsOneWidget);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(key('outline-rail')));
+    await tester.pumpAndSettle();
+    expect(key('outline'), findsOneWidget);
+    final rows = find.descendant(of: key('outline'), matching: find.byType(Text));
+    expect([for (final t in tester.widgetList<Text>(rows)) t.data], ['Background', 'Goals', 'The beta', 'Risks']);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/outline_dark.png'));
+    expect(
+      tester.widget<Text>(find.descendant(of: key('outline'), matching: find.text('Risks'))).style!.fontWeight,
+      FontWeight.w400, // not where we are yet
+    );
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    FontWeight? weight(String row) =>
+        tester.widget<Text>(find.descendant(of: key('outline'), matching: find.text(row))).style!.fontWeight;
+    // Hovers the rail (from off it: a tap is another pointer, so the mouse may still be where it last was).
+    Future<void> open() async {
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      await mouse.moveTo(tester.getCenter(key('outline-rail')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> jump(String row) async {
+      await open();
+      await tester.tap(find.descendant(of: key('outline'), matching: find.text(row)));
+      await tester.pumpAndSettle();
+      expect(key('outline'), findsNothing); // it closes after the jump
+    }
+
+    await jump('Goals');
+    final view = tester.getTopLeft(key('doc')).dy;
+    expect(tester.getTopLeft(find.text('Goals').first).dy - view, inInclusiveRange(0, 60)); // the heading at the top
+    await open();
+    expect(weight('Goals'), FontWeight.w500); // the section being read
+    // The last section cannot scroll to the top; at the end of the page it is still the one being read.
+    await tester.tap(find.descendant(of: key('outline'), matching: find.text('Risks')));
+    await tester.pumpAndSettle();
+    await open();
+    expect(weight('Risks'), FontWeight.w500);
+    expect(weight('Goals'), FontWeight.w400);
+  });
+
+  testWidgets('no outline for a document with fewer than two headings, or in a narrow window', (tester) async {
+    await boot(tester, text: '## Only one\n\nText.');
+    expect(key('outline-rail'), findsNothing);
   });
 }

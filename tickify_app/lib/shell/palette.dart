@@ -434,8 +434,8 @@ List<PaletteItem> Function(String) paletteCommands(
       ),
       PaletteItem(
         'Teams',
-        '${team.name} · Resources',
-        () => nav.go(TeamResourcesTarget(team.key)),
+        '${team.name} · Documents',
+        () => nav.go(TeamDocumentsTarget(team.key)),
         id: 'resources-${team.key}',
       ),
     ],

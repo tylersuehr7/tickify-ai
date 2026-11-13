@@ -75,8 +75,8 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
     out.add(SidebarEntry('Projects', TeamProjectsTarget(t.key), depth: 1, count: projects.length, team: t.key));
     out.add(
       SidebarEntry(
-        'Resources',
-        TeamResourcesTarget(t.key),
+        'Documents',
+        TeamDocumentsTarget(t.key),
         depth: 1,
         count: ws.notes.values
             .where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/Resources/'))
@@ -113,7 +113,7 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
       if (team == null) return at;
       if (path.startsWith('${ws.team(team)!.folder}/Templates/')) return const SettingsTarget(); // editing a template
       return path.startsWith('${ws.team(team)!.folder}/Resources/')
-          ? TeamResourcesTarget(team)
+          ? TeamDocumentsTarget(team)
           : TeamProjectsTarget(team);
     default:
       return at;
