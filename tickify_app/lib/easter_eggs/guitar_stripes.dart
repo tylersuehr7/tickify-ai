@@ -155,8 +155,8 @@ class GuitarStripesPainter extends CustomPainter {
   bool shouldRepaint(GuitarStripesPainter old) => old.finish != finish || old.unit != unit;
 }
 
-/// A finish on the window frame, subtly: a thin band of its stripes along the window's top edge, and a whisper of
-/// them fading in at the bottom left, behind the foot of the sidebar.
+/// A finish on the window frame, subtly: a whisper of its stripes fading in at the bottom left, behind the foot of the
+/// sidebar.
 class GuitarFrameStripesPainter extends CustomPainter {
   /// Paints [finish] on the frame, quieter on light ([dark] false).
   GuitarFrameStripesPainter(this.finish, {required this.dark});
@@ -167,12 +167,8 @@ class GuitarFrameStripesPainter extends CustomPainter {
   /// Whether the frame is dark.
   final bool dark;
 
-  /// The top band's height.
-  static const band = 3.0;
-
   @override
   void paint(Canvas canvas, Size size) {
-    paintGuitarStripes(canvas, Rect.fromLTWH(0, 0, size.width, band), finish, unit: 90, alpha: dark ? .95 : .9);
     // A square from the bottom left, faded to nothing at its top and right edges (no line where it stops).
     final side = math.min(300.0, size.width);
     final corner = Rect.fromLTWH(0, size.height - side, side, side);
