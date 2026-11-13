@@ -81,13 +81,13 @@ const guitarFinishes = [
   ),
   GuitarFinish(
     'diver',
-    "'80 Diver",
+    "'82 Diver",
     base: Color(0xFFD42A30),
     layers: [_ink, _bone],
     tint: Color(0xFFB0403C),
     accentDark: Color(0xFFFF5C61),
     accentLight: Color(0xFFC21F2A),
-    seed: 80,
+    seed: 80, // the pattern as first approved
   ),
 ];
 
@@ -110,7 +110,7 @@ void paintGuitarStripes(Canvas canvas, Rect area, GuitarFinish finish, {double u
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.butt;
     // About one stripe for each third of a unit of the area's edges: as on the guitars, about half the body taped.
-    // With more than one coat each is sparer, so the base still leads (red, on '80 Diver).
+    // With more than one coat each is sparer, so the base still leads (red, on '82 Diver).
     final perCoat = 1 / math.sqrt(finish.layers.length);
     final count = math.max(5, ((area.width + area.height) / (unit * .3) * perCoat).round());
     for (var i = 0; i < count; i++) {

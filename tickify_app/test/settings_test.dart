@@ -168,7 +168,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.notice.value?.text, 'Turn it up: three finishes are now in Appearance');
       expect(key('finish-eruption'), findsOneWidget);
-      expect(find.text("'80 Diver"), findsOneWidget);
+      expect(find.text("'82 Diver"), findsOneWidget);
       expect(AppSettings(file: file).finishesUnlocked, isTrue); // found for good
 
       final bumblebee = finishes.firstWhere((f) => f.id == 'bumblebee');
@@ -180,7 +180,7 @@ void main() {
       expect(tokens(tester).onAccent, isNot(const Color(0xFFFFFFFF))); // ink on yellow, not white
       expect(key('finish-paint-bumblebee'), findsOneWidget); // the stripes on the frame
       expect(AppSettings(file: file).finish?.id, 'bumblebee');
-      // Settings' own look of it, then the whole window in '80 Diver.
+      // Settings' own look of it, then the whole window in '82 Diver.
       tester.view.physicalSize = const Size(1600, 1000);
       await tester.pumpAndSettle();
       await tester.ensureVisible(key('finish-bumblebee'));
