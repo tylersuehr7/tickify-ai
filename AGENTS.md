@@ -27,7 +27,7 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   function value so tests can replace it) sit beside it.
 - One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `library/` (the
   workspace's own documents in folders, `_Library/`, FORMAT.md F-37), `settings/`, `problems/`, `ai/`,
-  `mermaid_viewer/`. `document_editor/` is the Markdown editor that documents, project
+  `mermaid_viewer/`, `easter_eggs/` (hidden extras; the app only knows a `Finish`, each one's look stays in there). `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
   notes render embeds, the outline, "Linked from", the History panel and Share (export as HTML or PDF). How big
   notes' text is (Settings › Editor) is a `ProseStyle` in `common/markdown/prose_style.dart`, kept in

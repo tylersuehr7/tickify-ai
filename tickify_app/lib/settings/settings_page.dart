@@ -12,6 +12,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/cli_install.dart';
 import '../data/workspace_repository.dart';
+import '../easter_eggs/finishes.dart';
 import '../projects/status_glyphs.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
@@ -110,6 +111,16 @@ class _SettingsPageState extends State<SettingsPage> {
                             hint: 'The window, canvas and panels are tinted from it, in light and dark.',
                             child: _Backgrounds(settings: settings),
                           ),
+                          if (settings.finishesUnlocked) ...[
+                            const SizedBox(height: ThemeTokens.s5),
+                            _Field(
+                              label: 'Finishes',
+                              hint:
+                                  'A whole look: the tint, the accent, and a little stripe. Pick an accent or a '
+                                  'background to go back to yours.',
+                              child: _Finishes(settings: settings),
+                            ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: ThemeTokens.s6),

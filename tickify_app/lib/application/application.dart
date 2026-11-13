@@ -58,7 +58,10 @@ class _RootState extends State<_Root> {
                 AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
               };
           final base = brightness == Brightness.dark ? ThemeTokens.dark : ThemeTokens.light;
-          final theme = base.withBackground(_settings.background.tint).withAccent(_settings.accent.on(brightness));
+          final finish = _settings.finish; // a finish is a whole look: its tint and accent, over the chosen ones
+          final theme = base
+              .withBackground(finish?.tint ?? _settings.background.tint)
+              .withAccent(finish?.accentOn(brightness) ?? _settings.accent.on(brightness));
           return AppSettingsScope(
             settings: _settings,
             child: TickifyTheme(
@@ -69,7 +72,22 @@ class _RootState extends State<_Root> {
                   style: theme.body,
                   child: ColoredBox(
                     color: theme.chrome,
-                    child: _OverlayRoot(home: widget.home),
+                    child: finish == null
+                        ? _OverlayRoot(home: widget.home)
+                        : Stack(
+                            children: [
+                              // Under everything: the canvas covers it, the frame shows it.
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    key: ValueKey('finish-paint-${finish.id}'),
+                                    painter: finish.frame(dark: brightness == Brightness.dark),
+                                  ),
+                                ),
+                              ),
+                              Positioned.fill(child: _OverlayRoot(home: widget.home)),
+                            ],
+                          ),
                   ),
                 ),
               ),

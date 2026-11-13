@@ -12,6 +12,7 @@ import 'package:tickify_app/common/markdown/prose_style.dart';
 import 'package:tickify_app/common/theme.dart';
 import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/easter_eggs/finishes.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
@@ -143,6 +144,84 @@ void main() {
       File(file).writeAsStringSync('{not json');
       final s = AppSettings(file: file);
       expect((s.mode, s.accent.id), (AppearanceMode.system, 'violet'));
+    });
+  });
+
+  group('finishes (the secret)', () {
+    testWidgets('hidden until the version is clicked five times; then a finish is a whole look, and saved', (
+      tester,
+    ) async {
+      final file = '${temp()}/appearance.json';
+      final s = AppSettings(file: file)..mode = AppearanceMode.dark;
+      final (:c, :nav, ws: _, settings: _) = await boot(tester, settings: s);
+      await openSettings(tester);
+      Finder key(String k) => find.byKey(ValueKey(k));
+      expect(key('finish-bumblebee'), findsNothing);
+      await tester.ensureVisible(key('version')); // in About, at the foot of Settings
+      await tester.pumpAndSettle();
+      for (var k = 0; k < 4; k++) {
+        await tester.tap(key('version'));
+      }
+      await tester.pumpAndSettle();
+      expect(key('finish-bumblebee'), findsNothing); // four is not enough
+      await tester.tap(key('version'));
+      await tester.pumpAndSettle();
+      expect(c.notice.value?.text, 'Turn it up: three finishes are now in Appearance');
+      expect(key('finish-eruption'), findsOneWidget);
+      expect(find.text("'80 Diver"), findsOneWidget);
+      expect(AppSettings(file: file).finishesUnlocked, isTrue); // found for good
+
+      final bumblebee = finishes.firstWhere((f) => f.id == 'bumblebee');
+      await tester.ensureVisible(key('finish-bumblebee'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('finish-bumblebee'));
+      await tester.pumpAndSettle();
+      expect(tokens(tester).accent, bumblebee.accentOn(Brightness.dark));
+      expect(tokens(tester).onAccent, isNot(const Color(0xFFFFFFFF))); // ink on yellow, not white
+      expect(key('finish-paint-bumblebee'), findsOneWidget); // the stripes on the frame
+      expect(AppSettings(file: file).finish?.id, 'bumblebee');
+      // Settings' own look of it, then the whole window in '80 Diver.
+      tester.view.physicalSize = const Size(1600, 1000);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(key('finish-bumblebee'));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(TickifyApp), matchesGoldenFile('goldens/finish_settings_dark.png'));
+      await tester.tap(key('finish-diver'));
+      nav.go(const WorkspaceTarget());
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(TickifyApp), matchesGoldenFile('goldens/finish_diver_dark.png'));
+      s.mode = AppearanceMode.light;
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(TickifyApp), matchesGoldenFile('goldens/finish_diver_light.png'));
+      s.finish = bumblebee; // yellow tape on black, on a light frame: still reads
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(TickifyApp), matchesGoldenFile('goldens/finish_bumblebee_light.png'));
+      s.finish = finishes.firstWhere((f) => f.id == 'eruption');
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(TickifyApp), matchesGoldenFile('goldens/finish_eruption_light.png'));
+
+      // An accent (or a background) goes back to your own look.
+      await openSettings(tester);
+      await tester.ensureVisible(key('accent-blue'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('accent-blue'));
+      await tester.pumpAndSettle();
+      expect(s.finish, isNull);
+      expect(tokens(tester).accent, accentPresets.firstWhere((a) => a.id == 'blue').light);
+      expect(AppSettings(file: file).finish, isNull);
+    });
+
+    test('text on the accent is white, or ink on a light one', () {
+      expect(ThemeTokens.dark.onAccent, const Color(0xFFFFFFFF)); // violet
+      expect(ThemeTokens.dark.withAccent(const Color(0xFFF5C33B)).onAccent, isNot(const Color(0xFFFFFFFF)));
+      expect(ThemeTokens.dark.withAccent(const Color(0xFFE4E3DE)).onAccent, isNot(const Color(0xFFFFFFFF)));
+      expect(ThemeTokens.light.withAccent(const Color(0xFFC21F2A)).onAccent, const Color(0xFFFFFFFF));
+    });
+
+    test('a finish without the secret found is not read back', () {
+      final file = '${temp()}/appearance.json';
+      File(file).writeAsStringSync('{"finish": "diver"}'); // not found yet
+      expect(AppSettings(file: file).finish, isNull);
     });
   });
 

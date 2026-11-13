@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import '../common/markdown/prose_style.dart';
+import '../easter_eggs/finishes.dart';
 
 /// Which appearance the app uses.
 enum AppearanceMode {
@@ -83,8 +84,8 @@ const backgroundPresets = [
   BackgroundPreset('sand', 'Sand', Color(0xFFB08A4E)),
 ];
 
-/// The app's own preferences (not the workspace's): appearance, accent, background and the editor's text, kept in
-/// `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
+/// The app's own preferences (not the workspace's): appearance, accent, background, a finish once found, and the
+/// editor's text, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
   AppSettings({this.file}) {
@@ -98,6 +99,27 @@ class AppSettings extends ChangeNotifier {
   var _accent = accentPresets.first;
   var _background = backgroundPresets.first;
   var _prose = ProseStyle.standard;
+  var _finishesUnlocked = false;
+  Finish? _finish;
+
+  /// Whether the finishes have been found (and Settings shows them).
+  bool get finishesUnlocked => _finishesUnlocked;
+
+  /// The finish in use, or null for the chosen accent and background.
+  Finish? get finish => _finish;
+
+  set finish(Finish? f) {
+    if (f?.id == _finish?.id) return;
+    _finish = f;
+    _changed();
+  }
+
+  /// Shows the finishes in Settings from now on.
+  void unlockFinishes() {
+    if (_finishesUnlocked) return;
+    _finishesUnlocked = true;
+    _changed();
+  }
 
   /// How notes' text is set (Settings › Editor).
   ProseStyle get prose => _prose;
@@ -117,9 +139,11 @@ class AppSettings extends ChangeNotifier {
   /// The background.
   BackgroundPreset get background => _background;
 
+  /// Picking a background (any, even the one kept under a finish) leaves the finish: it is a whole look.
   set background(BackgroundPreset b) {
-    if (b.id == _background.id) return;
+    if (b.id == _background.id && _finish == null) return;
     _background = b;
+    _finish = null;
     _changed();
   }
 
@@ -129,9 +153,11 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  /// Picking an accent leaves the finish too.
   set accent(AccentPreset a) {
-    if (a.id == _accent.id) return;
+    if (a.id == _accent.id && _finish == null) return;
     _accent = a;
+    _finish = null;
     _changed();
   }
 
@@ -148,6 +174,8 @@ class AppSettings extends ChangeNotifier {
             'accent': _accent.id,
             'background': _background.id,
             if (_prose != ProseStyle.standard) 'editor': _prose.toJson(),
+            if (_finishesUnlocked) 'finishes': true,
+            if (_finish != null) 'finish': _finish!.id,
           }),
         );
     } on Object {
@@ -164,6 +192,8 @@ class AppSettings extends ChangeNotifier {
       _accent = accentPresets.where((a) => a.id == j['accent']).firstOrNull ?? _accent;
       _background = backgroundPresets.where((b) => b.id == j['background']).firstOrNull ?? _background;
       _prose = ProseStyle.fromJson(j['editor']);
+      _finishesUnlocked = j['finishes'] == true;
+      _finish = _finishesUnlocked ? finishes.where((f) => f.id == j['finish']).firstOrNull : null;
     } on Object {
       // A damaged file means defaults.
     }

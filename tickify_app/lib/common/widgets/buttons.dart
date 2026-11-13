@@ -90,7 +90,7 @@ class _TButtonState extends State<TButton> {
     final (bg, fg, border) = switch (widget.kind) {
       ButtonKind.primary => (
         _hover && enabled ? Color.lerp(t.accent, const Color(0xFFFFFFFF), .12)! : t.accent,
-        const Color(0xFFFFFFFF),
+        t.onAccent,
         const Color(0x00000000),
       ),
       ButtonKind.secondary => (_hover && enabled ? Color.alphaBlend(t.hover, t.raised) : t.raised, t.text, t.border),

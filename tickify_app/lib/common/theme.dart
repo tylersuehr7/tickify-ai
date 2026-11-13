@@ -121,6 +121,10 @@ final class ThemeTokens {
     );
   }
 
+  /// Text on the accent (a primary button's label): white, as the app's accents have always had, or ink on a light
+  /// accent (white, yellow) where white would wash out.
+  Color get onAccent => accent.computeLuminance() > .5 ? const Color(0xFF14151A) : const Color(0xFFFFFFFF);
+
   /// Spacing scale.
   static const double s1 = 2, s2 = 4, s3 = 8, s4 = 12, s5 = 16, s6 = 24;
 

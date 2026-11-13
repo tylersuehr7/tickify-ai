@@ -53,7 +53,16 @@ class _About extends StatelessWidget {
         ),
         const SizedBox(height: ThemeTokens.s4),
         // From pubspec.yaml (bundled), so it is the same on every platform.
-        _Version(row: row),
+        _Version(
+          row: row,
+          // Five clicks on the version: the finishes (the app's one secret).
+          onFound: () {
+            final settings = AppSettingsScope.of(context);
+            if (settings == null || settings.finishesUnlocked) return;
+            settings.unlockFinishes();
+            repository.notice.value = const Notice('Turn it up: three finishes are now in Appearance');
+          },
+        ),
         row(
           'Workspace format',
           '$formatVersion${ws?.info.format == null ? '' : ' (this workspace: ${ws!.info.format})'}',
@@ -76,8 +85,9 @@ class _About extends StatelessWidget {
 
 /// The version and build rows, filled in once the bundled pubspec.yaml is read.
 class _Version extends StatefulWidget {
-  const _Version({required this.row});
+  const _Version({required this.row, required this.onFound});
   final Widget Function(String label, String value, {bool mono}) row;
+  final VoidCallback onFound;
 
   @override
   State<_Version> createState() => _VersionState();
@@ -85,6 +95,18 @@ class _Version extends StatefulWidget {
 
 class _VersionState extends State<_Version> {
   var _v = appVersionNow;
+  final _clicks = <DateTime>[];
+
+  void _click() {
+    final now = DateTime.now();
+    _clicks
+      ..add(now)
+      ..removeWhere((c) => now.difference(c) > const Duration(seconds: 3));
+    if (_clicks.length >= 5) {
+      _clicks.clear();
+      widget.onFound();
+    }
+  }
 
   @override
   void initState() {
@@ -101,7 +123,14 @@ class _VersionState extends State<_Version> {
     final v = _v;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [widget.row('Version', v == null ? '–' : '${v.version} (${v.build})', mono: true)],
+      children: [
+        GestureDetector(
+          key: const ValueKey('version'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _click,
+          child: widget.row('Version', v == null ? '–' : '${v.version} (${v.build})', mono: true),
+        ),
+      ],
     );
   }
 }

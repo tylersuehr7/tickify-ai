@@ -139,7 +139,9 @@ class _Swatches extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: settings.accent.id == a.id ? a.on(t.brightness) : const Color(0x00000000),
+                    color: settings.finish == null && settings.accent.id == a.id
+                        ? a.on(t.brightness)
+                        : const Color(0x00000000),
                     width: 2,
                   ),
                 ),
@@ -181,7 +183,10 @@ class _Backgrounds extends StatelessWidget {
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: settings.background.id == b.id ? t.accent : t.border, width: 2),
+                  border: Border.all(
+                    color: settings.finish == null && settings.background.id == b.id ? t.accent : t.border,
+                    width: 2,
+                  ),
                 ),
                 child: ClipOval(
                   child: CustomPaint(
@@ -223,4 +228,56 @@ class _BackgroundSwatch extends CustomPainter {
 
   @override
   bool shouldRepaint(_BackgroundSwatch old) => old.light != light || old.dark != dark;
+}
+
+/// The finishes (found by clicking the version five times): each a swatch of its pattern, its name below.
+/// Clicking the one in use goes back to the chosen accent and background.
+class _Finishes extends StatelessWidget {
+  const _Finishes({required this.settings});
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Row(
+      children: [
+        for (final f in finishes) ...[
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: ValueKey('finish-${f.id}'),
+              onTap: () => settings.finish = settings.finish?.id == f.id ? null : f,
+              child: Column(
+                children: [
+                  AnimatedContainer(
+                    duration: ThemeTokens.quick,
+                    width: 64,
+                    height: 40,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(ThemeTokens.radius + 2),
+                      border: Border.all(color: settings.finish?.id == f.id ? t.accent : t.border, width: 2),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(ThemeTokens.radius - 1),
+                      child: CustomPaint(painter: f.swatch()),
+                    ),
+                  ),
+                  const SizedBox(height: ThemeTokens.s2),
+                  Text(
+                    f.name,
+                    style: t.small.copyWith(
+                      color: settings.finish?.id == f.id ? t.text : t.textDim,
+                      fontWeight: settings.finish?.id == f.id ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: ThemeTokens.s5),
+        ],
+      ],
+    );
+  }
 }
