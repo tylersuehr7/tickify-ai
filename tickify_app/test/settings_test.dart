@@ -92,7 +92,7 @@ void main() {
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('sidebar-3'))); // the Settings row, under Problems
+      await tester.tap(find.byKey(const ValueKey('sidebar-4'))); // the Settings row, under Problems
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());

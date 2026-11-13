@@ -46,14 +46,25 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
     return team == null ? const [] : documentTemplates(_ws, team.key);
   }
 
-  /// Every place a document can go: (folder, label).
+  /// Every place a document can go: (folder, label). Each team's and project's Documents, then the Library and its
+  /// folders.
   List<(String, String)> get _places => [
     for (final t in _ws.teams.values) ...[
       ('${t.folder}/Resources', '${t.name} · Documents'),
       for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
         ('${p.folder}/Resources', '${p.id} ${p.title} · Documents'),
     ],
+    (libraryFolder, 'Library'),
+    for (final f in _libraryFolders(libraryTree(_ws)))
+      (f, 'Library › ${f.substring(libraryFolder.length + 1).replaceAll('/', ' › ')}'),
   ];
+
+  static Iterable<String> _libraryFolders(LibraryEntry folder) sync* {
+    for (final e in folder.children.where((e) => e.folder)) {
+      yield e.path;
+      yield* _libraryFolders(e);
+    }
+  }
 
   @override
   void initState() {

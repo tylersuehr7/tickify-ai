@@ -346,6 +346,24 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
+      case LibraryTarget():
+        // Three books on a shelf, the last one leaning.
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(1.5, w * .14, w * .22, w * .72), const Radius.circular(1.5)),
+          stroke,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(w * .3, w * .24, w * .2, w * .62), const Radius.circular(1.5)),
+          stroke,
+        );
+        canvas.save();
+        canvas.translate(w * .62, w * .86);
+        canvas.rotate(-.32);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(0, -w * .66, w * .2, w * .66), const Radius.circular(1.5)),
+          stroke,
+        );
+        canvas.restore();
       case NeedsAttentionTarget():
         // A bell.
         canvas.drawPath(

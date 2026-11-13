@@ -1,0 +1,13 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "_Library/Notes/Plan.md": "# Q3 planning\n\nThe plan.\n",
+    "_Library/Index.md": "# Index\n\n- [[Plan]]\n- [[_Library/Notes/Plan|the plan]]\n- [[_Library/Notes/Plan]]\n- ![[_Library/Notes/diagram.png]]\n",
+    "_Library/Notes/diagram.png": "PNG"
+  },
+  "edit": {
+    "type": "RenameDocument",
+    "path": "_Library/Notes/Plan.md",
+    "name": "Roadmap"
+  }
+}

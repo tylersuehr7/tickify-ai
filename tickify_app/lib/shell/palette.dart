@@ -379,6 +379,7 @@ List<PaletteItem> Function(String) paletteCommands(
     PaletteItem('Commands', 'Go back', nav.back, detail: 'esc', id: 'back'),
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
     PaletteItem('Commands', 'Settings', () => nav.go(const SettingsTarget()), detail: '⌘,', id: 'settings'),
+    PaletteItem('Commands', 'Library', () => nav.go(const LibraryTarget()), detail: 'G then L', id: 'library'),
     PaletteItem(
       'Commands',
       'Needs attention',

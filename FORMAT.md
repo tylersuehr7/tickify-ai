@@ -21,6 +21,7 @@ Team READMEs carry the same `format`; a mismatch is a problem.
 
 ```
 README.md                                  type: workspace (F-1)
+_Library/**                                the workspace's library: documents in folders (F-37)
 <Team>/README.md                           type: team (F-5)
 <Team>/Resources/**                        team documents (F-6)
 <Team>/Templates/Project.md                the overview a new project's README starts with (F-9)
@@ -40,7 +41,8 @@ README.md                                  type: workspace (F-1)
 `.trash/`, `.git/`, `.tickify-tmp-*` from F-35). Any other file that is neither `.md` nor `Board.base` is an
 **attachment** (an image, SVG, PDF…): never parsed, but a valid link target (F-30).
 
-**F-5 Team.** A top-level folder whose `README.md` has `type: team`:
+**F-5 Team.** A top-level folder whose `README.md` has `type: team` (top-level names that start with `_` are
+reserved for TickifyAI, F-37: such a folder is never a team, and a team's name never starts with `_`):
 
 | Key | Type | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -60,8 +62,8 @@ README.md                                  type: workspace (F-1)
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
 
-**F-6 Documents.** Everything under `<Team>/Resources/` and `<project>/Resources/` is a document: indexed for
-search and link resolution, never parsed as an issue, milestone or README. A document may have frontmatter;
+**F-6 Documents.** Everything under `<Team>/Resources/`, `<project>/Resources/` and `_Library/` is a document: indexed
+for search and link resolution, never parsed as an issue, milestone or README. A document may have frontmatter;
 TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated` when it edits one
 that has it.
 
@@ -245,6 +247,11 @@ weren't edited, only kept pointing at the right file.
 **F-35 Atomic writes.** Writers write `.tickify-tmp-<filename>…` in the same folder, then rename it over the
 original. TickifyAI writers hold an advisory lock on `<workspace>/.tickify-lock` around the final check and rename, so
 they never interleave. Readers ignore leftover temp files and the lock file (F-4).
+
+**F-37 Library.** `_Library/` holds the workspace's own documents, in folders of any depth the owner makes. Every
+Markdown file in it is a document (F-6), whatever its name (`README.md` and `Templates/` included); a folder in it
+exists even when empty. Deleting a document or folder from TickifyAI moves it to `.trash/` (ignored by F-4, and
+Obsidian's own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back.
 
 ## 7. Compatibility
 

@@ -266,6 +266,12 @@ String planDiff(Workspace ws, Plan plan) {
         out.write(unifiedDiff(path, texts[path] ?? ws.notes[path]?.text, null));
       case Move(:final from, :final path):
         out.writeln('rename $from → $path');
+      case MakeFolder(:final path):
+        out.writeln('new folder $path');
+      case RemoveFolder(:final path):
+        out.writeln('remove folder $path');
+      case MoveFolder(:final from, :final path):
+        out.writeln('rename folder $from → $path');
     }
   }
   return out.toString();

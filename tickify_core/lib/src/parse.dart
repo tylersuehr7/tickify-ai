@@ -9,15 +9,26 @@ final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
 const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
 const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
+/// The workspace's library folder (FORMAT.md F-37): its own documents, in folders.
+const libraryFolder = '_Library';
+
+/// Whether [path] is the library folder or anything in it.
+bool isLibraryPath(String path) => path == libraryFolder || path.startsWith('$libraryFolder/');
+
+/// Whether the top-level [name] is reserved for TickifyAI (F-5, F-37): it starts with `_`.
+bool isReservedTopLevel(String name) => name.startsWith('_');
+
 /// The [NoteKind] for [path] (FORMAT.md F-3), before looking at `type:`.
 NoteKind kindForPath(String path) {
   final parts = path.split('/');
   final name = parts.last;
+  // Everything in the Library is a document, whatever its name (F-37).
+  if (parts.length > 1 && parts.first == libraryFolder) return NoteKind.document;
   if (name == 'Board.base') return NoteKind.board;
   if (parts.contains('Templates')) return NoteKind.template;
   if (parts.contains('Resources')) return NoteKind.document;
   if (parts.length == 1 && name == 'README.md') return NoteKind.workspaceReadme;
-  if (parts.length == 2 && name == 'README.md') return NoteKind.teamReadme;
+  if (parts.length == 2 && name == 'README.md' && !isReservedTopLevel(parts.first)) return NoteKind.teamReadme;
   if (parts.length == 3 && parts[1] == 'Triage') return NoteKind.issue;
   if (parts.length >= 4 && parts[1] == 'Projects') {
     if (parts.length == 4 && name == 'README.md') return NoteKind.projectReadme;
@@ -63,6 +74,15 @@ Note parseNote(String path, String text, {bool withBody = true}) {
       (kind == NoteKind.teamReadme && type != 'team') ||
       (kind == NoteKind.projectReadme && type != 'project')) {
     kind = NoteKind.document;
+  }
+  // A team README in a folder whose name TickifyAI reserves (F-5) is a document, and says why it is not a team.
+  final parts = path.split('/');
+  if (type == 'team' && parts.length == 2 && parts.last == 'README.md' && isReservedTopLevel(parts.first)) {
+    problem(
+      'team-folder-reserved',
+      'folders whose names start with _ are reserved for TickifyAI, so this is not read as a team; rename the folder',
+      line: 0,
+    );
   }
 
   String? h1;

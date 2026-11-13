@@ -32,6 +32,7 @@ void main() {
     expect(rows, [
       '  Home',
       '  Needs attention (3)',
+      '  Library (0)',
       '  Problems',
       '  Settings',
       'Harbor',
@@ -61,9 +62,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Needs attention, Problems, Settings, Harbor's Triage (headers skipped), Issues,
-    // Projects.
-    for (var k = 0; k < 6; k++) {
+    // Row 0 is the workspace; J → Needs attention, Library, Problems, Settings, Harbor's Triage (headers skipped),
+    // Issues, Projects.
+    for (var k = 0; k < 7; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -80,7 +81,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();
     expect(nav.current, const TriageTarget('HAR'));
-    for (var k = 0; k < 4; k++) {
+    // Up past Settings, Problems, Library and Needs attention to Home.
+    for (var k = 0; k < 5; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

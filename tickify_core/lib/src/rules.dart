@@ -1,6 +1,7 @@
 import 'links.dart';
 import 'model.dart';
 import 'note.dart';
+import 'parse.dart';
 import 'problem.dart';
 import 'workspace.dart';
 
@@ -261,4 +262,61 @@ Map<String, List<Backlink>> _indexBacklinks(Workspace ws) {
     }
   }
   return out;
+}
+
+/// One entry in the Library (F-37): a folder, with what is in it, or a document.
+final class LibraryEntry {
+  /// Creates an entry.
+  const LibraryEntry(this.path, this.name, {this.folder = false, this.children = const []});
+
+  /// Workspace-relative path (a document's ends in `.md`).
+  final String path;
+
+  /// What it is called: a folder's name, a document's file name without `.md`.
+  final String name;
+
+  /// Whether it is a folder.
+  final bool folder;
+
+  /// A folder's folders (by name), then its documents (by name).
+  final List<LibraryEntry> children;
+
+  @override
+  String toString() => folder ? '$name/ $children' : name;
+}
+
+/// The Library as a tree: the `_Library` folder with its folders (empty ones included) and documents, folders first,
+/// each group in name order (case aside). Attachments are left out. Empty when there is no Library yet.
+LibraryEntry libraryTree(Workspace ws) {
+  final prefix = '$libraryFolder/';
+  final folders = <String>{
+    for (final f in ws.folders)
+      if (f.startsWith(prefix)) f,
+  };
+  final documents = [
+    for (final n in ws.notes.values)
+      if (n.path.startsWith(prefix)) n.path,
+  ];
+  // Every folder a document sits in exists too.
+  for (final d in documents) {
+    for (var i = d.indexOf('/', prefix.length); i > 0; i = d.indexOf('/', i + 1)) {
+      folders.add(d.substring(0, i));
+    }
+  }
+  int byName(LibraryEntry a, LibraryEntry b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  LibraryEntry build(String path) {
+    final inside = '$path/';
+    bool direct(String p) => p.startsWith(inside) && !p.substring(inside.length).contains('/');
+    final sub = [
+      for (final f in folders)
+        if (direct(f)) build(f),
+    ]..sort(byName);
+    final docs = [
+      for (final d in documents)
+        if (direct(d)) LibraryEntry(d, d.substring(inside.length, d.length - 3)),
+    ]..sort(byName);
+    return LibraryEntry(path, path.split('/').last, folder: true, children: [...sub, ...docs]);
+  }
+
+  return build(libraryFolder);
 }

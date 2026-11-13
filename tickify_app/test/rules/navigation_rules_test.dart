@@ -14,8 +14,8 @@ void main() {
     'the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Documents',
     () {
       final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
-      expect(rows.take(4), ['Home', 'Needs attention', 'Problems', 'Settings']);
-      expect(rows.skip(4), [
+      expect(rows.take(5), ['Home', 'Needs attention', 'Library', 'Problems', 'Settings']);
+      expect(rows.skip(5), [
         'Harbor',
         'Triage',
         'Issues',

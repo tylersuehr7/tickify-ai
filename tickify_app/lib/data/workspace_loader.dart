@@ -77,8 +77,9 @@ Loaded loadWithCache(String root, String cachePath) {
     final notes = <String, Note>{};
     final others = <String>[];
     final fresh = <(String, int, int, Note)>[];
+    final folders = <String>{};
     var files = 0, parsed = 0, fromCache = 0;
-    for (final (rel, file) in _walk(root)) {
+    for (final (rel, file) in _walk(root, folders)) {
       files++;
       if (!rel.endsWith('.md')) {
         others.add(rel);
@@ -119,7 +120,7 @@ Loaded loadWithCache(String root, String cachePath) {
       db.execute('COMMIT');
     }
     others.sort();
-    final ws = Workspace.fromNotes(notes, others);
+    final ws = Workspace.fromNotes(notes, others, folders: folders);
     return Loaded(ws, LoadStats(ms: sw.elapsedMicroseconds / 1000, parsed: parsed, cached: fromCache, files: files));
   } finally {
     db.close();
@@ -131,8 +132,9 @@ Loaded loadWithCache(String root, String cachePath) {
 List<Problem> lintFromDisk(String root, String cachePath, DateTime now) =>
     lint(loadWithCache(root, cachePath).workspace, now: now);
 
-/// Every non-excluded file under [root] (FORMAT.md F-4), with its `/`-separated relative path.
-List<(String, File)> _walk(String root) {
+/// Every non-excluded file under [root] (FORMAT.md F-4), with its `/`-separated relative path; the folders go in
+/// [folders] (a Library folder exists even when empty, F-37).
+List<(String, File)> _walk(String root, Set<String> folders) {
   final out = <(String, File)>[];
   final prefix = root.length + 1;
   void walk(Directory d) {
@@ -140,6 +142,7 @@ List<(String, File)> _walk(String root) {
       final name = p.basename(e.path);
       if (name.startsWith('.')) continue;
       if (e is Directory) {
+        folders.add(e.path.substring(prefix));
         walk(e);
       } else if (e is File) {
         out.add((e.path.substring(prefix), e));

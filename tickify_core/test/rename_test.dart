@@ -85,6 +85,8 @@ void main() {
             expect(await fs.createExclusive(path, text), isTrue);
           case Delete(:final path, :final baseHash):
             expect(await fs.delete(path, baseHash: baseHash), isA<Written>());
+          case MakeFolder() || RemoveFolder() || MoveFolder():
+            fail('a title change touches no folder');
         }
       }
     }

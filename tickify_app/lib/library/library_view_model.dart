@@ -1,0 +1,127 @@
+import 'package:flutter/foundation.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../data/workspace_repository.dart';
+import '../shell/nav.dart';
+import 'library_rules.dart';
+
+/// The Library page's state: which folders are open (remembered for the session in [Nav.memory]), the document or
+/// folder being named or renamed, and the edits each makes. Deletes go to the trash and undo with ⌘Z.
+class LibraryViewModel extends ChangeNotifier {
+  /// Creates the model.
+  LibraryViewModel({required this.repository, required this.nav});
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation.
+  final Nav nav;
+
+  /// The new document or folder being named, if any.
+  LibraryDraft? draft;
+
+  /// The document or folder being renamed, if any.
+  String? renaming;
+
+  /// Why the last name was refused (shown under the field).
+  String? error;
+
+  Set<String> get _open => nav.memory.openLibraryFolders;
+
+  /// Whether the workspace can be written.
+  bool get writable => repository.workspace?.info.writable ?? false;
+
+  /// The Library.
+  LibraryEntry get tree {
+    final ws = repository.workspace;
+    return ws == null ? const LibraryEntry(libraryFolder, libraryFolder, folder: true) : libraryTree(ws);
+  }
+
+  /// The rows on screen.
+  List<LibraryRow> get rows => libraryRows(tree, _open, draft: draft);
+
+  /// Opens or closes [folder].
+  void toggle(String folder) {
+    if (!_open.remove(folder)) _open.add(folder);
+    notifyListeners();
+  }
+
+  /// Starts naming a new document (or, with [folder], a folder) in [parent].
+  void startNew(String parent, {required bool folder}) {
+    draft = LibraryDraft(parent, folder: folder);
+    renaming = null;
+    error = null;
+    if (parent != libraryFolder) _open.add(parent);
+    notifyListeners();
+  }
+
+  /// Starts renaming the document or folder at [path].
+  void startRename(String path) {
+    renaming = path;
+    draft = null;
+    error = null;
+    notifyListeners();
+  }
+
+  /// Stops naming or renaming.
+  void cancel() {
+    if (draft == null && renaming == null && error == null) return;
+    draft = null;
+    renaming = null;
+    error = null;
+    notifyListeners();
+  }
+
+  /// Makes the draft, or renames, with [name]. A new document opens to write in. A blank name cancels. False when
+  /// the name was refused (the field stays, with [error]).
+  Future<bool> commit(String name) async {
+    if (name.trim().isEmpty) {
+      cancel();
+      return true;
+    }
+    final d = draft, from = renaming;
+    final Edit edit;
+    if (d != null) {
+      edit = d.folder ? CreateFolder(d.parent, name) : CreateDocument(d.parent, name);
+    } else if (from != null) {
+      final isFolder = !from.endsWith('.md');
+      edit = isFolder ? RenameFolder(from, name) : RenameDocument(from, name);
+    } else {
+      return true;
+    }
+    final r = await repository.apply(edit);
+    if (r is! Applied) {
+      error = r is Rejected ? r.problem.message : 'The files changed meanwhile; try again';
+      notifyListeners();
+      return false;
+    }
+    final made = r.plan.changes;
+    draft = null;
+    renaming = null;
+    error = null;
+    if (from != null && !from.endsWith('.md')) {
+      // A renamed folder that was open stays open.
+      final to = made.whereType<MoveFolder>().firstOrNull?.path;
+      if (to != null) nav.memory.openLibraryFolders = renamedOpen(_open, from, to);
+    }
+    if (d != null && !d.folder) {
+      final created = made.whereType<Create>().firstOrNull?.path;
+      if (created != null) nav.go(DocTarget(created));
+    } else if (d != null) {
+      final folder = made.whereType<MakeFolder>().firstOrNull?.path;
+      if (folder != null) _open.add(folder);
+    }
+    notifyListeners();
+    return true;
+  }
+
+  /// Moves the document or folder at [path] to the trash (⌘Z puts it back).
+  Future<void> delete(String path) async {
+    if (renaming == path) renaming = null;
+    await repository.apply(path.endsWith('.md') ? DeleteDocument(path) : DeleteFolder(path));
+    notifyListeners();
+  }
+
+  /// Opens the document at [path].
+  void open(String path) => nav.go(DocTarget(path));
+}

@@ -307,7 +307,8 @@ class WorkspaceRepository extends ChangeNotifier {
     // The snapshot can lag the disk by one watcher batch: read what the undo touches first.
     var ws = workspace!;
     for (final path in _paths(s.inverse.changes)) {
-      ws = ws.withText(path, await fs.read(path));
+      // `.trash/` (where deletes go) is never part of the workspace (F-4, F-37).
+      ws = ws.withText(path, isExcludedPath(path) ? null : await fs.read(path));
     }
     final planned = planUndo(ws, s.inverse, s.written, clock);
     if (planned is Rejected) {
@@ -332,11 +333,23 @@ class WorkspaceRepository extends ChangeNotifier {
     return result;
   }
 
-  /// Puts the files [result] wrote into the current snapshot (which the watcher may have moved on meanwhile).
+  /// Puts the files [result] wrote into the current snapshot (which the watcher may have moved on meanwhile): each
+  /// file it touched, every file of a folder it moved (at the old path and the new), and its folders.
   void _merge(Applied result) {
     var ws = workspace!;
-    for (final path in _paths(result.plan.changes)) {
-      ws = ws.withText(path, result.workspace.notes[path]?.text);
+    final after = result.workspace;
+    final paths = {..._paths(result.plan.changes)};
+    for (final c in result.plan.changes.whereType<MoveFolder>()) {
+      for (final path in [...ws.notes.keys, ...ws.otherPaths, ...after.notes.keys, ...after.otherPaths]) {
+        if (path.startsWith('${c.from}/') || path.startsWith('${c.path}/')) paths.add(path);
+      }
+    }
+    for (final path in paths) {
+      final text = path.endsWith('.md') ? after.notes[path]?.text : (after.otherPaths.contains(path) ? '' : null);
+      ws = ws.withText(path, text);
+    }
+    if (result.plan.changes.any((c) => c is MakeFolder || c is RemoveFolder || c is MoveFolder)) {
+      ws = ws.withFolders(after.folders);
     }
     _merging = true;
     try {

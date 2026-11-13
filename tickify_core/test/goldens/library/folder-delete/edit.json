@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "_Library/Notes/Plan.md": "---\ncreated: 2026-11-01\nupdated: 2026-11-01\n---\n\n# Plan\n\nThe plan.\n",
+    "_Library/Index.md": "# Index\n\n- [[Plan]]\n- [[_Library/Notes/Plan|the plan]]\n- [[_Library/Notes/Plan]]\n- ![[_Library/Notes/diagram.png]]\n",
+    "_Library/Notes/diagram.png": "PNG"
+  },
+  "edit": {
+    "type": "DeleteFolder",
+    "path": "_Library/Notes"
+  }
+}

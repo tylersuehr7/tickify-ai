@@ -53,6 +53,19 @@ abstract interface class VaultFs {
 
   /// Deletes [path] if its hash is still [baseHash] (undoing a create). [Written] means deleted.
   Future<WriteOutcome> delete(String path, {required String baseHash});
+
+  /// Every folder in the workspace, sorted, skipping what FORMAT.md F-4 excludes (empty ones included: F-37).
+  Future<List<String>> listFolders();
+
+  /// Creates the folder [path] and any missing parents. False when a file or folder is already there.
+  Future<bool> makeFolder(String path);
+
+  /// Removes the folder [path] if it is empty (undoing [makeFolder]). False when it is missing or not empty.
+  Future<bool> removeFolder(String path);
+
+  /// Moves the folder [from], with everything in it, to [to] (creating [to]'s parents). False when [from] is missing
+  /// or something is already at [to]; a rename that only changes case goes through a temporary name.
+  Future<bool> moveFolder(String from, String to);
 }
 
 /// The outcome of [VaultFs.writeAtomic].
@@ -108,7 +121,7 @@ final class LocalFs implements VaultFs {
   Future<List<FileEntry>> list() async {
     final out = <FileEntry>[];
     for (final (rel, f) in _walk()) {
-      final st = f.statSync();
+      final st = (f as File).statSync();
       out.add(FileEntry(rel, st.modified, st.size));
     }
     return out;
@@ -117,20 +130,26 @@ final class LocalFs implements VaultFs {
   @override
   Future<List<String>> listPaths() async => [for (final (rel, _) in _walk()) rel];
 
-  List<(String, File)> _walk() {
-    final out = <(String, File)>[];
-    final prefix = root.length + 1;
+  @override
+  Future<List<String>> listFolders() async => _walk(folders: true).map((e) => e.$1).toList();
+
+  String _rel(String absolute) {
+    final rel = absolute.substring(root.length + 1);
+    return Platform.pathSeparator == '/' ? rel : p.posix.joinAll(p.split(rel));
+  }
+
+  /// Files (or, with [folders], folders) under the root, by relative path.
+  List<(String, FileSystemEntity)> _walk({bool folders = false}) {
+    final out = <(String, FileSystemEntity)>[];
     void walk(Directory d) {
       for (final e in d.listSync(followLinks: false)) {
         final name = e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1);
         if (name.startsWith('.')) continue;
         if (e is Directory) {
+          if (folders) out.add((_rel(e.path), e));
           walk(e);
-        } else if (e is File) {
-          final rel = Platform.pathSeparator == '/'
-              ? e.path.substring(prefix)
-              : p.posix.joinAll(p.split(e.path.substring(prefix)));
-          out.add((rel, e));
+        } else if (e is File && !folders) {
+          out.add((_rel(e.path), e));
         }
       }
     }
@@ -243,6 +262,43 @@ final class LocalFs implements VaultFs {
     return Written(hashText(''));
   });
 
+  Directory _dir(String path) => Directory(p.joinAll([root, ...path.split('/')]));
+
+  @override
+  Future<bool> makeFolder(String path) => _locked(() async {
+    final d = _dir(path);
+    if (FileSystemEntity.typeSync(d.path, followLinks: false) != FileSystemEntityType.notFound) return false;
+    await d.create(recursive: true);
+    return true;
+  });
+
+  @override
+  Future<bool> removeFolder(String path) => _locked(() async {
+    final d = _dir(path);
+    if (!await d.exists() || !(await d.list().isEmpty)) return false;
+    await d.delete();
+    return true;
+  });
+
+  @override
+  Future<bool> moveFolder(String from, String to) => _locked(() async {
+    final src = _dir(from), dst = _dir(to);
+    if (from == to) return true;
+    if (!await src.exists()) return false;
+    final caseOnly = from.toLowerCase() == to.toLowerCase();
+    if (!caseOnly && FileSystemEntity.typeSync(dst.path, followLinks: false) != FileSystemEntityType.notFound) {
+      return false;
+    }
+    await dst.parent.create(recursive: true);
+    if (caseOnly) {
+      final tmp = p.join(src.parent.path, '.tickify-tmp-move-$pid-${_counter++}');
+      await (await src.rename(tmp)).rename(dst.path);
+    } else {
+      await src.rename(dst.path);
+    }
+    return true;
+  });
+
   Future<void> _move(String from, String to) async {
     final src = _file(from), dst = _file(to);
     if (from == to) return;
@@ -267,6 +323,57 @@ final class MemoryFs implements VaultFs {
 
   final Map<String, String> _files;
   final DateTime _modified;
+
+  /// Folders made with [makeFolder] (others are implied by the files in them).
+  final _folders = <String>{};
+
+  Set<String> get _allFolders => {
+    ..._folders,
+    for (final f in _files.keys)
+      for (var i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) f.substring(0, i),
+  };
+
+  bool _taken(String path) => _files.containsKey(path) || _allFolders.contains(path);
+
+  @override
+  Future<List<String>> listFolders() async => _allFolders.where((f) => !isExcludedPath(f)).toList()..sort();
+
+  @override
+  Future<bool> makeFolder(String path) async {
+    if (_taken(path)) return false;
+    for (var i = path.indexOf('/'); i > 0; i = path.indexOf('/', i + 1)) {
+      _folders.add(path.substring(0, i)); // its parents, as on a disk
+    }
+    _folders.add(path);
+    return true;
+  }
+
+  @override
+  Future<bool> removeFolder(String path) async {
+    final inside = '$path/';
+    if (!_allFolders.contains(path) || _allFolders.any((f) => f.startsWith(inside))) return false;
+    if (_files.keys.any((f) => f.startsWith(inside))) return false;
+    _folders.remove(path);
+    return true;
+  }
+
+  @override
+  Future<bool> moveFolder(String from, String to) async {
+    if (from == to) return true;
+    if (!_allFolders.contains(from)) return false;
+    if (from.toLowerCase() != to.toLowerCase() && _taken(to)) return false;
+    String moved(String path) => path == from ? to : '$to${path.substring(from.length)}';
+    bool inside(String path) => path == from || path.startsWith('$from/');
+    for (final f in _files.keys.where(inside).toList()) {
+      _files[moved(f)] = _files.remove(f)!;
+    }
+    final folders = _folders.where(inside).toList();
+    _folders
+      ..removeAll(folders)
+      ..addAll(folders.map(moved))
+      ..add(to);
+    return true;
+  }
 
   @override
   Future<List<FileEntry>> list() async {

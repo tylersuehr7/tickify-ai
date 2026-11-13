@@ -268,8 +268,8 @@ final class CreateProject extends Edit {
   final String? targetDate;
 }
 
-/// Creates the document [title] in [folder], which is a team's or project's `Resources/` or a folder inside one
-/// (F-6). With [body], the document starts with it under the title.
+/// Creates the document [title] in [folder], which is a team's or project's `Resources/`, the Library
+/// (`_Library`), or a folder inside one (F-6, F-37). With [body], the document starts with it under the title.
 final class CreateDocument extends Edit {
   /// Creates the edit.
   const CreateDocument(this.folder, this.title, {this.body, this.template});
@@ -530,6 +530,61 @@ final class RenameTemplate extends Edit {
   final String name;
 }
 
+/// Makes the folder [name] in [parent]: the Library (`_Library`) or a folder in it (F-37).
+final class CreateFolder extends Edit {
+  /// Creates the edit.
+  const CreateFolder(this.parent, this.name);
+
+  /// The folder it goes in, workspace-relative.
+  final String parent;
+
+  /// The new folder's name.
+  final String name;
+}
+
+/// Renames the document at [path] to [name]: its file, and its `# Title` when that is its old name. Links to it are
+/// rewritten (F-31).
+final class RenameDocument extends Edit {
+  /// Creates the edit.
+  const RenameDocument(this.path, this.name);
+
+  /// Workspace-relative path.
+  final String path;
+
+  /// The new name.
+  final String name;
+}
+
+/// Moves the document at [path] to `.trash/` (F-37), where undo, or Obsidian, can put it back.
+final class DeleteDocument extends Edit {
+  /// Creates the edit.
+  const DeleteDocument(this.path);
+
+  /// Workspace-relative path.
+  final String path;
+}
+
+/// Renames the Library folder at [path] to [name]. Links into it by path are rewritten (F-31).
+final class RenameFolder extends Edit {
+  /// Creates the edit.
+  const RenameFolder(this.path, this.name);
+
+  /// Workspace-relative path.
+  final String path;
+
+  /// The new name.
+  final String name;
+}
+
+/// Moves the Library folder at [path], with everything in it, to `.trash/` (F-37).
+final class DeleteFolder extends Edit {
+  /// Creates the edit.
+  const DeleteFolder(this.path);
+
+  /// Workspace-relative path.
+  final String path;
+}
+
 /// Stamps `updated` and re-syncs the header line of [issue] (the fix for `updated-stale` and header line problems).
 final class Touch extends Edit {
   /// Creates the edit.
@@ -674,6 +729,36 @@ final class Move extends FileChange {
   final String path;
 }
 
+/// Makes the folder [path] and its parents; nothing may be there yet.
+final class MakeFolder extends FileChange {
+  /// Creates the change.
+  const MakeFolder(this.path);
+
+  @override
+  final String path;
+}
+
+/// Removes the folder [path], if it is empty (the inverse of [MakeFolder]).
+final class RemoveFolder extends FileChange {
+  /// Creates the change.
+  const RemoveFolder(this.path);
+
+  @override
+  final String path;
+}
+
+/// Moves the folder [from], with everything in it, to [path].
+final class MoveFolder extends FileChange {
+  /// Creates the change.
+  const MoveFolder(this.from, this.path);
+
+  /// The current path.
+  final String from;
+
+  @override
+  final String path;
+}
+
 /// What an edit becomes against the current files: the changes, and the edit that undoes them exactly.
 final class Plan {
   /// Creates a plan.
@@ -778,6 +863,16 @@ class _Planner {
         return _deleteTemplate(edit);
       case RenameTemplate():
         return _renameTemplate(edit);
+      case CreateFolder():
+        return _createFolder(edit);
+      case RenameDocument():
+        return _renameDocument(edit);
+      case DeleteDocument():
+        return _deleteDocument(edit);
+      case RenameFolder():
+        return _renameFolder(edit);
+      case DeleteFolder():
+        return _deleteFolder(edit);
       case SetTeamList():
         return _setTeamList(edit);
       case InitWorkspace():
@@ -857,8 +952,24 @@ class _Planner {
       for (final e in _moves.entries)
         if (e.key != e.value) Move(e.value, e.key),
     ];
-    return Plan(changes, RestoreFiles([...back.reversed, ...inverse]));
+    // New folders before anything goes in them; folder moves last, after the files in them are patched where they
+    // are. The inverse moves folders back first and removes new folders last.
+    return Plan(
+      [for (final f in _makeFolders) MakeFolder(f), ...changes, for (final (a, b) in _folderMoves) MoveFolder(a, b)],
+      RestoreFiles([
+        for (final (a, b) in _folderMoves.reversed) MoveFolder(b, a),
+        ...back.reversed,
+        ...inverse,
+        for (final f in _makeFolders.reversed) RemoveFolder(f),
+      ]),
+    );
   }
+
+  /// Folders this plan makes, in order.
+  final _makeFolders = <String>[];
+
+  /// Folders this plan moves (from, to), in order.
+  final _folderMoves = <(String, String)>[];
 
   Problem _problem(String code, String message, String path) => Problem(code, message, path: path);
 
@@ -1542,6 +1653,136 @@ class _Planner {
     return _relocatePath(e.path, to);
   }
 
+  // -------------------------------------------------------------------------------------------------------------
+  // The Library (F-37) and documents
+
+  /// The name a document or folder gets from [raw]: spaces collapsed, unsafe characters replaced; or why it can't.
+  (String, Problem?) _entryName(String raw, String what, String path) {
+    final name = sanitizeTitle(raw.replaceAll(RegExp(r'\s+'), ' ').trim());
+    if (name.isEmpty) return ('', _problem('name-empty', '$what needs a name', path));
+    if (name.startsWith('.')) return ('', _problem('name-invalid', '"$raw" cannot be a file or folder name', path));
+    return (name, null);
+  }
+
+  static String _parentOf(String path) {
+    final i = path.lastIndexOf('/');
+    return i < 0 ? '' : path.substring(0, i);
+  }
+
+  static String _join(String folder, String name) => folder.isEmpty ? name : '$folder/$name';
+
+  /// Whether a folder (case-insensitively) is at [path]: listed, implied by a file, or made by this plan.
+  bool _folderExists(String path) {
+    final low = path.toLowerCase();
+    return ws.folders.any((f) => f.toLowerCase() == low) ||
+        _makeFolders.any((f) => f.toLowerCase() == low) ||
+        _folderTaken(path);
+  }
+
+  /// Whether [path] is a folder in the Library (not the Library itself).
+  bool _isLibraryFolder(String path) =>
+      isLibraryPath(path) && path != libraryFolder && !path.split('/').contains('..') && ws.hasFolder(path);
+
+  /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-37).
+  String _trashPath(String name) {
+    final iso = clock.isoNow();
+    final stamp = '${iso.substring(0, 10)} ${iso.substring(11, 19).replaceAll(':', '')}';
+    var path = '.trash/$stamp $name';
+    for (var k = 2; _trashed.contains(path.toLowerCase()); k++) {
+      path = '.trash/$stamp-$k $name'; // two of the same name deleted in one step
+    }
+    _trashed.add(path.toLowerCase());
+    return path;
+  }
+
+  final _trashed = <String>{};
+
+  Problem? _createFolder(CreateFolder e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final parent = e.parent.replaceAll(RegExp(r'/+$'), '');
+    final known = parent == libraryFolder || ws.hasFolder(parent) || _makeFolders.contains(parent);
+    if (!isLibraryPath(parent) || parent.split('/').contains('..') || !known) {
+      return _problem('not-library', 'folders are made in the Library ($libraryFolder), not $parent', parent);
+    }
+    final (name, problem) = _entryName(e.name, 'a folder', parent);
+    if (problem != null) return problem;
+    final path = '$parent/$name';
+    if (_folderExists(path) || _pathTaken(path)) return _problem('exists', 'there is already "$name" in $parent', path);
+    _makeFolders.add(path);
+    return null;
+  }
+
+  Problem? _renameDocument(RenameDocument e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final n = ws.notes[e.path];
+    if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
+    if (n.kind != NoteKind.document) return _problem('not-document', '${e.path} is not a document', e.path);
+    final (name, problem) = _entryName(e.name, 'a document', e.path);
+    if (problem != null) return problem;
+    final to = _join(_parentOf(e.path), '$name.md');
+    if (to == e.path) return null;
+    if (to.toLowerCase() != e.path.toLowerCase() && _pathTaken(to)) {
+      return _problem('exists', 'there is already a document "$name" there', to);
+    }
+    // Its `# Title`, when that is the name it had, follows (F-9).
+    final oldName = e.path.split('/').last.replaceFirst(RegExp(r'\.md$'), '');
+    final current = _texts[e.path] ?? n.text;
+    final note = parseNote(e.path, current);
+    if (note.h1 != null && sanitizeTitle(note.h1!) == oldName) {
+      final r = setH1(note, e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
+      if (r is TextOk) {
+        var text = r.text;
+        if (note.fields['updated'] != null) {
+          final dated = setField(parseNote(e.path, text), 'updated', clock.today());
+          if (dated is TextOk) text = dated.text;
+        }
+        _originals.putIfAbsent(e.path, () => n.text);
+        _texts[e.path] = text;
+      }
+    }
+    return _relocatePath(e.path, to);
+  }
+
+  Problem? _deleteDocument(DeleteDocument e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final n = ws.notes[e.path];
+    if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
+    if (n.kind != NoteKind.document) return _problem('not-document', '${e.path} is not a document', e.path);
+    _moves[e.path] = _trashPath(e.path.split('/').last);
+    return null;
+  }
+
+  Problem? _renameFolder(RenameFolder e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a Library folder', e.path);
+    final (name, problem) = _entryName(e.name, 'a folder', e.path);
+    if (problem != null) return problem;
+    final to = _join(_parentOf(e.path), name);
+    if (to == e.path) return null;
+    if (to.toLowerCase() != e.path.toLowerCase() && (_folderExists(to) || _pathTaken(to))) {
+      return _problem('exists', 'there is already "$name" there', to);
+    }
+    final inside = '${e.path}/';
+    _rewriteLinksTo({
+      for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])
+        if (path.startsWith(inside)) path: '$to/${path.substring(inside.length)}',
+    });
+    _folderMoves.add((e.path, to));
+    return null;
+  }
+
+  Problem? _deleteFolder(DeleteFolder e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a Library folder', e.path);
+    _folderMoves.add((e.path, _trashPath(e.path.split('/').last)));
+    return null;
+  }
+
   bool _pathTaken(String path) {
     final low = path.toLowerCase();
     return _extra.any((c) => c.path.toLowerCase() == low) ||
@@ -1583,6 +1824,9 @@ class _Planner {
     final folder = sanitizeTitle(name);
     if (folder.isEmpty || folder.startsWith('.')) {
       return _problem('name-invalid', '"$name" cannot be a folder name', '');
+    }
+    if (isReservedTopLevel(folder)) {
+      return _problem('name-reserved', 'a team\'s name cannot start with _: those folders are TickifyAI\'s (F-5)', '');
     }
     if (_folderTaken(folder) || _pathTaken(folder)) {
       return _problem('exists', 'a folder named "$folder" already exists in the workspace', folder);
@@ -1724,9 +1968,14 @@ views:
     final roots = [
       for (final t in ws.teams.values) '${t.folder}/Resources',
       for (final p in ws.projects.values) '${p.folder}/Resources',
+      libraryFolder,
     ];
     if (!roots.any((r) => folder == r || folder.startsWith('$r/')) || folder.split('/').contains('..')) {
-      return _problem('not-resources', "documents live in a team's or project's Resources folder, not $folder", folder);
+      return _problem(
+        'not-resources',
+        "documents live in a team's or project's Resources folder or in the Library, not $folder",
+        folder,
+      );
     }
     final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
     final name = sanitizeTitle(title);
@@ -1862,21 +2111,31 @@ updated: YYYY-MM-DD
       return _problem('path-taken', '$to already exists', from);
     }
     _moves[from] = to;
-    final newStem = to.substring(0, to.length - 3);
-    final newName = newStem.split('/').last;
+    _rewriteLinksTo({from: to});
+    return null;
+  }
+
+  /// Rewrites every link to a path in [moved] (old path → new path) to follow it: a link by path gets the new path
+  /// (without `.md`), a link by name the new name. Links through an alias are left alone.
+  void _rewriteLinksTo(Map<String, String> moved) {
+    if (moved.isEmpty) return;
     for (final n in ws.notes.values.where((n) => n.kind != NoteKind.template)) {
       final current = _texts[n.path] ?? n.text;
       final rewritten = rewriteLinks(current, (l) {
         final r = ws.resolver.resolve(l.target);
-        if (r is! Resolved || r.path != from || r.viaAlias) return null;
-        return l.target.contains('/') ? newStem : newName;
+        if (r is! Resolved || r.viaAlias) return null;
+        final to = moved[r.path];
+        if (to == null) return null;
+        final stem = to.endsWith('.md') ? to.substring(0, to.length - 3) : to;
+        if (l.target.contains('/')) return stem;
+        final name = stem.split('/').last;
+        return name == l.target ? null : name;
       });
       if (rewritten != current) {
         _originals.putIfAbsent(n.path, () => n.text);
         _texts[n.path] = rewritten;
       }
     }
-    return null;
   }
 
   String _author(Issue i) {
@@ -2032,6 +2291,9 @@ Future<ApplyResult> apply(
         ),
         Move(:final from, :final path) => await _tryMove(fs, from, path),
         Delete(:final path, :final baseHash) => await fs.delete(path, baseHash: baseHash) is Written,
+        MakeFolder(:final path) => await fs.makeFolder(path),
+        RemoveFolder(:final path) => await fs.removeFolder(path),
+        MoveFolder(:final from, :final path) => await fs.moveFolder(from, path),
       };
       if (!ok) {
         stale = true;
@@ -2060,15 +2322,35 @@ Future<bool> _tryMove(VaultFs fs, String from, String to) async {
   }
 }
 
-/// [ws] with every path [p] touches re-read from [fs].
+/// [ws] with every path [p] touches re-read from [fs] (and its folders as they now are, when [p] changes folders).
+/// Paths F-4 ignores (`.trash/`, where deletes go) are dropped, never read.
 Future<Workspace> _refresh(VaultFs fs, Workspace ws, Plan p) async {
+  List<String> inside(String folder) => [
+    for (final path in [...ws.notes.keys, ...ws.otherPaths])
+      if (path.startsWith('$folder/')) path,
+  ];
   final paths = <String>{
     for (final c in p.changes)
       ...switch (c) {
         Move(:final from, :final path) => [from, path],
+        // A folder's files leave their old paths; the new ones are read (a folder coming back out of the trash
+        // has files the workspace never knew: they are listed below).
+        MoveFolder(:final from, :final path) => [
+          for (final f in inside(from)) ...[f, '$path${f.substring(from.length)}'],
+        ],
+        MakeFolder() || RemoveFolder() => const <String>[],
         _ => [c.path],
       },
   };
+  final folderChanges = p.changes.where((c) => c is MakeFolder || c is RemoveFolder || c is MoveFolder).toList();
+  if (folderChanges.isNotEmpty) {
+    for (final c in folderChanges.whereType<MoveFolder>()) {
+      if (isExcludedPath(c.path)) continue;
+      for (final path in await fs.listPaths()) {
+        if (path.startsWith('${c.path}/')) paths.add(path);
+      }
+    }
+  }
   // A create that lost its ID to another writer: pick up the files that appeared in its folders since, or the
   // re-plan would choose the same taken ID again.
   final within = {for (final c in p.changes.whereType<Create>()) ...c.within};
@@ -2079,8 +2361,9 @@ Future<Workspace> _refresh(VaultFs fs, Workspace ws, Plan p) async {
   }
   var out = ws;
   for (final path in paths) {
-    out = out.withText(path, await fs.read(path));
+    out = out.withText(path, isExcludedPath(path) ? null : await fs.read(path));
   }
+  if (folderChanges.isNotEmpty) out = out.withFolders((await fs.listFolders()).toSet());
   return out;
 }
 
@@ -2127,9 +2410,27 @@ RestoreFiles invertChanges(Workspace ws, List<FileChange> changes) {
         inverse.add(Move(path, from));
         state[path] = textOf(from);
         state[from] = null;
+      case MakeFolder(:final path):
+        inverse.add(RemoveFolder(path));
+      case RemoveFolder(:final path):
+        inverse.add(MakeFolder(path));
+      case MoveFolder(:final from, :final path):
+        inverse.add(MoveFolder(path, from));
+        _moveFolderState(state, ws, from, path);
     }
   }
   return RestoreFiles(inverse.reversed.toList());
+}
+
+/// In [state] (path → text, null for gone, over [ws]'s notes), the files of folder [from] moved to [to].
+void _moveFolderState(Map<String, String?> state, Workspace ws, String from, String to) {
+  final paths = {...ws.notes.keys, ...state.keys}.where((p) => p.startsWith('$from/')).toList();
+  for (final path in paths) {
+    final text = state.containsKey(path) ? state[path] : ws.notes[path]?.text;
+    if (text == null) continue;
+    state['$to${path.substring(from.length)}'] = text;
+    state[path] = null;
+  }
 }
 
 /// Plans an undo (PRD FI-6) against [ws] as it is now. [inverse] is the inverse of what the app wrote and [written]
@@ -2183,10 +2484,24 @@ PlanResult planUndo(Workspace ws, RestoreFiles inverse, Map<String, String> writ
         out.add(c);
         state[path] = text;
       case Move(:final from, :final path):
-        if (textOf(from) == null) return Rejected(Problem('undo-gone', '$from no longer exists', path: from));
+        // Out of `.trash/` (an undone delete), the workspace never sees the file: the move itself checks it.
+        if (!isExcludedPath(from) && textOf(from) == null) {
+          return Rejected(Problem('undo-gone', '$from no longer exists', path: from));
+        }
         out.add(c);
         state[path] = textOf(from);
         state[from] = null;
+      case MakeFolder(:final path):
+        if (ws.hasFolder(path)) return Rejected(Problem('undo-exists', '$path exists again', path: path));
+        out.add(c);
+      case RemoveFolder():
+        out.add(c); // refused by the disk if anything was put in it since
+      case MoveFolder(:final from, :final path):
+        if (!isExcludedPath(from) && !ws.hasFolder(from)) {
+          return Rejected(Problem('undo-gone', '$from no longer exists', path: from));
+        }
+        out.add(c);
+        _moveFolderState(state, ws, from, path);
     }
   }
   return Planned(Plan(out, invertChanges(ws, out)));

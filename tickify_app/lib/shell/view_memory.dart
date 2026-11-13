@@ -14,11 +14,15 @@ class ViewMemory {
   /// The tab each page last showed (a milestone's Overview or Issues).
   final pageTabs = <String, String>{};
 
+  /// The Library folders shown open.
+  var openLibraryFolders = <String>{};
+
   /// Forgets everything.
   void clear() {
     queries.clear();
     scrollOffsets.clear();
     pageTabs.clear();
+    openLibraryFolders = {};
   }
 
   /// The scroll controller of the list on screen (for the scroll benchmark only).

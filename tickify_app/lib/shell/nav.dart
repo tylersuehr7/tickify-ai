@@ -155,6 +155,16 @@ final class NeedsAttentionTarget extends NavTarget {
   int get hashCode => 3;
 }
 
+/// The Library: the workspace's own documents, in folders (`_Library/`, FORMAT.md F-37).
+final class LibraryTarget extends NavTarget {
+  /// The single value.
+  const LibraryTarget();
+  @override
+  bool operator ==(Object other) => other is LibraryTarget;
+  @override
+  int get hashCode => 4;
+}
+
 /// Settings: appearance for this computer, workflow (statuses, labels) for this workspace, and the app's version.
 final class SettingsTarget extends NavTarget {
   /// The single value.

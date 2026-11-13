@@ -5,10 +5,15 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../shell/nav.dart';
 
-/// The `Resources` folder a new document goes to by default from [at]: the project's, else the team's.
+/// The folder a new document goes to by default from [at]: the Library (or the Library folder of the document
+/// shown), the project's `Resources`, else the team's.
 String? defaultDocumentFolder(Workspace ws, NavTarget at) {
   Team? team;
   switch (at) {
+    case LibraryTarget():
+      return libraryFolder;
+    case DocTarget(:final path) when isLibraryPath(path):
+      return path.substring(0, path.lastIndexOf('/'));
     case ProjectTarget(:final project) || MilestoneTarget(:final project):
       final p = ws.project(project);
       if (p != null) return '${p.folder}/Resources';

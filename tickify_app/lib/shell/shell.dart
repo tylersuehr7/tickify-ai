@@ -62,6 +62,14 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _listen();
+    FocusManager.instance.addListener(_focusDropped);
+  }
+
+  /// A widget that had the keyboard went away (a menu or field that closed), leaving it with the window itself:
+  /// take it back, or the next shortcut would go nowhere.
+  void _focusDropped() {
+    final f = FocusManager.instance.primaryFocus;
+    if (f == null || (f is FocusScopeNode && f.focusedChild == null)) _takeFocusSoon();
   }
 
   void _listen() {
@@ -89,6 +97,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focusDropped);
     _unlisten(widget.nav);
     _vm.dispose();
     _focus.dispose();

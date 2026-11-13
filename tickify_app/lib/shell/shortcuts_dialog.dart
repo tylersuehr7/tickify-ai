@@ -28,6 +28,7 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('Go to its Issues', 'G then I'),
       ('Go to its Projects', 'G then P'),
       ('Go to its Documents', 'G then D'),
+      ('Go to the Library', 'G then L'),
     ],
   ),
   (

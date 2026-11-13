@@ -8,6 +8,7 @@ import '../issues/issue_list.dart';
 import '../issues/issue_page.dart';
 import '../issues/issue_query.dart';
 import '../issues/triage_quick_add.dart';
+import '../library/library_page.dart';
 import '../problems/problems_page.dart';
 import '../projects/milestone_page.dart';
 import '../projects/project_page.dart';
@@ -23,6 +24,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
       ProjectTarget(:final project) => ProjectPage(repository: c, nav: nav, project: project),
       TeamProjectsTarget(:final team) => ProjectsPage(repository: c, nav: nav, team: team),
       TeamDocumentsTarget(:final team) => _teamDocuments(c, nav, team),
+      LibraryTarget() => LibraryPage(repository: c, nav: nav),
       MilestoneTarget(:final project, :final milestone) => MilestonePage(
         repository: c,
         nav: nav,

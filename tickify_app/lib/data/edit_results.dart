@@ -50,9 +50,17 @@ String describeEdit(Edit edit) => switch (edit) {
     kind == 'project' ? 'Project template customized' : 'Created template $name',
   DeleteTemplate(:final path) => 'Removed template ${path.split('/').last.replaceAll('.md', '')}',
   RenameTemplate(:final name) => 'Template renamed to $name',
+  CreateFolder(:final name) => 'Created folder $name',
+  RenameDocument(:final path, :final name) => '${_stem(path)} renamed to $name',
+  DeleteDocument(:final path) => 'Moved ${_stem(path)} to the trash',
+  RenameFolder(:final path, :final name) => '${path.split('/').last} renamed to $name',
+  DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',
   Batch(:final edits) => '${edits.length} changes',
   _ => 'Edit',
 };
+
+/// A file's name without its folder or `.md`.
+String _stem(String path) => path.split('/').last.replaceFirst(RegExp(r'\.md$'), '');

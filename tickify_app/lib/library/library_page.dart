@@ -1,0 +1,272 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
+
+import '../common/dates.dart';
+import '../common/theme.dart';
+import '../common/widgets.dart';
+import '../data/workspace_repository.dart';
+import '../shell/nav.dart';
+import 'library_rules.dart';
+import 'library_view_model.dart';
+
+part 'library_rows.dart';
+
+/// The Library (FORMAT.md F-37): the workspace's own documents, in folders the owner makes, kept in `_Library/`. A
+/// tree: click a folder to open it, a document to write in it; New document and New folder make one at the top or,
+/// from a folder's +, inside it; ⋯ (or a right click) renames or moves to the trash, which ⌘Z takes back.
+class LibraryPage extends StatefulWidget {
+  /// Creates the page.
+  const LibraryPage({super.key, required this.repository, required this.nav});
+
+  /// The workspace.
+  final WorkspaceRepository repository;
+
+  /// Navigation.
+  final Nav nav;
+
+  @override
+  State<LibraryPage> createState() => _LibraryPageState();
+}
+
+class _LibraryPageState extends State<LibraryPage> {
+  late var _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav);
+
+  @override
+  void didUpdateWidget(LibraryPage old) {
+    super.didUpdateWidget(old);
+    if (old.repository != widget.repository || old.nav != widget.nav) {
+      _vm.dispose();
+      _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav);
+    }
+  }
+
+  @override
+  void dispose() {
+    _vm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.repository, _vm]),
+      builder: (context, _) {
+        final tree = _vm.tree;
+        final docs = documentCount(tree);
+        final rows = _vm.rows;
+        final writable = _vm.writable;
+        // In the header, and again as the empty Library's call to action.
+        TButton newFolder(String key) => TButton(
+          'New folder',
+          key: ValueKey(key),
+          onPressed: writable ? () => _vm.startNew(libraryFolder, folder: true) : null,
+        );
+        TButton newDoc(String key) => TButton(
+          'New document',
+          key: ValueKey(key),
+          kind: ButtonKind.primary,
+          onPressed: writable ? () => _vm.startNew(libraryFolder, folder: false) : null,
+        );
+        final folders = _folderCount(tree);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              title: 'Library',
+              subtitle: [
+                '$docs ${docs == 1 ? 'document' : 'documents'}',
+                if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
+              ].join(' · '),
+              actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
+            ),
+            const TDivider(),
+            Expanded(
+              child: rows.isEmpty
+                  ? EmptyScene(
+                      key: const ValueKey('library-empty'),
+                      kind: SceneKind.documents,
+                      title: 'Your library is empty',
+                      message:
+                          'Notes, references, anything that is not one team\'s: plain Markdown in $libraryFolder/, in '
+                          'folders you make.',
+                      footer: writable
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                newFolder('library-empty-new-folder'),
+                                const SizedBox(width: ThemeTokens.s3),
+                                newDoc('library-empty-new-document'),
+                              ],
+                            )
+                          : null,
+                    )
+                  : ListView(
+                      key: const ValueKey('library-tree'),
+                      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
+                      children: [
+                        const _Heads(),
+                        for (final row in rows)
+                          switch (row) {
+                            EntryRow(:final entry) => _EntryTile(
+                              key: ValueKey('library-${entry.path}'),
+                              vm: _vm,
+                              row: row,
+                            ),
+                            DraftRow(:final draft) => _NameField(
+                              key: ValueKey('library-draft-${draft.parent}'),
+                              depth: row.depth,
+                              folder: draft.folder,
+                              initial: '',
+                              placeholder: draft.folder ? 'Folder name' : 'Document title',
+                              error: _vm.error,
+                              onSubmit: _vm.commit,
+                              onCancel: _vm.cancel,
+                            ),
+                          },
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+int _folderCount(LibraryEntry folder) => folder.children.fold(0, (n, e) => n + (e.folder ? 1 + _folderCount(e) : 0));
+
+/// How far each level is indented.
+const _indent = 20.0;
+
+/// The width of the Updated column.
+const _dateWidth = 120.0;
+
+/// The column headings over the tree.
+class _Heads extends StatelessWidget {
+  const _Heads();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ThemeTokens.s4 + 16 + 16 + ThemeTokens.s3, 0, ThemeTokens.s4, ThemeTokens.s2),
+      child: Row(
+        children: [
+          Expanded(child: Text('Name', style: style)),
+          SizedBox(
+            width: _dateWidth,
+            child: Text('Updated', style: style, textAlign: TextAlign.right),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A folder: a tab and a body, drawn open when its contents show.
+class FolderGlyph extends StatelessWidget {
+  /// Creates the glyph.
+  const FolderGlyph({super.key, required this.color, this.open = false, this.size = 16});
+
+  /// Stroke color.
+  final Color color;
+
+  /// Whether it is drawn open.
+  final bool open;
+
+  /// Box size.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _FolderPainter(color, open)),
+  );
+}
+
+class _FolderPainter extends CustomPainter {
+  _FolderPainter(this.color, this.open);
+  final Color color;
+  final bool open;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    final back = Path()
+      ..moveTo(1.5, w * .82)
+      ..lineTo(1.5, w * .2)
+      ..lineTo(w * .38, w * .2)
+      ..lineTo(w * .48, w * .32)
+      ..lineTo(w - 1.5, w * .32)
+      ..lineTo(w - 1.5, w * .82)
+      ..close();
+    canvas.drawPath(back, stroke);
+    if (open) {
+      // The front flap, tipped forward.
+      canvas.drawPath(
+        Path()
+          ..moveTo(1.5, w * .82)
+          ..lineTo(w * .2, w * .46)
+          ..lineTo(w, w * .46)
+          ..lineTo(w - 1.5, w * .82),
+        stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) => old.color != color || old.open != open;
+}
+
+/// A chevron: right when closed, down when open.
+class _Chevron extends StatelessWidget {
+  const _Chevron({required this.open, required this.color});
+  final bool open;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => AnimatedRotation(
+    turns: open ? .25 : 0,
+    duration: ThemeTokens.quick,
+    child: SizedBox.square(dimension: 16, child: CustomPaint(painter: _ChevronPainter(color))),
+  );
+}
+
+class _ChevronPainter extends CustomPainter {
+  _ChevronPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .4, w * .28)
+        ..lineTo(w * .64, w * .5)
+        ..lineTo(w * .4, w * .72),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChevronPainter old) => old.color != color;
+}
+
+/// The indent of a row [depth] levels in, no deeper than 12 levels' worth (a very deep tree stays readable).
+double _indentFor(int depth) => math.min(depth, 12) * _indent;

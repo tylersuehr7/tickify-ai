@@ -33,7 +33,8 @@ class SidebarEntry {
 bool inTriageView(Team t, Issue i) =>
     t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
 
-/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views, then each team with its Triage, Projects and Resources.
+/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (the Library among them), then each team
+/// with its Triage, Issues, Projects and Documents.
 /// Projects and milestones are not rows: they are reached from Projects (and the palette).
 List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
   final out = <SidebarEntry>[
@@ -43,6 +44,12 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
       const NeedsAttentionTarget(),
       depth: 1,
       count: ws.issues.values.where((i) => i.status == 'In Review').length,
+    ),
+    SidebarEntry(
+      'Library',
+      const LibraryTarget(),
+      depth: 1,
+      count: ws.notes.keys.where((p) => p.startsWith('$libraryFolder/')).length,
     ),
     SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
     const SidebarEntry('Settings', SettingsTarget(), depth: 1),
@@ -108,6 +115,8 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
     case IssueTarget(:final issue):
       final i = ws.issue(issue);
       return i == null ? at : issueSection(ws, i);
+    case DocTarget(:final path) when isLibraryPath(path):
+      return const LibraryTarget();
     case DocTarget(:final path):
       final team = teamOfPath(path);
       if (team == null) return at;

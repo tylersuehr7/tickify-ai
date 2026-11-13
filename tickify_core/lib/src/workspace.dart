@@ -13,12 +13,31 @@ final _milestoneId = RegExp(r'^M(\d+)$');
 /// A whole workspace: typed teams, projects, milestones and issues, with every derived relationship (TDP TD-3).
 /// Immutable; [withText] returns an updated copy.
 final class Workspace {
-  Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}]) {
+  Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}, this.folders = const {}]) {
     _build();
   }
 
-  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12) and the other paths.
-  factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths) => Workspace._(notes, otherPaths);
+  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12), the other paths, and the
+  /// folders that exist.
+  factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths, {Set<String> folders = const {}}) =>
+      Workspace._(notes, otherPaths, const {}, folders);
+
+  /// Folders known to exist, empty ones included (F-37: a Library folder exists even when empty). A folder holding a
+  /// file is also implied by the file's path; [hasFolder] checks both.
+  final Set<String> folders;
+
+  /// Whether the folder [path] exists: listed, or holding a file.
+  bool hasFolder(String path) {
+    if (folders.contains(path)) return true;
+    final inside = '$path/';
+    return folders.any((f) => f.startsWith(inside)) ||
+        notes.keys.any((p) => p.startsWith(inside)) ||
+        otherPaths.any((p) => p.startsWith(inside)) ||
+        unparsed.any((p) => p.startsWith(inside));
+  }
+
+  /// The workspace with its folders replaced by [folders] (after folders are made, moved or removed).
+  Workspace withFolders(Set<String> folders) => Workspace._(notes, otherPaths, unparsed, folders);
 
   /// Markdown files that exist but weren't parsed (scoped loads, TD-9). They still resolve links and count for IDs.
   final Set<String> unparsed;
@@ -63,7 +82,7 @@ final class Workspace {
       others.add(path);
     }
     final unparsed = {...this.unparsed}..remove(path);
-    return Workspace._(notes, others..sort(), unparsed);
+    return Workspace._(notes, others..sort(), unparsed, folders);
   }
 
   /// The issue with [id], or null.
@@ -352,11 +371,12 @@ Future<Workspace> loadWorkspace(VaultFs fs) async {
       others.add(path);
     }
   }
-  return Workspace._(notes, others);
+  return Workspace._(notes, others, const {}, (await fs.listFolders()).toSet());
 }
 
-/// Builds a workspace from texts (path → text); non-`.md` paths are boards and attachments. For tests and tools.
-Workspace buildWorkspace(Map<String, String> files) {
+/// Builds a workspace from texts (path → text); non-`.md` paths are boards and attachments; [folders] are folders
+/// that exist with nothing in them. For tests and tools.
+Workspace buildWorkspace(Map<String, String> files, {Set<String> folders = const {}}) {
   final notes = <String, Note>{};
   final others = <String>[];
   for (final e in files.entries) {
@@ -367,7 +387,7 @@ Workspace buildWorkspace(Map<String, String> files) {
       others.add(e.key);
     }
   }
-  return Workspace._(notes, others..sort());
+  return Workspace._(notes, others..sort(), const {}, folders);
 }
 
 /// Loads only what a command needs (TDP TD-9): every path is listed (so links resolve and IDs stay unique), but only

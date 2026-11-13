@@ -25,8 +25,9 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - `data/`: the data layer. `WorkspaceRepository` is the open workspace and every change to it (apply, undo, redo,
   lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
   function value so tests can replace it) sit beside it.
-- One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `settings/`,
-  `problems/`, `ai/`, `mermaid_viewer/`. `document_editor/` is the Markdown editor that documents, project
+- One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `library/` (the
+  workspace's own documents in folders, `_Library/`, FORMAT.md F-37), `settings/`, `problems/`, `ai/`,
+  `mermaid_viewer/`. `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
   notes render embeds, the outline, "Linked from", the History panel and Share (export as HTML or PDF). How big
   notes' text is (Settings › Editor) is a `ProseStyle` in `common/markdown/prose_style.dart`, kept in

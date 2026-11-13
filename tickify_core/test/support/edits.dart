@@ -73,6 +73,11 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     renames: ((j['renames'] as Map?) ?? const {}).cast<String, String>(),
   ),
   'InitWorkspace' => InitWorkspace(j['title']! as String),
+  'CreateFolder' => CreateFolder(j['parent']! as String, j['name']! as String),
+  'RenameDocument' => RenameDocument(j['path']! as String, j['name']! as String),
+  'DeleteDocument' => DeleteDocument(j['path']! as String),
+  'RenameFolder' => RenameFolder(j['path']! as String, j['name']! as String),
+  'DeleteFolder' => DeleteFolder(j['path']! as String),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };
@@ -101,26 +106,37 @@ Map<String, String> applyInMemory(Map<String, String> files, List<FileChange> ch
       case Delete(:final path, :final baseHash):
         expect(hashText(out[path] ?? ''), baseHash, reason: 'base hash of $path');
         out.remove(path);
+      // A file map has no empty folders: making one changes nothing in it; removing one needs it empty.
+      case MakeFolder():
+        break;
+      case RemoveFolder(:final path):
+        expect(out.keys.where((k) => k.startsWith('$path/')), isEmpty, reason: '$path is empty');
+      case MoveFolder(:final from, :final path):
+        for (final k in out.keys.where((k) => k.startsWith('$from/')).toList()) {
+          out['$path${k.substring(from.length)}'] = out.remove(k)!;
+        }
     }
   }
   return out;
 }
 
-/// Runs every case under test/goldens/[name] against the vault-v1 fixture.
+/// Runs every case under test/goldens/[name] against the vault-v1 fixture, plus the case's own `files` (path → text)
+/// and empty `folders`, when its edit.json has them.
 void editGoldens(String name) {
   final fixture = '${Directory.current.path}/../fixtures/vault-v1';
   final root = Directory('test/goldens/$name');
   final cases = root.listSync().whereType<Directory>().toList()..sort((a, b) => a.path.compareTo(b.path));
-  late Map<String, String> files;
+  late Map<String, String> fixtureFiles;
   setUpAll(() async {
     final fs = LocalFs(fixture);
-    files = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
+    fixtureFiles = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
   });
   group('goldens/$name', () {
     for (final dir in cases) {
       test(dir.path.split('/').last, () {
         final j = jsonDecode(File('${dir.path}/edit.json').readAsStringSync()) as Map<String, Object?>;
-        final ws = buildWorkspace(files);
+        final files = {...fixtureFiles, ...((j['files'] as Map?) ?? const {}).cast<String, String>()};
+        final ws = buildWorkspace(files, folders: ((j['folders'] as List?) ?? const []).cast<String>().toSet());
         final clock = Clock.fixed(DateTime.parse(j['now']! as String), offset: const Duration(hours: -5));
         final result = plan(
           ws,

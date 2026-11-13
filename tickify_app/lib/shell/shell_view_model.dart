@@ -484,6 +484,10 @@ class ShellViewModel extends ChangeNotifier {
     if (_chord != null) {
       _chord!.cancel();
       _chord = null;
+      if (k == LogicalKeyboardKey.keyL) {
+        openEntry(entries.indexWhere((x) => x.target == const LibraryTarget()));
+        return KeyEventResult.handled;
+      }
       final go = switch (k) {
         LogicalKeyboardKey.keyT => TriageTarget.new,
         LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
