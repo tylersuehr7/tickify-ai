@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -13,6 +14,7 @@ import '../shell/nav.dart';
 import 'library_rules.dart';
 import 'library_view_model.dart';
 
+part 'library_glyphs.dart';
 part 'library_rows.dart';
 
 /// The Library (FORMAT.md F-37): the workspace's own documents, in folders the owner makes, kept in `_Library/`. A
@@ -34,6 +36,22 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   late var _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav);
+  final _menu = OverlayPortalController(); // right click on empty space: make something at the top
+  var _menuAt = Rect.zero;
+  FocusNode? _returnFocus;
+
+  void _showMenu(Offset global) {
+    _returnFocus = FocusManager.instance.primaryFocus;
+    setState(() => _menuAt = Rect.fromLTWH(global.dx, global.dy, 1, 1));
+    _menu.show();
+  }
+
+  void _hideMenu() {
+    _menu.hide();
+    final back = _returnFocus;
+    _returnFocus = null;
+    if (back != null && back.context != null) back.requestFocus();
+  }
 
   @override
   void didUpdateWidget(LibraryPage old) {
@@ -104,30 +122,64 @@ class _LibraryPageState extends State<LibraryPage> {
                             )
                           : null,
                     )
-                  : ListView(
-                      key: const ValueKey('library-tree'),
-                      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
-                      children: [
-                        const _Heads(),
-                        for (final row in rows)
-                          switch (row) {
-                            EntryRow(:final entry) => _EntryTile(
-                              key: ValueKey('library-${entry.path}'),
-                              vm: _vm,
-                              row: row,
+                  // Empty space takes a drop to the top of the Library.
+                  : DragTarget<String>(
+                      key: const ValueKey('library-drop-top'),
+                      onWillAcceptWithDetails: (d) => writable && canMoveInto(d.data, libraryFolder),
+                      onAcceptWithDetails: (d) => unawaited(_vm.move(d.data, libraryFolder)),
+                      builder: (context, candidates, _) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: candidates.isEmpty ? null : TickifyTheme.of(context).accent.withValues(alpha: .04),
+                        ),
+                        child: OverlayPortal(
+                          controller: _menu,
+                          overlayChildBuilder: (_) => PopoverMenu(
+                            id: 'library-menu',
+                            anchor: _menuAt,
+                            width: 210,
+                            onClose: _hideMenu,
+                            entries: [
+                              MenuItem('library-new-document-in', 'New document', () {
+                                _hideMenu();
+                                _vm.startNew(libraryFolder, folder: false);
+                              }, leading: const _MenuGlyph(_Glyph.newDocument)),
+                              MenuItem('library-new-folder-in', 'New folder', () {
+                                _hideMenu();
+                                _vm.startNew(libraryFolder, folder: true);
+                              }, leading: const _MenuGlyph(_Glyph.newFolder)),
+                            ],
+                          ),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onSecondaryTapUp: writable ? (d) => _showMenu(d.globalPosition) : null,
+                            child: ListView(
+                              key: const ValueKey('library-tree'),
+                              padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
+                              children: [
+                                const _Heads(),
+                                for (final row in rows)
+                                  switch (row) {
+                                    EntryRow(:final entry) => _EntryTile(
+                                      key: ValueKey('library-${entry.path}'),
+                                      vm: _vm,
+                                      row: row,
+                                    ),
+                                    DraftRow(:final draft) => _NameField(
+                                      key: ValueKey('library-draft-${draft.parent}'),
+                                      depth: row.depth,
+                                      folder: draft.folder,
+                                      initial: '',
+                                      placeholder: draft.folder ? 'Folder name' : 'Document title',
+                                      error: _vm.error,
+                                      onSubmit: _vm.commit,
+                                      onCancel: _vm.cancel,
+                                    ),
+                                  },
+                              ],
                             ),
-                            DraftRow(:final draft) => _NameField(
-                              key: ValueKey('library-draft-${draft.parent}'),
-                              depth: row.depth,
-                              folder: draft.folder,
-                              initial: '',
-                              placeholder: draft.folder ? 'Folder name' : 'Document title',
-                              error: _vm.error,
-                              onSubmit: _vm.commit,
-                              onCancel: _vm.cancel,
-                            ),
-                          },
-                      ],
+                          ),
+                        ),
+                      ),
                     ),
             ),
           ],

@@ -66,6 +66,25 @@ class NoteHistory {
     }
   }
 
+  /// The note at [from] is now at [to] (renamed or moved): its versions go with it, joining any [to] already had.
+  void move(String from, String to) {
+    if (from == to) return;
+    final src = Directory(_folder(from));
+    if (!src.existsSync()) return;
+    final dst = Directory(_folder(to));
+    if (!dst.existsSync()) {
+      src.renameSync(dst.path);
+    } else {
+      for (final f in src.listSync().whereType<File>().where((f) => f.path.endsWith('.md'))) {
+        f.renameSync(p.join(dst.path, p.basename(f.path)));
+      }
+      src.deleteSync(recursive: true);
+    }
+    File(p.join(dst.path, 'path')).writeAsStringSync(to);
+    final last = _lastMine.remove(from);
+    if (last != null) _lastMine[to] = last;
+  }
+
   /// The kept versions of the note at [path], newest first.
   List<NoteVersion> versions(String path) {
     final folder = _folder(path);

@@ -55,6 +55,24 @@ void main() {
     expect(File('$ws/$path').readAsStringSync(), contains('Rewritten.'));
   });
 
+  test('a renamed or moved note keeps its history, and leaves no version behind for the old name', () async {
+    final (:repository, nav: _, ws: _) = await opened.fixture();
+    repository.clock = Clock.fixed(t0);
+    await repository.apply(const CreateFolder(libraryFolder, 'Notes'));
+    await repository.apply(const CreateDocument('_Library/Notes', 'Plan'));
+    const plan = '_Library/Notes/Plan.md';
+    await repository.apply(WriteBody(plan, '\n# Plan\n\nEdited.\n', baseHash: repository.workspace!.notes[plan]!.hash));
+    expect(repository.noteHistory!.versions(plan), hasLength(1));
+    await repository.apply(const RenameDocument(plan, 'Roadmap'));
+    const roadmap = '_Library/Notes/Roadmap.md';
+    expect(repository.noteHistory!.versions(plan), isEmpty);
+    expect(repository.noteHistory!.versions(roadmap), hasLength(1)); // no extra version for the rename itself
+    await repository.apply(const RenameFolder('_Library/Notes', 'Plans'));
+    expect(repository.noteHistory!.versions('_Library/Plans/Roadmap.md'), hasLength(1));
+    await repository.undo(); // the folder's name back: the history follows again
+    expect(repository.noteHistory!.versions(roadmap), hasLength(1));
+  });
+
   test('a note keeps at most its limit of versions, the newest', () {
     final dir = opened.temp(Directory.systemTemp.createTempSync('tks_history_').path);
     final h = NoteHistory(dir, limit: 3);

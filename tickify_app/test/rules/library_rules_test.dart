@@ -61,4 +61,14 @@ void main() {
       {'_Library/Plans', '_Library/Plans/Deep', '_Library/Empty'},
     );
   });
+
+  test('where a drop is allowed: anywhere new, never into itself or below itself', () {
+    expect(canMoveInto('_Library/Notes/Plan.md', '_Library'), isTrue);
+    expect(canMoveInto('_Library/Notes/Plan.md', '_Library/Notes'), isFalse); // already there
+    expect(canMoveInto('_Library/Notes', '_Library/Archive'), isTrue);
+    expect(canMoveInto('_Library/Notes', '_Library/Notes'), isFalse);
+    expect(canMoveInto('_Library/Notes', '_Library/Notes/Deep'), isFalse);
+    expect(canMoveInto('_Library/Notes', '_Library/Notes2'), isTrue); // a name that only starts the same
+    expect(canMoveInto('_Library/Index.md', '_Library'), isFalse);
+  });
 }

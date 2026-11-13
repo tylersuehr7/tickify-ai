@@ -171,12 +171,17 @@ class WorkspaceRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Notes this app's own edit is moving (old path → new), while it is merged: their history went with them, so
+  /// their old paths going away is not a change to keep.
+  var _moving = const <String, String>{};
+
   /// Keeps the previous text of every note [after] changed (or removed) in [noteHistory].
   void _keepVersions(Workspace before, Workspace after) {
     final history = noteHistory;
     if (history == null) return;
     final at = clock.now();
     for (final MapEntry(key: path, value: was) in before.notes.entries) {
+      if (_moving.containsKey(path)) continue;
       final current = after.notes[path];
       if (identical(current, was) || current?.text == was.text) continue;
       history.record(path, was.text, at: at, mine: _merging);
@@ -351,11 +356,22 @@ class WorkspaceRepository extends ChangeNotifier {
     if (result.plan.changes.any((c) => c is MakeFolder || c is RemoveFolder || c is MoveFolder)) {
       ws = ws.withFolders(after.folders);
     }
+    // A note renamed or moved (a folder's too) takes its history with it.
+    final moving = <String, String>{
+      for (final c in result.plan.changes)
+        if (c case Move(:final from, :final path) when from.endsWith('.md')) from: path,
+      for (final c in result.plan.changes.whereType<MoveFolder>())
+        for (final note in workspace!.notes.keys)
+          if (note.startsWith('${c.from}/')) note: '${c.path}${note.substring(c.from.length)}',
+    };
+    moving.forEach((from, to) => noteHistory?.move(from, to));
+    _moving = moving;
     _merging = true;
     try {
       replace(ws);
     } finally {
       _merging = false;
+      _moving = const {};
     }
   }
 

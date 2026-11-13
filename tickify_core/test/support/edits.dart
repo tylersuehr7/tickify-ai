@@ -78,6 +78,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'DeleteDocument' => DeleteDocument(j['path']! as String),
   'RenameFolder' => RenameFolder(j['path']! as String, j['name']! as String),
   'DeleteFolder' => DeleteFolder(j['path']! as String),
+  'MoveToFolder' => MoveToFolder(j['path']! as String, j['folder']! as String),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),
   _ => decodeMore(j),
 };

@@ -55,6 +55,8 @@ String describeEdit(Edit edit) => switch (edit) {
   DeleteDocument(:final path) => 'Moved ${_stem(path)} to the trash',
   RenameFolder(:final path, :final name) => '${path.split('/').last} renamed to $name',
   DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
+  MoveToFolder(:final path, :final folder) =>
+    'Moved ${_stem(path)} to ${folder == libraryFolder ? 'the Library' : folder.split('/').last}',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

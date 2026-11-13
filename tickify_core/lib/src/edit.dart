@@ -576,6 +576,19 @@ final class RenameFolder extends Edit {
   final String name;
 }
 
+/// Moves the Library document or folder at [path] into [folder]: the Library (`_Library`) or a folder in it (F-37).
+/// Links to it by path follow (F-31).
+final class MoveToFolder extends Edit {
+  /// Creates the edit.
+  const MoveToFolder(this.path, this.folder);
+
+  /// The document or folder, workspace-relative.
+  final String path;
+
+  /// Where it goes.
+  final String folder;
+}
+
 /// Moves the Library folder at [path], with everything in it, to `.trash/` (F-37).
 final class DeleteFolder extends Edit {
   /// Creates the edit.
@@ -873,6 +886,8 @@ class _Planner {
         return _renameFolder(edit);
       case DeleteFolder():
         return _deleteFolder(edit);
+      case MoveToFolder():
+        return _moveToFolder(edit);
       case SetTeamList():
         return _setTeamList(edit);
       case InitWorkspace():
@@ -1766,6 +1781,37 @@ class _Planner {
     if (to.toLowerCase() != e.path.toLowerCase() && (_folderExists(to) || _pathTaken(to))) {
       return _problem('exists', 'there is already "$name" there', to);
     }
+    final inside = '${e.path}/';
+    _rewriteLinksTo({
+      for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])
+        if (path.startsWith(inside)) path: '$to/${path.substring(inside.length)}',
+    });
+    _folderMoves.add((e.path, to));
+    return null;
+  }
+
+  Problem? _moveToFolder(MoveToFolder e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final into = e.folder.replaceAll(RegExp(r'/+$'), '');
+    if (into != libraryFolder && !_isLibraryFolder(into)) {
+      return _problem('not-library', 'things are moved into the Library or a folder in it, not $into', into);
+    }
+    final name = e.path.split('/').last;
+    final to = '$into/$name';
+    if (_parentOf(e.path) == into) return null; // already there
+    final isDocument = ws.notes[e.path]?.kind == NoteKind.document && isLibraryPath(e.path);
+    if (isDocument) {
+      if (_pathTaken(to)) return _problem('exists', 'there is already a document "$name" in $into', to);
+      return _relocatePath(e.path, to);
+    }
+    if (!_isLibraryFolder(e.path)) {
+      return _problem('not-library', '${e.path} is not a document or folder in the Library', e.path);
+    }
+    if (into == e.path || into.startsWith('${e.path}/')) {
+      return _problem('into-itself', 'a folder cannot go inside itself', e.path);
+    }
+    if (_folderExists(to) || _pathTaken(to)) return _problem('exists', 'there is already "$name" in $into', to);
     final inside = '${e.path}/';
     _rewriteLinksTo({
       for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])

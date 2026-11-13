@@ -76,3 +76,11 @@ Set<String> renamedOpen(Set<String> open, String from, String to) => {
   for (final f in open)
     if (f == from) to else if (f.startsWith('$from/')) '$to${f.substring(from.length)}' else f,
 };
+
+/// The folder [path] is in.
+String parentFolder(String path) => path.substring(0, path.lastIndexOf('/'));
+
+/// Whether the document or folder at [path] can be dropped into [folder]: somewhere it is not already, and (a
+/// folder) not into itself or a folder inside it.
+bool canMoveInto(String path, String folder) =>
+    path != folder && !folder.startsWith('$path/') && parentFolder(path) != folder;

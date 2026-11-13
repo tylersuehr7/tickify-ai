@@ -122,6 +122,19 @@ class LibraryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves the document or folder at [path] into [folder] (dropped there), which opens to show it. What was open
+  /// inside a moved folder stays open.
+  Future<void> move(String path, String folder) async {
+    if (!canMoveInto(path, folder)) return;
+    final r = await repository.apply(MoveToFolder(path, folder));
+    if (r is Applied) {
+      final to = '$folder/${path.split('/').last}';
+      if (!path.endsWith('.md')) nav.memory.openLibraryFolders = renamedOpen(_open, path, to);
+      if (folder != libraryFolder) _open.add(folder);
+    }
+    notifyListeners();
+  }
+
   /// Opens the document at [path].
   void open(String path) => nav.go(DocTarget(path));
 }

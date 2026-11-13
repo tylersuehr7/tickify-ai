@@ -18,6 +18,7 @@ class _EntryTileState extends State<_EntryTile> {
   var _anchor = Rect.zero;
   var _entries = const <MenuEntry>[];
   FocusNode? _returnFocus; // the menu takes the keyboard; it goes back here when the menu closes
+  Timer? _openTimer; // a drag held over this closed folder opens it
 
   LibraryEntry get _entry => widget.row.entry;
 
@@ -45,16 +46,45 @@ class _EntryTileState extends State<_EntryTile> {
     then();
   };
 
+  /// Where something new goes from this row: into a folder, beside a document.
+  String get _here => _entry.folder ? _entry.path : parentFolder(_entry.path);
+
   List<MenuEntry> get _newEntries => [
-    MenuItem('library-new-document-in', 'New document', _close(() => widget.vm.startNew(_entry.path, folder: false))),
-    MenuItem('library-new-folder-in', 'New folder', _close(() => widget.vm.startNew(_entry.path, folder: true))),
+    MenuItem(
+      'library-new-document-in',
+      'New document',
+      _close(() => widget.vm.startNew(_here, folder: false)),
+      leading: const _MenuGlyph(_Glyph.newDocument),
+    ),
+    MenuItem(
+      'library-new-folder-in',
+      'New folder',
+      _close(() => widget.vm.startNew(_here, folder: true)),
+      leading: const _MenuGlyph(_Glyph.newFolder),
+    ),
   ];
 
-  List<MenuEntry> get _moreEntries => [
-    MenuItem('library-rename', 'Rename', _close(() => widget.vm.startRename(_entry.path))),
+  /// The row's menu (right click, Control-click, or ⋯): make something here, rename it, or trash it.
+  List<MenuEntry> get _menuEntries => [
+    ..._newEntries,
     const MenuDivider(),
-    MenuItem('library-delete', 'Move to trash', _close(() => widget.vm.delete(_entry.path)), detail: '⌘Z undoes'),
+    MenuItem(
+      'library-rename',
+      'Rename',
+      _close(() => widget.vm.startRename(_entry.path)),
+      leading: const _MenuGlyph(_Glyph.rename),
+    ),
+    const MenuDivider(),
+    MenuItem(
+      'library-delete',
+      'Move to trash',
+      _close(() => widget.vm.delete(_entry.path)),
+      detail: '⌘Z undoes',
+      leading: const _MenuGlyph(_Glyph.trash),
+    ),
   ];
+
+  Rect _at(Offset global) => Rect.fromLTWH(global.dx, global.dy, 1, 1);
 
   Rect _rectOf(BuildContext context) {
     final box = context.findRenderObject()! as RenderBox;
@@ -79,88 +109,159 @@ class _EntryTileState extends State<_EntryTile> {
     }
     final writable = vm.writable;
     final actions = _hover || _menu.isShowing;
+    // A folder takes what is dropped on it; a document, beside it.
+    final dropInto = e.folder ? e.path : parentFolder(e.path);
+    Widget tile({required bool target}) => MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) {
+          // Control-click is the Mac's other right click.
+          if (writable && HardwareKeyboard.instance.isControlPressed) return _show(_at(d.globalPosition), _menuEntries);
+          e.folder ? vm.toggle(e.path) : vm.open(e.path);
+        },
+        onSecondaryTapUp: writable ? (d) => _show(_at(d.globalPosition), _menuEntries) : null,
+        child: AnimatedContainer(
+          duration: ThemeTokens.quick,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4),
+          decoration: BoxDecoration(
+            color: target ? t.accent.withValues(alpha: .12) : (actions ? t.hover : const Color(0x00000000)),
+            border: Border.all(color: target ? t.accent.withValues(alpha: .55) : const Color(0x00000000)),
+            borderRadius: BorderRadius.circular(ThemeTokens.radius),
+          ),
+          child: Row(
+            children: [
+              SizedBox(width: _indentFor(row.depth)),
+              if (e.folder) _Chevron(open: row.open, color: t.textFaint) else const SizedBox(width: 16),
+              const SizedBox(width: ThemeTokens.s2),
+              if (e.folder) FolderGlyph(color: t.textDim, open: row.open) else DocGlyph(color: t.textFaint),
+              const SizedBox(width: ThemeTokens.s3),
+              // The name takes the free space, so the dates line up under their heading on every row.
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(child: TText(e.name)),
+                    if (e.folder) ...[
+                      const SizedBox(width: ThemeTokens.s3),
+                      Text('${documentCount(e)}', style: t.small.copyWith(color: t.textFaint)),
+                    ],
+                  ],
+                ),
+              ),
+              if (writable)
+                AnimatedOpacity(
+                  duration: ThemeTokens.quick,
+                  opacity: actions ? 1 : 0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (e.folder)
+                        Builder(
+                          builder: (context) => _RowButton(
+                            key: ValueKey('library-add-${e.path}'),
+                            glyph: '+',
+                            tooltip: 'New document or folder in ${e.name}',
+                            onTap: () => _show(_rectOf(context), _newEntries),
+                          ),
+                        ),
+                      Builder(
+                        builder: (context) => _RowButton(
+                          key: ValueKey('library-more-${e.path}'),
+                          glyph: '⋯',
+                          tooltip: 'More: new, rename, move to trash',
+                          onTap: () => _show(_rectOf(context), _menuEntries),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              SizedBox(
+                width: _dateWidth,
+                child: e.folder
+                    ? null
+                    : Text(
+                        relativeDate(_updated(vm.repository, e.path), DateTime.now()) ?? '',
+                        textAlign: TextAlign.right,
+                        style: t.small.copyWith(color: t.textFaint),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     return OverlayPortal(
       controller: _menu,
       overlayChildBuilder: (_) =>
           PopoverMenu(id: 'library-menu', anchor: _anchor, width: 210, entries: _entries, onClose: _hide),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => e.folder ? vm.toggle(e.path) : vm.open(e.path),
-          onSecondaryTapUp: writable
-              ? (d) => _show(Rect.fromLTWH(d.globalPosition.dx, d.globalPosition.dy, 1, 1), _moreEntries)
-              : null,
-          child: AnimatedContainer(
-            duration: ThemeTokens.quick,
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4),
-            decoration: BoxDecoration(
-              color: actions ? t.hover : const Color(0x00000000),
-              borderRadius: BorderRadius.circular(ThemeTokens.radius),
-            ),
-            child: Row(
-              children: [
-                SizedBox(width: _indentFor(row.depth)),
-                if (e.folder) _Chevron(open: row.open, color: t.textFaint) else const SizedBox(width: 16),
-                const SizedBox(width: ThemeTokens.s2),
-                if (e.folder) FolderGlyph(color: t.textDim, open: row.open) else DocGlyph(color: t.textFaint),
-                const SizedBox(width: ThemeTokens.s3),
-                // The name takes the free space, so the dates line up under their heading on every row.
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(child: TText(e.name)),
-                      if (e.folder) ...[
-                        const SizedBox(width: ThemeTokens.s3),
-                        Text('${documentCount(e)}', style: t.small.copyWith(color: t.textFaint)),
-                      ],
-                    ],
-                  ),
-                ),
-                if (writable)
-                  AnimatedOpacity(
-                    duration: ThemeTokens.quick,
-                    opacity: actions ? 1 : 0,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (e.folder)
-                          Builder(
-                            builder: (context) => _RowButton(
-                              key: ValueKey('library-add-${e.path}'),
-                              glyph: '+',
-                              tooltip: 'New document or folder in ${e.name}',
-                              onTap: () => _show(_rectOf(context), _newEntries),
-                            ),
-                          ),
-                        Builder(
-                          builder: (context) => _RowButton(
-                            key: ValueKey('library-more-${e.path}'),
-                            glyph: '⋯',
-                            tooltip: 'Rename or move to trash',
-                            onTap: () => _show(_rectOf(context), _moreEntries),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                SizedBox(
-                  width: _dateWidth,
-                  child: e.folder
-                      ? null
-                      : Text(
-                          relativeDate(_updated(vm.repository, e.path), DateTime.now()) ?? '',
-                          textAlign: TextAlign.right,
-                          style: t.small.copyWith(color: t.textFaint),
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: DragTarget<String>(
+        onWillAcceptWithDetails: (d) => writable && canMoveInto(d.data, dropInto),
+        onAcceptWithDetails: (d) {
+          _openTimer?.cancel();
+          unawaited(vm.move(d.data, dropInto));
+        },
+        // Held over a closed folder for a moment, it opens (to drop deeper).
+        onMove: (_) {
+          if (e.folder && !row.open && _openTimer == null) {
+            _openTimer = Timer(const Duration(milliseconds: 700), () {
+              _openTimer = null;
+              if (mounted && !widget.row.open) vm.toggle(e.path);
+            });
+          }
+        },
+        onLeave: (_) {
+          _openTimer?.cancel();
+          _openTimer = null;
+        },
+        builder: (context, candidates, _) {
+          final shown = tile(target: candidates.isNotEmpty);
+          if (!writable) return shown;
+          return Draggable<String>(
+            key: ValueKey('library-drag-${e.path}'),
+            data: e.path,
+            feedback: _DragChip(name: e.name, folder: e.folder),
+            childWhenDragging: Opacity(opacity: .4, child: shown),
+            child: shown,
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _openTimer?.cancel();
+    super.dispose();
+  }
+}
+
+/// What follows the pointer while a document or folder is dragged.
+class _DragChip extends StatelessWidget {
+  const _DragChip({required this.name, required this.folder});
+  final String name;
+  final bool folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s3, vertical: ThemeTokens.s2),
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(ThemeTokens.radius),
+        boxShadow: ThemeTokens.popoverShadow,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (folder) FolderGlyph(color: t.textDim) else DocGlyph(color: t.textFaint),
+          const SizedBox(width: ThemeTokens.s2),
+          Text(name, style: t.body),
+        ],
       ),
     );
   }
