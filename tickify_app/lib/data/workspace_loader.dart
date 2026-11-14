@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:tickify_core/tickify_core.dart';
@@ -9,8 +10,11 @@ import 'package:tickify_core/tickify_core.dart';
 /// Bump when parsed-note JSON or the parser changes: every cached note is then re-parsed.
 const cacheVersion = 2;
 
-/// `~/Library/Application Support/TickifyAI`.
-String appSupportDir() => p.join(Platform.environment['HOME']!, 'Library', 'Application Support', 'TickifyAI');
+/// The app's own folder (caches, note history, recents, appearance): `~/Library/Application Support/TickifyAI` for the
+/// installed app, `TickifyAI Dev` for debug and profile builds, so `flutter run` on test workspaces never touches the
+/// recents and history of the app in daily use.
+String appSupportDir({bool release = kReleaseMode}) =>
+    p.join(Platform.environment['HOME']!, 'Library', 'Application Support', release ? 'TickifyAI' : 'TickifyAI Dev');
 
 /// How long a connection to the cache waits for another writer (the loader, lint and search all write to it, each from
 /// its own isolate) before giving up.

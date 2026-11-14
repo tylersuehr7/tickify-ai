@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tickify_app/data/workspace_loader.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -20,6 +21,13 @@ void main() {
   tearDown(() {
     Directory(ws).deleteSync(recursive: true);
     Directory(support).deleteSync(recursive: true);
+  });
+
+  test('the installed app keeps its own folder; debug runs keep theirs, so they never share recents or history', () {
+    final home = Platform.environment['HOME']!;
+    expect(appSupportDir(release: true), '$home/Library/Application Support/TickifyAI');
+    expect(appSupportDir(release: false), '$home/Library/Application Support/TickifyAI Dev');
+    expect(appSupportDir(), appSupportDir(release: false)); // tests run in debug
   });
 
   test('a file that can\'t be read during a load (moved, deleted, no permission) is skipped, not fatal', () async {

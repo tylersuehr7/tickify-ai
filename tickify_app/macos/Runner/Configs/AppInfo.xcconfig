@@ -1,14 +1,15 @@
 // Application-level settings for the Runner target.
-//
-// This may be replaced with something auto-generated from metadata (e.g., pubspec.yaml) in the
-// future. If not, the values below would default to using the project name when this becomes a
-// 'flutter create' template.
 
-// The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = tickify_app
+// The application's name: the .app, the Dock, the menu bar.
+PRODUCT_NAME = TickifyAI
 
-// The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = dev.tickify.tickifyApp
+// The application's bundle identifier.
+PRODUCT_BUNDLE_IDENTIFIER = ai.tickify.TickifyAI
 
-// The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 dev.tickify. All rights reserved.
+// Debug builds (`flutter run`) are a different app to macOS: their own name in the Dock and their own identity, so
+// they never stand in for the installed TickifyAI. They keep their own support folder too (`appSupportDir()`).
+PRODUCT_NAME[config=Debug] = TickifyAI Dev
+PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = ai.tickify.TickifyAI.dev
+
+// The copyright displayed in application information.
+PRODUCT_COPYRIGHT = Copyright © 2026 Tyler R. Suehr. All rights reserved.

@@ -5,7 +5,10 @@ TickifyAI: an offline, Linear-style project tracker whose database is Markdown i
 Planning, design and the board live in the LinearVault workspace:
 `~/TopSecret/LinearVault/TickifyAI/` (team `TAI`), project `P-TAI-001 MVP`.
 
-Right now this repo holds only `spike/`: throwaway M0 validation code (TAI-008…TAI-016).
-The real packages (`tickify_core`, `tickify_cli`, `tickify_app`) start in M1.
+- `tickify_core/`: the workspace format and every rule and edit (pure Dart); the spec is `FORMAT.md`.
+- `tickify_cli/`: the `tickify` command line, for people and agents.
+- `tickify_app/`: the macOS app (Flutter).
+- `tool/`: `check` (format, analyze, every test), `install-app` (build and install the app and CLI for daily use),
+  `install-cli` (link the CLI for agent sessions).
 
 > © 2026 Tyler R. Suehr

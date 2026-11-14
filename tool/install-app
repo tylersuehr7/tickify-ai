@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Builds the release app and CLI from this checkout and installs them for daily use:
+#   tool/install-app [apps-dir] [bin-dir]   (defaults: /Applications, ~/.local/bin)
+# TickifyAI.app goes in apps-dir; a copy of the CLI (not a link, so rebuilding in the repo doesn't change what you run)
+# goes in bin-dir. Run it again to update. Your data stays in ~/Library/Application Support/TickifyAI; debug builds
+# (`flutter run`, named TickifyAI Dev) use their own folder beside it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+apps="${1:-/Applications}"
+bin="${2:-$HOME/.local/bin}"
+target="$apps/TickifyAI.app"
+
+if pgrep -f "$target/Contents/MacOS/TickifyAI" >/dev/null; then
+  echo "TickifyAI is running from $target: quit it (Cmd+Q), then run this again." >&2
+  exit 1
+fi
+
+echo "== build the app"
+(cd tickify_app && flutter build macos --release 2>&1 | tail -1)
+echo "== build the CLI"
+tool/build-cli
+
+built=tickify_app/build/macos/Build/Products/Release/TickifyAI.app
+mkdir -p "$apps"
+rm -rf "$target.installing"
+ditto "$built" "$target.installing"
+rm -rf "$target"
+mv "$target.installing" "$target"
+
+mkdir -p "$bin"
+rm -f "$bin/tickify" # it may be tool/install-cli's link into the repo
+cp build/tickify "$bin/tickify"
+
+version=$(sed -n 's/^version: //p' tickify_app/pubspec.yaml)
+commit=$(git rev-parse --short HEAD)
+git diff --quiet HEAD -- . || commit="$commit + uncommitted changes"
+echo "installed TickifyAI $version ($commit)"
+echo "  app: $target"
+echo "  cli: $bin/tickify"

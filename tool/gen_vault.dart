@@ -1,6 +1,7 @@
-// Deterministic synthetic workspace in TickifyAI format v1 (TDP §4.1). TAI-008, throwaway.
+// Deterministic synthetic workspace in TickifyAI format v1 (TDP §4.1), for measuring performance (TAI-008). The bench
+// scripts make theirs on first run, in build/bench/.
 //
-//   dart run spike/gen_vault.dart --issues 1000 --seed 1 --out /tmp/v1
+//   dart run tool/gen_vault.dart --issues 1000 --seed 1 --out /tmp/v1
 //
 // Two teams, three projects, milestones with epics, realistic properties, blocked_by chains,
 // criteria and Log lines. Same --issues and --seed => byte-identical output. Uses only dart: libraries.
@@ -111,7 +112,7 @@ void main(List<String> args) {
     }
   }
   if (out == null) {
-    stderr.writeln('usage: dart run spike/gen_vault.dart --issues N --seed S --out <dir>');
+    stderr.writeln('usage: dart run tool/gen_vault.dart --issues N --seed S --out <dir>');
     exit(1);
   }
   rng = Random(seed);
@@ -139,7 +140,7 @@ updated: ${date(300)}
 
 # Generated workspace
 
-Synthetic workspace from `spike/gen_vault.dart` (TAI-008). Not real data.
+Synthetic workspace from `tool/gen_vault.dart` (TAI-008). Not real data.
 ''';
   // Split issues across projects: 40% / 30% / 30%.
   final shares = [0.4, 0.3, 0.3];

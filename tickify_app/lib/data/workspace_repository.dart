@@ -18,7 +18,7 @@ import 'workspace_loader.dart';
 /// the cache (TD-12); edits applied through core `apply`, with undo and redo; lint results; and the search index.
 /// Views listen and read slices. What the user has selected or scrolled to is not here: see `Nav`.
 class WorkspaceRepository extends ChangeNotifier {
-  /// Creates a repository. [supportDir] defaults to `~/Library/Application Support/TickifyAI` (tests pass a temp dir).
+  /// Creates a repository. [supportDir] defaults to [appSupportDir] (tests pass a temp dir).
   WorkspaceRepository({String? supportDir}) : supportDir = supportDir ?? appSupportDir() {
     _lint = LintRunner(
       supportDir: this.supportDir,

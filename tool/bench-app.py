@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TAI-050: the M4 budgets, measured on the release app and the 1,000-issue workspace (spike/out/v1).
+"""TAI-050: the M4 budgets, measured on the release app and the 1,000-issue workspace (build/bench/v1, made on first run).
 
 usage: tool/bench-app.py [--no-build] [runs]
 
@@ -24,8 +24,8 @@ import json, os, re, shutil, statistics, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "tickify_app")
-EXE = os.path.join(APP, "build/macos/Build/Products/Release/tickify_app.app/Contents/MacOS/tickify_app")
-WS = os.path.join(ROOT, "spike/out/v1")
+EXE = os.path.join(APP, "build/macos/Build/Products/Release/TickifyAI.app/Contents/MacOS/TickifyAI")
+WS = os.path.join(ROOT, "build", "bench", "v1")
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 RUNS = int(args[0]) if args else 10
 PROJECT, ISSUE = "P-ALP-001", "ALP-350"
@@ -81,7 +81,8 @@ def idle(ws, support):
 
 def main():
     if not os.path.isdir(WS):
-        sys.exit(f"missing {WS}: run dart run spike/gen_vault.dart first")
+        subprocess.run(["dart", "run", os.path.join(ROOT, "tool", "gen_vault.dart"), "--issues", "1000", "--seed", "1",
+                        "--out", WS], check=True)
     if "--no-build" not in sys.argv:
         subprocess.run(["flutter", "build", "macos", "--release"], cwd=APP, check=True, capture_output=True)
     if not shutil.which("tickify"):
@@ -119,7 +120,7 @@ def main():
             first.append(idle(ws, support))
             relaunch.append(idle(ws, support))
 
-        print(f"workspace: spike/out/v1, {issues} issues; release build; {RUNS} runs per open measurement")
+        print(f"workspace: build/bench/v1, {issues} issues; release build; {RUNS} runs per open measurement")
         print(f"cold open:   median {median(results['cold']):.1f} ms, p95 {p95(results['cold']):.1f}, max {max(results['cold']):.1f} (budget < 300)")
         print(f"warm open:   median {median(results['warm']):.1f} ms, p95 {p95(results['warm']):.1f}, max {max(results['warm']):.1f} (budget < 100)")
         print(f"live reload: app side median {median(results['reload_app']):.1f} ms, max {max(results['reload_app']):.1f} (budget < 200); "
