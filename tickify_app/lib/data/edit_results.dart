@@ -57,6 +57,7 @@ String describeEdit(Edit edit) => switch (edit) {
   RenameDocument(:final path, :final name) => '${_stem(path)} renamed to $name',
   DeleteDocument(:final path) => 'Moved ${_stem(path)} to the trash',
   SetDocumentStatus(:final path, :final status) => 'Status of ${_stem(path)} → $status',
+  NewDocumentVersion(:final path, :final major) => 'New ${major ? 'major' : 'minor'} version of ${_stem(path)}',
   RenameFolder(:final path, :final name) => '${path.split('/').last} renamed to $name',
   DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
   MoveToFolder(:final path, :final folder) =>
@@ -66,6 +67,13 @@ String describeEdit(Edit edit) => switch (edit) {
   ReleaseIssue(:final issue) => '$issue released',
   Batch(:final edits) => '${edits.length} changes',
   _ => 'Edit',
+};
+
+/// The notes [edit] is about that stay at their paths: on such a note's own page, ⌘Z may take it back (a status, a
+/// new version). Empty for everything else.
+Set<String> editSubjects(Edit edit) => switch (edit) {
+  SetDocumentStatus(:final path) || NewDocumentVersion(:final path) => {path},
+  _ => const {},
 };
 
 /// A file's name without its folder or `.md`.

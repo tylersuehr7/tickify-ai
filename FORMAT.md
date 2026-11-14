@@ -269,10 +269,20 @@ days make no more), and sets `last_created` to the day in the same write, so a s
 
 **F-39 Team documents.** A document (F-6) inside a team's folder (its `Resources/`, a project's) has a `status`, one
 of the team's `document_statuses`; one without the key is in the first. A new one starts in the first, written
-`status: <first>` before `created`. A status in `document_final_statuses` is **final**: the document is read-only
+`status: <first>` and `version: "1.0"` before `created`. A status in `document_final_statuses` is **final**: the document is read-only
 (writers refuse to change its body), though it can still be renamed, moved to the trash, or given another status.
 The first status is never final. Agents never set a final status, nor change one: a person approves, rejects and
 reopens. A `status` the team doesn't have is a problem (`document-status-unknown`).
+
+**F-40 Document versions.** A team document's `version` is `<major>.<minor>`, always quoted (`"1.10"` is not
+`1.1`); one without the key is `"1.0"`. Only a new version changes it: the latest version of a document, once final,
+gets a minor (`1.3` → `1.4`) or major (`1.3` → `2.0`) revision. The latest version always has the plain file name:
+the one it replaces is renamed `<name> <version>.md`, its text unchanged, and links to it are rewritten to follow it
+(so they still cite what they cited; links through its `aliases` follow it anyway). The new version takes the plain
+name: the same text, in the first status, with the next `version`, today's `created` and `updated`, no `aliases`, and
+`supersedes: "[[<path of the one before>|<its name>]]"`. A document something supersedes is **superseded**: its
+status no longer changes. Nothing is written to it to say so; it is found from `supersedes`. A `version` that doesn't
+read is a problem (`version-invalid`), as are two documents that supersede the same one (`supersedes-twice`).
 
 ## 7. Compatibility
 

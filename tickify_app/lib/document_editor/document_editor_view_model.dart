@@ -195,6 +195,14 @@ class DocumentEditorViewModel extends ChangeNotifier {
     return repository.apply(SetDocumentStatus(path, status));
   }
 
+  /// Makes a new version of this document (F-40): it keeps this path, so the page stays on it (the version before
+  /// moves to `<name> <version>`).
+  Future<ApplyResult> newVersion({required bool major}) async {
+    final r = await repository.apply(NewDocumentVersion(path, major: major));
+    if (r is Applied) nav.go(DocTarget(path));
+    return r;
+  }
+
   /// Where the keyboard belongs.
   EditorFocus get focus => cell != null
       ? EditorFocus.cell
@@ -656,8 +664,8 @@ class DocumentEditorViewModel extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     if (meta && k == LogicalKeyboardKey.keyZ && ownsUndo) {
-      // What changed only this document (its status) is its own to take back; anything further is not.
-      if (repository.stepOnlyChanges(path, redo: shift)) return KeyEventResult.ignored;
+      // What was about this document (its status, a new version) is its own to take back; anything further is not.
+      if (repository.stepIsAbout(path, redo: shift)) return KeyEventResult.ignored;
       repository.notice.value = Notice('Nothing more to ${shift ? 'redo' : 'undo'} in this document');
       return KeyEventResult.handled;
     }

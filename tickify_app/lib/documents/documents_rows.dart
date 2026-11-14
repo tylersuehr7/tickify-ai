@@ -13,13 +13,17 @@ class _DocRow extends StatefulWidget {
     required this.onRename,
     required this.onDelete,
     required this.onStatus,
+    required this.onNewVersion,
+    required this.versions,
   });
   final DocEntry doc;
   final String? root;
   final DateTime now;
   final bool selected, writable;
+  final bool versions; // whether the list has a Version column (a team's documents)
   final VoidCallback onOpen, onRename, onDelete;
   final VoidCallback? onStatus; // picks its status (a team's document, in a writable workspace)
+  final VoidCallback? onNewVersion; // makes a new version (a final one that is the latest)
 
   @override
   State<_DocRow> createState() => _DocRowState();
@@ -48,6 +52,14 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
           closingRowMenu(widget.onRename),
           leading: const MenuGlyph(MenuGlyphKind.rename),
         ),
+        if (widget.onNewVersion case final onNewVersion?)
+          MenuItem(
+            'document-new-version',
+            'New version…',
+            closingRowMenu(onNewVersion),
+            detail: d.version,
+            leading: const MenuGlyph(MenuGlyphKind.newDocument),
+          ),
         const MenuDivider(),
       ],
       if (root != null)
@@ -120,7 +132,22 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
                 Expanded(
                   child: Row(
                     children: [
-                      Flexible(child: TText(d.name)),
+                      // A superseded version is struck through (F-40).
+                      Flexible(
+                        child: d.supersededBy == null
+                            ? TText(d.name)
+                            : Text(
+                                d.name,
+                                key: ValueKey('superseded-${d.note.path}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.body.copyWith(
+                                  color: t.textFaint,
+                                  decoration: TextDecoration.lineThrough,
+                                  decorationColor: t.textFaint,
+                                ),
+                              ),
+                      ),
                       if (d.subfolder.isNotEmpty) ...[const SizedBox(width: ThemeTokens.s3), TChip(d.subfolder)],
                     ],
                   ),
@@ -137,8 +164,10 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
                     ),
                   ),
                 ),
-                _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, widget.now)),
-                _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, widget.now)),
+                if (widget.versions)
+                  _Cell(key: ValueKey('version-${d.note.path}'), text: d.version, width: _versionWidth),
+                _Cell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, widget.now)),
+                _Cell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, widget.now)),
               ],
             ),
           ),
@@ -148,7 +177,7 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
   }
 }
 
-const _dateWidth = 120.0;
+const _dateWidth = 120.0, _versionWidth = 80.0;
 
 /// The room a status takes before a name: its icon and the gap after it.
 const _statusRoom = 14.0 + ThemeTokens.s3;
@@ -172,6 +201,11 @@ class _Heads extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text('Document', style: style)),
+          if (status)
+            SizedBox(
+              width: _versionWidth,
+              child: Text('Version', textAlign: TextAlign.right, style: style),
+            ),
           SizedBox(
             width: _dateWidth,
             child: Text('Created', textAlign: TextAlign.right, style: style),
@@ -186,15 +220,17 @@ class _Heads extends StatelessWidget {
   }
 }
 
-class _DateCell extends StatelessWidget {
-  const _DateCell({super.key, required this.text});
+/// A value in a column at the right (a version, a date), right-aligned.
+class _Cell extends StatelessWidget {
+  const _Cell({super.key, required this.text, this.width = _dateWidth});
   final String? text;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     return SizedBox(
-      width: _dateWidth,
+      width: width,
       child: Text(
         text ?? '—',
         textAlign: TextAlign.right,

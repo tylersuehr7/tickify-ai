@@ -109,6 +109,15 @@ final class HistoryOverlay extends ShellOverlay {
   final String path;
 }
 
+/// What a document's version changed since the one it supersedes ([older] → [newer], F-40).
+final class CompareOverlay extends ShellOverlay {
+  /// Creates the overlay.
+  const CompareOverlay(this.older, this.newer);
+
+  /// The version before, and the newer one.
+  final String older, newer;
+}
+
 /// A Mermaid diagram full screen.
 final class MermaidDiagramOverlay extends ShellOverlay {
   /// Creates the overlay.
@@ -285,6 +294,9 @@ class ShellViewModel extends ChangeNotifier {
 
   /// Opens the earlier versions of the note at [path].
   void showHistory(String path) => show(HistoryOverlay(path));
+
+  /// Compares the version of a document at [older] with the one at [newer].
+  void compare(String older, String newer) => show(CompareOverlay(older, newer));
 
   /// Opens the Mermaid diagram [code] full screen.
   void showMermaidDiagram(String code) => show(MermaidDiagramOverlay(code));
@@ -475,7 +487,7 @@ class ShellViewModel extends ChangeNotifier {
       case ShortcutsOverlay():
         if (k == LogicalKeyboardKey.escape || (k == LogicalKeyboardKey.slash && shift)) close();
         return KeyEventResult.handled;
-      case NewMenuOverlay() || ShareMenuOverlay() || HistoryOverlay() || MermaidDiagramOverlay():
+      case NewMenuOverlay() || ShareMenuOverlay() || HistoryOverlay() || CompareOverlay() || MermaidDiagramOverlay():
         // The menu or dialog has the keyboard (arrows, Enter, Esc); anything else is not for the shell.
         if (k == LogicalKeyboardKey.escape) close();
         return KeyEventResult.handled;

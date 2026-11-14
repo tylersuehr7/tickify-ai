@@ -308,7 +308,7 @@ class WorkspaceRepository extends ChangeNotifier {
       case Applied(:final plan):
         _merge(result);
         if (history) {
-          _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit)));
+          _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit), editSubjects(edit)));
           _redo.clear();
         }
         if (announce) _say(describeEdit(edit));
@@ -356,22 +356,26 @@ class WorkspaceRepository extends ChangeNotifier {
     return made;
   }
 
-  /// Whether the next [undo] (or [redo]) changes only the note at [path], in place (its status, say): on that note's
-  /// own page, ⌘Z may take it back.
-  bool stepOnlyChanges(String path, {bool redo = false}) {
+  /// Whether the next [undo] (or [redo]) is about the note at [path] and leaves a note there: its status, a new
+  /// version of it, or any change to it alone. On that note's own page, ⌘Z may take it back.
+  bool stepIsAbout(String path, {bool redo = false}) {
     final stack = redo ? _redo : _undo;
     if (stack.isEmpty) return false;
     final changes = stack.last.inverse.changes;
-    return changes.isNotEmpty && changes.every((c) => c is Patch && c.path == path);
+    return stack.last.subjects.contains(path) ||
+        (changes.isNotEmpty && changes.every((c) => c is Patch && c.path == path));
   }
 
   /// Whether the next [undo] (or [redo]) would delete the note at [path]: undo its creation, or move it (or a folder
-  /// holding it) to the trash. A rename or move elsewhere is not a delete; the page showing it follows it.
+  /// holding it) to the trash. A rename or move elsewhere is not a delete; the page showing it follows it. Nor is
+  /// replacing it: undoing a new version deletes it and moves the one before back to its path.
   bool stepDeletes(String path, {bool redo = false}) {
     final stack = redo ? _redo : _undo;
     if (stack.isEmpty) return false;
     bool inside(String folder) => path.startsWith('$folder/');
-    return stack.last.inverse.changes.any(
+    final changes = stack.last.inverse.changes;
+    if (changes.any((c) => (c is Move || c is Create) && c.path == path)) return false;
+    return changes.any(
       (c) => switch (c) {
         Delete(path: final p) => p == path,
         Move(:final from, path: final to) => from == path && isExcludedPath(to),
@@ -414,7 +418,7 @@ class WorkspaceRepository extends ChangeNotifier {
     );
     if (result case Applied(:final plan)) {
       _merge(result);
-      to.add(_Step(plan.inverse, _written(plan), s.label));
+      to.add(_Step(plan.inverse, _written(plan), s.label, s.subjects));
       _say('$verb: ${s.label}');
     } else {
       from.add(s);
@@ -480,10 +484,11 @@ class WorkspaceRepository extends ChangeNotifier {
 
 /// One undo (or redo) step: how to put the files back, what the step wrote, and what it was.
 class _Step {
-  const _Step(this.inverse, this.written, this.label);
+  const _Step(this.inverse, this.written, this.label, [this.subjects = const {}]);
   final RestoreFiles inverse;
   final Map<String, String> written;
   final String label;
+  final Set<String> subjects; // the notes it is about, which stay where they are (editSubjects)
 }
 
 /// A [Conflict] and the edit that ran into it.

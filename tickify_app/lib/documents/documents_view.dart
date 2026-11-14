@@ -31,7 +31,16 @@ class DocGroup {
 
 /// A document in a list: its note, name, status (a team's documents have one, F-39), dates, and the path below its
 /// group's folder.
-typedef DocEntry = ({Note note, String name, String? status, String subfolder, DateTime? created, DateTime? updated});
+typedef DocEntry = ({
+  Note note,
+  String name,
+  String? status,
+  String? version, // a team document's (F-40)
+  String? supersededBy, // the newer version's number, when one supersedes it
+  String subfolder,
+  DateTime? created,
+  DateTime? updated,
+});
 
 /// The documents (kind `document`) under [folder], by folder then name. A document's name is its file's (its heading
 /// follows it: renaming one renames the other). Dates come from the frontmatter (`created`, `updated`) when it has
@@ -50,6 +59,7 @@ List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime?
             if (n.string('created') == null) p.join(root, n.path),
         ]);
   final out = <DocEntry>[];
+  final superseded = supersededDocuments(ws);
   for (final n in notes) {
     final below = p.posix.dirname(n.path.substring(folder.length + 1));
     final abs = root == null ? null : p.join(root, n.path);
@@ -66,6 +76,11 @@ List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime?
       note: n,
       name: p.posix.basenameWithoutExtension(n.path),
       status: team == null ? null : documentStatus(team, n),
+      version: team == null ? null : documentVersion(n),
+      supersededBy: switch (superseded[n.path]) {
+        final newer? => documentVersion(newer),
+        null => null,
+      },
       subfolder: below == '.' ? '' : below,
       created: parseDate(n.string('created')) ?? atMost(abs == null ? null : births[abs]),
       updated: parseDate(n.string('updated')) ?? atMost(modified),
@@ -369,8 +384,19 @@ class _DocumentsViewState extends State<DocumentsView> {
                                     _error = null;
                                   }),
                                   onDelete: () => widget.repository.apply(DeleteDocument(d.note.path)),
-                                  onStatus: ws.info.writable && d.status != null
+                                  onStatus: ws.info.writable && d.status != null && d.supersededBy == null
                                       ? () => commands?.pick(documentStatusSpec(widget.repository, d.note.path))
+                                      : null,
+                                  versions: team != null,
+                                  onNewVersion: ws.info.writable && canSupersede(ws, d.note.path)
+                                      ? () => commands?.pick(
+                                          documentVersionSpec(
+                                            widget.repository,
+                                            d.note.path,
+                                            apply: ({required major}) =>
+                                                widget.repository.apply(NewDocumentVersion(d.note.path, major: major)),
+                                          ),
+                                        )
                                       : null,
                                 ),
                           ],

@@ -207,7 +207,10 @@ void main() {
     expect(find.descendant(of: key('pick-Draft'), matching: find.text('Final: read-only')), findsNothing);
     await tester.tap(key('pick-Approved'));
     await until(tester, () => key('status-$notes').evaluate().isNotEmpty && shown(tester, notes) == 'Approved');
-    expect(File('$ws/$notes').readAsStringSync(), startsWith('---\nstatus: Approved\ncreated: 2026-11-12\n'));
+    expect(
+      File('$ws/$notes').readAsStringSync(),
+      startsWith('---\nstatus: Approved\nversion: "1.0"\ncreated: 2026-11-12\n'),
+    );
     await tester.tap(inFilter('Approved'));
     await tester.pumpAndSettle();
     expect(key('doc-$notes'), findsOneWidget);
@@ -279,6 +282,70 @@ void main() {
     await until(tester, () => c.workspace!.team('ORB')!.documentFinalStatuses.length == 1);
     expect(c.workspace!.team('ORB')!.documentFinalStatuses, ['Approved']);
     expect(key('final-chip-Rejected'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a final document gets a new version: it keeps the name, the one before is renamed and struck through, '
+      'Compare shows the change, and ⌘Z on its page takes it back', (tester) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    const old = 'Orbit/Resources/launch-notes 1.0.md';
+    await tester.runAsync(() => c.apply(const SetDocumentStatus(notes, 'Approved')));
+    nav.go(const DocTarget(notes));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.0');
+
+    // New version…: a minor or a major revision.
+    await tester.tap(key('document-new-version'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: key('pick-minor'), matching: find.text('1.0 → 1.1')), findsOneWidget);
+    expect(find.descendant(of: key('pick-major'), matching: find.text('1.0 → 2.0')), findsOneWidget);
+    await tester.tap(key('pick-minor'));
+    await until(tester, () => key('document-supersedes').evaluate().isNotEmpty);
+    // The page stays on the plain name: the new version, a Draft to write in.
+    expect(nav.current, const DocTarget(notes));
+    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.1');
+    expect(find.descendant(of: key('document-status'), matching: find.text('Draft')), findsOneWidget);
+    expect(key('document-new-version'), findsNothing);
+    expect(File('$ws/$old').readAsStringSync(), contains('status: Approved'));
+    expect(File('$ws/$notes').readAsStringSync(), contains('supersedes: "[[$old'.replaceFirst('.md', '')));
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/document_new_version_dark.png'));
+
+    // Compare with 1.0.
+    await tester.tap(key('document-compare'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: key('compare'), matching: find.text('No changes between 1.0 and 1.1.')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(key('compare'), findsNothing);
+
+    // The version before: superseded, kept as decided, and a way to the newer one.
+    await tester.tap(key('document-supersedes'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const DocTarget(old));
+    expect(key('document-superseded'), findsOneWidget);
+    expect(key('document-new-version'), findsNothing);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/document_superseded_dark.png'));
+    await tester.tap(key('document-open-newer'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const DocTarget(notes));
+
+    // In the list: the one before struck through; each with its version.
+    nav.go(const TeamDocumentsTarget('ORB'));
+    await tester.pumpAndSettle();
+    expect(key('superseded-$old'), findsOneWidget);
+    expect(find.descendant(of: key('version-$notes'), matching: find.text('1.1')), findsOneWidget);
+    expect(find.descendant(of: key('version-$old'), matching: find.text('1.0')), findsOneWidget);
+    // Its own column, before Created.
+    expect(tester.getRect(key('version-$notes')).right, lessThanOrEqualTo(tester.getRect(key('created-$notes')).left));
+    expect(find.text('Version'), findsOneWidget);
+
+    // ⌘Z on the new version's page: the version before is back under the plain name.
+    nav.go(const DocTarget(notes));
+    await tester.pumpAndSettle();
+    await undo(tester);
+    await until(tester, () => key('document-final').evaluate().isNotEmpty);
+    expect(File('$ws/$old').existsSync(), isFalse);
+    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.0');
     await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -612,6 +612,21 @@ final class SetDocumentStatus extends Edit {
   final String status;
 }
 
+/// Makes a new version of the final team document at [path] (F-40): a minor revision (`1.3` → `1.4`) or a [major]
+/// one (`2.0`). The newest version keeps the plain file name: the document is renamed `<name> <version>` (links to it
+/// follow it, so they still cite what they cited) and a copy takes its place, in the first status, with the next
+/// `version` and `supersedes` linking back. Only the latest version, once final, gets a new one.
+final class NewDocumentVersion extends Edit {
+  /// Creates the edit.
+  const NewDocumentVersion(this.path, {this.major = false});
+
+  /// The document's workspace-relative path.
+  final String path;
+
+  /// A major revision, not a minor one.
+  final bool major;
+}
+
 /// Renames the Library folder at [path] to [name]. Links into it by path are rewritten (F-31).
 final class RenameFolder extends Edit {
   /// Creates the edit.
@@ -936,6 +951,8 @@ class _Planner {
         return _deleteDocument(edit);
       case SetDocumentStatus():
         return _setDocumentStatus(edit);
+      case NewDocumentVersion():
+        return _newDocumentVersion(edit);
       case RenameFolder():
         return _renameFolder(edit);
       case DeleteFolder():
@@ -1013,10 +1030,14 @@ class _Planner {
       changes.add(Delete(path, hashText(text)));
       inverse.add(Create(path, text));
     });
-    // Patches first, at the original paths; then moves. The inverse moves back first, then restores the texts.
+    // Patches first, at the original paths; then moves; then files made where a move left room. The inverse removes
+    // those first, moves back, then restores the texts.
     _moves.forEach((from, to) {
       if (from != to) changes.add(Move(from, to));
     });
+    for (final c in _afterMoves) {
+      changes.add(c);
+    }
     final back = [
       for (final e in _moves.entries)
         if (e.key != e.value) Move(e.value, e.key),
@@ -1027,6 +1048,7 @@ class _Planner {
       [for (final f in _makeFolders) MakeFolder(f), ...changes, for (final (a, b) in _folderMoves) MoveFolder(a, b)],
       RestoreFiles([
         for (final (a, b) in _folderMoves.reversed) MoveFolder(b, a),
+        for (final c in _afterMoves.reversed) Delete(c.path, hashText(c.text)),
         ...back.reversed,
         ...inverse,
         for (final f in _makeFolders.reversed) RemoveFolder(f),
@@ -1036,6 +1058,9 @@ class _Planner {
 
   /// Folders this plan makes, in order.
   final _makeFolders = <String>[];
+
+  /// Files this plan creates after its moves, at paths a move frees (a document's new version, F-40).
+  final _afterMoves = <Create>[];
 
   /// Folders this plan moves (from, to), in order.
   final _folderMoves = <(String, String)>[];
@@ -2240,7 +2265,70 @@ views:
     final rule = checkDocumentStatusChange(team, n, e.status, actor);
     if (rule is Refused) return rule.problem;
     if (n.string('status') == e.status) return null;
+    if (supersededDocuments(ws)[e.path] case final newer?) {
+      return _problem(
+        'document-superseded',
+        '${e.path} is superseded by ${newer.path}: its status stays as it was decided',
+        e.path,
+      );
+    }
     return _setDocumentField(n, 'status', e.status);
+  }
+
+  Problem? _newDocumentVersion(NewDocumentVersion e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final n = ws.notes[e.path];
+    if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
+    final team = documentTeam(ws, n);
+    if (team == null) {
+      return _problem('not-reviewable', '${e.path} is not a team\'s document; only those have versions', e.path);
+    }
+    if (supersededDocuments(ws)[e.path] case final newer?) {
+      return _problem('document-superseded', '${e.path} already has a newer version: ${newer.path}', e.path);
+    }
+    if (!isFinalDocument(ws, e.path)) {
+      return _problem(
+        'document-not-final',
+        '${e.path} is ${documentStatus(team, n)}: a new version comes once it is final (${team.documentFinalStatuses.join(', ')})',
+        e.path,
+      );
+    }
+    final version = documentVersion(n);
+    final next = nextDocumentVersion(version, major: e.major);
+    if (next == null) return _problem('version-invalid', 'version "$version" is not <major>.<minor>', e.path);
+    // The version decided keeps its text, under its versioned name; links to it follow it.
+    final stem = e.path.substring(0, e.path.length - 3);
+    final old = '$stem $version.md';
+    if (_pathTaken(old)) return _problem('exists', '$old already exists', old);
+    final moved = _relocatePath(e.path, old);
+    if (moved != null) return moved;
+    // The new version: the same text, back to the first status, with the next version and a link to the one before.
+    var text = n.text;
+    if (parseNote(e.path, text).frontmatterEnd == null) {
+      final nl = n.crlf ? '\r\n' : '\n';
+      text = '---$nl---$nl${text.startsWith(nl) || text.isEmpty ? '' : nl}$text';
+    }
+    if (parseNote(e.path, text).fields['aliases'] != null) {
+      // Its aliases stay with the version they named.
+      final r = removeField(parseNote(e.path, text), 'aliases');
+      if (r is TextRefused) return r.problem;
+      text = (r as TextOk).text;
+    }
+    final today = clock.today();
+    for (final (k, v) in [
+      ('status', team.documentStatuses.first),
+      ('version', next),
+      ('supersedes', pathLink(old, old.split('/').last.replaceFirst(RegExp(r'\.md$'), ''))),
+      ('created', today),
+      ('updated', today),
+    ]) {
+      final r = setField(parseNote(e.path, text), k, v, order: _documentOrder);
+      if (r is TextRefused) return r.problem;
+      text = (r as TextOk).text;
+    }
+    _afterMoves.add(Create(e.path, text));
+    return null;
   }
 
   /// Sets [key] of document [n] to [value]: frontmatter is added when it has none, and `updated` set when it has one
@@ -2299,7 +2387,9 @@ views:
     }
     // A team's documents start in its first document status (F-39); the Library's have none.
     final team = ws.teams.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
-    final status = team == null ? '' : 'status: ${yamlScalar(team.documentStatuses.firstOrNull ?? 'Draft')}\n';
+    final status = team == null
+        ? ''
+        : 'status: ${yamlScalar(team.documentStatuses.firstOrNull ?? 'Draft')}\nversion: "1.0"\n';
     _extra.add(Create(path, '---\n${status}created: $today\nupdated: $today\n---\n\n$text'));
     return null;
   }

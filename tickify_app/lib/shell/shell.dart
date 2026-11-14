@@ -13,6 +13,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/export.dart';
 import '../document_editor/history_dialog.dart';
+import '../documents/compare_dialog.dart';
 import '../documents/new_document_dialog.dart';
 import '../home/new_team_dialog.dart';
 import '../issues/create_issue_dialog.dart';
@@ -166,6 +167,7 @@ class _ShellState extends State<Shell> {
                   showPrompt: _vm.showPrompt,
                   editProperty: _vm.editProperty,
                   showHistory: _vm.showHistory,
+                  compare: _vm.compare,
                   share: _vm.openShareMenu,
                   showMermaidDiagram: _vm.showMermaidDiagram,
                   child: _body(t),
@@ -260,6 +262,12 @@ class _ShellState extends State<Shell> {
       ),
       WorkspaceMenuOverlay(:final anchor) => WorkspaceMenu(vm: _vm, anchor: anchor),
       HistoryOverlay(:final path) => HistoryDialog(repository: repository, path: path, onClose: _vm.close),
+      CompareOverlay(:final older, :final newer) => CompareDialog(
+        repository: repository,
+        older: older,
+        newer: newer,
+        onClose: _vm.close,
+      ),
       MermaidDiagramOverlay(:final code) => MermaidDiagramViewer(code: code, onClose: _vm.close),
       ShareMenuOverlay(:final anchor, :final path) => PopoverMenu(
         id: 'share-menu',

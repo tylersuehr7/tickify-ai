@@ -241,7 +241,8 @@ void main() {
     await settle(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Launch plan.md'));
     const path = 'Orbit/Resources/Launch plan.md';
     final today = Clock.system().today();
-    final head = '---\nstatus: Draft\ncreated: $today\nupdated: $today\n---\n\n'; // dated, in Draft
+    final head =
+        '---\nstatus: Draft\nversion: "1.0"\ncreated: $today\nupdated: $today\n---\n\n'; // dated, a Draft at 1.0
     expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n');
     expect(nav.current, const DocTarget(path));
     // Nothing written yet, so it opens ready to type under the heading.

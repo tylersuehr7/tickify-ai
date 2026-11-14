@@ -361,7 +361,13 @@ class _DocEditorState extends State<DocEditor> {
         // A team document's status, above its title (F-39).
         Padding(
           padding: const EdgeInsets.only(left: _gutter),
-          child: DocumentFacts(repository: widget.repository, path: widget.path, setStatus: _vm.setStatus),
+          child: DocumentFacts(
+            repository: widget.repository,
+            nav: widget.nav,
+            path: widget.path,
+            setStatus: _vm.setStatus,
+            newVersion: _vm.newVersion,
+          ),
         ),
         for (final (k, i) in visible.indexed)
           _BlockRow(

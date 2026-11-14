@@ -3,6 +3,7 @@ library;
 
 export 'widgets/buttons.dart';
 export 'widgets/dialog.dart';
+export 'widgets/diff_view.dart';
 export 'widgets/dropdown.dart';
 export 'widgets/empty_scene.dart';
 export 'widgets/inputs.dart';

@@ -3,7 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/edits.dart';
 
-/// Team documents (F-39): a status from the team's `document_statuses`; the final ones are read-only.
+/// Team documents (F-39): a status from the team's `document_statuses`; the final ones are read-only and can get a
+/// new version, which keeps the plain name while the one it supersedes is renamed `<name> <version>`.
 void main() {
   editGoldens('documents');
 
@@ -57,5 +58,41 @@ void main() {
     final problems = lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'document-status-unknown');
     expect(problems.map((p) => p.path), ['Orbit/Resources/Odd.md']);
     expect(problems.single.line, 1);
+  });
+
+  test('versions: X.Y, minor or major; a missing one is 1.0', () {
+    expect(nextDocumentVersion('1.0', major: false), '1.1');
+    expect(nextDocumentVersion('1.9', major: false), '1.10');
+    expect(nextDocumentVersion('1.3', major: true), '2.0');
+    expect(nextDocumentVersion('draft', major: false), isNull);
+    expect(nextDocumentVersion('1', major: false), isNull);
+    expect(
+      documentVersion(
+        buildWorkspace({'README.md': readme, 'Orbit/README.md': team(), 'Orbit/Resources/A.md': '# A\n'})
+            .notes['Orbit/Resources/A.md']!,
+      ),
+      '1.0',
+    );
+  });
+
+  test('what supersedes what: only a final, latest version can get a new one; lint finds bad versions and forks', () {
+    final ws = buildWorkspace({
+      'README.md': readme,
+      'Orbit/README.md': team(),
+      'Orbit/Resources/Spec 1.0.md': '---\nstatus: Approved\n---\n\n# Spec\n',
+      'Orbit/Resources/Spec.md':
+          '---\nstatus: Approved\nversion: "1.1"\nsupersedes: "[[Orbit/Resources/Spec 1.0|Spec 1.0]]"\n---\n\n# Spec\n',
+      'Orbit/Resources/Fork.md': '---\nversion: "2.0"\nsupersedes: "[[Spec 1.0]]"\n---\n\n# Fork\n',
+      'Orbit/Resources/Odd.md': '---\nversion: draft\n---\n\n# Odd\n',
+      'Orbit/Resources/Draft.md': '# Draft\n',
+    });
+    expect(supersededPath(ws, ws.notes['Orbit/Resources/Spec.md']!), 'Orbit/Resources/Spec 1.0.md');
+    expect(supersededDocuments(ws).keys, ['Orbit/Resources/Spec 1.0.md']);
+    expect(canSupersede(ws, 'Orbit/Resources/Spec.md'), isTrue);
+    expect(canSupersede(ws, 'Orbit/Resources/Spec 1.0.md'), isFalse); // superseded already
+    expect(canSupersede(ws, 'Orbit/Resources/Draft.md'), isFalse); // not final
+    final problems = lint(ws, now: DateTime(2026, 11, 12));
+    expect(problems.where((p) => p.code == 'version-invalid').map((p) => p.path), ['Orbit/Resources/Odd.md']);
+    expect(problems.where((p) => p.code == 'supersedes-twice'), hasLength(1));
   });
 }

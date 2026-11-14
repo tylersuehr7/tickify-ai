@@ -375,3 +375,41 @@ RuleResult checkDocumentStatusChange(Team team, Note n, String status, Actor act
   }
   return const Allowed();
 }
+
+// ---- Document versions (FORMAT.md F-40) -----------------------------------------------------------------------
+
+final _version = RegExp(r'^(\d+)\.(\d+)$');
+
+/// The version document [n] carries (F-40): its `version`, else `1.0`.
+String documentVersion(Note n) => n.string('version') ?? '1.0';
+
+/// The version after [version]: a minor revision (`1.3` → `1.4`) or a [major] one (`1.3` → `2.0`). Null when
+/// [version] is not `<major>.<minor>`.
+String? nextDocumentVersion(String version, {required bool major}) {
+  final m = _version.firstMatch(version.trim());
+  if (m == null) return null;
+  final a = int.parse(m[1]!), b = int.parse(m[2]!);
+  return major ? '${a + 1}.0' : '$a.${b + 1}';
+}
+
+/// The path of the document [n] supersedes (its `supersedes` link, resolved), or null.
+String? supersededPath(Workspace ws, Note n) {
+  final value = n.string('supersedes');
+  if (value == null) return null;
+  final target = linksIn(value).firstOrNull?.target ?? value;
+  return switch (ws.resolver.resolve(target)) {
+    Resolved(:final path) when path != n.path => path,
+    _ => null,
+  };
+}
+
+final _supersededBy = Expando<Map<String, Note>>();
+
+/// Every superseded team document's path, with the document that supersedes it (F-40). Computed once per workspace.
+Map<String, Note> supersededDocuments(Workspace ws) => _supersededBy[ws] ??= {
+  for (final t in ws.teams.values)
+    for (final n in teamDocuments(ws, t)) ?supersededPath(ws, n): n,
+};
+
+/// Whether the team document at [path] can get a new version: it is final and nothing supersedes it yet.
+bool canSupersede(Workspace ws, String path) => isFinalDocument(ws, path) && !supersededDocuments(ws).containsKey(path);

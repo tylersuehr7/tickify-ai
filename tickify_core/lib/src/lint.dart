@@ -80,9 +80,25 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     }
   }
 
-  // Team documents (F-39): a status the team has.
+  // Team documents (F-39): a status the team has, a version that reads, one newer version at most.
   for (final team in ws.teams.values) {
+    final superseding = <String, String>{};
     for (final n in teamDocuments(ws, team)) {
+      final version = n.string('version');
+      if (version != null && nextDocumentVersion(version, major: false) == null) {
+        add(
+          'version-invalid',
+          'version "$version" is not <major>.<minor> (1.0, 2.3)',
+          n.path,
+          line: n.fields['version']?.startLine,
+        );
+      }
+      if (supersededPath(ws, n) case final old?) {
+        if (superseding[old] case final other?) {
+          add('supersedes-twice', '$other supersedes $old too: a version has one newer version', n.path);
+        }
+        superseding[old] = n.path;
+      }
       final status = n.string('status');
       if (status == null || team.documentStatuses.contains(status)) continue;
       add(
