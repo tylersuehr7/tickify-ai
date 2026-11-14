@@ -113,6 +113,9 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
               children: [
                 DocGlyph(color: widget.selected ? t.accent : t.textFaint),
                 const SizedBox(width: ThemeTokens.s4),
+                // Its status, before its name, as on an issue's row.
+                if (d.status case final status?)
+                  _StatusMark(key: ValueKey('status-${d.note.path}'), status: status, onTap: widget.onStatus),
                 // The name takes the free space, so the dates line up under their headings on every row.
                 Expanded(
                   child: Row(
@@ -134,8 +137,6 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
                     ),
                   ),
                 ),
-                if (d.status case final status?)
-                  _StatusCell(key: ValueKey('status-${d.note.path}'), status: status, onTap: widget.onStatus),
                 _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, widget.now)),
                 _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, widget.now)),
               ],
@@ -147,20 +148,23 @@ class _DocRowState extends State<_DocRow> with RowMenuHost {
   }
 }
 
-const _dateWidth = 120.0, _statusWidth = 128.0;
+const _dateWidth = 120.0;
+
+/// The room a status takes before a name: its icon and the gap after it.
+const _statusRoom = 14.0 + ThemeTokens.s3;
 
 /// The column headings over the documents.
 class _Heads extends StatelessWidget {
   const _Heads({required this.status});
-  final bool status; // whether the rows have a status column
+  final bool status; // whether the rows show a status before the name
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        ThemeTokens.s4 + 16 + ThemeTokens.s4,
+      padding: EdgeInsets.fromLTRB(
+        ThemeTokens.s4 + 16 + ThemeTokens.s4 + (status ? _statusRoom : 0), // over the names
         ThemeTokens.s1,
         ThemeTokens.s4,
         ThemeTokens.s2,
@@ -168,14 +172,6 @@ class _Heads extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text('Document', style: style)),
-          if (status)
-            SizedBox(
-              width: _statusWidth,
-              child: Padding(
-                padding: const EdgeInsets.only(left: ThemeTokens.s4),
-                child: Text('Status', style: style),
-              ),
-            ),
           SizedBox(
             width: _dateWidth,
             child: Text('Created', textAlign: TextAlign.right, style: style),
@@ -208,45 +204,26 @@ class _DateCell extends StatelessWidget {
   }
 }
 
-/// A document's status, in its column: click to change it.
-class _StatusCell extends StatelessWidget {
-  const _StatusCell({super.key, required this.status, required this.onTap});
+/// A document's status icon, before its name: click to change it.
+class _StatusMark extends StatelessWidget {
+  const _StatusMark({super.key, required this.status, required this.onTap});
   final String status;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return SizedBox(
-      width: _statusWidth,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: MouseRegion(
-          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 - 4, vertical: ThemeTokens.s1),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  StatusIcon(documentGlyphFor(status)),
-                  const SizedBox(width: ThemeTokens.s2),
-                  Flexible(
-                    child: Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.small.copyWith(color: t.textDim),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Semantics(
+        label: 'Status: $status',
+        button: onTap != null,
+        child: Padding(
+          padding: const EdgeInsets.only(right: ThemeTokens.s3),
+          child: StatusIcon(documentGlyphFor(status)),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

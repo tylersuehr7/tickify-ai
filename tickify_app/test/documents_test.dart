@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/platform.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/documents/document_rules.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
@@ -171,6 +173,12 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
   }
 
+  /// The status a row shows before its name: the one whose icon it draws.
+  String? shown(WidgetTester tester, String path) {
+    final icon = tester.widget<StatusIcon>(find.descendant(of: key('status-$path'), matching: find.byType(StatusIcon)));
+    return const ['Draft', 'Rejected', 'Approved'].where((s) => documentGlyphFor(s) == icon.status).firstOrNull;
+  }
+
   Finder inFilter(String text) => find.descendant(of: key('documents-filter'), matching: find.text(text));
 
   testWidgets('each team document shows its status; the filter shows one status; the menu sets it, ⌘Z takes it back', (
@@ -178,8 +186,8 @@ void main() {
   ) async {
     final (:c, nav: _, :ws) = await boot(tester);
     // A new document starts in Draft; one without a status is in Draft too.
-    expect(find.descendant(of: key('status-$notes'), matching: find.text('Draft')), findsOneWidget);
-    expect(find.descendant(of: key('status-Orbit/Resources/Vision.md'), matching: find.text('Draft')), findsOneWidget);
+    expect(shown(tester, notes), 'Draft');
+    expect(shown(tester, 'Orbit/Resources/Vision.md'), 'Draft');
     expect(inFilter('All'), findsOneWidget);
 
     // Nothing is Approved yet.
@@ -198,10 +206,7 @@ void main() {
     expect(find.descendant(of: key('pick-Approved'), matching: find.text('Final: read-only')), findsOneWidget);
     expect(find.descendant(of: key('pick-Draft'), matching: find.text('Final: read-only')), findsNothing);
     await tester.tap(key('pick-Approved'));
-    await until(
-      tester,
-      () => find.descendant(of: key('status-$notes'), matching: find.text('Approved')).evaluate().isNotEmpty,
-    );
+    await until(tester, () => key('status-$notes').evaluate().isNotEmpty && shown(tester, notes) == 'Approved');
     expect(File('$ws/$notes').readAsStringSync(), startsWith('---\nstatus: Approved\ncreated: 2026-11-12\n'));
     await tester.tap(inFilter('Approved'));
     await tester.pumpAndSettle();
