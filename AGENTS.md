@@ -70,6 +70,8 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 
 Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
-`tickify release`, `tickify library list|new|mkdir|mv|rename|rm` (the Library, `_Library/`; trash goes to `.trash/`), `tickify recur [--list]`
+`tickify release`, `tickify library list|new|mkdir|mv|rename|rm` (the Library, `_Library/`; trash goes to `.trash/`),
+`tickify doc list|new|status|new-version` (team documents: a status and versions, FORMAT.md F-39/F-40; agents draft and make
+versions, never set a final status such as Approved: Tyler does), `tickify recur [--list]`
 (makes the issues recurring templates are due to make, FORMAT.md F-38; safe to run every session).
 Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).

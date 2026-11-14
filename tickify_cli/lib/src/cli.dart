@@ -6,6 +6,7 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
+import 'doc_commands.dart';
 import 'library_commands.dart';
 import 'read_commands.dart';
 import 'recur_command.dart';
@@ -242,6 +243,7 @@ List<Command<int>> commands() => [
   ShowCommand(),
   LintCommand(),
   ...writeCommands(),
+  DocCommand(),
   LibraryCommand(),
   RecurCommand(),
 ];
