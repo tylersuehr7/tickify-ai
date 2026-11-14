@@ -155,6 +155,16 @@ final class NeedsAttentionTarget extends NavTarget {
   int get hashCode => 3;
 }
 
+/// Agents: who is working on what right now, what waits on you, stalled claims, and agents' recent Log lines.
+final class AgentsTarget extends NavTarget {
+  /// The single value.
+  const AgentsTarget();
+  @override
+  bool operator ==(Object other) => other is AgentsTarget;
+  @override
+  int get hashCode => 5;
+}
+
 /// The Library: the workspace's own documents, in folders (`_Library/`, FORMAT.md F-37).
 final class LibraryTarget extends NavTarget {
   /// The single value.

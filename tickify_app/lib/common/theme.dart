@@ -192,9 +192,15 @@ final class ThemeTokens {
       body.copyWith(fontFamily: _display, fontSize: 24, fontWeight: FontWeight.w700, height: 1.2, letterSpacing: -0.4);
 
   /// IDs and code.
+  ///
+  /// Menlo sits higher in its line box than Inter: at the body's line height its capitals and figures center about a
+  /// pixel above Inter's, so an ID looks raised beside the title in a row. The taller line box lowers them to Inter's
+  /// center (measured: within 0.15px at 12px). Text set in lines (code blocks, inline code, diffs) passes its own
+  /// height.
   TextStyle get mono => body.copyWith(
     fontFamily: 'Menlo',
     fontSize: 12,
+    height: 1.6,
     color: textDim,
     fontFeatures: const [FontFeature.tabularFigures()],
   );

@@ -81,14 +81,14 @@ void main() {
     testWidgets('Settings is a row under Problems; the footer has no gear', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       expect(find.byKey(const ValueKey('sidebar-settings')), findsNothing);
-      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-3')));
-      final row = tester.getRect(find.byKey(const ValueKey('sidebar-4')));
+      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-4')));
+      final row = tester.getRect(find.byKey(const ValueKey('sidebar-5')));
       expect(
-        find.descendant(of: find.byKey(const ValueKey('sidebar-4')), matching: find.text('Settings')),
+        find.descendant(of: find.byKey(const ValueKey('sidebar-5')), matching: find.text('Settings')),
         findsOneWidget,
       );
       expect(row.top, greaterThan(problems.top));
-      await tester.tap(find.byKey(const ValueKey('sidebar-4')));
+      await tester.tap(find.byKey(const ValueKey('sidebar-5')));
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       expect(find.byKey(const ValueKey('settings')), findsOneWidget);

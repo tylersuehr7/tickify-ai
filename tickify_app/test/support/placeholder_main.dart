@@ -13,6 +13,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     TeamProjectsTarget(:final team) => '$team · Projects',
     TeamDocumentsTarget(:final team) => '$team · Documents',
     LibraryTarget() => 'Library',
+    AgentsTarget() => 'Agents',
     ProjectTarget(:final project) => project,
     MilestoneTarget(:final project, :final milestone) => '$project · $milestone',
     IssueTarget(:final issue) => issue,

@@ -25,7 +25,8 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - `data/`: the data layer. `WorkspaceRepository` is the open workspace and every change to it (apply, undo, redo,
   lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
   function value so tests can replace it) sit beside it.
-- One folder per feature: `shell/`, `start/`, `home/`, `issues/`, `projects/`, `documents/`, `library/` (the
+- One folder per feature: `shell/`, `start/`, `home/`, `agents/` (who is working on what: claims, `waiting_on`, agents'
+  Log lines), `issues/`, `projects/`, `documents/`, `library/` (the
   workspace's own documents in folders, `_Library/`, FORMAT.md F-37), `settings/`, `problems/`, `ai/`,
   `mermaid_viewer/`, `easter_eggs/` (hidden extras; the app only knows a `Finish`, each one's look stays in there). `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
@@ -69,4 +70,6 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 
 Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
-`tickify release`. Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).
+`tickify release`, `tickify library list|new|mkdir|mv|rename|rm` (the Library, `_Library/`; trash goes to `.trash/`), `tickify recur [--list]`
+(makes the issues recurring templates are due to make, FORMAT.md F-38; safe to run every session).
+Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).

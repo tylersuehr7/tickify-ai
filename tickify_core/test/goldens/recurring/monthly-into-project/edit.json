@@ -1,0 +1,11 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Orbit/Templates/Recurring/Deps.md": "---\nrecurs: monthly on the 1st\nproject: P-ORB-001\ntitle: Dependency updates\nmilestone: M1\nestimate: 0.5\ncreated: 2026-10-01\nupdated: 2026-10-01\nlast_created: 2026-10-01\n---\n\n# Dependency updates\n\n## Acceptance criteria\n\n- [ ] `dart pub outdated` is clean\n"
+  },
+  "edit": {
+    "type": "CreateRecurringIssue",
+    "path": "Orbit/Templates/Recurring/Deps.md",
+    "day": "2026-11-01"
+  }
+}

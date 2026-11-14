@@ -190,7 +190,9 @@ class ShellViewModel extends ChangeNotifier {
   /// The sidebar's rows.
   List<SidebarEntry> get entries {
     final ws = repository.workspace;
-    return ws == null ? const [] : sidebarEntries(ws, problems: repository.problems?.length);
+    return ws == null
+        ? const []
+        : sidebarEntries(ws, problems: repository.problems?.length, now: repository.clock.now());
   }
 
   /// The team the highlighted row belongs to, else the first team's.
@@ -486,6 +488,10 @@ class ShellViewModel extends ChangeNotifier {
       _chord = null;
       if (k == LogicalKeyboardKey.keyL) {
         openEntry(entries.indexWhere((x) => x.target == const LibraryTarget()));
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyA) {
+        openEntry(entries.indexWhere((x) => x.target == const AgentsTarget()));
         return KeyEventResult.handled;
       }
       final go = switch (k) {

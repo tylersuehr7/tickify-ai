@@ -118,7 +118,7 @@ void main() {
       await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
       // Orbit's rows: its header, Triage, Issues, Projects, Documents.
       final labels = [
-        for (var k = 10; k <= 14; k++)
+        for (var k = 11; k <= 15; k++)
           find
               .descendant(of: find.byKey(ValueKey('sidebar-$k')), matching: find.byType(Text))
               .evaluate()
@@ -129,8 +129,8 @@ void main() {
       final open = c.workspace!.issues.values.where(
         (i) => i.teamKey == 'ORB' && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status),
       );
-      expect(within('sidebar-12', find.text('${open.length}')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('sidebar-12')));
+      expect(within('sidebar-13', find.text('${open.length}')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sidebar-13')));
       await tester.pumpAndSettle();
       expect(nav.current, const TeamIssuesTarget('ORB'));
       expect(find.text('Group: Status'), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../agents/agents_page.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../documents/document_page.dart';
@@ -25,6 +26,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
       TeamProjectsTarget(:final team) => ProjectsPage(repository: c, nav: nav, team: team),
       TeamDocumentsTarget(:final team) => _teamDocuments(c, nav, team),
       LibraryTarget() => LibraryPage(repository: c, nav: nav),
+      AgentsTarget() => AgentsPage(repository: c, nav: nav),
       MilestoneTarget(:final project, :final milestone) => MilestonePage(
         repository: c,
         nav: nav,

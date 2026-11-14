@@ -73,6 +73,50 @@ void main() {
     expect(repository.noteHistory!.versions(roadmap), hasLength(1));
   });
 
+  test('renamed outside the app (the CLI, Obsidian, Finder), a note still keeps its history', () async {
+    final (:repository, nav: _, ws: _) = await opened.fixture();
+    repository.clock = Clock.fixed(t0);
+    final issue = repository.workspace!.issue('ORB-008')!;
+    final from = issue.path;
+    final before = repository.workspace!.notes[from]!.text;
+
+    // An agent edits it, then retitles it (`tickify set ORB-008 title …`): the file is renamed and its title lines
+    // change, in one batch from the watcher. Same issue ID: the same note.
+    repository.replace(repository.workspace!.withText(from, '$before\nMore.\n'));
+    expect(repository.noteHistory!.versions(from), hasLength(1));
+    final to = from.replaceFirst('ORB-008 Docs pass', 'ORB-008 Documentation pass');
+    final retitled = repository.workspace!.notes[from]!.text
+        .replaceAll('title: Docs pass', 'title: Documentation pass')
+        .replaceAll('# ORB-008 Docs pass', '# ORB-008 Documentation pass');
+    repository.replace(repository.workspace!.withText(from, null).withText(to, retitled));
+    expect(repository.noteHistory!.versions(from), isEmpty);
+    final versions = repository.noteHistory!.versions(to);
+    expect(versions.map((v) => v.text), ['$before\nMore.\n', before]); // the text before the rename, then before that
+
+    // Moved in Finder: the delete and the create come in separate batches, the text unchanged.
+    const doc = 'Orbit/Resources/Vision.md', moved = 'Orbit/Resources/Old/Vision.md';
+    final vision = repository.workspace!.notes[doc]!.text;
+    repository.replace(repository.workspace!.withText(doc, '${vision}Edited.\n'));
+    final edited = repository.workspace!.notes[doc]!.text;
+    repository.replace(repository.workspace!.withText(doc, null));
+    repository.replace(repository.workspace!.withText(moved, edited));
+    expect(repository.noteHistory!.versions(doc), isEmpty);
+    expect(repository.noteHistory!.versions(moved).map((v) => v.text), [edited, vision]);
+
+    // Moved to another team (`tickify move`): a new ID, the old one in its aliases.
+    final har = repository.workspace!.notes[to]!.text.replaceFirst('id: ORB-008', 'id: HAR-020\naliases:\n  - ORB-008');
+    const harPath = 'Harbor/Triage/HAR-020 Documentation pass.md';
+    repository.replace(repository.workspace!.withText(to, null).withText(harPath, har));
+    expect(repository.noteHistory!.versions(harPath), hasLength(3));
+
+    // A note deleted and an unrelated one made are not a rename.
+    const gone = '_Library/Gone.md', other = '_Library/Other.md';
+    repository.replace(repository.workspace!.withText(gone, '# Gone\n'));
+    repository.replace(repository.workspace!.withText(gone, null).withText(other, '# Something else\n'));
+    expect(repository.noteHistory!.versions(gone), hasLength(1)); // its last text, kept where it was
+    expect(repository.noteHistory!.versions(other), isEmpty);
+  });
+
   test('a note keeps at most its limit of versions, the newest', () {
     final dir = opened.temp(Directory.systemTemp.createTempSync('tks_history_').path);
     final h = NoteHistory(dir, limit: 3);

@@ -380,6 +380,7 @@ List<PaletteItem> Function(String) paletteCommands(
     PaletteItem('Commands', 'Go to workspace home', () => nav.go(const WorkspaceTarget()), id: 'home'),
     PaletteItem('Commands', 'Settings', () => nav.go(const SettingsTarget()), detail: '⌘,', id: 'settings'),
     PaletteItem('Commands', 'Library', () => nav.go(const LibraryTarget()), detail: 'G then L', id: 'library'),
+    PaletteItem('Commands', 'Agents', () => nav.go(const AgentsTarget()), detail: 'G then A', id: 'agents'),
     PaletteItem(
       'Commands',
       'Needs attention',

@@ -27,6 +27,7 @@ _Library/**                                the workspace's library: documents in
 <Team>/Templates/Project.md                the overview a new project's README starts with (F-9)
 <Team>/Templates/Issue.md                  the team's issue template: Triage issues, and each new project's (F-9)
 <Team>/Templates/Documents/<Name>.md       document templates (F-9)
+<Team>/Templates/Recurring/<Name>.md       recurring issues: a schedule and the issue it makes (F-38)
 <Team>/Triage/<KEY>-### <Title>.md         issues without a project (F-10)
 <Team>/Projects/P-<KEY>-### <Name>/        a project (F-7)
   README.md                                type: project
@@ -252,6 +253,17 @@ they never interleave. Readers ignore leftover temp files and the lock file (F-4
 Markdown file in it is a document (F-6), whatever its name (`README.md` and `Templates/` included); a folder in it
 exists even when empty. Deleting a document or folder from TickifyAI moves it to `.trash/` (ignored by F-4, and
 Obsidian's own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back.
+
+**F-38 Recurring issues.** Each `<Team>/Templates/Recurring/<Name>.md` makes a new issue on a schedule. Its
+frontmatter has `recurs` (required), and optionally `project` (a project of the team; absent: the team's Triage),
+`title` (default: `<Name>`), `starts` (`YYYY-MM-DD`; default: its `created`) and `last_created` (written by tools);
+every other key is a property of the new issue (`priority`, `labels`, `milestone`, …). Its body, criteria included,
+is the new issue's body. `recurs` is one of, in any letter case: `daily`, `weekdays`, `every <n> days`,
+`weekly on <day>[, <day>…]`, `every <n> weeks on <day>[, …]`, `monthly on the <nth|last>`,
+`every <n> months on the <nth|last>`, where a day is `Mon` or `Monday`; "every n" counts from `starts`, and a day
+past a month's end falls on its last day. A template is due on the latest scheduled day that is on or before today,
+not before `starts`, and after `last_created`: it makes one issue titled `<title> <YYYY-MM-DD>` for that day (missed
+days make no more), and sets `last_created` to the day in the same write, so a second tool finds nothing due.
 
 ## 7. Compatibility
 

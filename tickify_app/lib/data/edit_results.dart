@@ -34,10 +34,12 @@ String describeEdit(Edit edit) => switch (edit) {
   AddCriterion(:final issue) => 'Criterion added to $issue',
   AppendLog(:final issue) => 'Log line added to $issue',
   CreateIssue(:final team, :final title) => 'Created "$title" in $team',
+  CreateRecurringIssue(:final day) => 'Created the recurring issue for $day',
   CreateTeam(:final name) => 'Created team $name',
   CreateProject(:final title) => 'Created project $title',
   CreateDocument(:final title) => 'Created document $title',
   WriteBody(:final path) => 'Edited ${path.split('/').last}',
+  SetProjectProperty(:final project, key: 'labels') => 'Updated the labels of $project',
   SetProjectProperty(:final project, :final key, :final value) =>
     '${key == 'target_date' ? 'Target date' : 'Status'} of $project → ${value ?? 'none'}',
   SetMilestoneProperty(:final project, :final milestone, :final key, :final value) =>

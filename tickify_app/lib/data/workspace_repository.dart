@@ -88,6 +88,7 @@ class WorkspaceRepository extends ChangeNotifier {
       problems = null;
       _lint.schedule(r, now: clock.now, immediately: true);
       recents.remember(r, isWorkspace: loaded.workspace.info.format != null);
+      unawaited(Future.microtask(createDueRecurring)); // after the open is announced
     } on Object catch (e) {
       error = e;
     } finally {
@@ -132,6 +133,7 @@ class WorkspaceRepository extends ChangeNotifier {
     error = null;
     problems = null;
     noteHistory = null;
+    _gone.clear();
     _undo.clear();
     _redo.clear();
     notice.value = null;
@@ -175,7 +177,10 @@ class WorkspaceRepository extends ChangeNotifier {
   /// their old paths going away is not a change to keep.
   var _moving = const <String, String>{};
 
-  /// Keeps the previous text of every note [after] changed (or removed) in [noteHistory].
+  /// Keeps the previous text of every note [after] changed (or removed) in [noteHistory]. A note renamed outside the
+  /// app (the CLI, Obsidian, Finder) comes as one going and another coming, maybe in separate batches: when the one
+  /// coming has the same text, or is the same issue (its `id`, or an old ID in its `aliases`), its history moves to
+  /// the new path.
   void _keepVersions(Workspace before, Workspace after) {
     final history = noteHistory;
     if (history == null) return;
@@ -185,8 +190,32 @@ class WorkspaceRepository extends ChangeNotifier {
       final current = after.notes[path];
       if (identical(current, was) || current?.text == was.text) continue;
       history.record(path, was.text, at: at, mine: _merging);
+      if (current == null && !_merging) _gone[path] = (hash: was.hash, id: _issueId(was), at: at);
+    }
+    _gone.removeWhere((_, g) => at.difference(g.at).abs() > _renameWindow);
+    if (_merging || _gone.isEmpty) return;
+    for (final MapEntry(key: path, value: note) in after.notes.entries) {
+      if (before.notes.containsKey(path)) continue;
+      // The same issue: its ID, or (moved to another team, F-12) an old ID in its aliases.
+      final ids = {?_issueId(note), if (note.kind == NoteKind.issue) ...note.list('aliases')};
+      final from = _gone.entries
+          .where((g) => g.value.hash == note.hash || (g.value.id != null && ids.contains(g.value.id)))
+          .map((g) => g.key)
+          .firstOrNull;
+      if (from == null) continue;
+      _gone.remove(from);
+      history.move(from, path);
     }
   }
+
+  /// Notes that went away from outside the app lately, by path, to match with one arriving at another path (a rename
+  /// whose delete and create the watcher brought separately).
+  final _gone = <String, ({String hash, String? id, DateTime at})>{};
+
+  /// How long a note that went away waits to be matched with one arriving.
+  static const _renameWindow = Duration(seconds: 30);
+
+  static String? _issueId(Note n) => n.kind == NoteKind.issue ? n.fields['id']?.value?.toString() : null;
 
   /// Puts back [version] (an earlier text of the note at [path], from [noteHistory]): its body is written over the
   /// current one, as one edit that undo takes back. The frontmatter stays as it is now (F-33).
@@ -295,6 +324,29 @@ class WorkspaceRepository extends ChangeNotifier {
     if (keepMine) return apply(pending.edit);
     _say('Kept theirs: ${pending.conflict.key} is ${showValue(pending.conflict.theirs)}');
     return null;
+  }
+
+  /// Makes the issues recurring templates are due to make (F-38), one per template, and says what it made. Not on
+  /// the undo stack: ⌘Z takes back what you did, not what the schedule did. Nothing in a read-only workspace; a
+  /// template another tool ran meanwhile is skipped. Returns the new issues' IDs.
+  Future<List<String>> createDueRecurring() async {
+    final ws = workspace;
+    if (ws == null || root == null || !ws.info.writable || me == null) return const [];
+    final made = <String>[];
+    for (final (:recurring, :day) in dueRecurring(ws, clock.now())) {
+      final r = await apply(CreateRecurringIssue(recurring.path, isoDay(day)), history: false, announce: false);
+      if (r is Applied) {
+        final path = r.plan.changes.whereType<Create>().first.path;
+        made.add(r.workspace.notes[path]?.string('id') ?? path);
+      }
+    }
+    if (made.length == 1) {
+      final i = workspace?.issue(made.single);
+      _say('Recurring: made ${made.single}${i == null ? '' : ' ${i.title}'}');
+    } else if (made.isNotEmpty) {
+      _say('Recurring: made ${made.length} issues (${made.join(', ')})');
+    }
+    return made;
   }
 
   /// Undoes the last edit (Cmd+Z). A file changed since is merged, or the undo is refused and stays on the stack.

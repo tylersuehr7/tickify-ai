@@ -109,7 +109,13 @@ Future<void> main() async {
   }
 
   final watching = OpenWorkspaceWatcher(repository);
-  AppLifecycleListener(onResume: () => watching.watcher?.reconcile(), onShow: () => watching.watcher?.reconcile());
+  void wake() {
+    watching.watcher?.reconcile();
+    unawaited(repository.createDueRecurring()); // a day may have turned while away
+  }
+
+  AppLifecycleListener(onResume: wake, onShow: wake);
+  Timer.periodic(const Duration(minutes: 30), (_) => unawaited(repository.createDueRecurring())); // left open overnight
   if (folder != null) await repository.open(folder);
 }
 

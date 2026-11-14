@@ -32,7 +32,11 @@ class _Row extends StatefulWidget {
     this.actions = const [],
     this.last = false,
     this.alwaysShowActions = false,
+    this.actionsWidth = _actionsWidth,
   });
+
+  /// The actions column's width (the same down a table, so they line up).
+  final double actionsWidth;
   final Widget leading;
   final Widget title;
   final String? count;
@@ -67,7 +71,7 @@ class _RowState extends State<_Row> {
             // At the right edge: the actions (on hover), then the count; both right-aligned in columns of the same
             // width on every row, so they line up down the table.
             SizedBox(
-              width: _actionsWidth,
+              width: widget.actionsWidth,
               child: Opacity(
                 opacity: _hover || widget.alwaysShowActions ? 1 : 0,
                 child: Row(mainAxisAlignment: MainAxisAlignment.end, children: widget.actions),

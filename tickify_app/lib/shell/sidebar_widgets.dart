@@ -364,6 +364,16 @@ class _GlyphPainter extends CustomPainter {
           stroke,
         );
         canvas.restore();
+      case AgentsTarget():
+        // A small robot: a rounded head with two eyes, and an antenna.
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(w * .16, w * .3, w * .68, w * .56), Radius.circular(w * .16)),
+          stroke,
+        );
+        canvas.drawLine(Offset(c.dx, w * .3), Offset(c.dx, w * .14), stroke);
+        canvas.drawCircle(Offset(c.dx, w * .1), w * .05, stroke);
+        canvas.drawLine(Offset(w * .38, w * .52), Offset(w * .38, w * .62), stroke);
+        canvas.drawLine(Offset(w * .62, w * .52), Offset(w * .62, w * .62), stroke);
       case NeedsAttentionTarget():
         // A bell.
         canvas.drawPath(

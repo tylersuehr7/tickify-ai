@@ -93,7 +93,7 @@ void main() {
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('sidebar-4'))); // the Settings row, under Problems
+      await tester.tap(find.byKey(const ValueKey('sidebar-5'))); // the Settings row, under Problems
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
@@ -153,7 +153,11 @@ void main() {
     ) async {
       final file = '${temp()}/appearance.json';
       final s = AppSettings(file: file)..mode = AppearanceMode.dark;
-      final (:c, :nav, ws: _, settings: _) = await boot(tester, settings: s);
+      final (:c, :nav, ws: _, settings: _) = await boot(
+        tester,
+        settings: s,
+        workspace: copyFixture(fixedName: 'tks_golden_finishes'), // Home shows the path: the same name every run
+      );
       await openSettings(tester);
       Finder key(String k) => find.byKey(ValueKey(k));
       expect(key('finish-bumblebee'), findsNothing);

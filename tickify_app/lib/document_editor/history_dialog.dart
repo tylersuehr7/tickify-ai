@@ -233,7 +233,7 @@ class _DiffView extends StatelessWidget {
     return Container(
       color: color?.withValues(alpha: .1),
       padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s2, vertical: 1),
-      child: Text('$mark ${l.text}', style: t.mono.copyWith(fontSize: 12, color: color ?? t.textDim)),
+      child: Text('$mark ${l.text}', style: t.mono.copyWith(fontSize: 12, height: 1.38, color: color ?? t.textDim)),
     );
   }
 }

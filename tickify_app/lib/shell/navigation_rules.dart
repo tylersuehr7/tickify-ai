@@ -3,6 +3,8 @@ library;
 
 import 'package:tickify_core/tickify_core.dart';
 
+import '../agents/agents_rules.dart';
+
 import 'nav.dart';
 
 /// One sidebar row.
@@ -33,10 +35,11 @@ class SidebarEntry {
 bool inTriageView(Team t, Issue i) =>
     t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
 
-/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (the Library among them), then each team
-/// with its Triage, Issues, Projects and Documents.
+/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then
+/// each team with its Triage, Issues, Projects and Documents. Agents counts the claims live at [now].
 /// Projects and milestones are not rows: they are reached from Projects (and the palette).
-List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
+List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now}) {
+  final live = liveClaimCount(ws, now ?? DateTime.now());
   final out = <SidebarEntry>[
     const SidebarEntry('Home', WorkspaceTarget(), depth: 1),
     SidebarEntry(
@@ -45,6 +48,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems}) {
       depth: 1,
       count: ws.issues.values.where((i) => i.status == 'In Review').length,
     ),
+    SidebarEntry('Agents', const AgentsTarget(), depth: 1, count: live == 0 ? null : live),
     SidebarEntry(
       'Library',
       const LibraryTarget(),

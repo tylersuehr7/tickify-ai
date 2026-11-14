@@ -398,7 +398,11 @@ class _Renderer {
           out.add(
             TextSpan(
               text: n.textContent,
-              style: t.mono.copyWith(fontSize: (style.fontSize ?? 13) - 1, backgroundColor: t.raised),
+              style: t.mono.copyWith(
+                fontSize: (style.fontSize ?? 13) - 1,
+                height: style.height,
+                backgroundColor: t.raised,
+              ),
             ),
           );
         case 'a':

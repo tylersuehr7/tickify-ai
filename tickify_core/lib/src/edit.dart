@@ -5,6 +5,7 @@ import 'model.dart';
 import 'note.dart';
 import 'parse.dart';
 import 'problem.dart';
+import 'recurrence.dart';
 import 'rules.dart';
 import 'text.dart';
 import 'workspace.dart';
@@ -221,6 +222,36 @@ final class CreateIssue extends Edit {
 
   /// Frontmatter values.
   final Map<String, Object?> fields;
+}
+
+/// Makes the issue the recurring template at [path] (F-38) is due to make for [day]: titled `<title> <day>`, with the
+/// template's properties and body, in its project or its team's Triage; the template's `last_created` becomes [day]
+/// in the same write. Refused when an issue for [day] (or later) was made already.
+final class CreateRecurringIssue extends Edit {
+  /// Creates the edit.
+  const CreateRecurringIssue(this.path, this.day);
+
+  /// The recurring template, workspace-relative.
+  final String path;
+
+  /// The day it is for, `YYYY-MM-DD`.
+  final String day;
+}
+
+/// Sets [key] of the recurring template at [path] (F-38): `recurs` (a schedule that reads), `project` (a project of
+/// the team, or null for its Triage) or `starts` (`YYYY-MM-DD`, or null).
+final class SetRecurring extends Edit {
+  /// Creates the edit.
+  const SetRecurring(this.path, this.key, this.value);
+
+  /// The recurring template, workspace-relative.
+  final String path;
+
+  /// `recurs`, `project` or `starts`.
+  final String key;
+
+  /// The new value.
+  final String? value;
 }
 
 /// The workflow a new team starts with (F-5). Triage comes first: issues filed in a team's Triage start in it until
@@ -501,7 +532,7 @@ final class CreateTemplate extends Edit {
   /// Team key.
   final String team;
 
-  /// `document`, `project` or `issue`.
+  /// `document`, `project`, `issue` or `recurring` (F-38).
   final String kind;
 
   /// The document template's name.
@@ -870,6 +901,10 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
+      case CreateRecurringIssue():
+        return _createRecurring(edit);
+      case SetRecurring():
+        return _setRecurring(edit);
       case CreateTemplate():
         return _createTemplate(edit);
       case DeleteTemplate():
@@ -1105,7 +1140,66 @@ class _Planner {
     return _relocate(i, to);
   }
 
-  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields) {
+  Problem? _createRecurring(CreateRecurringIssue e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final r = recurringIssues(ws).where((x) => x.path == e.path).firstOrNull;
+    if (r == null) return _problem('not-found', 'no recurring template ${e.path}', e.path);
+    if (r.cadence == null) return _problem('recurs-invalid', '"${r.recurs}" is not a schedule (F-38)', e.path);
+    final day = DateTime.tryParse(e.day);
+    if (day == null || !_isoDate.hasMatch(e.day)) return _problem('date-invalid', 'a day is YYYY-MM-DD', e.path);
+    if (r.lastCreated != null && !day.isAfter(r.lastCreated!)) {
+      return _problem('already-created', '${r.name} already made its issue for ${isoDay(r.lastCreated!)}', e.path);
+    }
+    final lines = r.note.text.replaceAll('\r\n', '\n').split('\n');
+    final body = r.note.frontmatterEnd == null ? r.note.text : lines.skip(r.note.frontmatterEnd! + 1).join('\n');
+    final made = _create(r.teamKey, r.project, '${r.title} ${e.day}', r.fields, body: body);
+    if (made != null) return made;
+    return _setNoteField(e.path, 'last_created', e.day, const []);
+  }
+
+  static const _recurringOrder = ['recurs', 'project', 'title', 'starts'];
+
+  Problem? _setRecurring(SetRecurring e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final r = recurringIssues(ws).where((x) => x.path == e.path).firstOrNull;
+    if (r == null) return _problem('not-found', 'no recurring template ${e.path}', e.path);
+    final v = e.value?.trim();
+    switch (e.key) {
+      case 'recurs':
+        if (v == null || parseCadence(v) == null) {
+          return _problem(
+            'recurs-invalid',
+            '"${v ?? ''}" is not a schedule (daily, weekly on Mon, monthly on the 1st…)',
+            e.path,
+          );
+        }
+      case 'project':
+        final p = v == null || v.isEmpty ? null : ws.project(v);
+        if (v != null && v.isNotEmpty && (p == null || p.teamKey != r.teamKey)) {
+          return _problem('not-found', '$v is not a project of ${r.teamKey}', e.path);
+        }
+      case 'starts':
+        if (v != null && v.isNotEmpty && !_isoDate.hasMatch(v)) {
+          return _problem('date-invalid', 'a day is YYYY-MM-DD', e.path);
+        }
+      default:
+        return _problem('not-settable', '${e.key} of a recurring template is not changed by this edit', e.path);
+    }
+    if (v == null || v.isEmpty) {
+      final n = ws.notes[e.path]!;
+      final text = _texts[e.path] ?? n.text;
+      final removed = removeField(parseNote(e.path, text), e.key);
+      if (removed is TextRefused) return removed.problem;
+      _originals.putIfAbsent(e.path, () => n.text);
+      _texts[e.path] = (removed as TextOk).text;
+      return null;
+    }
+    return _setNoteField(e.path, e.key, v, _recurringOrder);
+  }
+
+  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields, {String? body}) {
     final team = ws.team(teamKey);
     if (team == null) return _problem('not-found', 'no team $teamKey', '');
     final project = projectId == null ? null : ws.project(projectId);
@@ -1121,6 +1215,16 @@ class _Planner {
     // A project's issues start from its template; Triage issues from the team's, else the built-in one.
     final template = project?.template ?? (project == null ? team.issueTemplate : null);
     var text = template == null ? _triageTemplate(teamKey) : _fromTemplate(template);
+    if (body != null) {
+      // A recurring template's own body (F-38), criteria and all, under the frontmatter; its H1 becomes the issue's.
+      final lines = text.split('\n');
+      final end = parseNote(path, text).frontmatterEnd;
+      final head = end == null ? '' : '${lines.take(end + 1).join('\n')}\n';
+      var b = body.trimLeft();
+      if (!b.startsWith('# ')) b = '# $id\n\n$b';
+      text = '$head\n$b';
+      if (!text.endsWith('\n')) text = '$text\n';
+    }
     String? fail;
     void set(String key, Object? value) {
       if (fail != null) return;
@@ -1636,8 +1740,22 @@ class _Planner {
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
         path = '${team.folder}/Templates/Documents/$name.md';
         text = defaultDocumentTemplate;
+      case 'recurring':
+        // A weekly issue from today on (F-38): no day before it is made.
+        final title = (e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final name = sanitizeTitle(title);
+        if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a recurring issue needs a name', '');
+        path = '${team.folder}/$recurringFolder/$name.md';
+        final today = clock.today();
+        text =
+            '---\nrecurs: weekly on Mon\npriority: 3\nlabels: []\ncreated: $today\nupdated: $today\n---\n\n# $title\n\n'
+            '## Why\n\n## Acceptance criteria\n\n';
       default:
-        return _problem('not-settable', 'a template is a document, project or issue template, not "${e.kind}"', '');
+        return _problem(
+          'not-settable',
+          'a template is a document, project, issue or recurring template, not "${e.kind}"',
+          '',
+        );
     }
     if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
     _extra.add(Create(path, text));
@@ -1657,9 +1775,15 @@ class _Planner {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
     final team = _teamOfTemplate(e.path);
-    final folder = team == null ? null : '${team.folder}/Templates/Documents';
-    if (team == null || !e.path.startsWith('$folder/')) {
-      return _problem('not-template', '${e.path} is not one of a team\'s document templates', e.path);
+    // Document templates and recurring ones (F-38) are named by their files.
+    final folder = team == null
+        ? null
+        : [
+            '${team.folder}/Templates/Documents',
+            '${team.folder}/$recurringFolder',
+          ].where((f) => e.path.startsWith('$f/') && !e.path.substring(f.length + 1).contains('/')).firstOrNull;
+    if (team == null || folder == null) {
+      return _problem('not-template', '${e.path} is not one of a team\'s document or recurring templates', e.path);
     }
     final name = sanitizeTitle(e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
     if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', e.path);

@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Orbit/Templates/Recurring/Weekly review.md": "---\nrecurs: weekly on Mon\npriority: 3\ncreated: 2026-11-01\nupdated: 2026-11-01\n---\n\n# Weekly review\n"
+  },
+  "edit": {
+    "type": "SetRecurring",
+    "path": "Orbit/Templates/Recurring/Weekly review.md",
+    "key": "project",
+    "value": "P-ORB-002"
+  }
+}

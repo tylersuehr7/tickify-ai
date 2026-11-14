@@ -479,7 +479,7 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-5')))); // Harbor's header
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6')))); // Harbor's header
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
     await tester.pumpAndSettle();

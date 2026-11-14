@@ -3,6 +3,7 @@ import 'links.dart';
 import 'model.dart';
 import 'note.dart';
 import 'problem.dart';
+import 'recurrence.dart';
 import 'rules.dart';
 import 'workspace.dart';
 
@@ -54,6 +55,30 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     _lintIssue(ws, i, now, add);
   }
   _lintCycles(ws, add);
+
+  // Recurring templates (F-38): a schedule that reads, a project of the team.
+  for (final r in recurringIssues(ws)) {
+    final line = r.note.fields['recurs']?.startLine;
+    if (r.recurs.trim().isEmpty) {
+      add('recurs-missing', 'a recurring template needs recurs: (e.g. weekly on Mon)', r.path);
+    } else if (r.cadence == null) {
+      add(
+        'recurs-invalid',
+        '"${r.recurs}" is not a schedule: daily, weekdays, every N days, weekly on Mon, monthly on the 1st…',
+        r.path,
+        line: line,
+      );
+    }
+    final project = r.project == null ? null : ws.project(r.project!);
+    if (r.project != null && (project == null || project.teamKey != r.teamKey)) {
+      add(
+        'project-unknown',
+        '${r.project} is not a project of ${r.teamKey}',
+        r.path,
+        line: r.note.fields['project']?.startLine,
+      );
+    }
+  }
 
   for (var k = 0; k < out.length; k++) {
     final fix = _fixFor(ws, out[k]);
