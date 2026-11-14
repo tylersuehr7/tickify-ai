@@ -8,6 +8,7 @@ import 'package:tickify_core/tickify_core.dart';
 import '../common/dates.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
+import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
@@ -24,12 +25,15 @@ class DocGroup {
   final String folder;
 }
 
-/// A document in a list: its note, title, dates, and the path below its group's folder.
-typedef DocEntry = ({Note note, String title, String subfolder, DateTime? created, DateTime? updated});
+/// A document in a list: its note, name, dates, and the path below its group's folder.
+typedef DocEntry = ({Note note, String name, String subfolder, DateTime? created, DateTime? updated});
 
-/// The documents (kind `document`) under [folder], by folder then title. Dates come from the frontmatter (`created`,
-/// `updated`) when it has them, else from the file in [root]: modified, and created (the file's birth time).
-List<DocEntry> documentsIn(Workspace ws, String folder, {String? root}) {
+/// The documents (kind `document`) under [folder], by folder then name. A document's name is its file's (its heading
+/// follows it: renaming one renames the other). Dates come from the frontmatter (`created`, `updated`) when it has
+/// them, else from the file in [root]: modified, and created (the file's birth time), never later than [now] (a
+/// clock a little behind the file system's, or a fixed one in tests).
+List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime? now}) {
+  DateTime? atMost(DateTime? d) => d == null || now == null || !d.isAfter(now) ? d : now;
   final notes = [
     for (final n in ws.notes.values)
       if (n.kind == NoteKind.document && n.path.startsWith('$folder/')) n,
@@ -54,15 +58,15 @@ List<DocEntry> documentsIn(Workspace ws, String folder, {String? root}) {
     }
     out.add((
       note: n,
-      title: n.h1 ?? p.posix.basenameWithoutExtension(n.path),
+      name: p.posix.basenameWithoutExtension(n.path),
       subfolder: below == '.' ? '' : below,
-      created: parseDate(n.string('created')) ?? (abs == null ? null : births[abs]),
-      updated: parseDate(n.string('updated')) ?? modified,
+      created: parseDate(n.string('created')) ?? atMost(abs == null ? null : births[abs]),
+      updated: parseDate(n.string('updated')) ?? atMost(modified),
     ));
   }
   out.sort((a, b) {
     final c = a.subfolder.compareTo(b.subfolder);
-    return c != 0 ? c : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
   });
   return out;
 }
@@ -94,7 +98,8 @@ Map<String, DateTime> fileBirthTimes(List<String> paths) {
 }
 
 /// A list of documents (PRD: Resources). A team's page groups the team's own documents and each
-/// project's; a project's tab lists its own. Click or Enter opens a document in the editor.
+/// project's; a project's tab lists its own. Click or Enter opens a document in the editor; its menu (right click,
+/// Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or moves it to the trash.
 class DocumentsView extends StatefulWidget {
   /// Creates the list.
   const DocumentsView({
@@ -131,6 +136,8 @@ class DocumentsView extends StatefulWidget {
 
 class _DocumentsViewState extends State<DocumentsView> {
   var _sel = 0;
+  String? _renaming; // the document whose name is being typed
+  String? _error; // why the last name was refused
   MainViewKeys? _scope;
   final _keys = <String, GlobalKey>{};
 
@@ -150,7 +157,8 @@ class _DocumentsViewState extends State<DocumentsView> {
   List<(DocGroup, List<DocEntry>)> _data() {
     final ws = widget.repository.workspace;
     if (ws == null) return const [];
-    return [for (final g in widget.groups) (g, documentsIn(ws, g.folder, root: widget.repository.root))];
+    final c = widget.repository;
+    return [for (final g in widget.groups) (g, documentsIn(ws, g.folder, root: c.root, now: c.clock.now()))];
   }
 
   List<DocEntry> get _flat => [for (final (_, docs) in _data()) ...docs];
@@ -168,6 +176,32 @@ class _DocumentsViewState extends State<DocumentsView> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// Renames the document being renamed to [name]; false when refused (the field stays, saying why). A blank name
+  /// changes nothing.
+  Future<bool> _rename(String name) async {
+    final from = _renaming;
+    if (from == null || name.trim().isEmpty) {
+      _cancelRename();
+      return true;
+    }
+    final r = await widget.repository.apply(RenameDocument(from, name), announce: false);
+    if (!mounted) return true;
+    if (r is! Applied) {
+      setState(() => _error = r is Rejected ? r.problem.message : 'The files changed meanwhile; try again');
+      return false;
+    }
+    _cancelRename();
+    return true;
+  }
+
+  void _cancelRename() {
+    if (!mounted) return;
+    setState(() {
+      _renaming = null;
+      _error = null;
+    });
   }
 
   void _move(int delta, List<DocEntry> flat) {
@@ -236,12 +270,33 @@ class _DocumentsViewState extends State<DocumentsView> {
                                 ),
                               ),
                             for (final d in docs)
-                              _DocRow(
-                                key: _keys.putIfAbsent(d.note.path, GlobalKey.new),
-                                doc: d,
-                                selected: index++ == _sel,
-                                onOpen: () => widget.nav.go(DocTarget(d.note.path)),
-                              ),
+                              if (_renaming == d.note.path)
+                                NameField(
+                                  key: ValueKey('document-rename-${d.note.path}'),
+                                  indent: 0,
+                                  leading: DocGlyph(color: t.textFaint),
+                                  initial: d.name,
+                                  placeholder: 'Document name',
+                                  error: _error,
+                                  errorKey: 'documents-error',
+                                  onSubmit: _rename,
+                                  onCancel: _cancelRename,
+                                )
+                              else
+                                _DocRow(
+                                  key: _keys.putIfAbsent(d.note.path, GlobalKey.new),
+                                  doc: d,
+                                  root: widget.repository.root,
+                                  now: widget.repository.clock.now(),
+                                  selected: index++ == _sel,
+                                  writable: ws.info.writable,
+                                  onOpen: () => widget.nav.go(DocTarget(d.note.path)),
+                                  onRename: () => setState(() {
+                                    _renaming = d.note.path;
+                                    _error = null;
+                                  }),
+                                  onDelete: () => widget.repository.apply(DeleteDocument(d.note.path)),
+                                ),
                           ],
                       ],
                     ),
@@ -254,55 +309,132 @@ class _DocumentsViewState extends State<DocumentsView> {
 }
 
 class _DocRow extends StatefulWidget {
-  const _DocRow({super.key, required this.doc, required this.selected, required this.onOpen});
+  const _DocRow({
+    super.key,
+    required this.doc,
+    required this.root,
+    required this.now,
+    required this.selected,
+    required this.writable,
+    required this.onOpen,
+    required this.onRename,
+    required this.onDelete,
+  });
   final DocEntry doc;
-  final bool selected;
-  final VoidCallback onOpen;
+  final String? root;
+  final DateTime now;
+  final bool selected, writable;
+  final VoidCallback onOpen, onRename, onDelete;
 
   @override
   State<_DocRow> createState() => _DocRowState();
 }
 
-class _DocRowState extends State<_DocRow> {
+class _DocRowState extends State<_DocRow> with RowMenuHost {
   var _hover = false;
+
+  /// The row's menu: rename, show in its folder, copy a link, move to the trash. A read-only workspace's only shows and
+  /// copies.
+  List<MenuEntry> get _menuEntries {
+    final d = widget.doc, root = widget.root;
+    return [
+      if (widget.writable) ...[
+        MenuItem(
+          'document-rename',
+          'Rename',
+          closingRowMenu(widget.onRename),
+          leading: const MenuGlyph(MenuGlyphKind.rename),
+        ),
+        const MenuDivider(),
+      ],
+      if (root != null)
+        MenuItem(
+          'document-reveal',
+          'Show in its folder',
+          closingRowMenu(() => showInFolder(p.join(root, d.note.path))),
+          leading: const MenuGlyph(MenuGlyphKind.reveal),
+        ),
+      MenuItem(
+        'document-copy-link',
+        'Copy link',
+        closingRowMenu(() => copyText('[[${d.name}]]')),
+        detail: '[[${d.name}]]',
+        leading: const MenuGlyph(MenuGlyphKind.link),
+      ),
+      if (widget.writable) ...[
+        const MenuDivider(),
+        MenuItem(
+          'document-delete',
+          'Move to trash',
+          closingRowMenu(widget.onDelete),
+          detail: '⌘Z undoes',
+          leading: const MenuGlyph(MenuGlyphKind.trash),
+        ),
+      ],
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final d = widget.doc;
-    final now = DateTime.now();
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        key: ValueKey('doc-${d.note.path}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onOpen,
-        child: AnimatedContainer(
-          duration: ThemeTokens.quick,
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4),
-          decoration: BoxDecoration(
-            color: widget.selected ? t.selected : (_hover ? t.hover : const Color(0x00000000)),
-            borderRadius: BorderRadius.circular(ThemeTokens.radius),
-          ),
-          child: Row(
-            children: [
-              DocGlyph(color: widget.selected ? t.accent : t.textFaint),
-              const SizedBox(width: ThemeTokens.s4),
-              // The title takes the free space, so the dates line up under their headings on every row.
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(child: TText(d.title)),
-                    if (d.subfolder.isNotEmpty) ...[const SizedBox(width: ThemeTokens.s3), TChip(d.subfolder)],
-                  ],
+    final actions = _hover || rowMenuShowing;
+    return withRowMenu(
+      id: 'documents-menu',
+      width: 240,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          key: ValueKey('doc-${d.note.path}'),
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (e) {
+            // Control-click is the Mac's other right click.
+            if (HardwareKeyboard.instance.isControlPressed) {
+              showRowMenu(rowMenuAt(e.globalPosition), _menuEntries);
+            } else {
+              widget.onOpen();
+            }
+          },
+          onSecondaryTapUp: (e) => showRowMenu(rowMenuAt(e.globalPosition), _menuEntries),
+          child: AnimatedContainer(
+            duration: ThemeTokens.quick,
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4),
+            decoration: BoxDecoration(
+              color: widget.selected ? t.selected : (actions ? t.hover : const Color(0x00000000)),
+              borderRadius: BorderRadius.circular(ThemeTokens.radius),
+            ),
+            child: Row(
+              children: [
+                DocGlyph(color: widget.selected ? t.accent : t.textFaint),
+                const SizedBox(width: ThemeTokens.s4),
+                // The name takes the free space, so the dates line up under their headings on every row.
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(child: TText(d.name)),
+                      if (d.subfolder.isNotEmpty) ...[const SizedBox(width: ThemeTokens.s3), TChip(d.subfolder)],
+                    ],
+                  ),
                 ),
-              ),
-              _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, now)),
-              _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, now)),
-            ],
+                AnimatedOpacity(
+                  duration: ThemeTokens.quick,
+                  opacity: actions ? 1 : 0,
+                  child: Builder(
+                    builder: (context) => RowButton(
+                      key: ValueKey('document-more-${d.note.path}'),
+                      glyph: '⋯',
+                      tooltip: 'More: rename, show in its folder, copy link, move to trash',
+                      onTap: () => showRowMenu(rowMenuUnder(context), _menuEntries),
+                    ),
+                  ),
+                ),
+                _DateCell(key: ValueKey('created-${d.note.path}'), text: shortDate(d.created, widget.now)),
+                _DateCell(key: ValueKey('updated-${d.note.path}'), text: relativeDate(d.updated, widget.now)),
+              ],
+            ),
           ),
         ),
       ),

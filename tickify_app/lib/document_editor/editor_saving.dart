@@ -90,4 +90,23 @@ extension EditorSaving on DocumentEditorViewModel {
     notifyListeners();
     unawaited(save());
   }
+
+  /// The title block is being left. A document's file name is its name and its heading follows it: when the heading
+  /// was its name (sanitized, as files are named) and now reads differently, the file is renamed to it once what is
+  /// typed is saved; links follow (F-31). A heading that was not its name is the writer's own and renames nothing.
+  void _leaveTitle() {
+    final before = _titleEntered;
+    _titleEntered = null;
+    final note = _note;
+    if (before == null || note == null || note.kind != NoteKind.document || doc.blocks.isEmpty) return;
+    final now = RegExp(r'^# (.*)$').firstMatch(doc.blocks.first.text)?.group(1)?.trim();
+    final name = p.posix.basenameWithoutExtension(path);
+    if (now == null || now.isEmpty || sanitizeTitle(before.substring(2).trim()) != name) return;
+    if (sanitizeTitle(now) == name) return;
+    final from = path;
+    _renaming = _renaming.then((_) async {
+      await save();
+      await repository.apply(RenameDocument(from, now));
+    });
+  }
 }

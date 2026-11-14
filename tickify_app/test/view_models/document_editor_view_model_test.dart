@@ -246,6 +246,90 @@ void main() {
     expect(nav.current, const DocTarget('Orbit/Resources/Roadmap.md'));
   });
 
+  test('on a document\'s own page, ⌘Z is the document\'s alone: with nothing left to undo it stops there', () async {
+    final (:repository, :nav, ws: _) = await opened.fixture();
+    await repository.apply(const SetProperty('ORB-003', 'priority', 1)); // an edit elsewhere, earlier
+    await repository.apply(const CreateDocument('Orbit/Resources', 'Fresh', body: 'x\n'));
+    final own = DocumentEditorViewModel(
+      repository: repository,
+      nav: nav,
+      path: 'Orbit/Resources/Fresh.md',
+      ownsUndo: true,
+    );
+    addTearDown(own.dispose);
+    expect(own.onIdleKey(LogicalKeyboardKey.keyZ, meta: true), KeyEventResult.handled);
+    expect(own.onIdleKey(LogicalKeyboardKey.keyZ, meta: true, shift: true), KeyEventResult.handled);
+    expect(repository.notice.value?.text, 'Nothing more to redo in this document');
+    // A project's overview shares its page with the project's properties: their ⌘Z goes on to the workspace.
+    final overview = DocumentEditorViewModel(
+      repository: repository,
+      nav: nav,
+      path: repository.workspace!.project('P-ORB-001')!.readme.path,
+    );
+    addTearDown(overview.dispose);
+    expect(overview.onIdleKey(LogicalKeyboardKey.keyZ, meta: true), KeyEventResult.ignored);
+  });
+
+  group('the title names the file (the file name is the name; its heading follows)', () {
+    /// Replaces the title block's text with [title] and leaves it, as clicking into the body would.
+    Future<void> retitle(DocumentEditorViewModel vm, String title) async {
+      vm.activate(0);
+      vm.text.value = TextEditingValue(
+        text: '# $title',
+        selection: TextSelection.collapsed(offset: title.length + 2),
+      );
+      vm.activate(1);
+      await pumpEventQueue();
+      await vm.idle;
+      await vm.save(); // when nothing was renamed, what was typed is still waiting out the save delay
+    }
+
+    test('leaving an edited title renames the file; links to it follow; the heading keeps what was typed', () async {
+      final (:vm, :ws, nav: _) = await editing('Steps.\n');
+      final repository = vm.repository;
+      await repository.apply(const WriteBody('Orbit/Resources/Vision.md', '# Vision\n\nSee [[Plan]].\n'));
+      await retitle(vm, 'Launch plan: v2');
+      expect(File('$ws/$path').existsSync(), isFalse);
+      final moved = File('$ws/Orbit/Resources/Launch plan- v2.md').readAsStringSync(); // ':' is not a file name
+      expect(moved, contains('# Launch plan: v2\n\nSteps.\n'));
+      expect(File('$ws/Orbit/Resources/Vision.md').readAsStringSync(), contains('[[Launch plan- v2]]'));
+      await repository.undo(); // one step: the name goes back (the heading stays as typed: that was its own save)
+      expect(File('$ws/$path').existsSync(), isTrue);
+    });
+
+    test('typing in the title renames nothing until it is left; an unchanged title renames nothing', () async {
+      final (:vm, :ws, nav: _) = await editing('Steps.\n');
+      vm.activate(0);
+      vm.text.value = const TextEditingValue(text: '# Planning', selection: TextSelection.collapsed(offset: 10));
+      await vm.save();
+      expect(File('$ws/$path').readAsStringSync(), contains('# Planning'));
+      expect(File('$ws/$path').existsSync(), isTrue); // still Plan.md while the title is being typed
+      vm.activate(0);
+      vm.activate(1);
+      await vm.idle;
+      expect(File('$ws/Orbit/Resources/Planning.md').existsSync(), isTrue); // left: now it follows
+    });
+
+    test('a heading that already differed from the file name is the writer\'s own: the file keeps its name', () async {
+      final (:repository, :nav, :ws) = await opened.fixture();
+      await repository.apply(const CreateDocument('Orbit/Resources', 'notes-2026', body: 'x\n'));
+      const at = 'Orbit/Resources/notes-2026.md';
+      await repository.apply(const WriteBody(at, '# Field notes\n\nx\n'));
+      final vm = DocumentEditorViewModel(repository: repository, nav: nav, path: at);
+      addTearDown(vm.dispose);
+      await retitle(vm, 'Field notes, Nov');
+      expect(File('$ws/$at').readAsStringSync(), contains('# Field notes, Nov'));
+      expect(File('$ws/$at').existsSync(), isTrue);
+    });
+
+    test('a name already taken is refused and said; the file keeps its name', () async {
+      final (:vm, :ws, nav: _) = await editing('Steps.\n');
+      await retitle(vm, 'Vision');
+      expect(File('$ws/$path').readAsStringSync(), contains('# Vision'));
+      expect(vm.repository.notice.value?.text, contains('already'));
+    });
+  });
+
   test('clicking below a new document\'s empty block before typing keeps editing it (it used to throw)', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
     await repository.apply(const CreateDocument('Orbit/Resources', 'Blank'));

@@ -22,7 +22,7 @@ class DocPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final editor = DocEditor(repository: repository, nav: nav, path: path);
+    final editor = DocEditor(repository: repository, nav: nav, path: path, ownsUndo: true);
     if (repository.workspace?.notes[path]?.kind != NoteKind.template) return editor;
     // A template: say so, and what gets filled in.
     final t = TickifyTheme.of(context);

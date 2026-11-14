@@ -39,7 +39,14 @@ const documentWidth = 820.0;
 /// What it does lives in [DocumentEditorViewModel]; this draws it and passes keys on.
 class DocEditor extends StatefulWidget {
   /// Creates the editor for the note at [path].
-  const DocEditor({super.key, required this.repository, required this.nav, required this.path, this.showTitle = true});
+  const DocEditor({
+    super.key,
+    required this.repository,
+    required this.nav,
+    required this.path,
+    this.showTitle = true,
+    this.ownsUndo = false,
+  });
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -53,6 +60,9 @@ class DocEditor extends StatefulWidget {
   /// Whether the note's own `# Title` heading (and a `**Project:**` line under it) is shown; when not, they stay in
   /// the file, hidden.
   final bool showTitle;
+
+  /// Whether ⌘Z on this page is the document's alone ([DocumentEditorViewModel.ownsUndo]).
+  final bool ownsUndo;
 
   @override
   State<DocEditor> createState() => _DocEditorState();
@@ -73,6 +83,7 @@ class _DocEditorState extends State<DocEditor> {
   StreamSubscription<FileDrop>? _drops;
 
   DocumentEditorViewModel _makeModel() => DocumentEditorViewModel(
+    ownsUndo: widget.ownsUndo,
     repository: widget.repository,
     nav: widget.nav,
     path: widget.path,

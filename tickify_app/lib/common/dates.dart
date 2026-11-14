@@ -12,7 +12,7 @@ String? relativeDate(DateTime? d, DateTime now) {
   if (d == null) return null;
   final days = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
   return switch (days) {
-    0 => 'Today',
+    <= 0 => 'Today', // later than now: a clock a little ahead, so as good as now
     1 => 'Yesterday',
     > 1 && < 7 => '$days days ago',
     _ => shortDate(d, now),

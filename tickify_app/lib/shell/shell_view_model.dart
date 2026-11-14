@@ -165,7 +165,10 @@ class ShellViewModel extends ChangeNotifier {
   /// Creates the model.
   ShellViewModel({required this.repository, required this.nav}) {
     repository.addListener(_pruneSelection);
+    _moves = repository.moves.listen(nav.followMoves);
   }
+
+  late final StreamSubscription<Map<String, String>> _moves;
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -249,6 +252,24 @@ class ShellViewModel extends ChangeNotifier {
 
   // ---------------------------------------------------------------------------------------------------------------
   // Documents: history and sharing
+
+  /// ⌘Z (⇧⌘Z) on the workspace's history, once the page's own undo has nothing left. A step that would delete the
+  /// note open on screen (undo the creation of the document being written in) stops there, and says so: Move to trash
+  /// is how it goes, and away from it ⌘Z still can.
+  void _workspaceUndo({required bool redo}) {
+    final ws = repository.workspace;
+    final current = nav.current;
+    final issue = current is IssueTarget ? ws?.issue(current.issue)?.path : null;
+    final open = issue ?? documentInView;
+    if (open != null && repository.stepDeletes(open, redo: redo)) {
+      repository.notice.value = Notice(
+        '${redo ? 'Redo' : 'Undo'} stopped: the next step would delete this ${issue != null ? 'issue' : 'document'}',
+        error: true,
+      );
+      return;
+    }
+    unawaited(redo ? repository.redo() : repository.undo());
+  }
 
   /// The note the page on screen edits as a document (a document, a project's overview, a milestone), if any.
   String? get documentInView {
@@ -558,7 +579,7 @@ class ShellViewModel extends ChangeNotifier {
         openPalette(PaletteMode.search);
       case LogicalKeyboardKey.keyZ when !typing:
         // A document's own undo goes first (its edits are not on the repository's history).
-        if (mainKeys.value?.call(k) != KeyEventResult.handled) unawaited(shift ? repository.redo() : repository.undo());
+        if (mainKeys.value?.call(k) != KeyEventResult.handled) _workspaceUndo(redo: shift);
       case LogicalKeyboardKey.keyC when shift && !typing:
         _copyTargetId();
       default:
@@ -587,6 +608,7 @@ class ShellViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_moves.cancel());
     repository.removeListener(_pruneSelection);
     _chord?.cancel();
     mainKeys.dispose();

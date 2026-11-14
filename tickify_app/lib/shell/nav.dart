@@ -257,6 +257,20 @@ class Nav extends ChangeNotifier {
   /// Whether [back] has somewhere to go.
   bool get canGoBack => _history.isNotEmpty;
 
+  /// Points every place that shows a moved note at its new path ([moves]: old path to new): the open page, and what
+  /// back and forward go to.
+  void followMoves(Map<String, String> moves) {
+    NavTarget follow(NavTarget t) => t is DocTarget && moves[t.path] != null ? DocTarget(moves[t.path]!) : t;
+    final before = current;
+    current = follow(current);
+    for (final list in [_history, _forward]) {
+      for (var k = 0; k < list.length; k++) {
+        list[k] = follow(list[k]);
+      }
+    }
+    if (current != before) notifyListeners();
+  }
+
   final _forward = <NavTarget>[];
 
   /// Whether [forward] has somewhere to go (after going back).

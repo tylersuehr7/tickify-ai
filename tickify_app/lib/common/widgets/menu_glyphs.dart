@@ -1,13 +1,37 @@
-// The glyphs on the Library's menu: new document, new folder, rename, move to trash.
-part of 'library_page.dart';
+import 'dart:math' as math;
 
-/// What a [_MenuGlyph] shows.
-enum _Glyph { newDocument, newFolder, rename, trash }
+import 'package:flutter/widgets.dart';
+
+import '../theme.dart';
+
+/// What a [MenuGlyph] shows.
+enum MenuGlyphKind {
+  /// A page with a plus.
+  newDocument,
+
+  /// A folder with a plus.
+  newFolder,
+
+  /// A pencil.
+  rename,
+
+  /// A bin.
+  trash,
+
+  /// A box with an arrow leaving it (Show in its folder).
+  reveal,
+
+  /// Two chain links (Copy link).
+  link,
+}
 
 /// A menu item's glyph, before its label, in the same line style as the sidebar's.
-class _MenuGlyph extends StatelessWidget {
-  const _MenuGlyph(this.glyph);
-  final _Glyph glyph;
+class MenuGlyph extends StatelessWidget {
+  /// Creates the glyph.
+  const MenuGlyph(this.glyph, {super.key});
+
+  /// Which glyph.
+  final MenuGlyphKind glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +42,7 @@ class _MenuGlyph extends StatelessWidget {
 
 class _MenuGlyphPainter extends CustomPainter {
   _MenuGlyphPainter(this.glyph, this.color);
-  final _Glyph glyph;
+  final MenuGlyphKind glyph;
   final Color color;
 
   @override
@@ -39,7 +63,7 @@ class _MenuGlyphPainter extends CustomPainter {
     }
 
     switch (glyph) {
-      case _Glyph.newDocument:
+      case MenuGlyphKind.newDocument:
         // A page with a folded corner, open at the bottom right for the plus.
         canvas.drawPath(
           Path()
@@ -52,7 +76,7 @@ class _MenuGlyphPainter extends CustomPainter {
           stroke,
         );
         plus();
-      case _Glyph.newFolder:
+      case MenuGlyphKind.newFolder:
         canvas.drawPath(
           Path()
             ..moveTo(w * .54, w * .8)
@@ -65,7 +89,7 @@ class _MenuGlyphPainter extends CustomPainter {
           stroke,
         );
         plus();
-      case _Glyph.rename:
+      case MenuGlyphKind.rename:
         // A pencil, point at the bottom left.
         canvas
           ..drawPath(
@@ -79,7 +103,7 @@ class _MenuGlyphPainter extends CustomPainter {
             stroke,
           )
           ..drawLine(Offset(w * .58, w * .26), Offset(w * .74, w * .42), stroke);
-      case _Glyph.trash:
+      case MenuGlyphKind.trash:
         // A bin with its lid and handle.
         canvas
           ..drawLine(Offset(w * .14, w * .26), Offset(w * .86, w * .26), stroke)
@@ -101,6 +125,44 @@ class _MenuGlyphPainter extends CustomPainter {
           )
           ..drawLine(Offset(w * .44, w * .44), Offset(w * .44, w * .72), stroke)
           ..drawLine(Offset(w * .56, w * .44), Offset(w * .56, w * .72), stroke);
+      case MenuGlyphKind.reveal:
+        // A box with an arrow leaving it at the top right: show where it is.
+        canvas
+          ..drawPath(
+            Path()
+              ..moveTo(w * .5, w * .2)
+              ..lineTo(w * .2, w * .2)
+              ..lineTo(w * .2, w * .8)
+              ..lineTo(w * .8, w * .8)
+              ..lineTo(w * .8, w * .5),
+            stroke,
+          )
+          ..drawLine(Offset(w * .48, w * .52), Offset(w * .86, w * .14), stroke)
+          ..drawPath(
+            Path()
+              ..moveTo(w * .62, w * .14)
+              ..lineTo(w * .86, w * .14)
+              ..lineTo(w * .86, w * .38),
+            stroke,
+          );
+      case MenuGlyphKind.link:
+        // Two links of a chain, on the diagonal.
+        void link(Offset c) {
+          canvas
+            ..save()
+            ..translate(c.dx, c.dy)
+            ..rotate(-math.pi / 4)
+            ..drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset.zero, width: w * .5, height: w * .26),
+                Radius.circular(w * .13),
+              ),
+              stroke,
+            )
+            ..restore();
+        }
+        link(Offset(w * .36, w * .64));
+        link(Offset(w * .64, w * .36));
     }
   }
 

@@ -80,6 +80,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
     required this.nav,
     required this.path,
     this.showTitle = true,
+    this.ownsUndo = false,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now {
     final n = _note;
@@ -95,6 +96,11 @@ class DocumentEditorViewModel extends ChangeNotifier {
 
   /// The workspace.
   final WorkspaceRepository repository;
+
+  /// Whether ⌘Z on this page is the document's alone (a document's own page): with nothing left to undo it stops,
+  /// rather than going on to undo edits made elsewhere in the workspace. A project's overview and a milestone share
+  /// their page with properties, whose ⌘Z goes on.
+  final bool ownsUndo;
 
   /// Navigation (links).
   final Nav nav;
@@ -165,6 +171,13 @@ class DocumentEditorViewModel extends ChangeNotifier {
   var _saving = false;
   Timer? _debounce;
 
+  /// The title block's text when it was entered: leaving it changed renames the file ([_leaveTitle]).
+  String? _titleEntered;
+  Future<void> _renaming = Future.value();
+
+  /// Done when a rename started by leaving the title has landed.
+  Future<void> get idle => _renaming;
+
   Note? get _note => repository.workspace?.notes[path];
 
   /// Whether the note exists in the open workspace.
@@ -193,6 +206,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
     _debounce?.cancel();
     text.removeListener(_onText);
     repository.removeListener(_onRepository);
+    if (active == 0) _leaveTitle();
     if (_dirty && !external) unawaited(save());
     text.dispose();
     cellText.dispose();
@@ -281,6 +295,8 @@ class DocumentEditorViewModel extends ChangeNotifier {
     commitCell(notify: false);
     cell = null;
     final target = _prune(i);
+    if (active == 0 && target != 0) _leaveTitle();
+    if (target == 0 && active != 0 && isTitle(0)) _titleEntered = doc.blocks[0].text;
     final t = doc.blocks[target].text;
     _setText(
       TextEditingValue(
@@ -297,6 +313,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
   /// Stops editing; the shell gets the keyboard back.
   void deactivate() {
     if (active == null) return;
+    if (active == 0) _leaveTitle();
     _prune(0);
     active = null;
     menu = null;
@@ -334,6 +351,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
     commitCell(notify: false);
     cell = null;
     if (active != null) {
+      if (active == 0) _leaveTitle();
       _prune(-1);
       active = null;
     }
@@ -626,6 +644,10 @@ class DocumentEditorViewModel extends ChangeNotifier {
   KeyEventResult onIdleKey(LogicalKeyboardKey k, {bool meta = false, bool shift = false}) {
     if (meta && k == LogicalKeyboardKey.keyZ && (shift ? history.canRedo : history.canUndo)) {
       shift ? redo() : undo();
+      return KeyEventResult.handled;
+    }
+    if (meta && k == LogicalKeyboardKey.keyZ && ownsUndo) {
+      repository.notice.value = Notice('Nothing more to ${shift ? 'redo' : 'undo'} in this document');
       return KeyEventResult.handled;
     }
     if (!meta && k == LogicalKeyboardKey.keyE && writable && exists && active == null) {

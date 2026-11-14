@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,84 @@ void main() {
     bool shift = false,
     bool typing = false,
   }) => vm.onKey(k, meta: meta, shift: shift, typing: typing);
+
+  group('⌘Z never deletes the note open on screen', () {
+    /// Waits for [done] (an undo writes files: it takes real time).
+    Future<void> until(bool Function() done) async {
+      for (var k = 0; k < 100 && !done(); k++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(done(), isTrue);
+    }
+
+    test('undoing a document\'s creation while it is open is refused and said; other edits still undo', () async {
+      final (:repository, :nav, :ws) = await opened.fixture();
+      final vm = ShellViewModel(repository: repository, nav: nav);
+      addTearDown(vm.dispose);
+      expect(await repository.apply(const CreateDocument('Orbit/Resources', 'Draft')), isA<Applied>());
+      const draft = 'Orbit/Resources/Draft.md';
+      nav.go(const DocTarget(draft));
+      // The editor has nothing left to undo (it is not on screen here at all): the next step is the creation.
+      press(vm, LogicalKeyboardKey.keyZ, meta: true);
+      await pumpEventQueue();
+      expect(File('$ws/$draft').existsSync(), isTrue);
+      expect(repository.notice.value?.text, contains('would delete this document'));
+      expect(repository.canUndo, isTrue); // still there, for when it is not open
+
+      // An edit made meanwhile elsewhere undoes as always.
+      await repository.apply(const SetProperty('ORB-003', 'priority', 1));
+      press(vm, LogicalKeyboardKey.keyZ, meta: true);
+      await until(() => repository.workspace!.issue('ORB-003')!.priority != 1);
+
+      // Away from it, ⌘Z undoes its creation.
+      nav.go(const WorkspaceTarget());
+      press(vm, LogicalKeyboardKey.keyZ, meta: true);
+      await until(() => !File('$ws/$draft').existsSync());
+    });
+
+    test('an issue page: its own creation is refused too; a rename only moves the page along', () async {
+      final (:repository, :nav, :ws) = await opened.fixture();
+      final vm = ShellViewModel(repository: repository, nav: nav);
+      addTearDown(vm.dispose);
+      expect(await repository.apply(const CreateIssue('ORB', 'Fresh one', project: 'P-ORB-001')), isA<Applied>());
+      final id = repository.workspace!.issues.values.firstWhere((i) => i.title == 'Fresh one').id;
+      nav.go(IssueTarget(id));
+      press(vm, LogicalKeyboardKey.keyZ, meta: true);
+      await pumpEventQueue();
+      expect(repository.workspace!.issue(id), isNotNull);
+      expect(repository.notice.value?.text, contains('would delete this issue'));
+
+      // A document renamed while open: ⌘Z renames it back, and the page follows.
+      await repository.apply(const RenameDocument('Orbit/Resources/Vision.md', 'North Star'));
+      nav.go(const DocTarget('Orbit/Resources/North Star.md'));
+      press(vm, LogicalKeyboardKey.keyZ, meta: true);
+      await until(() => nav.current == const DocTarget('Orbit/Resources/Vision.md'));
+      expect(File('$ws/Orbit/Resources/Vision.md').existsSync(), isTrue);
+    });
+  });
+
+  test(
+    'a document renamed or moved takes the open page, and back and forward, with it; undo brings them back',
+    () async {
+      final (:repository, :nav, ws: _) = await opened.fixture();
+      final vm = ShellViewModel(repository: repository, nav: nav);
+      addTearDown(vm.dispose);
+      const vision = 'Orbit/Resources/Vision.md';
+      nav.go(const DocTarget(vision));
+      nav.go(const WorkspaceTarget());
+      nav.back(); // forward now holds Home; back holds where we started
+      expect(nav.current, const DocTarget(vision));
+      expect(await repository.apply(const RenameDocument(vision, 'North Star')), isA<Applied>());
+      await pumpEventQueue();
+      expect(nav.current, const DocTarget('Orbit/Resources/North Star.md'));
+      nav.forward();
+      nav.back();
+      expect(nav.current, const DocTarget('Orbit/Resources/North Star.md')); // its place in history followed too
+      await repository.undo();
+      await pumpEventQueue();
+      expect(nav.current, const DocTarget(vision));
+    },
+  );
 
   test('J/K move the highlight over rows (headers skipped); Enter opens the row; Esc goes back', () async {
     final (:repository, :nav, :ws) = await opened.fixture();

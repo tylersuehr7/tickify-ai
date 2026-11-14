@@ -14,7 +14,6 @@ import '../shell/nav.dart';
 import 'library_rules.dart';
 import 'library_view_model.dart';
 
-part 'library_glyphs.dart';
 part 'library_rows.dart';
 
 /// The Library (FORMAT.md F-37): the workspace's own documents, in folders the owner makes, kept in `_Library/`. A
@@ -142,11 +141,11 @@ class _LibraryPageState extends State<LibraryPage> {
                               MenuItem('library-new-document-in', 'New document', () {
                                 _hideMenu();
                                 _vm.startNew(libraryFolder, folder: false);
-                              }, leading: const _MenuGlyph(_Glyph.newDocument)),
+                              }, leading: const MenuGlyph(MenuGlyphKind.newDocument)),
                               MenuItem('library-new-folder-in', 'New folder', () {
                                 _hideMenu();
                                 _vm.startNew(libraryFolder, folder: true);
-                              }, leading: const _MenuGlyph(_Glyph.newFolder)),
+                              }, leading: const MenuGlyph(MenuGlyphKind.newFolder)),
                             ],
                           ),
                           child: GestureDetector(
@@ -164,10 +163,13 @@ class _LibraryPageState extends State<LibraryPage> {
                                       vm: _vm,
                                       row: row,
                                     ),
-                                    DraftRow(:final draft) => _NameField(
+                                    DraftRow(:final draft) => NameField(
                                       key: ValueKey('library-draft-${draft.parent}'),
-                                      depth: row.depth,
-                                      folder: draft.folder,
+                                      indent: _indentFor(row.depth) + 16 + ThemeTokens.s2,
+                                      leading: draft.folder
+                                          ? FolderGlyph(color: TickifyTheme.of(context).textDim)
+                                          : DocGlyph(color: TickifyTheme.of(context).textFaint),
+                                      errorKey: 'library-error',
                                       initial: '',
                                       placeholder: draft.folder ? 'Folder name' : 'Document title',
                                       error: _vm.error,

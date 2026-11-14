@@ -64,7 +64,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final current = ws?.notes[widget.path];
     final title = ws == null ? widget.path : describeNote(ws, widget.path).title;
     final writable = ws?.info.writable ?? false;
-    final now = DateTime.now();
+    final now = widget.repository.clock.now();
     return DialogFrame(
       key: const ValueKey('history'),
       title: 'History · $title',

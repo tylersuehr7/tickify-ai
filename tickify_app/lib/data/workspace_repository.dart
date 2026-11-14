@@ -249,6 +249,7 @@ class WorkspaceRepository extends ChangeNotifier {
     _lint.dispose();
     recents.dispose();
     unawaited(search?.close());
+    unawaited(_moves.close());
     super.dispose();
   }
 
@@ -279,6 +280,12 @@ class WorkspaceRepository extends ChangeNotifier {
 
   /// The last result worth telling: an applied edit, an undo, a refusal. The shell shows it for a few seconds.
   final notice = ValueNotifier<Notice?>(null);
+
+  final _moves = StreamController<Map<String, String>>.broadcast(sync: true);
+
+  /// Notes an applied edit, undo or redo moved, old path to new (a renamed document, the notes of a moved folder),
+  /// so what points at them (the open page, back and forward) can follow.
+  Stream<Map<String, String>> get moves => _moves.stream;
 
   /// A same-key conflict waiting for a choice (PRD FI-3): the shell shows both values.
   final conflict = ValueNotifier<PendingConflict?>(null);
@@ -347,6 +354,23 @@ class WorkspaceRepository extends ChangeNotifier {
       _say('Recurring: made ${made.length} issues (${made.join(', ')})');
     }
     return made;
+  }
+
+  /// Whether the next [undo] (or [redo]) would delete the note at [path]: undo its creation, or move it (or a folder
+  /// holding it) to the trash. A rename or move elsewhere is not a delete; the page showing it follows it.
+  bool stepDeletes(String path, {bool redo = false}) {
+    final stack = redo ? _redo : _undo;
+    if (stack.isEmpty) return false;
+    bool inside(String folder) => path.startsWith('$folder/');
+    return stack.last.inverse.changes.any(
+      (c) => switch (c) {
+        Delete(path: final p) => p == path,
+        Move(:final from, path: final to) => from == path && isExcludedPath(to),
+        RemoveFolder(path: final p) => inside(p),
+        MoveFolder(:final from, path: final to) => inside(from) && isExcludedPath(to),
+        _ => false,
+      },
+    );
   }
 
   /// Undoes the last edit (Cmd+Z). A file changed since is merged, or the undo is refused and stays on the stack.
@@ -425,6 +449,7 @@ class WorkspaceRepository extends ChangeNotifier {
       _merging = false;
       _moving = const {};
     }
+    if (moving.isNotEmpty && !_moves.isClosed) _moves.add(moving);
   }
 
   static Iterable<String> _paths(List<FileChange> changes) => {
