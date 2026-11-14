@@ -144,7 +144,7 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
   );
 }
 
-/// Which of a team's three status lists: its issues', its projects' or its milestones'.
+/// Which of a team's status lists: its issues', its projects', its milestones' or its documents'.
 enum StatusKind {
   /// Its issues' statuses (`statuses`).
   issue('statuses', 'issue'),
@@ -153,7 +153,10 @@ enum StatusKind {
   project('project_statuses', 'project'),
 
   /// Its milestones' statuses (`milestone_statuses`).
-  milestone('milestone_statuses', 'milestone');
+  milestone('milestone_statuses', 'milestone'),
+
+  /// Its documents' statuses (`document_statuses`, F-39).
+  document('document_statuses', 'document');
 
   const StatusKind(this.key, this.noun);
 
@@ -169,6 +172,7 @@ List<String> statusesOf(Team team, StatusKind kind) => switch (kind) {
   StatusKind.issue => team.statuses,
   StatusKind.project => team.projectStatuses,
   StatusKind.milestone => team.milestoneStatuses,
+  StatusKind.document => team.documentStatuses,
 };
 
 /// Where a new status goes in [statuses]: before the closing ones (Done, Canceled; Completed, Live), so it is part of
@@ -188,6 +192,7 @@ Map<String, int> statusUseCounts(Workspace ws, Team team, StatusKind kind) {
       for (final p in projects)
         for (final m in p.milestones.values) ?m.status,
     ],
+    StatusKind.document => [for (final n in teamDocuments(ws, team)) documentStatus(team, n)],
   };
   final counts = <String, int>{};
   for (final s in used) {
@@ -319,4 +324,54 @@ LibraryEntry libraryTree(Workspace ws) {
   }
 
   return build(libraryFolder);
+}
+
+// ---- Reviewable documents (FORMAT.md F-39) --------------------------------------------------------------------
+
+/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its `Resources/` or a project's.
+/// Null for the Library's documents and for anything that is not a document.
+Team? documentTeam(Workspace ws, Note n) {
+  if (n.kind != NoteKind.document) return null;
+  for (final t in ws.teams.values) {
+    if (n.path.startsWith('${t.folder}/')) return t;
+  }
+  return null;
+}
+
+/// [team]'s documents: those [documentTeam] gives it.
+Iterable<Note> teamDocuments(Workspace ws, Team team) =>
+    ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${team.folder}/'));
+
+/// [n]'s status (F-39): its `status`, or [team]'s first document status when it has none.
+String documentStatus(Team team, Note n) =>
+    n.string('status') ?? (team.documentStatuses.isEmpty ? defaultDocumentStatuses.first : team.documentStatuses.first);
+
+/// Whether the document at [path] is in one of its team's final statuses, and so read-only (F-39). False for the
+/// Library's documents and anything else without a team's document statuses.
+bool isFinalDocument(Workspace ws, String path) {
+  final n = ws.notes[path];
+  final team = n == null ? null : documentTeam(ws, n);
+  return team != null && team.documentFinalStatuses.contains(documentStatus(team, n!));
+}
+
+/// Whether [actor] may set document [n] of [team] to [status] (F-39): it must be one of the team's document statuses,
+/// and only a human decides anything final: an agent drafts, a person approves or rejects (or reopens).
+RuleResult checkDocumentStatusChange(Team team, Note n, String status, Actor actor) {
+  Refused refuse(String code, String message) => Refused(Problem(code, message, path: n.path));
+  if (!team.documentStatuses.contains(status)) {
+    return refuse(
+      'rule-status-unknown',
+      '"$status" is not one of ${team.key}\'s document statuses: ${team.documentStatuses.join(', ')}',
+    );
+  }
+  if (actor is Agent) {
+    final now = documentStatus(team, n);
+    if (team.documentFinalStatuses.contains(status)) {
+      return refuse('rule-forbidden-status', 'agents may not set $status: it is final, so a person decides');
+    }
+    if (team.documentFinalStatuses.contains(now) && now != status) {
+      return refuse('rule-forbidden-status', 'the document is $now, which is final: only a person reopens it');
+    }
+  }
+  return const Allowed();
 }

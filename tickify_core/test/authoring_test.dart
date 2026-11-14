@@ -341,7 +341,8 @@ void main() {
       current = apply(current, const CreateDocument('Orbit/Resources', 'Cache layer', template: tpl));
       expect(
         current['Orbit/Resources/Cache layer.md'],
-        '---\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Cache layer\n\nWritten 2026-11-12 for Orbit.\n\n## Decision\n',
+        '---\nstatus: Draft\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Cache layer\n\nWritten 2026-11-12 for '
+        'Orbit.\n\n## Decision\n',
       );
     });
 

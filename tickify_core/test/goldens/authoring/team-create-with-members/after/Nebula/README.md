@@ -34,6 +34,13 @@ milestone_statuses:
   - In Progress
   - In Review
   - Done
+document_statuses:
+  - Draft
+  - Rejected
+  - Approved
+document_final_statuses:
+  - Rejected
+  - Approved
 members:
   - Sam
   - Tyler

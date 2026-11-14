@@ -356,6 +356,15 @@ class WorkspaceRepository extends ChangeNotifier {
     return made;
   }
 
+  /// Whether the next [undo] (or [redo]) changes only the note at [path], in place (its status, say): on that note's
+  /// own page, ⌘Z may take it back.
+  bool stepOnlyChanges(String path, {bool redo = false}) {
+    final stack = redo ? _redo : _undo;
+    if (stack.isEmpty) return false;
+    final changes = stack.last.inverse.changes;
+    return changes.isNotEmpty && changes.every((c) => c is Patch && c.path == path);
+  }
+
   /// Whether the next [undo] (or [redo]) would delete the note at [path]: undo its creation, or move it (or a folder
   /// holding it) to the trash. A rename or move elsewhere is not a delete; the page showing it follows it.
   bool stepDeletes(String path, {bool redo = false}) {

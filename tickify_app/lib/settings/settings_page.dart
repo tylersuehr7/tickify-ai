@@ -13,6 +13,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/cli_install.dart';
 import '../data/workspace_repository.dart';
+import '../documents/document_rules.dart';
 import '../easter_eggs/finishes.dart';
 import '../projects/status_glyphs.dart';
 import '../shell/nav.dart';
@@ -193,6 +194,19 @@ class _SettingsPageState extends State<SettingsPage> {
                               team: team,
                               writable: ws.info.writable,
                               kind: StatusKind.milestone,
+                            ),
+                          ),
+                          const SizedBox(height: ThemeTokens.s5),
+                          _Field(
+                            label: 'Document Statuses',
+                            hint:
+                                'For the team\'s documents, in order; new ones start in the first. A final status makes '
+                                'a document read-only, and only a person sets one: agents draft.',
+                            child: _Statuses(
+                              vm: _vm,
+                              team: team,
+                              writable: ws.info.writable,
+                              kind: StatusKind.document,
                             ),
                           ),
                           const SizedBox(height: ThemeTokens.s5),

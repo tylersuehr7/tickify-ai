@@ -183,8 +183,17 @@ class DocumentEditorViewModel extends ChangeNotifier {
   /// Whether the note exists in the open workspace.
   bool get exists => _note != null;
 
-  /// Whether this note can be edited.
-  bool get writable => repository.workspace?.info.writable ?? false;
+  /// Whether this note can be edited: the workspace is writable, and it is not a document in a final status (F-39).
+  bool get writable {
+    final ws = repository.workspace;
+    return ws != null && ws.info.writable && !isFinalDocument(ws, path);
+  }
+
+  /// Sets this document's status (F-39), writing what is unsaved first: once final, it can't be written.
+  Future<ApplyResult> setStatus(String status) async {
+    await save();
+    return repository.apply(SetDocumentStatus(path, status));
+  }
 
   /// Where the keyboard belongs.
   EditorFocus get focus => cell != null
@@ -647,6 +656,8 @@ class DocumentEditorViewModel extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     if (meta && k == LogicalKeyboardKey.keyZ && ownsUndo) {
+      // What changed only this document (its status) is its own to take back; anything further is not.
+      if (repository.stepOnlyChanges(path, redo: shift)) return KeyEventResult.ignored;
       repository.notice.value = Notice('Nothing more to ${shift ? 'redo' : 'undo'} in this document');
       return KeyEventResult.handled;
     }

@@ -17,6 +17,7 @@ import 'support/fixture.dart';
 
 /// A team's Documents list, against real files: each row is named by its file (the name; its heading follows), and
 /// its menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
+/// Team documents have a status (F-39): a column, a filter, set from the menu, the page or Settings' final ones.
 void main() {
   final temps = <String>[];
   final launcher0 = launcher, copyText0 = copyText;
@@ -30,8 +31,11 @@ void main() {
   });
 
   var tests = 0;
-  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1600, 1000);
+  Future<({WorkspaceRepository c, Nav nav, String ws})> boot(
+    WidgetTester tester, {
+    Size size = const Size(1600, 1000),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final ws = copyFixture(fixedName: 'tks_golden_documents_${++tests}');
@@ -159,5 +163,117 @@ void main() {
     expect(key('document-copy-link'), findsOneWidget);
     expect(key('document-rename'), findsNothing);
     expect(key('document-delete'), findsNothing);
+  });
+
+  Future<void> undo(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+  }
+
+  Finder inFilter(String text) => find.descendant(of: key('documents-filter'), matching: find.text(text));
+
+  testWidgets('each team document shows its status; the filter shows one status; the menu sets it, ⌘Z takes it back', (
+    tester,
+  ) async {
+    final (:c, nav: _, :ws) = await boot(tester);
+    // A new document starts in Draft; one without a status is in Draft too.
+    expect(find.descendant(of: key('status-$notes'), matching: find.text('Draft')), findsOneWidget);
+    expect(find.descendant(of: key('status-Orbit/Resources/Vision.md'), matching: find.text('Draft')), findsOneWidget);
+    expect(inFilter('All'), findsOneWidget);
+
+    // Nothing is Approved yet.
+    await tester.tap(inFilter('Approved'));
+    await tester.pumpAndSettle();
+    expect(key('documents-none-in-status'), findsOneWidget);
+    expect(key('doc-$notes'), findsNothing);
+
+    // Set status… from the menu: the picker marks the final ones.
+    await tester.tap(inFilter('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('doc-$notes'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(key('document-set-status'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: key('pick-Approved'), matching: find.text('Final: read-only')), findsOneWidget);
+    expect(find.descendant(of: key('pick-Draft'), matching: find.text('Final: read-only')), findsNothing);
+    await tester.tap(key('pick-Approved'));
+    await until(
+      tester,
+      () => find.descendant(of: key('status-$notes'), matching: find.text('Approved')).evaluate().isNotEmpty,
+    );
+    expect(File('$ws/$notes').readAsStringSync(), startsWith('---\nstatus: Approved\ncreated: 2026-11-12\n'));
+    await tester.tap(inFilter('Approved'));
+    await tester.pumpAndSettle();
+    expect(key('doc-$notes'), findsOneWidget);
+    expect(key('doc-Orbit/Resources/Vision.md'), findsNothing);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/documents_status_dark.png'));
+
+    // ⌘Z: back to Draft, so out of this filter.
+    await undo(tester);
+    await until(tester, () => key('doc-$notes').evaluate().isEmpty);
+    expect(File('$ws/$notes').readAsStringSync(), contains('status: Draft'));
+    await tester.pump(const Duration(seconds: 5)); // the notice's timer
+  });
+
+  testWidgets('a final document is read-only, with its status above its title; another status makes it editable', (
+    tester,
+  ) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    await tester.runAsync(() => c.apply(const SetDocumentStatus(notes, 'Approved')));
+    nav.go(const DocTarget(notes));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: key('document-status'), matching: find.text('Approved')), findsOneWidget);
+    expect(key('document-final'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/document_final_dark.png'));
+    // Clicking the text opens nothing to type in.
+    await tester.tap(find.text('Steps.'));
+    await tester.pumpAndSettle();
+    expect(key('block-editor'), findsNothing);
+    expect(key('doc-tail'), findsNothing);
+
+    // Back to Draft, from the page: editable again.
+    await tester.tap(key('document-status'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pick-Draft'));
+    await until(tester, () => key('document-final').evaluate().isEmpty);
+    expect(File('$ws/$notes').readAsStringSync(), contains('status: Draft'));
+    await tester.tap(find.text('Steps.'));
+    await tester.pumpAndSettle();
+    expect(key('block-editor'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // On its own page, ⌘Z takes back its status change (it changed only this document).
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await undo(tester);
+    await until(tester, () => key('document-final').evaluate().isNotEmpty);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Settings lists the document statuses; all but the first can be made final', (tester) async {
+    final (:c, :nav, ws: _) = await boot(tester, size: const Size(1600, 4400));
+    nav.go(const SettingsTarget());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Document Statuses'), findsOneWidget);
+    for (final s in defaultDocumentStatuses) {
+      expect(key('dstatus-$s'), findsOneWidget, reason: s);
+    }
+    expect(key('final-chip-Approved'), findsOneWidget);
+    expect(key('final-chip-Draft'), findsNothing);
+    expect(find.descendant(of: key('dstatus-Draft'), matching: find.text('3 documents')), findsOneWidget);
+    // Draft is where documents start: never final.
+    await tester.tap(key('final-d-Draft'));
+    await tester.pumpAndSettle();
+    expect(c.workspace!.team('ORB')!.documentFinalStatuses, ['Rejected', 'Approved']);
+    // Rejected stops being final.
+    await tester.tap(key('final-d-Rejected'));
+    await until(tester, () => c.workspace!.team('ORB')!.documentFinalStatuses.length == 1);
+    expect(c.workspace!.team('ORB')!.documentFinalStatuses, ['Approved']);
+    expect(key('final-chip-Rejected'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 }

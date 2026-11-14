@@ -59,6 +59,8 @@ reserved for TickifyAI, F-37: such a folder is never a team, and a team's name n
 | `project_statuses` | list of text | no | `Backlog`, `Scoping`, `In Progress`, `Completed`, `Live`, `Canceled` | Project workflow, in order |
 | `project_labels` | list of text | no | `[]` | Project labels, apart from issue labels |
 | `milestone_statuses` | list of text | no | `Planned`, `In Progress`, `In Review`, `Done` | Milestone workflow, in order (F-27) |
+| `document_statuses` | list of text | no | `Draft`, `Rejected`, `Approved` | Document workflow, in order (F-39) |
+| `document_final_statuses` | list of `document_statuses` | no | those of `Rejected`, `Approved` it has | Read-only statuses (F-39) |
 | `members` | list of text | yes | | The first member is the lead |
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
@@ -66,7 +68,7 @@ reserved for TickifyAI, F-37: such a folder is never a team, and a team's name n
 **F-6 Documents.** Everything under `<Team>/Resources/`, `<project>/Resources/` and `_Library/` is a document: indexed
 for search and link resolution, never parsed as an issue, milestone or README. A document may have frontmatter;
 TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated` when it edits one
-that has it.
+that has it. A team's documents also have a status (F-39); the Library's do not.
 
 **F-7 Project.** A folder `<Team>/Projects/P-<KEY>-### <Name>/` whose `README.md` has `type: project`:
 
@@ -264,6 +266,13 @@ is the new issue's body. `recurs` is one of, in any letter case: `daily`, `weekd
 past a month's end falls on its last day. A template is due on the latest scheduled day that is on or before today,
 not before `starts`, and after `last_created`: it makes one issue titled `<title> <YYYY-MM-DD>` for that day (missed
 days make no more), and sets `last_created` to the day in the same write, so a second tool finds nothing due.
+
+**F-39 Team documents.** A document (F-6) inside a team's folder (its `Resources/`, a project's) has a `status`, one
+of the team's `document_statuses`; one without the key is in the first. A new one starts in the first, written
+`status: <first>` before `created`. A status in `document_final_statuses` is **final**: the document is read-only
+(writers refuse to change its body), though it can still be renamed, moved to the trash, or given another status.
+The first status is never final. Agents never set a final status, nor change one: a person approves, rejects and
+reopens. A `status` the team doesn't have is a problem (`document-status-unknown`).
 
 ## 7. Compatibility
 

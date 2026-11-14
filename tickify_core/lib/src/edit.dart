@@ -418,10 +418,12 @@ final class RenameMilestone extends Edit {
 /// reorder them, not rename or remove them.
 const builtinStatuses = defaultTeamStatuses;
 
-/// Sets one of a team's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels` or
-/// `milestone_statuses`, to [values], in that order. [renames] maps an old value to its new name: every issue,
-/// project or milestone of the team that has it is changed too. A status that is dropped must be unused; a label that
-/// is dropped is removed from what has it. Built-in issue statuses ([builtinStatuses]) stay.
+/// Sets one of a team's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels`,
+/// `milestone_statuses`, `document_statuses` or `document_final_statuses`, to [values], in that order. [renames] maps
+/// an old value to its new name: every issue, project, milestone or document of the team that has it is changed too.
+/// A status that is dropped must be unused; a label that is dropped is removed from what has it. Built-in issue
+/// statuses ([builtinStatuses]) stay. `document_final_statuses` are some of `document_statuses` (none is fine), never
+/// the first: that is where a new document starts (F-39).
 final class SetTeamList extends Edit {
   /// Creates the edit.
   const SetTeamList(this.team, this.key, this.values, {this.renames = const {}});
@@ -429,7 +431,8 @@ final class SetTeamList extends Edit {
   /// Team key.
   final String team;
 
-  /// `statuses`, `labels`, `project_statuses`, `project_labels` or `milestone_statuses`.
+  /// `statuses`, `labels`, `project_statuses`, `project_labels`, `milestone_statuses`, `document_statuses` or
+  /// `document_final_statuses`.
   final String key;
 
   /// The new list.
@@ -593,6 +596,20 @@ final class DeleteDocument extends Edit {
 
   /// Workspace-relative path.
   final String path;
+}
+
+/// Sets the status of the team document at [path] to [status], one of its team's `document_statuses` (F-39). Only a
+/// human sets a final status. A document without frontmatter gets some; `updated` is set when it has one (F-6). The
+/// Library's documents have no status.
+final class SetDocumentStatus extends Edit {
+  /// Creates the edit.
+  const SetDocumentStatus(this.path, this.status);
+
+  /// The document's workspace-relative path.
+  final String path;
+
+  /// One of its team's document statuses.
+  final String status;
 }
 
 /// Renames the Library folder at [path] to [name]. Links into it by path are rewritten (F-31).
@@ -917,6 +934,8 @@ class _Planner {
         return _renameDocument(edit);
       case DeleteDocument():
         return _deleteDocument(edit);
+      case SetDocumentStatus():
+        return _setDocumentStatus(edit);
       case RenameFolder():
         return _renameFolder(edit);
       case DeleteFolder():
@@ -1484,8 +1503,8 @@ class _Planner {
 
   static const _teamOrder = [
     'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
-    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'members', 'agents', //
-    'updated',
+    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
+    'document_final_statuses', 'members', 'agents', 'updated',
   ];
 
   Problem? _setTeamList(SetTeamList e) {
@@ -1494,24 +1513,33 @@ class _Planner {
     final team = ws.team(e.team);
     if (team == null) return _problem('not-found', 'no team ${e.team}', '');
     final path = team.readme.path;
-    const keys = ['statuses', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses'];
+    const keys = [
+      'statuses', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
+      'document_final_statuses',
+    ];
     if (!keys.contains(e.key)) return _problem('not-settable', '${e.key} is not set by this edit', path);
     final isStatus = e.key.endsWith('statuses');
     final forProjects = e.key.startsWith('project_');
     final forMilestones = e.key.startsWith('milestone_');
-    final what = '${forProjects ? 'project ' : (forMilestones ? 'milestone ' : '')}${isStatus ? 'status' : 'label'}';
+    final forDocuments = e.key.startsWith('document_');
+    final finals = e.key == 'document_final_statuses';
+    final what =
+        '${forProjects ? 'project ' : (forMilestones ? 'milestone ' : (forDocuments ? 'document ' : ''))}'
+        '${isStatus ? 'status' : 'label'}';
     final values = [for (final v in e.values) v.replaceAll(RegExp(r'\s+'), ' ').trim()];
     if (values.any((v) => v.isEmpty)) return _problem('value-empty', 'a $what needs a name', path);
     final seen = <String>{};
     for (final v in values) {
       if (!seen.add(v.toLowerCase())) return _problem('duplicate', '"$v" is in the list twice', path);
     }
-    if (isStatus && values.isEmpty) return _problem('value-empty', 'a team needs at least one $what', path);
+    if (isStatus && !finals && values.isEmpty) return _problem('value-empty', 'a team needs at least one $what', path);
     final old = switch (e.key) {
       'statuses' => team.statuses,
       'labels' => team.labels,
       'project_statuses' => team.projectStatuses,
       'milestone_statuses' => team.milestoneStatuses,
+      'document_statuses' => team.documentStatuses,
+      'document_final_statuses' => team.documentFinalStatuses,
       _ => team.projectLabels,
     };
     for (final MapEntry(key: from, value: to) in e.renames.entries) {
@@ -1525,6 +1553,8 @@ class _Planner {
     ];
     if (forProjects) return _setProjectList(e, team, values, dropped, path, isStatus);
     if (forMilestones) return _setMilestoneStatuses(e, team, values, dropped, path);
+    if (finals) return _setDocumentFinalStatuses(e, team, values, path);
+    if (forDocuments) return _setDocumentStatuses(e, team, values, dropped, path);
     final issues = ws.issues.values.where((i) => i.teamKey == team.key).toList();
     if (isStatus) {
       for (final b in builtinStatuses.where(old.contains)) {
@@ -1651,6 +1681,64 @@ class _Planner {
     }
     return _setNoteField(path, e.key, values, _teamOrder);
   }
+
+  /// [SetTeamList] for `document_statuses`: the team's documents follow renames (one without a `status` is in the
+  /// first, so it follows that one's), a dropped status must be unused, and `document_final_statuses` follows both.
+  Problem? _setDocumentStatuses(SetTeamList e, Team team, List<String> values, List<String> dropped, String path) {
+    final docs = teamDocuments(ws, team).toList();
+    for (final d in dropped) {
+      final n = docs.where((doc) => documentStatus(team, doc) == d).length;
+      if (n > 0) {
+        return _problem(
+          'status-in-use',
+          '$n document${n == 1 ? ' is' : 's are'} "$d": move ${n == 1 ? 'it' : 'them'} first',
+          path,
+        );
+      }
+    }
+    final finals = [
+      for (final s in team.documentFinalStatuses)
+        if (!dropped.contains(s)) e.renames[s] ?? s,
+    ];
+    if (finals.contains(values.first)) return _firstIsFinal(values.first, path);
+    for (final doc in docs) {
+      final to = e.renames[doc.string('status')];
+      if (to == null) continue;
+      final problem = _setDocumentField(doc, 'status', to);
+      if (problem != null) return problem;
+    }
+    final problem = _setNoteField(path, e.key, values, _teamOrder);
+    if (problem != null) return problem;
+    // Written when it is in the README already, or when a reader would assume something else without it.
+    final assumed = [
+      for (final s in defaultDocumentFinalStatuses)
+        if (values.contains(s)) s,
+    ];
+    if (team.readme.fields['document_final_statuses'] == null && finals.join('\n') == assumed.join('\n')) return null;
+    return _setNoteField(path, 'document_final_statuses', finals, _teamOrder);
+  }
+
+  /// [SetTeamList] for `document_final_statuses`: some of the team's document statuses, kept in workflow order.
+  Problem? _setDocumentFinalStatuses(SetTeamList e, Team team, List<String> values, String path) {
+    if (e.renames.isNotEmpty) return _problem('not-settable', 'rename a status in document_statuses', path);
+    for (final v in values) {
+      if (!team.documentStatuses.contains(v)) {
+        return _problem('not-found', '"$v" is not one of ${team.key}\'s document statuses', path);
+      }
+    }
+    final first = team.documentStatuses.firstOrNull;
+    if (first != null && values.contains(first)) return _firstIsFinal(first, path);
+    return _setNoteField(path, e.key, [
+      for (final s in team.documentStatuses)
+        if (values.contains(s)) s,
+    ], _teamOrder);
+  }
+
+  Problem _firstIsFinal(String status, String path) => _problem(
+    'status-first-final',
+    'new documents start in "$status", so it can\'t be final: move another status first',
+    path,
+  );
 
   Problem? _initWorkspace(InitWorkspace e) {
     if (ws.info.writable) return _problem('already-workspace', 'this folder is a TickifyAI workspace already', '');
@@ -2022,6 +2110,8 @@ class _Planner {
       ..._yamlList('project_statuses', defaultProjectStatuses),
       ..._yamlList('project_labels', const []),
       ..._yamlList('milestone_statuses', defaultMilestoneStatuses),
+      ..._yamlList('document_statuses', defaultDocumentStatuses),
+      ..._yamlList('document_final_statuses', defaultDocumentFinalStatuses),
       ..._yamlList('members', members),
       ..._yamlList('agents', e.agents),
       'updated: ${clock.today()}',
@@ -2131,6 +2221,49 @@ views:
         direction: ASC
 ''';
 
+  /// Where a document's keys go (F-6, F-39).
+  static const _documentOrder = ['aliases', 'status', 'version', 'supersedes', 'created', 'updated'];
+
+  Problem? _setDocumentStatus(SetDocumentStatus e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final n = ws.notes[e.path];
+    if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
+    final team = documentTeam(ws, n);
+    if (team == null) {
+      return _problem(
+        'not-reviewable',
+        '${e.path} is not a team\'s document; only those have a status (the Library\'s do not)',
+        e.path,
+      );
+    }
+    final rule = checkDocumentStatusChange(team, n, e.status, actor);
+    if (rule is Refused) return rule.problem;
+    if (n.string('status') == e.status) return null;
+    return _setDocumentField(n, 'status', e.status);
+  }
+
+  /// Sets [key] of document [n] to [value]: frontmatter is added when it has none, and `updated` set when it has one
+  /// (F-6).
+  Problem? _setDocumentField(Note n, String key, Object? value) {
+    final path = n.path;
+    var text = _texts[path] ?? n.text;
+    var note = parseNote(path, text);
+    if (note.frontmatterEnd == null) {
+      final nl = note.crlf ? '\r\n' : '\n';
+      text = '---$nl---$nl${text.startsWith(nl) || text.isEmpty ? '' : nl}$text';
+      note = parseNote(path, text);
+    }
+    for (final (k, v) in [(key, value), if (note.fields['updated'] != null) ('updated', clock.today())]) {
+      final r = setField(parseNote(path, text), k, v, order: _documentOrder);
+      if (r is TextRefused) return r.problem;
+      text = (r as TextOk).text;
+    }
+    _originals.putIfAbsent(path, () => n.text);
+    _texts[path] = text;
+    return null;
+  }
+
   Problem? _createDocument(CreateDocument e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
@@ -2164,7 +2297,10 @@ views:
       }
       text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': team.name}), title);
     }
-    _extra.add(Create(path, '---\ncreated: $today\nupdated: $today\n---\n\n$text'));
+    // A team's documents start in its first document status (F-39); the Library's have none.
+    final team = ws.teams.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
+    final status = team == null ? '' : 'status: ${yamlScalar(team.documentStatuses.firstOrNull ?? 'Draft')}\n';
+    _extra.add(Create(path, '---\n${status}created: $today\nupdated: $today\n---\n\n$text'));
     return null;
   }
 
@@ -2179,6 +2315,14 @@ views:
     }
     if (e.baseHash != null && e.baseHash != n.hash) {
       return _problem('note-changed', '${e.path} changed on disk since it was opened', e.path);
+    }
+    if (isFinalDocument(ws, e.path)) {
+      final team = documentTeam(ws, n)!;
+      return _problem(
+        'document-final',
+        '${e.path} is ${documentStatus(team, n)}, which is final: it is read-only (set another status to edit it)',
+        e.path,
+      );
     }
     final lines = n.text.split('\n');
     final end = n.frontmatterEnd;

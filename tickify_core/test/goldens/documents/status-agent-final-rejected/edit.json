@@ -1,0 +1,16 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "actor": {
+    "agent": "claude",
+    "session": "s1"
+  },
+  "files": {
+    "Orbit/Resources/Brief.md": "---\nstatus: Draft\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Brief\n\nWords.\n"
+  },
+  "edit": {
+    "type": "SetDocumentStatus",
+    "path": "Orbit/Resources/Brief.md",
+    "status": "Approved"
+  },
+  "expect": "rule-forbidden-status"
+}

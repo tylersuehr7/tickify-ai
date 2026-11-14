@@ -59,6 +59,13 @@ class SettingsViewModel extends ChangeNotifier {
       if (s != status) s,
   ]);
 
+  /// Makes document status [status] final (read-only) or not.
+  Future<ApplyResult> setFinal(String status, bool isFinal) => _setList('document_final_statuses', [
+    for (final s in team!.documentFinalStatuses)
+      if (s != status) s,
+    if (isFinal) status,
+  ]);
+
   // --- labels -------------------------------------------------------------------------------------------------
 
   String _labelsKey(bool forProjects) => forProjects ? 'project_labels' : 'labels';

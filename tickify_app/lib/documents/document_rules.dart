@@ -32,3 +32,12 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
   team ??= ws.teams.values.firstOrNull;
   return team == null ? null : '${team.folder}/Resources';
 }
+
+/// The [StatusIcon] glyph (an issue status) that stands for a document status (F-39): a Draft is open, Approved done,
+/// Rejected canceled; a team's own statuses keep their name (In Review has its own; others get the accent ring).
+String documentGlyphFor(String status) => switch (status) {
+  'Draft' => 'Todo',
+  'Approved' => 'Done',
+  'Rejected' => 'Canceled',
+  _ => status,
+};

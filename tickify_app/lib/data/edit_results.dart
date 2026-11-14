@@ -46,7 +46,8 @@ String describeEdit(Edit edit) => switch (edit) {
     '${key == 'target_date' ? 'Target date' : 'Status'} of $milestone ($project) → ${value ?? 'none'}',
   CreateMilestone(:final name) => 'Created milestone $name',
   RenameMilestone(:final milestone, :final name) => '$milestone renamed to $name',
-  SetTeamList(:final team, :final key) => 'Updated the ${key == 'statuses' ? 'statuses' : 'labels'} of $team',
+  SetTeamList(:final team, key: 'document_final_statuses') => 'Updated the final document statuses of $team',
+  SetTeamList(:final team, :final key) => 'Updated the ${key.endsWith('statuses') ? 'statuses' : 'labels'} of $team',
   InitWorkspace() => 'This folder is now a TickifyAI workspace',
   CreateTemplate(:final kind, :final name) =>
     kind == 'project' ? 'Project template customized' : 'Created template $name',
@@ -55,6 +56,7 @@ String describeEdit(Edit edit) => switch (edit) {
   CreateFolder(:final name) => 'Created folder $name',
   RenameDocument(:final path, :final name) => '${_stem(path)} renamed to $name',
   DeleteDocument(:final path) => 'Moved ${_stem(path)} to the trash',
+  SetDocumentStatus(:final path, :final status) => 'Status of ${_stem(path)} → $status',
   RenameFolder(:final path, :final name) => '${path.split('/').last} renamed to $name',
   DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
   MoveToFolder(:final path, :final folder) =>

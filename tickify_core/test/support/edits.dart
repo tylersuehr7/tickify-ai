@@ -76,6 +76,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'CreateFolder' => CreateFolder(j['parent']! as String, j['name']! as String),
   'RenameDocument' => RenameDocument(j['path']! as String, j['name']! as String),
   'DeleteDocument' => DeleteDocument(j['path']! as String),
+  'SetDocumentStatus' => SetDocumentStatus(j['path']! as String, j['status']! as String),
   'RenameFolder' => RenameFolder(j['path']! as String, j['name']! as String),
   'DeleteFolder' => DeleteFolder(j['path']! as String),
   'MoveToFolder' => MoveToFolder(j['path']! as String, j['folder']! as String),

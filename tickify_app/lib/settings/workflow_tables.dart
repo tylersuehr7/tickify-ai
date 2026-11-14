@@ -98,9 +98,9 @@ class _RowState extends State<_Row> {
   }
 }
 
-/// A team's statuses, for its issues (`statuses`), projects (`project_statuses`) or milestones
-/// (`milestone_statuses`): add, move, rename, remove. Issues' six built-in statuses can be moved but not renamed or
-/// removed.
+/// A team's statuses, for its issues (`statuses`), projects (`project_statuses`), milestones (`milestone_statuses`)
+/// or documents (`document_statuses`): add, move, rename, remove. Issues' six built-in statuses can be moved but not
+/// renamed or removed. Document statuses can be made final (read-only), all but the first, where documents start.
 class _Statuses extends StatelessWidget {
   const _Statuses({required this.vm, required this.team, required this.writable, required this.kind});
   final SettingsViewModel vm;
@@ -119,8 +119,10 @@ class _Statuses extends StatelessWidget {
       StatusKind.issue => ('status', ''),
       StatusKind.project => ('pstatus', 'p-'),
       StatusKind.milestone => ('mstatus', 'm-'),
+      StatusKind.document => ('dstatus', 'd-'),
     };
     final locked = kind == StatusKind.issue;
+    final documents = kind == StatusKind.document;
     return _Table(
       children: [
         for (final (k, s) in statuses.indexed)
@@ -130,6 +132,7 @@ class _Statuses extends StatelessWidget {
               StatusKind.issue => s,
               StatusKind.project => statusGlyphFor(s),
               StatusKind.milestone => milestoneGlyphFor(s),
+              StatusKind.document => documentGlyphFor(s),
             }),
             title: Row(
               children: [
@@ -138,13 +141,25 @@ class _Statuses extends StatelessWidget {
                   const SizedBox(width: ThemeTokens.s3),
                   const TChip('Built in'),
                 ],
+                if (documents && team.documentFinalStatuses.contains(s)) ...[
+                  const SizedBox(width: ThemeTokens.s3),
+                  TChip('Final', key: ValueKey('final-chip-$s')),
+                ],
               ],
             ),
+            actionsWidth: documents ? _actionsWidth + 84 : _actionsWidth,
             count: (uses[s] ?? 0) == 0 ? 'unused' : '${uses[s]} ${kind.noun}${uses[s] == 1 ? '' : 's'}',
             last: !writable && k == statuses.length - 1,
             actions: !writable
                 ? const []
                 : [
+                    if (documents)
+                      _IconText(
+                        team.documentFinalStatuses.contains(s) ? 'Not final' : 'Make final',
+                        key: ValueKey('final-$a$s'),
+                        // The first is where documents start, so never final.
+                        onTap: k == 0 ? null : () => vm.setFinal(s, !team.documentFinalStatuses.contains(s)),
+                      ),
                     _IconText('↑', key: ValueKey('up-$a$s'), onTap: k == 0 ? null : () => vm.moveStatus(kind, s, -1)),
                     _IconText(
                       '↓',
@@ -182,6 +197,7 @@ class _Statuses extends StatelessWidget {
               StatusKind.issue => 'add-status',
               StatusKind.project => 'add-project-status',
               StatusKind.milestone => 'add-milestone-status',
+              StatusKind.document => 'add-document-status',
             }),
             placeholder: 'Add a status (it goes before the closing ones)',
             onAdd: (v) => vm.addStatus(kind, v),

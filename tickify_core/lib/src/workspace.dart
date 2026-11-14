@@ -149,6 +149,9 @@ final class Workspace {
         problem('team-key-duplicate', 'team key $key is also used by ${teams[key]!.folder}', n.path);
         continue;
       }
+      final documentStatuses = n.fields.containsKey('document_statuses')
+          ? n.list('document_statuses')
+          : defaultDocumentStatuses;
       final t = Team(
         key: key,
         name: n.string('name') ?? folder,
@@ -171,6 +174,13 @@ final class Workspace {
         milestoneStatuses: n.fields.containsKey('milestone_statuses')
             ? n.list('milestone_statuses')
             : defaultMilestoneStatuses,
+        documentStatuses: documentStatuses,
+        documentFinalStatuses: n.fields.containsKey('document_final_statuses')
+            ? n.list('document_final_statuses')
+            : [
+                for (final s in defaultDocumentFinalStatuses)
+                  if (documentStatuses.contains(s)) s,
+              ],
         issueTemplate: notes['$folder/Templates/Issue.md'] == null
             ? null
             : _template(notes['$folder/Templates/Issue.md']!),

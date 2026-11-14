@@ -33,6 +33,14 @@ const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed'
 /// The milestone statuses a team has when its README names none (F-5 `milestone_statuses`, F-27).
 const defaultMilestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
 
+/// The document statuses a team has when its README names none (F-5 `document_statuses`, F-39). The first is where a
+/// document starts, and what one without a `status` is in.
+const defaultDocumentStatuses = ['Draft', 'Rejected', 'Approved'];
+
+/// The document statuses that are final when the README names none (F-5 `document_final_statuses`, F-39): of
+/// these, the ones that are in the team's `document_statuses`.
+const defaultDocumentFinalStatuses = ['Rejected', 'Approved'];
+
 /// A team (F-5): a top-level folder whose README has `type: team`.
 final class Team {
   /// Creates a team.
@@ -52,6 +60,8 @@ final class Team {
     this.projectStatuses = defaultProjectStatuses,
     this.projectLabels = const [],
     this.milestoneStatuses = defaultMilestoneStatuses,
+    this.documentStatuses = defaultDocumentStatuses,
+    this.documentFinalStatuses = defaultDocumentFinalStatuses,
     this.issueTemplate,
   });
 
@@ -102,6 +112,12 @@ final class Team {
 
   /// Its milestones' workflow, in order (`milestone_statuses`; [defaultMilestoneStatuses] when the README has none).
   final List<String> milestoneStatuses;
+
+  /// Its documents' workflow, in order (`document_statuses`; [defaultDocumentStatuses] when the README has none).
+  final List<String> documentStatuses;
+
+  /// Which of [documentStatuses] are final (`document_final_statuses`): a document in one is read-only (F-39).
+  final List<String> documentFinalStatuses;
 
   /// `Templates/Issue.md`: the template of its Triage issues and of each new project's issues, if it has one.
   final IssueTemplate? issueTemplate;

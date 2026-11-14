@@ -125,7 +125,7 @@ void main() {
     testWidgets('a document template is made in Settings, opens for writing, and starts new documents', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(
         tester,
-        size: const Size(1600, 2800),
+        size: const Size(1600, 3200),
       ); // tall: Settings' Templates are built
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
@@ -169,7 +169,7 @@ void main() {
     testWidgets('a template is renamed and deleted from Settings', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(
         tester,
-        size: const Size(1600, 2800),
+        size: const Size(1600, 3200),
       ); // tall: Settings' Templates are built
       await tester.runAsync(() => c.apply(const CreateTemplate('HAR', 'document', name: 'RFC')));
       nav.go(const SettingsTarget());
@@ -196,7 +196,7 @@ void main() {
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(
           tester,
-          size: const Size(1600, 2800),
+          size: const Size(1600, 3200),
         ); // tall: Settings' Templates are built
         nav.go(const SettingsTarget());
         await tester.pumpAndSettle();

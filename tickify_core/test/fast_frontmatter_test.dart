@@ -51,7 +51,14 @@ Object? plain(YamlNode n) {
 void main() {
   final repo = '${Directory.current.path}/..';
   test('the fast path equals package:yaml on every fixture, golden and generated note', () {
-    final (fast, fallback) = compareAll(['$repo/fixtures', '$repo/tickify_core/test/goldens', '$repo/spike/out/v1']);
+    // A generated workspace (tool/gen_vault.dart), made for the test.
+    final generated = Directory.systemTemp.createTempSync('tks_fast_');
+    addTearDown(() => generated.deleteSync(recursive: true));
+    final gen = Process.runSync(Platform.resolvedExecutable, [
+      'run', '$repo/tool/gen_vault.dart', '--issues', '1000', '--seed', '1', '--out', generated.path, //
+    ]);
+    expect(gen.exitCode, 0, reason: '${gen.stderr}');
+    final (fast, fallback) = compareAll(['$repo/fixtures', '$repo/tickify_core/test/goldens', generated.path]);
     // ignore: avoid_print
     print('fast path: $fast accepted, $fallback fell back to package:yaml');
     expect(fast, greaterThan(1000));

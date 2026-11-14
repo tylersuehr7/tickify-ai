@@ -27,7 +27,8 @@ void main() {
     await opened.dispose();
   });
 
-  const head = '---\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\n';
+  // A team document starts in Draft (F-39).
+  const head = '---\nstatus: Draft\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\n';
   const path = 'Orbit/Resources/Plan.md';
 
   /// A document [body] (under its `# Plan` heading) in a fresh workspace, and an editor on it.

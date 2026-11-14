@@ -1,0 +1,11 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Orbit/Resources/Plan.md": "---\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Plan\n\nSteps.\n"
+  },
+  "edit": {
+    "type": "SetDocumentStatus",
+    "path": "Orbit/Resources/Plan.md",
+    "status": "Approved"
+  }
+}

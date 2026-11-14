@@ -63,7 +63,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final ws = widget.repository.workspace;
     final current = ws?.notes[widget.path];
     final title = ws == null ? widget.path : describeNote(ws, widget.path).title;
-    final writable = ws?.info.writable ?? false;
+    // A final document (F-39) is read-only: its history can be read, not restored.
+    final writable = ws != null && ws.info.writable && !isFinalDocument(ws, widget.path);
     final now = widget.repository.clock.now();
     return DialogFrame(
       key: const ValueKey('history'),

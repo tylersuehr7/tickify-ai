@@ -80,6 +80,20 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     }
   }
 
+  // Team documents (F-39): a status the team has.
+  for (final team in ws.teams.values) {
+    for (final n in teamDocuments(ws, team)) {
+      final status = n.string('status');
+      if (status == null || team.documentStatuses.contains(status)) continue;
+      add(
+        'document-status-unknown',
+        '"$status" is not one of ${team.key}\'s document statuses (${team.documentStatuses.join(', ')})',
+        n.path,
+        line: n.fields['status']?.startLine,
+      );
+    }
+  }
+
   for (var k = 0; k < out.length; k++) {
     final fix = _fixFor(ws, out[k]);
     if (fix != null) {

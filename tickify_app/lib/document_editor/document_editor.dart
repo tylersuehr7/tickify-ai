@@ -10,6 +10,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
+import '../documents/document_status.dart';
 import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
@@ -357,6 +358,11 @@ class _DocEditorState extends State<DocEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // A team document's status, above its title (F-39).
+        Padding(
+          padding: const EdgeInsets.only(left: _gutter),
+          child: DocumentFacts(repository: widget.repository, path: widget.path, setStatus: _vm.setStatus),
+        ),
         for (final (k, i) in visible.indexed)
           _BlockRow(
             key: _rowKeys.putIfAbsent(i, GlobalKey.new),

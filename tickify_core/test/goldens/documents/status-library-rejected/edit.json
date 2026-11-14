@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "_Library/Notes.md": "# Notes\n"
+  },
+  "edit": {
+    "type": "SetDocumentStatus",
+    "path": "_Library/Notes.md",
+    "status": "Draft"
+  },
+  "expect": "not-reviewable"
+}
