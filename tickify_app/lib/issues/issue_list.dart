@@ -149,7 +149,6 @@ class _IssueListState extends State<IssueList> {
               selected: selection.marked.length,
               onClearSelection: selection.clearMarks,
             ),
-            const TDivider(),
             ?widget.header,
             if (!q.board) _ColumnHeads(showCreated: widget.showCreated),
             if (q.board)
@@ -265,65 +264,46 @@ class _FilterBar extends StatelessWidget {
       padding: const EdgeInsets.only(right: ThemeTokens.s2),
       child: TFilterChip(key: ValueKey('filter-$label'), label: label, active: on, onTap: () => onChanged(next())),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
-      child: Row(
-        children: [
-          // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
-          // The toggles scroll sideways when the list is narrow (a peek panel open, a small window).
-          if (!filters)
-            const Spacer()
-          else
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
-                    toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
-                    toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
-                    toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
-                    if (me != null)
-                      toggle(
-                        'Waiting on me',
-                        query.waitingOn == me,
-                        () =>
-                            query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
-                      ),
-                  ],
+    // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
+    return ListToolbar(
+      filters: filters
+          ? [
+              toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
+              toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
+              toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
+              toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
+              if (me != null)
+                toggle(
+                  'Waiting on me',
+                  query.waitingOn == me,
+                  () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
                 ),
-              ),
-            ),
-          if (selected > 0) ...[
-            TButton(
-              '$selected selected',
-              key: const ValueKey('selection-count'),
-              kind: ButtonKind.primary,
-              shortcut: 'esc',
-              onPressed: onClearSelection,
-            ),
-            const SizedBox(width: ThemeTokens.s3),
-          ],
-          TText('$shown ${shown == 1 ? 'issue' : 'issues'}', kind: TextKind.small),
-          const SizedBox(width: ThemeTokens.s4),
-          if (!query.board) ...[
-            TDropdown<GroupBy>(
-              key: const ValueKey('group-by'),
-              label: 'Group',
-              options: [for (final g in GroupBy.values) (g, groupLabel(g))],
-              value: query.groupBy,
-              onSelect: (g) => onChanged(query.copyWith(groupBy: g)),
-            ),
-            const SizedBox(width: ThemeTokens.s3),
-          ],
-          TSegmented(
-            options: const ['List', 'Board'],
-            selected: query.board ? 1 : 0,
-            onSelect: (k) => onChanged(query.copyWith(board: k == 1)),
+            ]
+          : null,
+      count: '$shown ${shown == 1 ? 'issue' : 'issues'}',
+      trailing: [
+        if (selected > 0)
+          TButton(
+            '$selected selected',
+            key: const ValueKey('selection-count'),
+            kind: ButtonKind.primary,
+            shortcut: 'esc',
+            onPressed: onClearSelection,
           ),
-        ],
-      ),
+        if (!query.board)
+          TDropdown<GroupBy>(
+            key: const ValueKey('group-by'),
+            label: 'Group',
+            options: [for (final g in GroupBy.values) (g, groupLabel(g))],
+            value: query.groupBy,
+            onSelect: (g) => onChanged(query.copyWith(groupBy: g)),
+          ),
+        TSegmented(
+          options: const ['List', 'Board'],
+          selected: query.board ? 1 : 0,
+          onSelect: (k) => onChanged(query.copyWith(board: k == 1)),
+        ),
+      ],
     );
   }
 }

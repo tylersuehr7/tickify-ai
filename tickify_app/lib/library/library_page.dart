@@ -138,10 +138,8 @@ class _LibraryPageState extends State<LibraryPage> {
                       kind: SceneKind.documents,
                       title: teamName == null ? 'Your library is empty' : '$teamName\'s library is empty',
                       message: teamName == null
-                          ? 'Notes, references, anything that is not one team\'s: plain Markdown in $libraryFolder/, in '
-                                'folders you make.'
-                          : 'Specs, decisions, notes: the team\'s documents, plain Markdown in $root/, in folders you '
-                                'make.',
+                          ? 'Notes, references, anything that is not one team\'s.'
+                          : 'Specs, decisions, research, notes: the team\'s documents.',
                       footer: writable
                           ? Row(
                               mainAxisSize: MainAxisSize.min,

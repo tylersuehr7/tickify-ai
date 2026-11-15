@@ -40,22 +40,50 @@ class PageHeader extends StatelessWidget {
   }
 }
 
-/// A row of controls under a [PageHeader]: quick filters ([chips]) at the left, [trailing] at the right.
-class FilterRow extends StatelessWidget {
-  /// Creates the row.
-  const FilterRow({super.key, this.chips, this.trailing});
+/// The bar of a list view, under its [PageHeader] or tabs, with a line below it: quick filters ([filters]) at the
+/// left; at the right, how many are shown ([count]) and the view's own controls ([trailing]: grouping, List/Board,
+/// status tabs). The same on every list (issues, projects, documents), so their controls sit in the same place.
+class ListToolbar extends StatelessWidget {
+  /// Creates the bar.
+  const ListToolbar({super.key, this.filters, this.count, this.trailing = const []});
 
-  /// Quick filters.
-  final Widget? chips;
+  /// Toggles that narrow the list, at the left; they scroll sideways when the bar is narrow.
+  final List<Widget>? filters;
 
-  /// Content at the right.
-  final Widget? trailing;
+  /// How many are shown ("3 issues"), before [trailing].
+  final String? count;
+
+  /// Controls at the right, in order.
+  final List<Widget> trailing;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
-      child: Row(children: [?chips, const Spacer(), ?trailing]),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
+          child: Row(
+            children: [
+              if (filters case final f? when f.isNotEmpty)
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: f),
+                  ),
+                )
+              else
+                const Spacer(),
+              if (count != null) ...[
+                TText(count!, kind: TextKind.small, key: const ValueKey('list-count')),
+                if (trailing.isNotEmpty) const SizedBox(width: ThemeTokens.s4),
+              ],
+              for (final (k, w) in trailing.indexed) ...[if (k > 0) const SizedBox(width: ThemeTokens.s3), w],
+            ],
+          ),
+        ),
+        const TDivider(),
+      ],
     );
   }
 }

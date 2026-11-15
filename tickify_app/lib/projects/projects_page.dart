@@ -117,20 +117,25 @@ class _ProjectsPageState extends State<ProjectsPage> {
               subtitle: '${team.name} · ${all.length} ${all.length == 1 ? 'project' : 'projects'}',
               actions: [newProject],
             ),
-            FilterRow(
-              chips: all.isEmpty
-                  ? null
-                  : TSegmented(
-                      options: tabs,
-                      selected: _status == null ? 0 : tabs.indexOf(_status!).clamp(0, tabs.length - 1),
-                      onSelect: (k) => setState(() {
-                        _status = k == 0 ? null : tabs[k];
-                        _sel = 0;
-                      }),
-                    ),
-            ),
-            if (all.isNotEmpty) const _ColumnHeads(),
-            const TDivider(),
+            // Nothing to list: no bar or headings, only what the empty list says.
+            if (all.isNotEmpty) ...[
+              ListToolbar(
+                count: '${shown.length} ${shown.length == 1 ? 'project' : 'projects'}',
+                trailing: [
+                  TSegmented(
+                    key: const ValueKey('projects-status'),
+                    options: tabs,
+                    selected: _status == null ? 0 : tabs.indexOf(_status!).clamp(0, tabs.length - 1),
+                    onSelect: (k) => setState(() {
+                      _status = k == 0 ? null : tabs[k];
+                      _sel = 0;
+                    }),
+                  ),
+                ],
+              ),
+              const _ColumnHeads(),
+            ] else
+              const TDivider(),
             Expanded(
               child: all.isEmpty
                   ? EmptyScene(
@@ -177,12 +182,13 @@ class _ColumnHeads extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2,
-        0,
-        ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2,
-        ThemeTokens.s2,
+    // As an issue list's headings: a band between the bar's line and its own.
+    return Container(
+      key: const ValueKey('project-columns'),
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.border)),
       ),
       child: Row(
         children: [

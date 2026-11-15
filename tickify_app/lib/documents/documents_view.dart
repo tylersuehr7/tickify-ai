@@ -191,6 +191,22 @@ class _DocumentsViewState extends State<DocumentsView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // As every list's bar: how many, and the status tabs, at the right; nothing while the list is empty.
+            if (all > 0 && filters.isNotEmpty)
+              ListToolbar(
+                count: '$shown ${shown == 1 ? 'document' : 'documents'}',
+                trailing: [
+                  TPillTabs(
+                    key: const ValueKey('documents-filter'),
+                    tabs: [
+                      TTab('All', count: all),
+                      for (final s in filters) TTab(s, count: counts[s] ?? 0),
+                    ],
+                    selected: _filter == null ? 0 : filters.indexOf(_filter!) + 1,
+                    onSelect: (k) => _setFilter(k == 0 ? null : filters[k - 1]),
+                  ),
+                ],
+              ),
             Expanded(
               child: all == 0
                   ? EmptyScene(
@@ -204,22 +220,6 @@ class _DocumentsViewState extends State<DocumentsView> {
                       key: const ValueKey('documents-list'),
                       padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
                       children: [
-                        if (filters.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(ThemeTokens.s4, 0, ThemeTokens.s4, ThemeTokens.s3),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: TPillTabs(
-                                key: const ValueKey('documents-filter'),
-                                tabs: [
-                                  TTab('All', count: all),
-                                  for (final s in filters) TTab(s, count: counts[s] ?? 0),
-                                ],
-                                selected: _filter == null ? 0 : filters.indexOf(_filter!) + 1,
-                                onSelect: (k) => _setFilter(k == 0 ? null : filters[k - 1]),
-                              ),
-                            ),
-                          ),
                         const DocumentColumnHeads(name: 'Document', nameStart: _nameStart),
                         if (shown == 0)
                           Padding(
