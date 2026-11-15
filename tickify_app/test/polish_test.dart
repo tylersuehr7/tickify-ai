@@ -93,6 +93,22 @@ void main() {
     });
   });
 
+  group('home', () {
+    testWidgets('Teams is the same grid as Make something: four columns, edge to edge', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const WorkspaceTarget());
+      await tester.pumpAndSettle();
+      Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
+      final issue = at('home-new-issue'), project = at('home-new-project');
+      // Teams by name: Harbor, then Orbit, under the first two actions.
+      final harbor = at('home-team-HAR'), orbit = at('home-team-ORB');
+      expect(harbor.left, closeTo(issue.left, .5));
+      expect(harbor.width, closeTo(issue.width, .5));
+      expect(orbit.left, closeTo(project.left, .5));
+      expect(orbit.right, closeTo(project.right, .5));
+    });
+  });
+
   group('header', () {
     testWidgets('the search bar is at the top of every page, above its title, wide, and opens the palette', (
       tester,

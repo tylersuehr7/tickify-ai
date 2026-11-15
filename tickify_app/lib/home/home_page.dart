@@ -128,10 +128,24 @@ class Home extends StatelessWidget {
                       if (ws.teams.isNotEmpty && !welcome) ...[
                         const SizedBox(height: ThemeTokens.s6),
                         const _Heading('Teams'),
-                        Wrap(
-                          spacing: ThemeTokens.s4,
-                          runSpacing: ThemeTokens.s4,
-                          children: [for (final team in ws.teams.values) _TeamCard(ws: ws, team: team, nav: nav)],
+                        // The same four columns as Make something, so both grids line up edge to edge.
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            const columns = 4, gap = ThemeTokens.s4;
+                            final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                            final teams = ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+                            return Wrap(
+                              spacing: gap,
+                              runSpacing: gap,
+                              children: [
+                                for (final team in teams)
+                                  SizedBox(
+                                    width: width,
+                                    child: _TeamCard(ws: ws, team: team, nav: nav),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                         ..._activeProjects(context, ws),
                       ],
@@ -274,7 +288,6 @@ class _TeamCardState extends State<_TeamCard> {
         onTap: () => widget.nav.go(TeamProjectsTarget(team.key)),
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
-          width: 280,
           padding: const EdgeInsets.all(ThemeTokens.s4 + 2),
           decoration: BoxDecoration(
             color: _hover ? Color.alphaBlend(t.hover, t.raised) : t.raised,
@@ -286,6 +299,8 @@ class _TeamCardState extends State<_TeamCard> {
             children: [
               Row(
                 children: [
+                  TeamMark(name: team.name, teamKey: team.key, size: 20),
+                  const SizedBox(width: ThemeTokens.s3),
                   Flexible(
                     child: Text(team.name, style: t.heading, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),

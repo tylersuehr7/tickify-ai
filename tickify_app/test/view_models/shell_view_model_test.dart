@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/data/platform.dart';
 import 'package:tickify_app/shell/nav.dart';
-import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/new_menu.dart';
 import 'package:tickify_app/shell/palette.dart';
 import 'package:tickify_app/shell/shell_view_model.dart';
