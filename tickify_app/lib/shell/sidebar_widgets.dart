@@ -31,56 +31,6 @@ class _GearPainter extends CustomPainter {
 
 enum _Glyph { plus }
 
-/// A rounded button-row: a glyph, a label, an optional shortcut hint. [quiet] drops the fill until hovered.
-class _Pill extends StatefulWidget {
-  const _Pill({super.key, required this.glyph, required this.label, this.onTap, this.quiet = false});
-  final _Glyph glyph;
-  final String label;
-  final VoidCallback? onTap;
-  final bool quiet;
-
-  @override
-  State<_Pill> createState() => _PillState();
-}
-
-class _PillState extends State<_Pill> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return MouseRegion(
-      cursor: widget.onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: ThemeTokens.quick,
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s3),
-          decoration: BoxDecoration(
-            color: widget.quiet && !_hover
-                ? const Color(0x00000000)
-                : (_hover ? t.selected.withValues(alpha: .6) : t.hover),
-            borderRadius: BorderRadius.circular(ThemeTokens.radius),
-          ),
-          child: Row(
-            children: [
-              SizedBox.square(dimension: 14, child: CustomPaint(painter: _ActionGlyph(widget.glyph, t.textDim))),
-              const SizedBox(width: ThemeTokens.s3),
-              Expanded(
-                child: Text(widget.label, maxLines: 1, style: t.body.copyWith(color: t.textDim)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A back or forward arrow in the strip beside the window buttons; dimmed when there is nowhere to go.
 class _ArrowButton extends StatefulWidget {
   const _ArrowButton({super.key, required this.left, required this.onTap});
@@ -258,19 +208,274 @@ const _guideX = _glyphX + 7;
 /// Where a team's rows start: past the guide line, their glyphs lined up with the team's name.
 const _teamRowInset = _guideX + 8;
 
-/// A section's name over its rows ("Teams").
+/// A section's name over its rows ("Teams"), with an [action] at the far right (+, for a new team).
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
+  const _SectionLabel(this.label, {this.action});
   final String label;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(_markX, ThemeTokens.s5, ThemeTokens.s3, ThemeTokens.s2),
-      child: Text(
-        label,
-        style: t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: t.textFaint),
+      padding: const EdgeInsets.fromLTRB(_markX, ThemeTokens.s5, ThemeTokens.s3 - 4, ThemeTokens.s1),
+      child: SizedBox(
+        height: 22,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: t.textFaint),
+              ),
+            ),
+            ?action,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A small + beside a section's name: faint, filled in under the pointer.
+class _LabelAction extends StatefulWidget {
+  const _LabelAction({super.key, required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_LabelAction> createState() => _LabelActionState();
+}
+
+class _LabelActionState extends State<_LabelAction> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Semantics(
+          button: true,
+          label: widget.label,
+          child: AnimatedContainer(
+            duration: ThemeTokens.quick,
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hover ? t.hover : const Color(0x00000000),
+              borderRadius: BorderRadius.circular(ThemeTokens.radius - 2),
+            ),
+            child: SizedBox.square(
+              dimension: 12,
+              child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, _hover ? t.text : t.textFaint)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sidebar's foot: Problems and Settings at the left, the shortcuts sheet at the right. Problems
+/// is a quiet mark while the workspace reads clean; when lint finds something it grows into a red pill with the count,
+/// so it is hard to miss from any page.
+class _Foot extends StatelessWidget {
+  const _Foot({
+    required this.current,
+    required this.problems,
+    required this.onSettings,
+    required this.onProblems,
+    required this.onShortcuts,
+  });
+  final NavTarget current;
+  final int? problems;
+  final VoidCallback? onSettings, onProblems, onShortcuts;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = problems ?? 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, ThemeTokens.s3),
+      child: Row(
+        children: [
+          // Problems first (it grows into a pill, giving room up before it would overflow), then Settings.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.centerLeft,
+                    child: n > 0
+                        ? _ProblemsPill(
+                            key: const ValueKey('sidebar-problems'),
+                            count: n,
+                            selected: current is ProblemsTarget,
+                            onTap: onProblems,
+                          )
+                        : _FootButton(
+                            key: const ValueKey('sidebar-problems'),
+                            label: 'Problems',
+                            target: const ProblemsTarget(),
+                            selected: current is ProblemsTarget,
+                            onTap: onProblems,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                _FootButton(
+                  key: const ValueKey('sidebar-settings'),
+                  label: 'Settings',
+                  target: const SettingsTarget(),
+                  selected: current is SettingsTarget,
+                  onTap: onSettings,
+                ),
+              ],
+            ),
+          ),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: const ValueKey('sidebar-shortcuts'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onShortcuts,
+              child: Semantics(
+                button: true,
+                label: 'Keyboard shortcuts',
+                child: const Padding(padding: EdgeInsets.all(ThemeTokens.s1 + 2), child: TKbd('?')),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A square button in the foot: a target's glyph; the accent and a wash while its page is open.
+class _FootButton extends StatefulWidget {
+  const _FootButton({
+    super.key,
+    required this.label,
+    required this.target,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final NavTarget target;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  State<_FootButton> createState() => _FootButtonState();
+}
+
+class _FootButtonState extends State<_FootButton> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final color = widget.selected ? t.accent : (_hover ? t.text : t.textFaint);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Semantics(
+          button: true,
+          selected: widget.selected,
+          label: widget.label,
+          child: AnimatedContainer(
+            duration: ThemeTokens.quick,
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: widget.selected ? t.selected : (_hover ? t.hover : const Color(0x00000000)),
+              borderRadius: BorderRadius.circular(ThemeTokens.radius),
+            ),
+            child: SizedBox.square(dimension: 15, child: CustomPaint(painter: _GlyphPainter(widget.target, color))),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Problems when lint found some: a red pill with the warning mark and how many, brighter under the pointer.
+class _ProblemsPill extends StatefulWidget {
+  const _ProblemsPill({super.key, required this.count, required this.selected, required this.onTap});
+  final int count;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ProblemsPill> createState() => _ProblemsPillState();
+}
+
+class _ProblemsPillState extends State<_ProblemsPill> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final on = _hover || widget.selected;
+    final n = widget.count;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Semantics(
+          button: true,
+          selected: widget.selected,
+          label: '$n ${n == 1 ? 'problem' : 'problems'}',
+          child: AnimatedContainer(
+            duration: ThemeTokens.quick,
+            height: 26,
+            padding: const EdgeInsets.only(left: 8, right: 10),
+            decoration: BoxDecoration(
+              color: t.danger.withValues(alpha: on ? .2 : .12),
+              border: Border.all(color: t.danger.withValues(alpha: on ? .55 : .35)),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 13,
+                  child: CustomPaint(painter: _GlyphPainter(const ProblemsTarget(), t.danger, alert: t.danger)),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '$n ${n == 1 ? 'problem' : 'problems'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.small.copyWith(
+                      color: t.danger,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

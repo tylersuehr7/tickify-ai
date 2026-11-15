@@ -29,29 +29,30 @@ void main() {
     Directory(support).deleteSync(recursive: true);
   });
 
-  test('sidebar rows: the workspace, then Triage, Issues, Projects and Library for each team, with counts', () async {
-    await c.open(ws);
-    final rows = sidebarEntries(c.workspace!)
-        .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
-    expect(rows, [
-      '  Home',
-      '  Needs attention (3)',
-      '  Agents',
-      '  Library (0)',
-      '  Problems',
-      '  Settings',
-      'Harbor',
-      '  Triage (0)',
-      '  Issues (8)',
-      '  Projects (1)',
-      '  Library (0)',
-      'Orbit',
-      '  Triage (2)',
-      '  Issues (17)',
-      '  Projects (2)',
-      '  Library (1)',
-    ]);
-  });
+  test(
+    'sidebar rows: the workspace rows, then Triage, Issues, Projects and Library for each team, with counts',
+    () async {
+      await c.open(ws);
+      final rows = sidebarEntries(c.workspace!)
+          .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
+      expect(rows, [
+        '  Home',
+        '  Needs attention (3)',
+        '  Agents',
+        '  Library (0)',
+        'Harbor',
+        '  Triage (0)',
+        '  Issues (8)',
+        '  Projects (1)',
+        '  Library (0)',
+        'Orbit',
+        '  Triage (2)',
+        '  Issues (17)',
+        '  Projects (2)',
+        '  Library (1)',
+      ]);
+    },
+  );
 
   testWidgets('many teams: each a mark and a name, folded but the one on screen; a click opens or folds one', (
     tester,
@@ -79,11 +80,11 @@ void main() {
     expect(find.descendant(of: team('HAR'), matching: find.text('Projects')), findsNothing);
     // A team's mark sits on the glyph column above it, its name where the names above start.
     final settingsGlyph = tester.getRect(
-      find.descendant(of: find.byKey(const ValueKey('sidebar-5')), matching: find.byType(CustomPaint)).first,
+      find.descendant(of: find.byKey(const ValueKey('sidebar-2')), matching: find.byType(CustomPaint)).first,
     );
     final mark = tester.getRect(find.descendant(of: team('HAR'), matching: find.byType(TeamMark)));
     expect(mark.center.dx, closeTo(settingsGlyph.center.dx, .5));
-    expect(tester.getRect(find.text('Harbor')).left, closeTo(tester.getRect(find.text('Settings')).left, .5));
+    expect(tester.getRect(find.text('Harbor')).left, closeTo(tester.getRect(find.text('Agents')).left, .5));
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/sidebar_teams_dark.png'));
 
     // A click on Harbor opens it; another folds it.
@@ -127,9 +128,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Needs attention, Agents, Library, Problems, Settings, Harbor (its header: Enter
-    // would fold it), Triage, Issues, Projects.
-    for (var k = 0; k < 9; k++) {
+    // Row 0 is the workspace; J → Needs attention, Agents, Library, Harbor (its header: Enter would fold it), Triage,
+    // Issues, Projects.
+    for (var k = 0; k < 7; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -146,8 +147,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();
     expect(nav.current, const TriageTarget('HAR'));
-    // Up past Harbor's header, Settings, Problems, Library, Agents and Needs attention to Home.
-    for (var k = 0; k < 7; k++) {
+    // Up past Harbor's header, Library, Agents and Needs attention to Home.
+    for (var k = 0; k < 5; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

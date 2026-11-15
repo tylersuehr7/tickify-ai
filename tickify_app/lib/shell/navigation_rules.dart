@@ -50,10 +50,10 @@ bool inTriageView(Team t, Issue i) =>
     t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
 
 /// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then
-/// each team with its Triage, Issues, Projects and Documents. Agents counts the claims live at [now].
+/// each team with its Triage, Issues, Projects and Library. Settings and Problems are in the sidebar's foot. Agents counts the claims live at [now].
 /// Projects and milestones are not rows: they are reached from Projects (and the palette). With [expanded], only those
 /// teams show their rows.
-List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now, Set<String>? expanded}) {
+List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? expanded}) {
   final live = liveClaimCount(ws, now ?? DateTime.now());
   final out = <SidebarEntry>[
     const SidebarEntry('Home', WorkspaceTarget(), depth: 1),
@@ -70,8 +70,6 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now, S
       depth: 1,
       count: ws.notes.keys.where((p) => p.startsWith('$libraryFolder/')).length,
     ),
-    SidebarEntry('Problems', const ProblemsTarget(), depth: 1, count: problems),
-    const SidebarEntry('Settings', SettingsTarget(), depth: 1),
   ];
   for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
     final triage = ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && inTriageView(t, i)).length;

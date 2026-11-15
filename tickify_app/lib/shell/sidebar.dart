@@ -9,8 +9,8 @@ import 'navigation_rules.dart';
 
 part 'sidebar_widgets.dart';
 
-/// The sidebar: the workspace's name on top (it opens the workspace menu), the rows (with a keyboard highlight and the current target
-/// marked), and "New team" and the shortcuts sheet at the bottom. It has no panel of its own: it sits straight on
+/// The sidebar: the workspace's name on top (it opens the workspace menu), the rows (with a keyboard highlight and the
+/// current target marked; "Teams" has + for a new team), and at the foot Settings, Problems and the shortcuts sheet. It has no panel of its own: it sits straight on
 /// the window frame, and the content canvas floats beside it.
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
@@ -29,6 +29,9 @@ class Sidebar extends StatelessWidget {
     this.onNewTeam,
     this.onShortcuts,
     this.onWorkspaceMenu,
+    this.problems,
+    this.onSettings,
+    this.onProblems,
   });
 
   /// The open workspace's name.
@@ -70,6 +73,15 @@ class Sidebar extends StatelessWidget {
   /// Opens the workspace menu below [anchor] (the workspace's name).
   final void Function(Rect anchor)? onWorkspaceMenu;
 
+  /// How many problems lint found (null: not known yet).
+  final int? problems;
+
+  /// Opens Settings.
+  final VoidCallback? onSettings;
+
+  /// Opens Problems.
+  final VoidCallback? onProblems;
+
   /// The workspace's rows, then "Teams" and each team: its header (click: open or fold), and while open its rows on a
   /// guide line, growing and shrinking as it opens and folds.
   List<Widget> _rows(BuildContext context) {
@@ -90,7 +102,16 @@ class Sidebar extends StatelessWidget {
     while (k < entries.length && entries[k].team == null) {
       out.add(row(k++));
     }
-    if (k < entries.length) out.add(const _SectionLabel('Teams'));
+    if (k < entries.length) {
+      out.add(
+        _SectionLabel(
+          'Teams',
+          action: onNewTeam == null
+              ? null
+              : _LabelAction(key: const ValueKey('sidebar-new-team'), label: 'New team', onTap: onNewTeam!),
+        ),
+      );
+    }
     while (k < entries.length) {
       final header = k, team = entries[k].team;
       final rows = <Widget>[];
@@ -154,31 +175,14 @@ class Sidebar extends StatelessWidget {
               children: _rows(context),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, ThemeTokens.s3),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Pill(
-                    key: const ValueKey('sidebar-new-team'),
-                    glyph: _Glyph.plus,
-                    label: 'New team',
-                    onTap: onNewTeam,
-                    quiet: true,
-                  ),
-                ),
-                const SizedBox(width: ThemeTokens.s2),
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    key: const ValueKey('sidebar-shortcuts'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onShortcuts,
-                    child: Padding(padding: const EdgeInsets.all(ThemeTokens.s2), child: const TKbd('?')),
-                  ),
-                ),
-              ],
-            ),
+          // The foot: Settings and Problems (which grows into a red pill when lint finds something), and the
+          // shortcuts sheet.
+          _Foot(
+            current: current,
+            problems: problems,
+            onSettings: onSettings,
+            onProblems: onProblems,
+            onShortcuts: onShortcuts,
           ),
         ],
       ),

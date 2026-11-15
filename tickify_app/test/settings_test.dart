@@ -87,13 +87,13 @@ void main() {
   }
 
   group('opening Settings', () {
-    testWidgets('Cmd+, the sidebar\'s Settings row and the palette all open it', (tester) async {
+    testWidgets('Cmd+, the gear at the sidebar\'s foot and the palette all open it', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await openSettings(tester);
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('sidebar-5'))); // the Settings row, under Problems
+      await tester.tap(find.byKey(const ValueKey('sidebar-settings'))); // the gear at the sidebar's foot
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       nav.go(const WorkspaceTarget());

@@ -90,7 +90,7 @@ void main() {
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         addTearDown(mouse.removePointer);
         await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6')))); // Harbor's header
+        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4')))); // Harbor's header
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
         await tester.pumpAndSettle();
@@ -106,7 +106,7 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6'))));
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4'))));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
       await tester.pumpAndSettle();
@@ -468,7 +468,7 @@ void main() {
         final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
         expect(inSidebar, findsNothing, reason: gone);
       }
-      // Orbit's rows are 12 (Triage), 13 (Issues), 14 (Projects), 15 (Documents). A project page marks Projects.
+      // Orbit's rows are 10 (Triage), 11 (Issues), 12 (Projects), 13 (Library). A project page marks Projects.
       Color? fill(int k) =>
           ((tester.widget(
                     find
@@ -477,14 +477,14 @@ void main() {
                   ) as AnimatedContainer).decoration
                   as BoxDecoration?)
               ?.color;
-      final unmarked = fill(14);
+      final unmarked = fill(12);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
-      expect(fill(14), isNot(unmarked));
+      expect(fill(12), isNot(unmarked));
       nav.go(const IssueTarget('ORB-019')); // a Triage issue marks Triage
       await tester.pumpAndSettle();
-      expect(fill(12), isNot(unmarked));
-      expect(fill(14), unmarked);
+      expect(fill(10), isNot(unmarked));
+      expect(fill(12), unmarked);
     });
 
     testWidgets('the search bar\'s keycap sits inside it, not the full height', (tester) async {

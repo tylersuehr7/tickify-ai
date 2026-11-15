@@ -11,9 +11,9 @@ void main() {
   setUpAll(() async => ws = await fixtureWorkspace());
 
   test('the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Library', () {
-    final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
-    expect(rows.take(6), ['Home', 'Needs attention', 'Agents', 'Library', 'Problems', 'Settings']);
-    expect(rows.skip(6), [
+    final rows = sidebarEntries(ws).map((e) => e.label).toList();
+    expect(rows.take(4), ['Home', 'Needs attention', 'Agents', 'Library']); // Settings and Problems are at the foot
+    expect(rows.skip(4), [
       'Harbor',
       'Triage',
       'Issues',
@@ -25,7 +25,6 @@ void main() {
       'Projects',
       'Library',
     ]);
-    expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
     final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
     expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
   });

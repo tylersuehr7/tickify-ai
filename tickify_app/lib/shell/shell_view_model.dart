@@ -203,14 +203,7 @@ class ShellViewModel extends ChangeNotifier {
   /// The sidebar's rows (folded teams show only their header).
   List<SidebarEntry> get entries {
     final ws = repository.workspace;
-    return ws == null
-        ? const []
-        : sidebarEntries(
-            ws,
-            problems: repository.problems?.length,
-            now: repository.clock.now(),
-            expanded: expandedTeams,
-          );
+    return ws == null ? const [] : sidebarEntries(ws, now: repository.clock.now(), expanded: expandedTeams);
   }
 
   /// The teams shown open in the sidebar. At first, every team when there are a few; with more, only the one on

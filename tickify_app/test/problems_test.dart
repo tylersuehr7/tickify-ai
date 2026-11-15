@@ -83,8 +83,15 @@ void main() {
     final problems = c.problems!;
     final list = find.descendant(of: find.byKey(const ValueKey('problems')), matching: find.byType(Scrollable)).first;
     expect(problems, isNotEmpty);
-    expect(find.text('Problems (${problems.length})'), findsNothing); // the count is its own text in the sidebar
-    expect(find.text('${problems.length}'), findsWidgets);
+    expect(find.text('Problems (${problems.length})'), findsNothing);
+    // At the sidebar's foot: a red pill with the count.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('sidebar-problems')),
+        matching: find.text('${problems.length} ${problems.length == 1 ? 'problem' : 'problems'}'),
+      ),
+      findsOneWidget,
+    );
     final fixable = problems.firstWhere((p) => p.fix != null);
     final row = find.byKey(ValueKey('problem-${fixable.path}-${fixable.code}-${fixable.line}'));
     await tester.ensureVisible(row);

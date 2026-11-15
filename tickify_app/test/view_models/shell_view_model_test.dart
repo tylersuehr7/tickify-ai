@@ -117,8 +117,8 @@ void main() {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
-    // Row 0 is Home; J → Needs attention, Agents, Library, Problems, Settings, Harbor (its header), its Triage.
-    for (var k = 0; k < 7; k++) {
+    // Row 0 is Home; J → Needs attention, Agents, Library, Harbor (its header), its Triage.
+    for (var k = 0; k < 5; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.keyboardHighlight, isTrue);
@@ -131,7 +131,7 @@ void main() {
     press(vm, LogicalKeyboardKey.keyK);
     expect(vm.entries[vm.highlight].label, 'Harbor'); // its header
     press(vm, LogicalKeyboardKey.keyK);
-    expect(vm.entries[vm.highlight].label, 'Settings');
+    expect(vm.entries[vm.highlight].label, 'Library');
     vm.dispose();
   });
 
@@ -140,7 +140,7 @@ void main() {
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.expandedTeams, {'HAR', 'ORB'}); // a few teams: all open at first
     int header(String team) => vm.entries.indexWhere((e) => e.header && e.team == team);
-    for (var k = 0; k < 6; k++) {
+    for (var k = 0; k < 4; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.highlight, header('HAR'));

@@ -371,6 +371,9 @@ class _ShellState extends State<Shell> {
           onNew: (anchor, {team}) => team == null ? null : _vm.openMenu(anchor, team),
           onNewTeam: () => _vm.startNew(NewKind.team),
           onShortcuts: () => _vm.show(const ShortcutsOverlay()),
+          problems: repository.problems?.length,
+          onSettings: () => nav.go(const SettingsTarget()),
+          onProblems: () => nav.go(const ProblemsTarget()),
         ),
         Expanded(
           child: Padding(

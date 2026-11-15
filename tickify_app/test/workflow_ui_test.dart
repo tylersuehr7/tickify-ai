@@ -14,6 +14,7 @@ import 'package:tickify_app/issues/issue_query.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
+import 'package:tickify_app/shell/sidebar.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
@@ -79,20 +80,60 @@ void main() {
   ThemeTokens tokens(WidgetTester tester) => TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
 
   group('settings', () {
-    testWidgets('Settings is a row under Problems; the footer has no gear', (tester) async {
+    testWidgets('Problems then Settings sit at the sidebar\'s foot, beside ?; each is marked while open', (
+      tester,
+    ) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
-      expect(find.byKey(const ValueKey('sidebar-settings')), findsNothing);
-      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-4')));
-      final row = tester.getRect(find.byKey(const ValueKey('sidebar-5')));
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('sidebar-5')), matching: find.text('Settings')),
-        findsOneWidget,
-      );
-      expect(row.top, greaterThan(problems.top));
-      await tester.tap(find.byKey(const ValueKey('sidebar-5')));
+      final list = find.byKey(const ValueKey('sidebar-list'));
+      expect(find.descendant(of: list, matching: find.text('Settings')), findsNothing); // no longer rows
+      expect(find.descendant(of: list, matching: find.text('Problems')), findsNothing);
+      final gear = tester.getRect(find.byKey(const ValueKey('sidebar-settings')));
+      final problems = tester.getRect(find.byKey(const ValueKey('sidebar-problems')));
+      final help = tester.getRect(find.byKey(const ValueKey('sidebar-shortcuts')));
+      expect(gear.center.dy, closeTo(help.center.dy, 1));
+      expect(gear.left, greaterThan(problems.right - 1)); // Problems first
+      expect(gear.top, greaterThan(tester.getRect(list).bottom - 1)); // below the rows
+      // As close to the left edge as ? is to the right one.
+      final sidebar = tester.getRect(find.byType(Sidebar));
+      expect(problems.left - sidebar.left, closeTo(sidebar.right - help.right, 4.5));
+      await tester.tap(find.byKey(const ValueKey('sidebar-settings')));
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
       expect(find.byKey(const ValueKey('settings')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sidebar-problems')));
+      await tester.pumpAndSettle();
+      expect(nav.current, const ProblemsTarget());
+    });
+
+    testWidgets('Problems is quiet while the workspace reads clean, a red pill with the count when it does not', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await tester.runAsync(() => c.problemsReady);
+      await tester.pumpAndSettle();
+      final n = c.problems!.length;
+      final pill = find.byKey(const ValueKey('sidebar-problems'));
+      if (n > 0) {
+        expect(find.descendant(of: pill, matching: find.text('$n ${n == 1 ? 'problem' : 'problems'}')), findsOneWidget);
+      }
+      // Make one more: a bad priority. The pill grows its count.
+      final f = Directory(ws)
+          .listSync(recursive: true)
+          .whereType<File>()
+          .firstWhere((f) => f.path.contains('/ORB-018 '));
+      await tester.runAsync(() async {
+        f.writeAsStringSync(f.readAsStringSync().replaceFirst(RegExp(r'priority: \d'), 'priority: 9'));
+        await c.reload();
+        await c.problemsReady;
+      });
+      await tester.pumpAndSettle();
+      final m = c.problems!.length;
+      expect(m, greaterThan(n));
+      expect(find.descendant(of: pill, matching: find.text('$m problems')), findsOneWidget);
+      await expectLater(
+        find.byKey(const ValueKey('sidebar-problems')),
+        matchesGoldenFile('goldens/sidebar_problems_dark.png'),
+      );
     });
 
     testWidgets('a background re-tints the frame, canvas and panels in dark and light, and is saved', (tester) async {
