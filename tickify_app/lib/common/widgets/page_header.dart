@@ -88,6 +88,39 @@ class ListToolbar extends StatelessWidget {
   }
 }
 
+/// A list's column headings: a band under its [ListToolbar] (or header), with a line below it, the same on every
+/// list. [children] are the headings, laid out as the rows' cells; [padding] lines them up with the rows.
+class ListColumnHeads extends StatelessWidget {
+  /// Creates the band.
+  const ListColumnHeads({
+    super.key,
+    required this.children,
+    this.padding = const EdgeInsets.symmetric(horizontal: ThemeTokens.s6),
+  });
+
+  /// The headings, in a row.
+  final List<Widget> children;
+
+  /// Where they start and end.
+  final EdgeInsetsGeometry padding;
+
+  /// The style of a heading.
+  static TextStyle styleOf(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 30,
+    padding: padding,
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: TickifyTheme.of(context).border)),
+    ),
+    child: Row(children: children),
+  );
+}
+
 /// A glyph for a document: a page with a folded corner and text lines.
 class DocGlyph extends StatelessWidget {
   /// Creates the glyph.

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../common/dates.dart';
 import '../common/theme.dart';
+import '../common/widgets.dart';
 import 'document_entries.dart';
 import 'document_status.dart';
 
@@ -15,7 +16,7 @@ const documentStatusWidth = 112.0, documentVersionWidth = 64.0, documentDateWidt
 /// Where the status button starts in its column; its icon sits a little further in (the button's own padding).
 const _statusInset = ThemeTokens.s4;
 
-/// The headings: [name] over the names (which start [nameStart] in), then Status, Version, Created, Updated over
+/// The headings, as every list's ([ListColumnHeads]): [name] over the names (which start [nameStart] into a row), then Status, Version, Created, Updated over
 /// their columns.
 class DocumentColumnHeads extends StatelessWidget {
   /// Creates the headings.
@@ -29,30 +30,28 @@ class DocumentColumnHeads extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
+    final style = ListColumnHeads.styleOf(context);
     Widget right(String label, double width) => SizedBox(
       width: width,
       child: Text(label, style: style, textAlign: TextAlign.right, maxLines: 1, softWrap: false),
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(nameStart, ThemeTokens.s1, ThemeTokens.s4, ThemeTokens.s2),
-      child: Row(
-        children: [
-          Expanded(child: Text(name, style: style)),
-          SizedBox(
-            width: documentStatusWidth,
-            // Over the status's icon, inside its button.
-            child: Padding(
-              padding: const EdgeInsets.only(left: _statusInset + ThemeTokens.s2 + 1),
-              child: Text('Status', style: style, maxLines: 1, softWrap: false),
-            ),
+    // Over the rows, which sit inside the list's padding (s4) and their own (s4).
+    return ListColumnHeads(
+      padding: EdgeInsets.only(left: ThemeTokens.s4 + nameStart, right: ThemeTokens.s4 + ThemeTokens.s4),
+      children: [
+        Expanded(child: Text(name, style: style)),
+        SizedBox(
+          width: documentStatusWidth,
+          // Over the status's icon, inside its button.
+          child: Padding(
+            padding: const EdgeInsets.only(left: _statusInset + ThemeTokens.s2 + 1),
+            child: Text('Status', style: style, maxLines: 1, softWrap: false),
           ),
-          right('Version', documentVersionWidth),
-          right('Created', documentDateWidth),
-          right('Updated', documentDateWidth),
-        ],
-      ),
+        ),
+        right('Version', documentVersionWidth),
+        right('Created', documentDateWidth),
+        right('Updated', documentDateWidth),
+      ],
     );
   }
 }

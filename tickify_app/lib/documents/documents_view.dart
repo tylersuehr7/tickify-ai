@@ -207,6 +207,7 @@ class _DocumentsViewState extends State<DocumentsView> {
                   ),
                 ],
               ),
+            if (all > 0) const DocumentColumnHeads(name: 'Document', nameStart: _nameStart),
             Expanded(
               child: all == 0
                   ? EmptyScene(
@@ -218,9 +219,8 @@ class _DocumentsViewState extends State<DocumentsView> {
                     )
                   : ListView(
                       key: const ValueKey('documents-list'),
-                      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
+                      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s2),
                       children: [
-                        const DocumentColumnHeads(name: 'Document', nameStart: _nameStart),
                         if (shown == 0)
                           Padding(
                             key: const ValueKey('documents-none-in-status'),

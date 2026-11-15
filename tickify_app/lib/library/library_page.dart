@@ -131,6 +131,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 error: _vm.resourcesError,
                 onMove: writable ? _vm.moveResourcesIn : null,
               ),
+            if (rows.isNotEmpty) const DocumentColumnHeads(name: 'Name', nameStart: _nameStart),
             Expanded(
               child: rows.isEmpty
                   ? EmptyScene(
@@ -188,9 +189,8 @@ class _LibraryPageState extends State<LibraryPage> {
                             onSecondaryTapUp: writable ? (d) => _showMenu(d.globalPosition) : null,
                             child: ListView(
                               key: const ValueKey('library-tree'),
-                              padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
+                              padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s2),
                               children: [
-                                const DocumentColumnHeads(name: 'Name', nameStart: _nameStart),
                                 for (final row in rows)
                                   switch (row) {
                                     EntryRow(:final entry) => _EntryTile(

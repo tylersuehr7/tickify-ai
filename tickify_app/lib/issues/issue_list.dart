@@ -443,36 +443,28 @@ class _ColumnHeads extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
-    return Container(
+    final style = ListColumnHeads.styleOf(context);
+    return ListColumnHeads(
       key: const ValueKey('issue-columns'),
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.border)),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 14 + ThemeTokens.s3),
-          SizedBox(width: 72, child: Text('ID', style: style)),
-          const SizedBox(width: 14 + ThemeTokens.s3),
-          Expanded(child: Text('Title', style: style)),
+      children: [
+        const SizedBox(width: 14 + ThemeTokens.s3),
+        SizedBox(width: 72, child: Text('ID', style: style)),
+        const SizedBox(width: 14 + ThemeTokens.s3),
+        Expanded(child: Text('Title', style: style)),
+        SizedBox(
+          width: _milestoneWidth,
+          child: Text('Milestone', style: style),
+        ),
+        SizedBox(
+          width: _criteriaWidth,
+          child: Text('Criteria', style: style),
+        ),
+        if (showCreated)
           SizedBox(
-            width: _milestoneWidth,
-            child: Text('Milestone', style: style),
+            width: _createdWidth,
+            child: Text('Created', textAlign: TextAlign.right, style: style),
           ),
-          SizedBox(
-            width: _criteriaWidth,
-            child: Text('Criteria', style: style),
-          ),
-          if (showCreated)
-            SizedBox(
-              width: _createdWidth,
-              child: Text('Created', textAlign: TextAlign.right, style: style),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

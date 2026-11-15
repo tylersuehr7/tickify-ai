@@ -180,34 +180,26 @@ class _ColumnHeads extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
-    // As an issue list's headings: a band between the bar's line and its own.
-    return Container(
+    final style = ListColumnHeads.styleOf(context);
+    return ListColumnHeads(
       key: const ValueKey('project-columns'),
-      height: 30,
       padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.border)),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 14 + ThemeTokens.s4),
-          SizedBox(
-            width: _idWidth,
-            child: Text('ID', style: style),
-          ),
-          Expanded(child: Text('Project', style: style)),
-          SizedBox(
-            width: _progressWidth,
-            child: Text('Progress', style: style),
-          ),
-          SizedBox(
-            width: _dateWidth,
-            child: Text('Target', style: style),
-          ),
-        ],
-      ),
+      children: [
+        const SizedBox(width: 14 + ThemeTokens.s4),
+        SizedBox(
+          width: _idWidth,
+          child: Text('ID', style: style),
+        ),
+        Expanded(child: Text('Project', style: style)),
+        SizedBox(
+          width: _progressWidth,
+          child: Text('Progress', style: style),
+        ),
+        SizedBox(
+          width: _dateWidth,
+          child: Text('Target', style: style),
+        ),
+      ],
     );
   }
 }
