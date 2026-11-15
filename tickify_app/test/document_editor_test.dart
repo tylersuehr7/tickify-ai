@@ -241,6 +241,67 @@ void main() {
     await until(tester, () => file(ws).contains('| Parser | Ada |\n|  |  |'));
   });
 
+  testWidgets('a table cell\'s menu adds a row above or below and a column left or right, removes either; ⌘Z', (
+    tester,
+  ) async {
+    final (c: _, nav: _, :ws) = await boot(tester);
+    Future<void> menu(String cell, String item) async {
+      await tester.tap(key(cell), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(key(item));
+      await tester.pumpAndSettle();
+    }
+
+    // The header row: nothing goes above it, and it is never removed.
+    await tester.tap(key('cell-4-0-0'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(key('table-menu'), findsOneWidget);
+    expect(key('table-row-above'), findsNothing);
+    expect(key('table-row-remove'), findsNothing);
+    expect(key('table-row-below'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // A body row's menu has it all.
+    await tester.tap(key('cell-4-1-1'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/table_menu_dark.png'));
+    await tester.tap(key('table-row-above'));
+    await tester.pumpAndSettle();
+    await until(tester, () => file(ws).contains('| Part | Owner |\n| --- | --- |\n|  |  |\n| Parser | Tyler |'));
+    await menu('cell-4-2-1', 'table-row-below'); // below Parser, now row 2
+    await until(tester, () => file(ws).contains('| Parser | Tyler |\n|  |  |\n\n'));
+    await menu('cell-4-1-0', 'table-row-remove');
+    await until(tester, () => file(ws).contains('| --- | --- |\n| Parser | Tyler |\n|  |  |\n\n'));
+
+    // Columns: left and right of Owner, then remove Part.
+    await menu('cell-4-1-1', 'table-column-left');
+    await until(
+      tester,
+      () => file(ws).contains('| Part | Column | Owner |\n| --- | --- | --- |\n| Parser |  | Tyler |'),
+    );
+    await menu('cell-4-0-2', 'table-column-right');
+    await until(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
+    await menu('cell-4-1-0', 'table-column-remove');
+    await until(tester, () => file(ws).contains('| Column | Owner | Column |\n| --- | --- | --- |\n|  | Tyler |  |'));
+
+    // ⌘Z puts Part back.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await until(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
+
+    // A one-column table keeps its column.
+    for (var k = 0; k < 3; k++) {
+      await menu('cell-4-1-0', 'table-column-remove');
+    }
+    await tester.tap(key('cell-4-1-0'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(key('table-column-remove'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('hovering a link shows what it leads to', (tester) async {
     await boot(tester);
     final link = find.byWidgetPredicate(

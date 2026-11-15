@@ -66,16 +66,48 @@ String addRow(String block, {int? after}) {
   return lines.join('\n');
 }
 
-/// [block] with an empty column added at the end.
-String addColumn(String block) {
+/// [block] with an empty column (headed `Column`) inserted at [at] (by default, and at the end, after the last one).
+/// Every row is rewritten; the delimiter row keeps each column's alignment.
+String addColumn(String block, {int? at}) {
   final lines = block.split('\n');
   final rows = tableRows(block);
-  final out = [
-    _line([...rows[0], 'Column']),
-    '${lines[1].trimRight().replaceFirst(RegExp(r'\|$'), '').trimRight()} | --- |',
-    for (final r in rows.skip(1)) _line([...r, '']),
-  ];
-  return out.join('\n');
+  final width = rows.first.length;
+  if (at == null || at >= width) {
+    final out = [
+      _line([...rows[0], 'Column']),
+      '${lines[1].trimRight().replaceFirst(RegExp(r'\|$'), '').trimRight()} | --- |',
+      for (final r in rows.skip(1)) _line([...r, '']),
+    ];
+    return out.join('\n');
+  }
+  final k = at < 0 ? 0 : at;
+  List<String> insert(List<String> cells, String value) => [...cells.take(k), value, ...cells.skip(k)];
+  return [
+    _line(insert(rows[0], 'Column')),
+    _line(insert(_alignments(lines[1], width), '---')),
+    for (final r in rows.skip(1)) _line(insert(r, '')),
+  ].join('\n');
+}
+
+/// [block] without column [col]; a table's only column stays (a table needs one). Every row is rewritten; the
+/// delimiter row keeps the other columns' alignment.
+String removeColumn(String block, int col) {
+  final lines = block.split('\n');
+  final rows = tableRows(block);
+  final width = rows.first.length;
+  if (width <= 1 || col < 0 || col >= width) return block;
+  List<String> without(List<String> cells) => [...cells.take(col), ...cells.skip(col + 1)];
+  return [
+    _line(without(rows[0])),
+    _line(without(_alignments(lines[1], width))),
+    for (final r in rows.skip(1)) _line(without(r)),
+  ].join('\n');
+}
+
+/// The delimiter row's cells (`---`, `:--`, `--:`), one per column: [width] of them.
+List<String> _alignments(String delimiter, int width) {
+  final cells = rowCells(delimiter);
+  return [for (var k = 0; k < width; k++) k < cells.length && cells[k].isNotEmpty ? cells[k] : '---'];
 }
 
 /// [block] without body row [row] (the header stays).

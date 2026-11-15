@@ -282,6 +282,31 @@ extension EditorBlockActions on DocumentEditorViewModel {
     _change(doc.replace(i, [b.copyWith(text: addColumn(b.text))]));
   }
 
+  /// Changes table block [i] with [edit], after writing the cell being edited (wherever it is) and closing it.
+  void _changeTable(int i, String Function(String table) edit) {
+    if (!writable || i >= doc.blocks.length) return;
+    if (cell != null) closeCell();
+    final b = doc.blocks[i];
+    final after = edit(b.text);
+    if (after != b.text) _change(doc.replace(i, [b.copyWith(text: after)]));
+  }
+
+  /// Adds an empty row to table block [i] [above] or below row [row] (0 is the header: a row goes only below it).
+  void insertTableRow(int i, int row, {required bool above}) {
+    if (above && row == 0) return;
+    _changeTable(i, (t) => addRow(t, after: above ? row - 1 : row));
+  }
+
+  /// Removes body row [row] of table block [i] (the header stays).
+  void removeTableRow(int i, int row) => _changeTable(i, (t) => removeRow(t, row));
+
+  /// Adds an empty column to table block [i], to the [left] or right of column [col].
+  void insertTableColumn(int i, int col, {required bool left}) =>
+      _changeTable(i, (t) => addColumn(t, at: left ? col : col + 1));
+
+  /// Removes column [col] of table block [i] (its only column stays).
+  void removeTableColumn(int i, int col) => _changeTable(i, (t) => removeColumn(t, col));
+
   /// A key while editing a cell. Returns whether it was used.
   KeyEventResult onCellKey(LogicalKeyboardKey k, {bool shift = false}) {
     switch (k) {
