@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/data/platform.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/new_menu.dart';
 import 'package:tickify_app/shell/palette.dart';
 import 'package:tickify_app/shell/shell_view_model.dart';
@@ -113,12 +114,12 @@ void main() {
     },
   );
 
-  test('J/K move the highlight over rows (headers skipped); Enter opens the row; Esc goes back', () async {
+  test('J/K move the highlight over rows and team headers; Enter opens the row; Esc goes back', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
-    // Row 0 is Home; J → Needs attention, Agents, Library, Problems, Settings, Harbor's Triage (its header skipped).
-    for (var k = 0; k < 6; k++) {
+    // Row 0 is Home; J → Needs attention, Agents, Library, Problems, Settings, Harbor (its header), its Triage.
+    for (var k = 0; k < 7; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.keyboardHighlight, isTrue);
@@ -129,7 +130,55 @@ void main() {
     press(vm, LogicalKeyboardKey.escape);
     expect(nav.current, const WorkspaceTarget());
     press(vm, LogicalKeyboardKey.keyK);
+    expect(vm.entries[vm.highlight].label, 'Harbor'); // its header
+    press(vm, LogicalKeyboardKey.keyK);
     expect(vm.entries[vm.highlight].label, 'Settings');
+    vm.dispose();
+  });
+
+  test('a team folds and opens: Enter on its header, ← and →; folded, it shows no counts; G then T opens it', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    expect(vm.expandedTeams, {'HAR', 'ORB'}); // a few teams: all open at first
+    int header(String team) => vm.entries.indexWhere((e) => e.header && e.team == team);
+    for (var k = 0; k < 6; k++) {
+      press(vm, LogicalKeyboardKey.keyJ);
+    }
+    expect(vm.highlight, header('HAR'));
+    press(vm, LogicalKeyboardKey.enter); // folds it
+    expect(vm.entries.where((e) => e.team == 'HAR').single.collapsed, isTrue);
+    expect(vm.highlight, header('HAR'));
+    press(vm, LogicalKeyboardKey.arrowRight);
+    expect(vm.entries.where((e) => e.team == 'HAR'), hasLength(5));
+    press(vm, LogicalKeyboardKey.keyJ); // onto its Triage; ← folds the team from there
+    press(vm, LogicalKeyboardKey.arrowLeft);
+    final folded = vm.entries.where((e) => e.team == 'HAR').single;
+    expect(folded.collapsed, isTrue);
+    expect(folded.count, isNull); // what waits in it matters once you look at the team
+    // Going somewhere in it opens it.
+    expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
+    expect(press(vm, LogicalKeyboardKey.keyT), KeyEventResult.handled);
+    expect(nav.current, const TriageTarget('HAR'));
+    expect(vm.entries.where((e) => e.team == 'HAR'), hasLength(5));
+    vm.dispose();
+  });
+
+  test('with many teams, only the one on screen starts open; navigating into another opens it', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    for (final (key, name) in [('AAA', 'Alpha'), ('BBB', 'Beta')]) {
+      await repository.apply(CreateTeam(key, name));
+    }
+    nav.go(const TeamProjectsTarget('ORB'));
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    expect(vm.expandedTeams, {'ORB'});
+    expect(vm.entries.where((e) => e.header).map((e) => (e.label, e.collapsed)), [
+      ('Alpha', true),
+      ('Beta', true),
+      ('Harbor', true),
+      ('Orbit', false),
+    ]);
+    nav.go(const LibraryTarget('BBB'));
+    expect(vm.expandedTeams, {'ORB', 'BBB'});
     vm.dispose();
   });
 

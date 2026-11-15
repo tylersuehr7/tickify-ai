@@ -10,7 +10,15 @@ import 'nav.dart';
 /// One sidebar row.
 class SidebarEntry {
   /// Creates an entry.
-  const SidebarEntry(this.label, this.target, {this.depth = 0, this.count, this.header = false, this.team});
+  const SidebarEntry(
+    this.label,
+    this.target, {
+    this.depth = 0,
+    this.count,
+    this.header = false,
+    this.team,
+    this.collapsed = false,
+  });
 
   /// The text.
   final String label;
@@ -29,6 +37,12 @@ class SidebarEntry {
 
   /// The team it belongs to.
   final String? team;
+
+  /// A team's header whose rows are folded away.
+  final bool collapsed;
+
+  /// Whether the keyboard stops on it: a row that goes somewhere, or a team's header (Enter folds it).
+  bool get reachable => target != null || (header && team != null);
 }
 
 /// Whether a Triage issue is in the Triage view: in the Triage status when [t] has one, else not closed.
@@ -37,8 +51,9 @@ bool inTriageView(Team t, Issue i) =>
 
 /// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then
 /// each team with its Triage, Issues, Projects and Documents. Agents counts the claims live at [now].
-/// Projects and milestones are not rows: they are reached from Projects (and the palette).
-List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now}) {
+/// Projects and milestones are not rows: they are reached from Projects (and the palette). With [expanded], only those
+/// teams show their rows.
+List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now, Set<String>? expanded}) {
   final live = liveClaimCount(ws, now ?? DateTime.now());
   final out = <SidebarEntry>[
     const SidebarEntry('Home', WorkspaceTarget(), depth: 1),
@@ -59,6 +74,11 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now}) 
     const SidebarEntry('Settings', SettingsTarget(), depth: 1),
   ];
   for (final t in ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
+    final triage = ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && inTriageView(t, i)).length;
+    if (expanded != null && !expanded.contains(t.key)) {
+      out.add(SidebarEntry(t.name, null, header: true, team: t.key, collapsed: true));
+      continue;
+    }
     out.add(SidebarEntry(t.name, null, header: true, team: t.key));
     final projects = ws.projects.values.where((p) => p.teamKey == t.key).toList()..sort((a, b) => a.id.compareTo(b.id));
     out.add(
@@ -67,7 +87,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now}) 
         TriageTarget(t.key),
         depth: 1,
         // As the Triage view counts: in the Triage status when the team has one, else still open.
-        count: ws.issues.values.where((i) => i.teamKey == t.key && i.inTriage && inTriageView(t, i)).length,
+        count: triage,
         team: t.key,
       ),
     );

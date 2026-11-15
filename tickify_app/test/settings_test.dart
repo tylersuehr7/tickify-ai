@@ -382,7 +382,9 @@ void main() {
     testWidgets('labels: add, rename (issues follow), remove (from its issues); per team', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await openSettings(tester);
-      await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('label-app')), findsOneWidget);
 

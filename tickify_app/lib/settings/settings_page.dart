@@ -27,7 +27,7 @@ part 'about_section.dart';
 part 'recurring_table.dart';
 
 /// Settings: **Appearance** (theme and accent, for this computer), **Editor** (how notes' text is set, for this
-/// computer too), **Workflow** (each team's statuses and labels, kept in
+/// computer too), **Team** (each team's statuses and labels, kept in
 /// its README), and **About** (version, build, the workspace).
 class SettingsPage extends StatefulWidget {
   /// Creates the page.
@@ -90,8 +90,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     const TText('Settings', kind: TextKind.title),
                     const SizedBox(height: ThemeTokens.s2),
                     Text(
-                      'Appearance and the editor are for this computer. Workflow belongs to the workspace, in each '
-                      'team\'s README.',
+                      'Appearance and the editor are for this computer. Each team\'s settings belong to the workspace, in '
+                      'the team\'s README.',
                       style: t.dim,
                     ),
                     if (settings != null) ...[
@@ -147,17 +147,34 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (ws != null && team != null) ...[
                       const SizedBox(height: ThemeTokens.s6),
                       _Section(
-                        title: 'Workflow',
+                        title: 'Team',
                         subtitle: ws.info.writable
-                            ? null
+                            ? 'Each team\'s workflow: its statuses, labels, templates and recurring issues.'
                             : 'This folder is read-only, so its statuses and labels can be seen but not changed.',
-                        trailing: teams.length > 1
-                            ? TSegmented(
-                                options: [for (final x in teams) x.name],
-                                selected: teams.indexOf(team),
-                                onSelect: (k) => _vm.selectTeam(teams[k].key),
-                              )
-                            : TText(team.name, kind: TextKind.dim),
+                        // One team at a time, chosen from a list that searches (any number of teams fits).
+                        trailing: ValueButton(
+                          key: const ValueKey('settings-team'),
+                          label: team.name,
+                          leading: TeamMark(name: team.name, teamKey: team.key, size: 16),
+                          onTap: teams.length < 2
+                              ? null
+                              : () => ShellCommands.of(context)?.pick(
+                                  PickerSpec(
+                                    title: 'Team',
+                                    items: () => [
+                                      for (final x in teams)
+                                        PickerItem(
+                                          x.key,
+                                          x.name,
+                                          detail: x.key,
+                                          leading: TeamMark(name: x.name, teamKey: x.key, size: 16),
+                                          checked: x.key == team.key,
+                                        ),
+                                    ],
+                                    choose: (it) => _vm.selectTeam(it.id),
+                                  ),
+                                ),
+                        ),
                         children: [
                           _Field(
                             label: 'Issue Statuses',

@@ -122,8 +122,8 @@ void main() {
           find
               .descendant(of: find.byKey(ValueKey('sidebar-$k')), matching: find.byType(Text))
               .evaluate()
-              .map((e) => (e.widget as Text).data)
-              .first,
+              .map((e) => (e.widget as Text).data ?? '')
+              .firstWhere((d) => d.length > 1), // past a header's mark (its initial)
       ];
       expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Library']);
       final open = c.workspace!.issues.values.where(
@@ -196,7 +196,9 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3600));
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
       expect(find.text('Milestone Statuses'), findsOneWidget);
       for (final s in defaultMilestoneStatuses) {

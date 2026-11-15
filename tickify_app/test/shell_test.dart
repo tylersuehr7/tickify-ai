@@ -1,12 +1,16 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
@@ -49,6 +53,66 @@ void main() {
     ]);
   });
 
+  testWidgets('many teams: each a mark and a name, folded but the one on screen; a click opens or folds one', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await c.open(ws);
+      for (final (key, name) in [('CRU', 'Crude Empire'), ('GEM', 'Gem Haul'), ('LOOP', 'Loop Runner')]) {
+        await c.apply(CreateTeam(key, name));
+      }
+    });
+    final nav = Nav()..go(const TeamProjectsTarget('ORB'));
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(repository: c, nav: nav, main: placeholderMain),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder team(String key) => find.byKey(ValueKey('team-$key'));
+    // Only Orbit (on screen) is open, its rows showing; the others are one line each.
+    expect(find.descendant(of: team('ORB'), matching: find.text('Projects')), findsOneWidget);
+    expect(find.descendant(of: team('HAR'), matching: find.text('Projects')), findsNothing);
+    // A team's mark sits on the glyph column above it, its name where the names above start.
+    final settingsGlyph = tester.getRect(
+      find.descendant(of: find.byKey(const ValueKey('sidebar-5')), matching: find.byType(CustomPaint)).first,
+    );
+    final mark = tester.getRect(find.descendant(of: team('HAR'), matching: find.byType(TeamMark)));
+    expect(mark.center.dx, closeTo(settingsGlyph.center.dx, .5));
+    expect(tester.getRect(find.text('Harbor')).left, closeTo(tester.getRect(find.text('Settings')).left, .5));
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/sidebar_teams_dark.png'));
+
+    // A click on Harbor opens it; another folds it.
+    await tester.tap(find.descendant(of: team('HAR'), matching: find.text('Harbor')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: team('HAR'), matching: find.text('Triage')), findsOneWidget);
+    await tester.tap(find.descendant(of: team('HAR'), matching: find.text('Harbor')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: team('HAR'), matching: find.text('Triage')), findsNothing);
+
+    // Folding the team on screen leaves a dot on it, saying the page is in there (no counts).
+    expect(find.byKey(const ValueKey('team-here-ORB')), findsNothing);
+    await tester.tap(find.descendant(of: team('ORB'), matching: find.text('Orbit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('team-here-ORB')), findsOneWidget);
+    expect(find.descendant(of: team('ORB'), matching: find.text('2')), findsNothing);
+    // Under the pointer, + sits at the far right, where the rows' counts end.
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: tester.getCenter(find.text('Harbor')));
+    await tester.pumpAndSettle();
+    final plus = tester.getRect(find.byKey(const ValueKey('team-new-HAR')));
+    final count = tester.getRect(
+      find.descendant(of: find.byKey(const ValueKey('sidebar-1')), matching: find.text('3')),
+    ); // Needs attention's count
+    expect(plus.right, closeTo(count.right + 2, 2.5));
+    await gesture.removePointer();
+    expect(nav.current, const TeamProjectsTarget('ORB')); // folding goes nowhere
+  });
+
   testWidgets('keyboard: J/K move, Enter opens, Esc goes back, G then T opens Triage', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
@@ -63,9 +127,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Needs attention, Agents, Library, Problems, Settings, Harbor's Triage (headers
-    // skipped), Issues, Projects.
-    for (var k = 0; k < 8; k++) {
+    // Row 0 is the workspace; J → Needs attention, Agents, Library, Problems, Settings, Harbor (its header: Enter
+    // would fold it), Triage, Issues, Projects.
+    for (var k = 0; k < 9; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -82,8 +146,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();
     expect(nav.current, const TriageTarget('HAR'));
-    // Up past Settings, Problems, Library, Agents and Needs attention to Home.
-    for (var k = 0; k < 6; k++) {
+    // Up past Harbor's header, Settings, Problems, Library, Agents and Needs attention to Home.
+    for (var k = 0; k < 7; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

@@ -271,7 +271,9 @@ void main() {
     final (:c, :nav, ws: _) = await boot(tester, size: const Size(1600, 4400));
     nav.go(const SettingsTarget());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+    await tester.tap(find.byKey(const ValueKey('settings-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-ORB')));
     await tester.pumpAndSettle();
     expect(find.text('Document Statuses'), findsOneWidget);
     for (final s in defaultDocumentStatuses) {

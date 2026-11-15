@@ -157,6 +157,7 @@ class _ActionGlyph extends CustomPainter {
   bool shouldRepaint(_ActionGlyph old) => old.glyph != glyph || old.color != color;
 }
 
+/// A row that goes somewhere: its glyph, name and count. In a team ([inTeam]) it sits right of the guide line.
 class _SidebarRow extends StatefulWidget {
   const _SidebarRow({
     super.key,
@@ -164,13 +165,12 @@ class _SidebarRow extends StatefulWidget {
     required this.selected,
     required this.highlighted,
     required this.onTap,
-    this.onNew,
+    this.inTeam = false,
   });
 
   final SidebarEntry entry;
-  final bool selected, highlighted;
+  final bool selected, highlighted, inTeam;
   final VoidCallback? onTap;
-  final void Function(Rect anchor)? onNew;
 
   @override
   State<_SidebarRow> createState() => _SidebarRowState();
@@ -187,13 +187,11 @@ class _SidebarRowState extends State<_SidebarRow> {
     final bg = widget.selected
         ? t.selected
         : (_hover && tappable || widget.highlighted ? t.hover : const Color(0x00000000));
-    final label = e.header
-        ? t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: t.textFaint)
-        : t.body.copyWith(
-            color: widget.selected ? t.text : t.textDim,
-            fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
-          );
-    final row = MouseRegion(
+    final label = t.body.copyWith(
+      color: widget.selected ? t.text : t.textDim,
+      fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+    );
+    return MouseRegion(
       cursor: tappable ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -202,8 +200,12 @@ class _SidebarRowState extends State<_SidebarRow> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
-          height: e.header ? 28 : 30,
-          padding: EdgeInsets.only(left: ThemeTokens.s3 + e.depth * 14, right: ThemeTokens.s3),
+          height: 30,
+          margin: EdgeInsets.only(left: widget.inTeam ? _teamRowInset : 0),
+          padding: EdgeInsets.only(
+            left: widget.inTeam ? _glyphX + 14 + ThemeTokens.s3 - _teamRowInset : ThemeTokens.s3 + e.depth * 14,
+            right: ThemeTokens.s3,
+          ),
           decoration: BoxDecoration(
             color: bg,
             border: widget.highlighted ? Border.all(color: t.accent.withValues(alpha: 0.55), width: 1.5) : null,
@@ -211,7 +213,7 @@ class _SidebarRowState extends State<_SidebarRow> {
           ),
           child: Row(
             children: [
-              if (!e.header && e.target != null) ...[
+              if (e.target != null) ...[
                 SizedBox.square(
                   dimension: 14,
                   child: CustomPaint(
@@ -227,25 +229,7 @@ class _SidebarRowState extends State<_SidebarRow> {
               Expanded(
                 child: Text(e.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: label),
               ),
-              if (widget.onNew != null && _hover)
-                Builder(
-                  builder: (context) => MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      key: ValueKey('team-new-${e.team}'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => widget.onNew!(_rectOf(context)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: SizedBox.square(
-                          dimension: 14,
-                          child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, t.textDim)),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else if (e.count != null && e.count! > 0)
+              if (e.count != null && e.count! > 0)
                 Text(
                   '${e.count}',
                   style: t.small.copyWith(
@@ -258,13 +242,194 @@ class _SidebarRowState extends State<_SidebarRow> {
         ),
       ),
     );
-    // Team headers get air above them.
-    return e.header
-        ? Padding(
-            padding: const EdgeInsets.only(top: ThemeTokens.s5),
-            child: row,
-          )
-        : row;
+  }
+}
+
+/// Where the workspace rows' glyphs start; a team's mark (4 wider) is centred on the same column, its name starts where
+/// theirs do.
+const _glyphX = ThemeTokens.s3 + 14.0;
+
+/// Where a team's mark starts.
+const _markX = _glyphX - 2;
+
+/// The middle of a team's mark, where its guide line runs.
+const _guideX = _glyphX + 7;
+
+/// Where a team's rows start: past the guide line, their glyphs lined up with the team's name.
+const _teamRowInset = _guideX + 8;
+
+/// A section's name over its rows ("Teams").
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_markX, ThemeTokens.s5, ThemeTokens.s3, ThemeTokens.s2),
+      child: Text(
+        label,
+        style: t.small.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2, color: t.textFaint),
+      ),
+    );
+  }
+}
+
+/// A team: its header, and below it, while it is open, its rows beside a guide line from its mark. Opening and
+/// folding grow and shrink it.
+class _TeamGroup extends StatelessWidget {
+  const _TeamGroup({super.key, required this.header, required this.rows});
+  final Widget header;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: rows.isEmpty
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: ThemeTokens.s2),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: _guideX,
+                          top: 2,
+                          bottom: 4,
+                          child: Container(width: 1, color: t.border),
+                        ),
+                        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A team's header: its mark, its name and a chevron that turns as it opens. Folded, a dot says the page on screen is
+/// inside it. Under the pointer, + (at the far right) makes something in it.
+class _TeamHeader extends StatefulWidget {
+  const _TeamHeader({
+    super.key,
+    required this.entry,
+    required this.highlighted,
+    required this.holdsCurrent,
+    required this.onTap,
+    required this.onNew,
+  });
+  final SidebarEntry entry;
+  final bool highlighted, holdsCurrent;
+  final VoidCallback onTap;
+  final void Function(Rect anchor)? onNew;
+
+  @override
+  State<_TeamHeader> createState() => _TeamHeaderState();
+}
+
+class _TeamHeaderState extends State<_TeamHeader> {
+  var _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final e = widget.entry;
+    final open = !e.collapsed;
+    final strong = _hover || widget.holdsCurrent;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Semantics(
+          button: true,
+          label: '${e.label}, ${open ? 'open' : 'folded'}',
+          child: AnimatedContainer(
+            duration: ThemeTokens.quick,
+            height: 30,
+            padding: const EdgeInsets.only(left: _markX, right: ThemeTokens.s3),
+            decoration: BoxDecoration(
+              color: _hover || widget.highlighted ? t.hover : const Color(0x00000000),
+              border: widget.highlighted ? Border.all(color: t.accent.withValues(alpha: 0.55), width: 1.5) : null,
+              borderRadius: BorderRadius.circular(ThemeTokens.radius),
+            ),
+            child: Row(
+              children: [
+                TeamMark(name: e.label, teamKey: e.team!),
+                // Its name starts where the rows' names above do.
+                const SizedBox(width: _glyphX + 14 + ThemeTokens.s3 - _markX - 18),
+                // The name and chevron take the room left; + (or the dot) sits at the far right.
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          e.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.body.copyWith(color: strong ? t.text : t.textDim, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      const SizedBox(width: ThemeTokens.s1 + 2),
+                      AnimatedRotation(
+                        key: ValueKey('team-chevron-${e.team}'),
+                        turns: open ? 0 : -.25,
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedOpacity(
+                          duration: ThemeTokens.quick,
+                          opacity: _hover ? 1 : .55,
+                          child: TChevronDown(color: t.textFaint, size: 8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onNew != null && _hover)
+                  Builder(
+                    builder: (context) => MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        key: ValueKey('team-new-${e.team}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => widget.onNew!(_rectOf(context)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: SizedBox.square(
+                            dimension: 14,
+                            child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, t.textDim)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (widget.holdsCurrent)
+                  Container(
+                    key: ValueKey('team-here-${e.team}'),
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

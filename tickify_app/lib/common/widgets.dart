@@ -15,6 +15,7 @@ export 'widgets/path_bar.dart';
 export 'widgets/row_menu.dart';
 export 'widgets/status_icons.dart';
 export 'widgets/tabs.dart';
+export 'widgets/team_mark.dart';
 export 'widgets/text.dart';
 export 'widgets/value_button.dart';
 export 'widgets/workspace_mark.dart';

@@ -175,6 +175,7 @@ class ShellViewModel extends ChangeNotifier {
   ShellViewModel({required this.repository, required this.nav}) {
     repository.addListener(_pruneSelection);
     _moves = repository.moves.listen(nav.followMoves);
+    nav.addListener(_followNav);
   }
 
   late final StreamSubscription<Map<String, String>> _moves;
@@ -199,12 +200,63 @@ class ShellViewModel extends ChangeNotifier {
 
   Timer? _chord; // a pending "G"
 
-  /// The sidebar's rows.
+  /// The sidebar's rows (folded teams show only their header).
   List<SidebarEntry> get entries {
     final ws = repository.workspace;
     return ws == null
         ? const []
-        : sidebarEntries(ws, problems: repository.problems?.length, now: repository.clock.now());
+        : sidebarEntries(
+            ws,
+            problems: repository.problems?.length,
+            now: repository.clock.now(),
+            expanded: expandedTeams,
+          );
+  }
+
+  /// The teams shown open in the sidebar. At first, every team when there are a few; with more, only the one on
+  /// screen (or the first). Remembered for the session.
+  Set<String> get expandedTeams {
+    final ws = repository.workspace;
+    final known = nav.memory.expandedTeams;
+    if (known != null || ws == null) return known ?? const {};
+    final keys = (ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))).map((t) => t.key).toList();
+    return nav.memory.expandedTeams = keys.length <= _openTeamsAtFirst
+        ? keys.toSet()
+        : {_teamOf(nav.current) ?? keys.first};
+  }
+
+  /// How many teams the sidebar starts with open; with more, they start folded.
+  static const _openTeamsAtFirst = 3;
+
+  /// The team whose sidebar section [at] is in, if any.
+  String? _teamOf(NavTarget at) => switch (sidebarSection(repository.workspace, at)) {
+    TriageTarget(:final team) || TeamIssuesTarget(:final team) || TeamProjectsTarget(:final team) => team,
+    LibraryTarget(:final team) => team,
+    _ => null,
+  };
+
+  NavTarget? _followed;
+
+  /// Going somewhere in a folded team opens it, so where you are always shows.
+  void _followNav() {
+    if (nav.current == _followed) return;
+    _followed = nav.current;
+    final team = _teamOf(nav.current);
+    if (team != null && !expandedTeams.contains(team)) {
+      expandedTeams.add(team);
+      notifyListeners();
+    }
+  }
+
+  /// Opens or folds [team]'s rows (with [open], to that state). The keyboard highlight stays on its header.
+  void toggleTeam(String team, {bool? open}) {
+    final set = expandedTeams;
+    final now = open ?? !set.contains(team);
+    if (now == set.contains(team)) return;
+    now ? set.add(team) : set.remove(team);
+    final k = entries.indexWhere((e) => e.header && e.team == team);
+    if (k >= 0) highlight = k;
+    notifyListeners();
   }
 
   /// The team the highlighted row belongs to, else the first team's.
@@ -212,6 +264,12 @@ class ShellViewModel extends ChangeNotifier {
     final e = entries;
     if (e.isEmpty) return null;
     return e[highlight.clamp(0, e.length - 1)].team ?? e.where((x) => x.team != null).firstOrNull?.team;
+  }
+
+  /// The team of the highlighted row, while the keyboard is on the sidebar.
+  String? get _highlightedTeam {
+    final e = entries;
+    return keyboardHighlight && highlight >= 0 && highlight < e.length ? e[highlight].team : null;
   }
 
   /// Whether the Start view is shown (no workspace to navigate yet).
@@ -227,15 +285,19 @@ class ShellViewModel extends ChangeNotifier {
     var k = highlight;
     do {
       k = (k + delta).clamp(0, e.length - 1);
-    } while (e[k].target == null && k > 0 && k < e.length - 1);
+    } while (!e[k].reachable && k > 0 && k < e.length - 1);
     highlight = k;
     keyboardHighlight = true;
     notifyListeners();
   }
 
-  /// Opens row [k] (a click or Enter); [byKeyboard] false hides the highlight.
+  /// Opens row [k] (a click or Enter; a team's header opens or folds it); [byKeyboard] false hides the highlight.
   void openEntry(int k, {bool byKeyboard = true}) {
     final e = entries;
+    if (k >= 0 && k < e.length && e[k].header && e[k].team != null) {
+      keyboardHighlight = byKeyboard;
+      return toggleTeam(e[k].team!);
+    }
     if (k < 0 || k >= e.length || e[k].target == null) return;
     highlight = k;
     keyboardHighlight = byKeyboard;
@@ -537,7 +599,10 @@ class ShellViewModel extends ChangeNotifier {
       };
       if (go != null) {
         final team = currentTeam;
-        if (team != null) openEntry(entries.indexWhere((x) => x.target == go(team)));
+        if (team != null) {
+          expandedTeams.add(team); // a folded team opens to show where it went
+          openEntry(entries.indexWhere((x) => x.target == go(team)));
+        }
         return KeyEventResult.handled;
       }
     }
@@ -565,6 +630,10 @@ class ShellViewModel extends ChangeNotifier {
         moveHighlight(-1);
       case LogicalKeyboardKey.enter:
         openEntry(highlight);
+      // → opens the highlighted team, ← folds it (from any of its rows).
+      case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowLeft when _highlightedTeam != null:
+        toggleTeam(_highlightedTeam!, open: k == LogicalKeyboardKey.arrowRight);
+        keyboardHighlight = true;
       case LogicalKeyboardKey.escape:
         nav.back();
       case LogicalKeyboardKey.keyG:
@@ -623,6 +692,7 @@ class ShellViewModel extends ChangeNotifier {
   void dispose() {
     unawaited(_moves.cancel());
     repository.removeListener(_pruneSelection);
+    nav.removeListener(_followNav);
     _chord?.cancel();
     mainKeys.dispose();
     super.dispose();

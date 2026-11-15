@@ -130,7 +130,9 @@ void main() {
       ); // tall: Settings' Templates are built
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
       await tester.enterText(field('add-template'), 'Design review');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -205,7 +207,9 @@ void main() {
         ); // tall: Settings' Templates are built
         nav.go(const SettingsTarget());
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+        await tester.tap(find.byKey(const ValueKey('settings-team')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('pick-ORB')));
         await tester.pumpAndSettle();
         expect(find.text('The built-in requirements outline'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('template-project-edit')));
@@ -226,7 +230,9 @@ void main() {
 
         nav.go(const SettingsTarget());
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('segment-Orbit')));
+        await tester.tap(find.byKey(const ValueKey('settings-team')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('pick-ORB')));
         await tester.pumpAndSettle();
         expect(find.text('Customized · Templates/Project.md'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('template-project-reset')));

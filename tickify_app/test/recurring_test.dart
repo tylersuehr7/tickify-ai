@@ -77,7 +77,9 @@ void main() {
     // Settings: its row says when the next comes.
     nav.go(const SettingsTarget());
     await tester.pumpAndSettle();
-    await tester.tap(key('segment-Orbit'));
+    await tester.tap(key('settings-team'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('pick-ORB'));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(key('recurring-detail-$weekly')).data, 'Weekly on Monday · Triage · next Nov 16');
 

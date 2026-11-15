@@ -223,7 +223,9 @@ void main() {
     Future<void> openSettings(WidgetTester tester, Nav nav, {String team = 'Orbit'}) async {
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('segment-$team')));
+      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('pick-${team == 'Orbit' ? 'ORB' : 'HAR'}')));
       await tester.pumpAndSettle();
     }
 

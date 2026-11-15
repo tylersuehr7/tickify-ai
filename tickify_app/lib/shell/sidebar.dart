@@ -70,6 +70,53 @@ class Sidebar extends StatelessWidget {
   /// Opens the workspace menu below [anchor] (the workspace's name).
   final void Function(Rect anchor)? onWorkspaceMenu;
 
+  /// The workspace's rows, then "Teams" and each team: its header (click: open or fold), and while open its rows on a
+  /// guide line, growing and shrinking as it opens and folds.
+  List<Widget> _rows(BuildContext context) {
+    Widget row(int k, {bool inTeam = false}) {
+      final e = entries[k];
+      return _SidebarRow(
+        key: ValueKey('sidebar-$k'),
+        entry: e,
+        selected: e.target != null && e.target == current,
+        highlighted: k == highlight,
+        inTeam: inTeam,
+        onTap: e.target == null ? null : () => onOpen(k),
+      );
+    }
+
+    final out = <Widget>[];
+    var k = 0;
+    while (k < entries.length && entries[k].team == null) {
+      out.add(row(k++));
+    }
+    if (k < entries.length) out.add(const _SectionLabel('Teams'));
+    while (k < entries.length) {
+      final header = k, team = entries[k].team;
+      final rows = <Widget>[];
+      for (k++; k < entries.length && !entries[k].header && entries[k].team == team; k++) {
+        rows.add(row(k, inTeam: true));
+      }
+      final e = entries[header];
+      out.add(
+        _TeamGroup(
+          key: ValueKey('team-$team'),
+          header: _TeamHeader(
+            key: ValueKey('sidebar-$header'),
+            entry: e,
+            highlighted: header == highlight,
+            // Folded, it says when what is on screen is inside it.
+            holdsCurrent: e.collapsed && _teamOfTarget(current) == team,
+            onTap: () => onOpen(header),
+            onNew: onNew == null ? null : (rect) => onNew!(rect, team: team),
+          ),
+          rows: rows,
+        ),
+      );
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -101,21 +148,10 @@ class Sidebar extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView.builder(
+            child: ListView(
               key: const ValueKey('sidebar-list'),
               padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s4),
-              itemCount: entries.length,
-              itemBuilder: (context, k) {
-                final e = entries[k];
-                return _SidebarRow(
-                  key: ValueKey('sidebar-$k'),
-                  entry: e,
-                  selected: e.target != null && e.target == current,
-                  highlighted: k == highlight,
-                  onTap: e.target == null ? null : () => onOpen(k),
-                  onNew: e.header && e.team != null && onNew != null ? (rect) => onNew!(rect, team: e.team) : null,
-                );
-              },
+              children: _rows(context),
             ),
           ),
           Padding(
@@ -149,3 +185,10 @@ class Sidebar extends StatelessWidget {
     );
   }
 }
+
+/// The team a sidebar target belongs to, if any.
+String? _teamOfTarget(NavTarget at) => switch (at) {
+  TriageTarget(:final team) || TeamIssuesTarget(:final team) || TeamProjectsTarget(:final team) => team,
+  LibraryTarget(:final team) => team,
+  _ => null,
+};
