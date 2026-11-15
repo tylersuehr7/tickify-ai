@@ -141,7 +141,7 @@ void main() {
     expect(key('shell-layer'), findsOneWidget);
   });
 
-  testWidgets('every empty list is a scene: issues (and with filters), projects, documents, milestones', (
+  testWidgets('every empty list is a scene, bare (no filters): issues, projects, a Library, milestones, documents', (
     tester,
   ) async {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace());
@@ -151,21 +151,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('issues-empty'), findsOneWidget);
     expect(find.text('No issues here'), findsOneWidget);
-    await tester.tap(key('filter-Ready'));
-    await tester.pumpAndSettle();
-    expect(find.text('Nothing matches'), findsOneWidget);
+    expect(key('filter-Ready'), findsNothing); // nothing to filter yet
     nav.go(const TeamProjectsTarget('SID'));
     await tester.pumpAndSettle();
     expect(key('projects-empty'), findsOneWidget);
-    nav.go(const TeamDocumentsTarget('SID'));
+    nav.go(const LibraryTarget('SID'));
     await tester.pumpAndSettle();
-    expect(key('documents-empty'), findsOneWidget);
+    expect(key('library-empty'), findsOneWidget);
     unawaited(c.apply(const CreateProject('SID', 'Launch')));
     await until(tester, () => c.workspace!.projects.isNotEmpty);
     final p = c.workspace!.projects.keys.single;
     nav.openProject(p, tab: ProjectTab.milestones);
     await tester.pumpAndSettle();
     expect(key('milestones-empty'), findsOneWidget);
+    // A project without issues or documents: no filters or headings, only what an empty tab says.
+    for (final (tab, empty) in [(ProjectTab.issues, 'issues-empty'), (ProjectTab.documents, 'documents-empty')]) {
+      nav.setTab(p, tab);
+      await tester.pumpAndSettle();
+      expect(key(empty), findsOneWidget);
+      expect(find.byKey(const ValueKey('filter-Ready')), findsNothing);
+      expect(find.byKey(const ValueKey('group-by')), findsNothing);
+      expect(find.byKey(const ValueKey('documents-filter')), findsNothing);
+    }
+    // With an issue the filters can hide, they are there, and say when they hide everything.
+    unawaited(c.apply(CreateIssue('SID', 'First', project: p)));
+    await until(tester, () => c.workspace!.issues.isNotEmpty);
+    nav.setTab(p, ProjectTab.issues);
+    await tester.pumpAndSettle();
+    await tester.tap(key('filter-Blocked'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing matches'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -235,8 +250,8 @@ void main() {
     nav.go(const TeamIssuesTarget('SID'));
     await tester.pumpAndSettle();
     await golden('issues_empty_dark');
-    nav.go(const TeamDocumentsTarget('SID'));
+    nav.go(const LibraryTarget('SID'));
     await tester.pumpAndSettle();
-    await golden('resources_empty_dark');
+    await golden('team_library_empty_dark');
   });
 }

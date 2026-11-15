@@ -192,7 +192,10 @@ Map<String, int> statusUseCounts(Workspace ws, Team team, StatusKind kind) {
       for (final p in projects)
         for (final m in p.milestones.values) ?m.status,
     ],
-    StatusKind.document => [for (final n in teamDocuments(ws, team)) documentStatus(team, n)],
+    StatusKind.document => [
+      for (final n in teamDocuments(ws, team))
+        if (documentWorkflow(ws, n) case final w?) documentStatus(w, n),
+    ],
   };
   final counts = <String, int>{};
   for (final s in used) {
@@ -290,10 +293,11 @@ final class LibraryEntry {
   String toString() => folder ? '$name/ $children' : name;
 }
 
-/// The Library as a tree: the `_Library` folder with its folders (empty ones included) and documents, folders first,
-/// each group in name order (case aside). Attachments are left out. Empty when there is no Library yet.
-LibraryEntry libraryTree(Workspace ws) {
-  final prefix = '$libraryFolder/';
+/// A library as a tree: the [root] folder (the workspace's `_Library`, or a team's `<Team>/_Library`) with its folders
+/// (empty ones included) and documents, folders first, each group in name order (case aside). Attachments are left
+/// out. Empty when there is no such library yet.
+LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
+  final prefix = '$root/';
   final folders = <String>{
     for (final f in ws.folders)
       if (f.startsWith(prefix)) f,
@@ -323,53 +327,95 @@ LibraryEntry libraryTree(Workspace ws) {
     return LibraryEntry(path, path.split('/').last, folder: true, children: [...sub, ...docs]);
   }
 
-  return build(libraryFolder);
+  return build(root);
 }
+
+/// The Library of [team]: `<Team>/_Library` (F-37).
+String teamLibrary(Team team) => '${team.folder}/$libraryFolder';
 
 // ---- Reviewable documents (FORMAT.md F-39) --------------------------------------------------------------------
 
-/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its `Resources/` or a project's.
-/// Null for the Library's documents and for anything that is not a document.
-Team? documentTeam(Workspace ws, Note n) {
-  if (n.kind != NoteKind.document) return null;
+/// The document statuses a document follows (F-39): its team's (a team's Library, a project's documents), or the
+/// workspace's (the workspace's Library).
+final class DocumentWorkflow {
+  /// Creates a workflow.
+  const DocumentWorkflow(this.statuses, this.finalStatuses, {this.team});
+
+  /// The statuses, in order; a new document starts in the first.
+  final List<String> statuses;
+
+  /// Which of [statuses] are final: the document is read-only.
+  final List<String> finalStatuses;
+
+  /// The team whose workflow this is; null for the workspace's Library.
+  final Team? team;
+
+  /// Where a document starts, and what one without a `status` is in.
+  String get first => statuses.firstOrNull ?? defaultDocumentStatuses.first;
+
+  /// Whose statuses these are, for messages: `ORB's`, `the workspace's`.
+  String get owner => team == null ? "the workspace's" : "${team!.key}'s";
+}
+
+/// The document workflow at [path] (F-39): a team's for anything in the team's folder, the workspace's for its
+/// Library; null elsewhere.
+DocumentWorkflow? documentWorkflowAt(Workspace ws, String path) {
+  final top = path.split('/').first;
+  if (top == libraryFolder) {
+    return DocumentWorkflow(ws.info.documentStatuses, ws.info.documentFinalStatuses);
+  }
   for (final t in ws.teams.values) {
-    if (n.path.startsWith('${t.folder}/')) return t;
+    if (t.folder == top) return teamDocumentWorkflow(t);
   }
   return null;
 }
+
+/// [team]'s document workflow: its `document_statuses` and `document_final_statuses` (F-5, F-39).
+DocumentWorkflow teamDocumentWorkflow(Team team) =>
+    DocumentWorkflow(team.documentStatuses, team.documentFinalStatuses, team: team);
+
+/// The workflow document [n] follows (F-39), or null for anything that is not a document with one.
+DocumentWorkflow? documentWorkflow(Workspace ws, Note n) =>
+    n.kind == NoteKind.document ? documentWorkflowAt(ws, n.path) : null;
+
+/// Every document that has a status and versions (F-39): in a library (the workspace's or a team's) or a project.
+Iterable<Note> reviewableDocuments(Workspace ws) =>
+    ws.notes.values.where((n) => n.kind == NoteKind.document && documentWorkflowAt(ws, n.path) != null);
+
+/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its Library or a project's
+/// `Resources/`. Null for the workspace Library's documents and for anything that is not a document.
+Team? documentTeam(Workspace ws, Note n) => documentWorkflow(ws, n)?.team;
 
 /// [team]'s documents: those [documentTeam] gives it.
 Iterable<Note> teamDocuments(Workspace ws, Team team) =>
     ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${team.folder}/'));
 
-/// [n]'s status (F-39): its `status`, or [team]'s first document status when it has none.
-String documentStatus(Team team, Note n) =>
-    n.string('status') ?? (team.documentStatuses.isEmpty ? defaultDocumentStatuses.first : team.documentStatuses.first);
+/// [n]'s status (F-39): its `status`, or the [workflow]'s first when it has none.
+String documentStatus(DocumentWorkflow workflow, Note n) => n.string('status') ?? workflow.first;
 
-/// Whether the document at [path] is in one of its team's final statuses, and so read-only (F-39). False for the
-/// Library's documents and anything else without a team's document statuses.
+/// Whether the document at [path] is in one of its workflow's final statuses, and so read-only (F-39).
 bool isFinalDocument(Workspace ws, String path) {
   final n = ws.notes[path];
-  final team = n == null ? null : documentTeam(ws, n);
-  return team != null && team.documentFinalStatuses.contains(documentStatus(team, n!));
+  final w = n == null ? null : documentWorkflow(ws, n);
+  return w != null && w.finalStatuses.contains(documentStatus(w, n!));
 }
 
-/// Whether [actor] may set document [n] of [team] to [status] (F-39): it must be one of the team's document statuses,
-/// and only a human decides anything final: an agent drafts, a person approves or rejects (or reopens).
-RuleResult checkDocumentStatusChange(Team team, Note n, String status, Actor actor) {
+/// Whether [actor] may set document [n] to [status] under [workflow] (F-39): it must be one of the workflow's
+/// statuses, and only a human decides anything final: an agent drafts, a person approves or rejects (or reopens).
+RuleResult checkDocumentStatusChange(DocumentWorkflow workflow, Note n, String status, Actor actor) {
   Refused refuse(String code, String message) => Refused(Problem(code, message, path: n.path));
-  if (!team.documentStatuses.contains(status)) {
+  if (!workflow.statuses.contains(status)) {
     return refuse(
       'rule-status-unknown',
-      '"$status" is not one of ${team.key}\'s document statuses: ${team.documentStatuses.join(', ')}',
+      '"$status" is not one of ${workflow.owner} document statuses: ${workflow.statuses.join(', ')}',
     );
   }
   if (actor is Agent) {
-    final now = documentStatus(team, n);
-    if (team.documentFinalStatuses.contains(status)) {
+    final now = documentStatus(workflow, n);
+    if (workflow.finalStatuses.contains(status)) {
       return refuse('rule-forbidden-status', 'agents may not set $status: it is final, so a person decides');
     }
-    if (team.documentFinalStatuses.contains(now) && now != status) {
+    if (workflow.finalStatuses.contains(now) && now != status) {
       return refuse('rule-forbidden-status', 'the document is $now, which is final: only a person reopens it');
     }
   }
@@ -405,11 +451,9 @@ String? supersededPath(Workspace ws, Note n) {
 
 final _supersededBy = Expando<Map<String, Note>>();
 
-/// Every superseded team document's path, with the document that supersedes it (F-40). Computed once per workspace.
-Map<String, Note> supersededDocuments(Workspace ws) => _supersededBy[ws] ??= {
-  for (final t in ws.teams.values)
-    for (final n in teamDocuments(ws, t)) ?supersededPath(ws, n): n,
-};
+/// Every superseded document's path, with the document that supersedes it (F-40). Computed once per workspace.
+Map<String, Note> supersededDocuments(Workspace ws) =>
+    _supersededBy[ws] ??= {for (final n in reviewableDocuments(ws)) ?supersededPath(ws, n): n};
 
-/// Whether the team document at [path] can get a new version: it is final and nothing supersedes it yet.
+/// Whether the document at [path] can get a new version: it is final and nothing supersedes it yet.
 bool canSupersede(Workspace ws, String path) => isFinalDocument(ws, path) && !supersededDocuments(ws).containsKey(path);

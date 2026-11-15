@@ -60,7 +60,7 @@ class ShellCommands extends InheritedWidget {
   /// Opens the new-project dialog, for [team] when given.
   final void Function({String? team}) newProject;
 
-  /// Opens the new-document dialog, in [folder] (a `Resources` folder) when given.
+  /// Opens the new-document dialog, in [folder] (a library, a folder in one, or a project's `Resources`) when given.
   final void Function({String? folder}) newDocument;
 
   /// Opens the new-team dialog.

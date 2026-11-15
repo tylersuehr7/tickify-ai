@@ -33,7 +33,7 @@ void main() {
     temps.clear();
   });
 
-  const path = 'Orbit/Resources/Plan.md';
+  const path = 'Orbit/_Library/Plan.md';
   const body =
       'Intro with **bold** and [[Vision]].\n\n- [x] done\n- [ ] next\n\n![[pic.png]]\n\n'
       '```mermaid\nflowchart TD\n  A --> B\n```\n\n![[Orbit/Projects/P-ORB-001 Engine/Board.base#M0]]\n\n<script>alert(1)</script>';
@@ -42,13 +42,13 @@ void main() {
     final ws = copyFixture(fixedName: 'tks_golden_$name');
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
-    Directory('$ws/Orbit/Resources').createSync(recursive: true);
-    File('$ws/Orbit/Resources/pic.png').writeAsBytesSync(pixel);
+    Directory('$ws/Orbit/_Library').createSync(recursive: true);
+    File('$ws/Orbit/_Library/pic.png').writeAsBytesSync(pixel);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     Future<void> open() async {
       await c.open(ws);
-      await c.apply(const CreateDocument('Orbit/Resources', 'Plan', body: body));
+      await c.apply(const CreateDocument('Orbit/_Library', 'Plan', body: body));
       await c.problemsReady;
       await c.searchSynced;
     }

@@ -1,27 +1,34 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
-import '../common/dates.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
+import '../data/platform.dart';
 import '../data/workspace_repository.dart';
+import '../documents/document_columns.dart';
+import '../documents/document_entries.dart';
+import '../documents/document_rules.dart';
+import '../documents/document_status.dart';
 import '../shell/nav.dart';
+import '../shell/shell_scope.dart';
 import 'library_rules.dart';
 import 'library_view_model.dart';
 
 part 'library_rows.dart';
 
-/// The Library (FORMAT.md F-37): the workspace's own documents, in folders the owner makes, kept in `_Library/`. A
-/// tree: click a folder to open it, a document to write in it; New document and New folder make one at the top or,
-/// from a folder's +, inside it; ⋯ (or a right click) renames or moves to the trash, which ⌘Z takes back.
+/// A Library (FORMAT.md F-37): the workspace's own documents in `_Library/`, or a team's in `<Team>/_Library/`, in
+/// folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
+/// a folder to open it, a document to write in it; New document and New folder make one at the top or, from a
+/// folder's +, inside it; ⋯ (or a right click) sets the status, makes a new version, renames or moves to the trash,
+/// which ⌘Z takes back. A team's documents still in its old `Resources/` are offered a move in.
 class LibraryPage extends StatefulWidget {
-  /// Creates the page.
-  const LibraryPage({super.key, required this.repository, required this.nav});
+  /// Creates the page: the workspace's Library, or with [team] that team's.
+  const LibraryPage({super.key, required this.repository, required this.nav, this.team});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -29,12 +36,15 @@ class LibraryPage extends StatefulWidget {
   /// Navigation.
   final Nav nav;
 
+  /// The team whose Library it is (its key); null for the workspace's.
+  final String? team;
+
   @override
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  late var _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav);
+  late var _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
   final _menu = OverlayPortalController(); // right click on empty space: make something at the top
   var _menuAt = Rect.zero;
   FocusNode? _returnFocus;
@@ -55,9 +65,9 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void didUpdateWidget(LibraryPage old) {
     super.didUpdateWidget(old);
-    if (old.repository != widget.repository || old.nav != widget.nav) {
+    if (old.repository != widget.repository || old.nav != widget.nav || old.team != widget.team) {
       _vm.dispose();
-      _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav);
+      _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
     }
   }
 
@@ -72,44 +82,66 @@ class _LibraryPageState extends State<LibraryPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.repository, _vm]),
       builder: (context, _) {
+        final ws = widget.repository.workspace;
+        final root = _vm.root;
         final tree = _vm.tree;
         final docs = documentCount(tree);
         final rows = _vm.rows;
         final writable = _vm.writable;
+        final teamName = widget.team == null ? null : ws?.team(widget.team!)?.name;
+        // Each document's status, version and dates, as the Documents lists show them.
+        final facts = ws == null
+            ? const <String, DocEntry>{}
+            : {
+                for (final d in documentsIn(ws, root, root: widget.repository.root, now: widget.repository.clock.now()))
+                  d.note.path: d,
+              };
         // In the header, and again as the empty Library's call to action.
         TButton newFolder(String key) => TButton(
           'New folder',
           key: ValueKey(key),
-          onPressed: writable ? () => _vm.startNew(libraryFolder, folder: true) : null,
+          onPressed: writable ? () => _vm.startNew(root, folder: true) : null,
         );
         TButton newDoc(String key) => TButton(
           'New document',
           key: ValueKey(key),
           kind: ButtonKind.primary,
-          onPressed: writable ? () => _vm.startNew(libraryFolder, folder: false) : null,
+          onPressed: writable ? () => _vm.startNew(root, folder: false) : null,
         );
         final folders = _folderCount(tree);
+        final inResources = _vm.documentsInResources;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
               title: 'Library',
               subtitle: [
+                ?teamName,
                 '$docs ${docs == 1 ? 'document' : 'documents'}',
                 if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
               ].join(' · '),
               actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
             ),
             const TDivider(),
+            if (inResources > 0 && teamName != null)
+              _ResourcesNotice(
+                key: const ValueKey('library-resources'),
+                count: inResources,
+                team: teamName,
+                error: _vm.resourcesError,
+                onMove: writable ? _vm.moveResourcesIn : null,
+              ),
             Expanded(
               child: rows.isEmpty
                   ? EmptyScene(
                       key: const ValueKey('library-empty'),
                       kind: SceneKind.documents,
-                      title: 'Your library is empty',
-                      message:
-                          'Notes, references, anything that is not one team\'s: plain Markdown in $libraryFolder/, in '
-                          'folders you make.',
+                      title: teamName == null ? 'Your library is empty' : '$teamName\'s library is empty',
+                      message: teamName == null
+                          ? 'Notes, references, anything that is not one team\'s: plain Markdown in $libraryFolder/, in '
+                                'folders you make.'
+                          : 'Specs, decisions, notes: the team\'s documents, plain Markdown in $root/, in folders you '
+                                'make.',
                       footer: writable
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
@@ -124,8 +156,8 @@ class _LibraryPageState extends State<LibraryPage> {
                   // Empty space takes a drop to the top of the Library.
                   : DragTarget<String>(
                       key: const ValueKey('library-drop-top'),
-                      onWillAcceptWithDetails: (d) => writable && canMoveInto(d.data, libraryFolder),
-                      onAcceptWithDetails: (d) => unawaited(_vm.move(d.data, libraryFolder)),
+                      onWillAcceptWithDetails: (d) => writable && canMoveInto(d.data, root),
+                      onAcceptWithDetails: (d) => unawaited(_vm.move(d.data, root)),
                       builder: (context, candidates, _) => DecoratedBox(
                         decoration: BoxDecoration(
                           color: candidates.isEmpty ? null : TickifyTheme.of(context).accent.withValues(alpha: .04),
@@ -140,11 +172,16 @@ class _LibraryPageState extends State<LibraryPage> {
                             entries: [
                               MenuItem('library-new-document-in', 'New document', () {
                                 _hideMenu();
-                                _vm.startNew(libraryFolder, folder: false);
+                                _vm.startNew(root, folder: false);
                               }, leading: const MenuGlyph(MenuGlyphKind.newDocument)),
+                              if (ShellCommands.of(context) case final commands? when _vm.hasTemplates)
+                                MenuItem('library-new-from-template-in', 'New from template…', () {
+                                  _hideMenu();
+                                  commands.newDocument(folder: root);
+                                }, leading: const MenuGlyph(MenuGlyphKind.newDocument)),
                               MenuItem('library-new-folder-in', 'New folder', () {
                                 _hideMenu();
-                                _vm.startNew(libraryFolder, folder: true);
+                                _vm.startNew(root, folder: true);
                               }, leading: const MenuGlyph(MenuGlyphKind.newFolder)),
                             ],
                           ),
@@ -155,13 +192,14 @@ class _LibraryPageState extends State<LibraryPage> {
                               key: const ValueKey('library-tree'),
                               padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4, vertical: ThemeTokens.s3),
                               children: [
-                                const _Heads(),
+                                const DocumentColumnHeads(name: 'Name', nameStart: _nameStart),
                                 for (final row in rows)
                                   switch (row) {
                                     EntryRow(:final entry) => _EntryTile(
                                       key: ValueKey('library-${entry.path}'),
                                       vm: _vm,
                                       row: row,
+                                      doc: facts[entry.path],
                                     ),
                                     DraftRow(:final draft) => NameField(
                                       key: ValueKey('library-draft-${draft.parent}'),
@@ -196,25 +234,58 @@ int _folderCount(LibraryEntry folder) => folder.children.fold(0, (n, e) => n + (
 /// How far each level is indented.
 const _indent = 20.0;
 
-/// The width of the Updated column.
-const _dateWidth = 120.0;
+/// Where a row's name starts, past its padding, chevron and glyph.
+const _nameStart = ThemeTokens.s4 + 16 + ThemeTokens.s2 + 16 + ThemeTokens.s3;
 
-/// The column headings over the tree.
-class _Heads extends StatelessWidget {
-  const _Heads();
+/// A team's documents still in its `Resources/`, where they were kept before it had a Library: how many, and a
+/// button that moves them all in (links follow; ⌘Z undoes).
+class _ResourcesNotice extends StatelessWidget {
+  const _ResourcesNotice({super.key, required this.count, required this.team, required this.onMove, this.error});
+  final int count;
+  final String team;
+  final Future<void> Function()? onMove;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(ThemeTokens.s4 + 16 + 16 + ThemeTokens.s3, 0, ThemeTokens.s4, ThemeTokens.s2),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s4, ThemeTokens.s6, 0),
+      padding: const EdgeInsets.fromLTRB(ThemeTokens.s4, ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s3),
+      decoration: BoxDecoration(
+        color: t.accent.withValues(alpha: .06),
+        border: Border.all(color: t.accent.withValues(alpha: .28)),
+        borderRadius: BorderRadius.circular(ThemeTokens.radius + 2),
+      ),
       child: Row(
         children: [
-          Expanded(child: Text('Name', style: style)),
-          SizedBox(
-            width: _dateWidth,
-            child: Text('Updated', style: style, textAlign: TextAlign.right),
+          FolderGlyph(color: t.accent),
+          const SizedBox(width: ThemeTokens.s3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$count ${count == 1 ? 'document is' : 'documents are'} still in Resources',
+                  style: t.body.copyWith(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  error ??
+                      'Where $team kept documents before it had a Library. Move them in, folders and all; links '
+                          'follow.',
+                  key: error == null ? null : const ValueKey('library-resources-error'),
+                  style: t.small.copyWith(color: error == null ? t.textDim : t.warning),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: ThemeTokens.s4),
+          TButton(
+            'Move into Library',
+            key: const ValueKey('library-resources-move'),
+            onPressed: onMove == null ? null : () => unawaited(onMove!()),
           ),
         ],
       ),

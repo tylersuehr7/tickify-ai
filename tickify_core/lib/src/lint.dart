@@ -80,34 +80,47 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     }
   }
 
-  // Team documents (F-39): a status the team has, a version that reads, one newer version at most.
-  for (final team in ws.teams.values) {
-    final superseding = <String, String>{};
-    for (final n in teamDocuments(ws, team)) {
-      final version = n.string('version');
-      if (version != null && nextDocumentVersion(version, major: false) == null) {
-        add(
-          'version-invalid',
-          'version "$version" is not <major>.<minor> (1.0, 2.3)',
-          n.path,
-          line: n.fields['version']?.startLine,
-        );
-      }
-      if (supersededPath(ws, n) case final old?) {
-        if (superseding[old] case final other?) {
-          add('supersedes-twice', '$other supersedes $old too: a version has one newer version', n.path);
-        }
-        superseding[old] = n.path;
-      }
-      final status = n.string('status');
-      if (status == null || team.documentStatuses.contains(status)) continue;
+  // Documents with a status (F-39): a status their workflow has, a version that reads, one newer version at most.
+  final superseding = <String, String>{};
+  for (final n in reviewableDocuments(ws)) {
+    final version = n.string('version');
+    if (version != null && nextDocumentVersion(version, major: false) == null) {
       add(
-        'document-status-unknown',
-        '"$status" is not one of ${team.key}\'s document statuses (${team.documentStatuses.join(', ')})',
+        'version-invalid',
+        'version "$version" is not <major>.<minor> (1.0, 2.3)',
         n.path,
-        line: n.fields['status']?.startLine,
+        line: n.fields['version']?.startLine,
       );
     }
+    if (supersededPath(ws, n) case final old?) {
+      if (superseding[old] case final other?) {
+        add('supersedes-twice', '$other supersedes $old too: a version has one newer version', n.path);
+      }
+      superseding[old] = n.path;
+    }
+    final status = n.string('status');
+    final workflow = documentWorkflow(ws, n)!;
+    if (status == null || workflow.statuses.contains(status)) continue;
+    add(
+      'document-status-unknown',
+      '"$status" is not one of ${workflow.owner} document statuses (${workflow.statuses.join(', ')})',
+      n.path,
+      line: n.fields['status']?.startLine,
+    );
+  }
+
+  // A team's documents are kept in its Library now (F-37); what is still in its Resources/ can move there.
+  for (final team in ws.teams.values) {
+    final inside = '${team.folder}/Resources/';
+    final n = ws.notes.keys.where((p) => p.startsWith(inside)).length;
+    if (n == 0) continue;
+    add(
+      'team-resources',
+      '$n ${n == 1 ? 'document is' : 'documents are'} in ${team.folder}/Resources: a team\'s documents are kept in its '
+          'Library (${teamLibrary(team)})',
+      '${team.folder}/Resources',
+      severity: Severity.warning,
+    );
   }
 
   for (var k = 0; k < out.length; k++) {
@@ -344,6 +357,9 @@ Edit? _fixFor(Workspace ws, Problem p) {
       return MoveIssue(issue.id);
     case 'blocker-canceled' when issue != null:
       return RemoveFromList(issue.id, 'blocked_by', p.message.split(' ').first);
+    case 'team-resources':
+      final team = ws.teams.values.where((t) => '${t.folder}/Resources' == p.path).firstOrNull;
+      return team == null ? null : MoveResourcesToLibrary(team.key);
     case 'link-case':
       final l = WikiLink.parse(rawLink() ?? '');
       final r = l == null ? null : ws.resolver.resolve(l.target);

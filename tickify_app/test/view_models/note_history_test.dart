@@ -11,7 +11,7 @@ import 'support.dart';
 void main() {
   final opened = Opened();
   tearDown(opened.dispose);
-  const path = 'Orbit/Resources/Vision.md';
+  const path = 'Orbit/_Library/Vision.md';
   final t0 = DateTime.parse('2026-11-12T09:00:00Z');
 
   test('this app\'s edits keep the text before each editing session; a change from outside is always kept', () async {
@@ -94,7 +94,7 @@ void main() {
     expect(versions.map((v) => v.text), ['$before\nMore.\n', before]); // the text before the rename, then before that
 
     // Moved in Finder: the delete and the create come in separate batches, the text unchanged.
-    const doc = 'Orbit/Resources/Vision.md', moved = 'Orbit/Resources/Old/Vision.md';
+    const doc = 'Orbit/_Library/Vision.md', moved = 'Orbit/_Library/Old/Vision.md';
     final vision = repository.workspace!.notes[doc]!.text;
     repository.replace(repository.workspace!.withText(doc, '${vision}Edited.\n'));
     final edited = repository.workspace!.notes[doc]!.text;

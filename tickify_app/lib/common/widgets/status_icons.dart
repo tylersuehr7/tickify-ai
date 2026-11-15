@@ -22,22 +22,25 @@ class StatusIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final color = switch (status) {
-      'Triage' => Color.lerp(t.warning, t.danger, .45)!,
-      'Backlog' => t.textFaint,
-      'Todo' => t.textDim,
-      'In Progress' => t.warning,
-      'In Review' => t.info,
-      'Done' || 'Live' => t.success,
-      'Canceled' => t.textFaint,
-      _ => t.accent, // a team's own status (Settings adds them): a ring with a dot
-    };
+    final color = statusColor(t, status);
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(painter: _StatusPainter(status, color, t.bg)),
     );
   }
 }
+
+/// The color of [status]'s glyph (a team's own statuses: the accent).
+Color statusColor(ThemeTokens t, String status) => switch (status) {
+  'Triage' => Color.lerp(t.warning, t.danger, .45)!,
+  'Backlog' => t.textFaint,
+  'Todo' => t.textDim,
+  'In Progress' => t.warning,
+  'In Review' => t.info,
+  'Done' || 'Live' => t.success,
+  'Canceled' => t.textFaint,
+  _ => t.accent, // a team's own status (Settings adds them): a ring with a dot
+};
 
 class _StatusPainter extends CustomPainter {
   _StatusPainter(this.status, this.color, this.bg);

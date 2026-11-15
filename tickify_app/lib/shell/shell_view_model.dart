@@ -63,7 +63,7 @@ final class NewThingOverlay extends ShellOverlay {
   /// The team a project starts in.
   final String? team;
 
-  /// The `Resources` folder a document starts in.
+  /// The folder a document starts in: a library, a folder in one, or a project's `Resources`.
   final String? folder;
 
   /// The project a milestone belongs to.
@@ -405,10 +405,10 @@ class ShellViewModel extends ChangeNotifier {
   /// Opens a team's "+" menu at [anchor].
   void openMenu(Rect anchor, String team) => show(NewMenuOverlay(anchor, team));
 
-  /// A team's `Resources` folder, for a document made from its "+" menu; null leaves it to the current view.
+  /// A team's Library, for a document made from its "+" menu; null leaves it to the current view.
   String? teamFolder(String? team) {
     final t = team == null ? null : repository.workspace?.team(team);
-    return t == null ? null : '${t.folder}/Resources';
+    return t == null ? null : teamLibrary(t);
   }
 
   /// Opens property [key]'s picker for [issue]; `move` opens the move dialog.
@@ -531,7 +531,8 @@ class ShellViewModel extends ChangeNotifier {
         LogicalKeyboardKey.keyT => TriageTarget.new,
         LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
         LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
-        LogicalKeyboardKey.keyD || LogicalKeyboardKey.keyR => TeamDocumentsTarget.new, // R: its old name, Resources
+        // D: its documents (its Library); R: their old name, Resources.
+        LogicalKeyboardKey.keyD || LogicalKeyboardKey.keyR => (String team) => LibraryTarget(team),
         _ => null,
       };
       if (go != null) {

@@ -1,10 +1,10 @@
 {
   "now": "2026-11-12T10:00:00-05:00",
   "files": {
-    "Orbit/Resources/Vision.md": "---\naliases:\n  - North Star\nstatus: Approved\n---\n\n# Vision\n\n## Goals\nRead every vault without surprises.\n"
+    "Orbit/_Library/Vision.md": "---\naliases:\n  - North Star\nstatus: Approved\n---\n\n# Vision\n\n## Goals\nRead every vault without surprises.\n"
   },
   "edit": {
     "type": "NewDocumentVersion",
-    "path": "Orbit/Resources/Vision.md"
+    "path": "Orbit/_Library/Vision.md"
   }
 }

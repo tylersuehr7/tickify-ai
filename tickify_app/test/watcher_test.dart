@@ -107,7 +107,7 @@ void main() {
     final reloads = <int>[];
     final sub = w.applied.stream.listen(reloads.add);
     for (var k = 0; k < 250; k++) {
-      File('$ws/Orbit/Resources/bulk-$k.md').writeAsStringSync('# $k\n');
+      File('$ws/Orbit/_Library/bulk-$k.md').writeAsStringSync('# $k\n');
     }
     await Future<void>.delayed(const Duration(seconds: 2));
     await sub.cancel();

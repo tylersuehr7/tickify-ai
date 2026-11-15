@@ -61,8 +61,8 @@ void main() {
     await c.open(ws);
     final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
     lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Progress'));
-    File('$ws/Orbit/Resources/New.md').writeAsStringSync('# New\n');
-    File('$ws/Orbit/Resources/Vision.md').deleteSync();
+    File('$ws/Orbit/_Library/New.md').writeAsStringSync('# New\n');
+    File('$ws/Orbit/_Library/Vision.md').deleteSync();
     await c.reload();
     expect((c.lastLoad!.parsed, c.lastLoad!.cached), (2, 43));
     expect(c.workspace!.issue('ORB-007')!.status, 'In Progress');

@@ -86,11 +86,12 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {int? problems, DateTime? now}) 
     out.add(SidebarEntry('Projects', TeamProjectsTarget(t.key), depth: 1, count: projects.length, team: t.key));
     out.add(
       SidebarEntry(
-        'Documents',
-        TeamDocumentsTarget(t.key),
+        'Library',
+        LibraryTarget(t.key),
         depth: 1,
-        count: ws.notes.values
-            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${t.folder}/Resources/'))
+        // Its Library's documents, and any still in its Resources/ (shown there, to move in).
+        count: ws.notes.keys
+            .where((p) => p.startsWith('${teamLibrary(t)}/') || p.startsWith('${t.folder}/Resources/'))
             .length,
         team: t.key,
       ),
@@ -108,7 +109,7 @@ NavTarget issueSection(Workspace ws, Issue i) {
 }
 
 /// The sidebar row a view belongs to: itself when it is a row, else its team's section (a project, milestone or
-/// project issue → Projects; a Triage issue → Triage; a document → Resources, or Projects for a project's).
+/// project issue → Projects; a Triage issue → Triage; a document → its Library, or Projects for a project's).
 NavTarget sidebarSection(Workspace? ws, NavTarget at) {
   if (ws == null) return at;
   String? teamOfPath(String path) => ws.teams.values.where((t) => path.startsWith('${t.folder}/')).firstOrNull?.key;
@@ -119,14 +120,16 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
     case IssueTarget(:final issue):
       final i = ws.issue(issue);
       return i == null ? at : issueSection(ws, i);
-    case DocTarget(:final path) when isLibraryPath(path):
+    case DocTarget(:final path) when libraryRootOf(path) == libraryFolder:
       return const LibraryTarget();
     case DocTarget(:final path):
       final team = teamOfPath(path);
       if (team == null) return at;
-      if (path.startsWith('${ws.team(team)!.folder}/Templates/')) return const SettingsTarget(); // editing a template
-      return path.startsWith('${ws.team(team)!.folder}/Resources/')
-          ? TeamDocumentsTarget(team)
+      final folder = ws.team(team)!.folder;
+      if (path.startsWith('$folder/Templates/')) return const SettingsTarget(); // editing a template
+      // Its Library's, or one still in its Resources/ (the Library shows those, to move in).
+      return path.startsWith('$folder/$libraryFolder/') || path.startsWith('$folder/Resources/')
+          ? LibraryTarget(team)
           : TeamProjectsTarget(team);
     default:
       return at;

@@ -19,6 +19,15 @@ void main() {
     expect(kindForPath('_Library/Templates/Issue.md'), NoteKind.document);
     expect(kindForPath('_Library/Deep/er/Note.md'), NoteKind.document);
     expect(kindForPath('_Other/README.md'), NoteKind.document);
+    // A team's Library too (F-37).
+    expect(kindForPath('Orbit/_Library/Templates/Issue.md'), NoteKind.document);
+    expect(kindForPath('Orbit/_Library/README.md'), NoteKind.document);
+    expect(libraryRootOf('Orbit/_Library/Specs/A.md'), 'Orbit/_Library');
+    expect(libraryRootOf('_Library/A.md'), '_Library');
+    expect(libraryRootOf('Orbit/Resources/A.md'), isNull);
+    expect(libraryRootOf('_X/_Library/A.md'), isNull);
+    expect(isLibraryRoot('Orbit/_Library'), isTrue);
+    expect(isLibraryRoot('Orbit/_Library/Specs'), isFalse);
     expect(kindForPath('Orbit/README.md'), NoteKind.teamReadme);
     const team = '---\ntype: team\nkey: RES\nname: _Reserved\nformat: 1\nstatuses: [Todo]\nmembers: [Tyler]\n---\n';
     final ws = buildWorkspace({'README.md': readme, '_Reserved/README.md': team});
@@ -116,6 +125,86 @@ void main() {
       await run(made.plan.inverse);
       expect(Directory('${dir.path}/_Library/Notes').existsSync(), isFalse);
       expect(ws.hasFolder('_Library/Notes'), isFalse);
+    });
+
+    test('a team has its own Library: folders, documents with a status, moves between libraries', () async {
+      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
+      File('${dir.path}/Orbit/README.md')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(team);
+      var ws = await loadWorkspace(fs);
+      Future<Applied> run(Edit e) async {
+        final r = await apply(fs, ws, e, me, clock: clock);
+        expect(r, isA<Applied>(), reason: r is Rejected ? '${r.problem}' : null);
+        ws = (r as Applied).workspace;
+        return r;
+      }
+
+      await run(const CreateFolder('Orbit/_Library', 'Specs'));
+      await run(const CreateDocument('Orbit/_Library/Specs', 'Engine'));
+      expect(
+        ws.notes['Orbit/_Library/Specs/Engine.md']!.text,
+        '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Engine\n',
+      );
+      expect(libraryTree(ws, root: 'Orbit/_Library').children.single.children.single.name, 'Engine');
+      expect(libraryTree(ws).children, isEmpty); // the workspace's Library is another
+      await run(const CreateDocument('_Library', 'Index', body: 'See [[Orbit/_Library/Specs/Engine]].'));
+      await run(const MoveToFolder('Orbit/_Library/Specs/Engine.md', '_Library'));
+      expect(ws.notes['_Library/Index.md']!.text, contains('[[_Library/Engine]]'));
+      await run(const MoveToFolder('_Library/Engine.md', 'Orbit/_Library'));
+      expect(ws.notes.keys, contains('Orbit/_Library/Engine.md'));
+      // A folder of a team that isn't, or outside a library: refused.
+      for (final e in [const CreateFolder('Nope/_Library', 'X'), const CreateDocument('Orbit', 'Loose')]) {
+        expect(await apply(fs, ws, e, me, clock: clock), isA<Rejected>(), reason: '$e');
+      }
+    });
+
+    test('a team\'s Resources/ moves into its Library: whole when there is none, by name into one, undone', () async {
+      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
+      void write(String path, String text) => File('${dir.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      write('Orbit/README.md', team);
+      write('Orbit/Resources/Vision.md', '# Vision\n');
+      write('Orbit/Resources/Specs/Engine.md', '# Engine\n');
+      write('Orbit/Resources/Specs/pic.png', 'PNG');
+      write(
+        '_Library/Index.md',
+        '# Index\n\n[[Orbit/Resources/Specs/Engine]] and [[Vision]], ![[Orbit/Resources/Specs/pic.png]]\n',
+      );
+      var ws = await loadWorkspace(fs);
+      final whole = (await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock)) as Applied;
+      ws = whole.workspace;
+      expect(ws.notes.keys, containsAll(['Orbit/_Library/Vision.md', 'Orbit/_Library/Specs/Engine.md']));
+      expect(File('${dir.path}/Orbit/_Library/Specs/pic.png').existsSync(), isTrue);
+      expect(Directory('${dir.path}/Orbit/Resources').existsSync(), isFalse);
+      expect(
+        ws.notes['_Library/Index.md']!.text,
+        contains('[[Orbit/_Library/Specs/Engine]] and [[Vision]], ![[Orbit/_Library/Specs/pic.png]]'),
+      );
+      expect(lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'team-resources'), isEmpty);
+      ws = ((await apply(fs, ws, whole.plan.inverse, me, clock: clock)) as Applied).workspace;
+      expect(ws.notes.keys, contains('Orbit/Resources/Specs/Engine.md'));
+      expect(ws.notes['_Library/Index.md']!.text, contains('[[Orbit/Resources/Specs/Engine]]'));
+      // Into a Library that is there: by name, and nothing moves when a name is taken.
+      write('Orbit/_Library/Specs/Other.md', '# Other\n');
+      ws = await loadWorkspace(fs);
+      final taken = await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock);
+      expect((taken as Rejected).problem.code, 'exists');
+      File('${dir.path}/Orbit/_Library/Specs/Other.md').deleteSync();
+      Directory('${dir.path}/Orbit/_Library/Specs').deleteSync();
+      write('Orbit/_Library/Kept.md', '# Kept\n');
+      ws = await loadWorkspace(fs);
+      final merged = (await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock)) as Applied;
+      ws = merged.workspace;
+      expect(ws.notes.keys.where((p) => p.startsWith('Orbit/')).toSet(), {
+        'Orbit/README.md',
+        'Orbit/_Library/Kept.md',
+        'Orbit/_Library/Vision.md',
+        'Orbit/_Library/Specs/Engine.md',
+      });
+      ws = ((await apply(fs, ws, merged.plan.inverse, me, clock: clock)) as Applied).workspace;
+      expect(ws.notes.keys, containsAll(['Orbit/Resources/Vision.md', 'Orbit/_Library/Kept.md']));
     });
 
     test('a deleted document goes to the trash and comes back through undo, even after a reload', () async {

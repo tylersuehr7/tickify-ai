@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Orbit/Resources/Brief.md": "# Brief\n\nSee [[Orbit/Resources/Specs/Engine]].\n",
+    "Orbit/Resources/Specs/Engine.md": "# Engine\n",
+    "_Library/Index.md": "# Index\n\n- [[Brief]]\n- [[Orbit/Resources/Specs/Engine|the engine]]\n"
+  },
+  "edit": {
+    "type": "MoveResourcesToLibrary",
+    "team": "ORB"
+  }
+}

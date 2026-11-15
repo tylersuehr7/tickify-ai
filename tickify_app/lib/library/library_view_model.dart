@@ -5,17 +5,58 @@ import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import 'library_rules.dart';
 
-/// The Library page's state: which folders are open (remembered for the session in [Nav.memory]), the document or
-/// folder being named or renamed, and the edits each makes. Deletes go to the trash and undo with ⌘Z.
+/// A Library page's state (the workspace's Library, or a team's): which folders are open (remembered for the session
+/// in [Nav.memory]), the document or folder being named or renamed, and the edits each makes. Deletes go to the trash
+/// and undo with ⌘Z.
 class LibraryViewModel extends ChangeNotifier {
-  /// Creates the model.
-  LibraryViewModel({required this.repository, required this.nav});
+  /// Creates the model, for the workspace's Library or, with [team], that team's.
+  LibraryViewModel({required this.repository, required this.nav, this.team});
 
   /// The workspace.
   final WorkspaceRepository repository;
 
   /// Navigation.
   final Nav nav;
+
+  /// The team whose Library this is (its key); null for the workspace's.
+  final String? team;
+
+  /// The Library's folder: `_Library`, or `<Team>/_Library`.
+  String get root {
+    final t = team == null ? null : repository.workspace?.team(team!);
+    return t == null ? libraryFolder : teamLibrary(t);
+  }
+
+  /// How many of the team's documents are still in its `Resources/`, where they were kept before teams had a Library
+  /// (FORMAT.md F-37): shown so they can be moved in.
+  int get documentsInResources {
+    final ws = repository.workspace, t = team == null ? null : ws?.team(team!);
+    if (ws == null || t == null) return 0;
+    return ws.notes.keys.where((p) => p.startsWith('${t.folder}/Resources/')).length;
+  }
+
+  /// Whether the team has document templates to start one from (its `Templates/Documents/`); never for the
+  /// workspace's Library.
+  bool get hasTemplates {
+    final ws = repository.workspace;
+    return ws != null && team != null && documentTemplates(ws, team!).isNotEmpty;
+  }
+
+  /// Why moving them in was refused, if it was.
+  String? resourcesError;
+
+  /// Moves everything in the team's `Resources/` into its Library (⌘Z undoes).
+  Future<void> moveResourcesIn() async {
+    final key = team;
+    if (key == null) return;
+    final r = await repository.apply(MoveResourcesToLibrary(key));
+    resourcesError = switch (r) {
+      Applied() => null,
+      Rejected(:final problem) => problem.message,
+      _ => 'The files changed meanwhile; try again',
+    };
+    notifyListeners();
+  }
 
   /// The new document or folder being named, if any.
   LibraryDraft? draft;
@@ -34,7 +75,7 @@ class LibraryViewModel extends ChangeNotifier {
   /// The Library.
   LibraryEntry get tree {
     final ws = repository.workspace;
-    return ws == null ? const LibraryEntry(libraryFolder, libraryFolder, folder: true) : libraryTree(ws);
+    return ws == null ? LibraryEntry(root, root, folder: true) : libraryTree(ws, root: root);
   }
 
   /// The rows on screen.
@@ -51,7 +92,7 @@ class LibraryViewModel extends ChangeNotifier {
     draft = LibraryDraft(parent, folder: folder);
     renaming = null;
     error = null;
-    if (parent != libraryFolder) _open.add(parent);
+    if (parent != root) _open.add(parent);
     notifyListeners();
   }
 
@@ -130,7 +171,7 @@ class LibraryViewModel extends ChangeNotifier {
     if (r is Applied) {
       final to = '$folder/${path.split('/').last}';
       if (!path.endsWith('.md')) nav.memory.openLibraryFolders = renamedOpen(_open, path, to);
-      if (folder != libraryFolder) _open.add(folder);
+      if (folder != root) _open.add(folder);
     }
     notifyListeners();
   }

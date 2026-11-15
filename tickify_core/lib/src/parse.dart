@@ -9,11 +9,24 @@ final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
 const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
 const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
-/// The workspace's library folder (FORMAT.md F-37): its own documents, in folders.
+/// The name of a library folder (FORMAT.md F-37): the workspace's own documents, in folders, at the top
+/// (`_Library`); a team's in its folder (`<Team>/_Library`).
 const libraryFolder = '_Library';
 
-/// Whether [path] is the library folder or anything in it.
-bool isLibraryPath(String path) => path == libraryFolder || path.startsWith('$libraryFolder/');
+/// The library [path] is in or is (`_Library`, or `<Team>/_Library`), or null when it is in none (F-37).
+String? libraryRootOf(String path) {
+  if (path == libraryFolder || path.startsWith('$libraryFolder/')) return libraryFolder;
+  final slash = path.indexOf('/');
+  if (slash <= 0 || isReservedTopLevel(path.substring(0, slash))) return null;
+  final root = '${path.substring(0, slash)}/$libraryFolder';
+  return path == root || path.startsWith('$root/') ? root : null;
+}
+
+/// Whether [path] is a library folder (the workspace's or a team's) or anything in it (F-37).
+bool isLibraryPath(String path) => libraryRootOf(path) != null;
+
+/// Whether [path] is a library itself: `_Library` or `<Team>/_Library` (F-37).
+bool isLibraryRoot(String path) => libraryRootOf(path) == path;
 
 /// Whether the top-level [name] is reserved for TickifyAI (F-5, F-37): it starts with `_`.
 bool isReservedTopLevel(String name) => name.startsWith('_');
@@ -22,8 +35,9 @@ bool isReservedTopLevel(String name) => name.startsWith('_');
 NoteKind kindForPath(String path) {
   final parts = path.split('/');
   final name = parts.last;
-  // Everything in the Library is a document, whatever its name (F-37).
+  // Everything in a library is a document, whatever its name (F-37).
   if (parts.length > 1 && parts.first == libraryFolder) return NoteKind.document;
+  if (parts.length > 2 && parts[1] == libraryFolder && !isReservedTopLevel(parts.first)) return NoteKind.document;
   if (name == 'Board.base') return NoteKind.board;
   if (parts.contains('Templates')) return NoteKind.template;
   if (parts.contains('Resources')) return NoteKind.document;

@@ -117,7 +117,7 @@ void main() {
         ProjectTarget('P-ORB-001'),
         TriageTarget('ORB'),
         TeamProjectsTarget('ORB'),
-        TeamDocumentsTarget('ORB'),
+        LibraryTarget('ORB'),
         MilestoneTarget('P-ORB-001', 'M1'),
       ]) {
         nav.go(target);
@@ -234,13 +234,21 @@ void main() {
   });
 
   group('resources', () {
-    testWidgets('a document row is its title and its dates: no preview of its text', (tester) async {
+    testWidgets('a document row is its title, status, version and dates: no preview of its text', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamDocumentsTarget('ORB'));
+      nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      const vision = 'Orbit/Resources/Vision.md';
+      const vision = 'Orbit/_Library/Vision.md';
       expect(
-        find.descendant(of: find.byKey(const ValueKey('doc-$vision')), matching: find.text('Vision')),
+        find.descendant(of: find.byKey(const ValueKey('library-$vision')), matching: find.text('Vision')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('library-status-$vision')), matching: find.text('Draft')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('library-version-$vision')), matching: find.text('1.0')),
         findsOneWidget,
       );
       expect(find.textContaining('Read every vault'), findsNothing); // its first line, once shown as a preview
@@ -248,12 +256,12 @@ void main() {
       expect(find.text('Updated'), findsOneWidget);
       // No dates in its frontmatter: the file's own (just copied, so today).
       expect(
-        find.descendant(of: find.byKey(const ValueKey('updated-$vision')), matching: find.text('Today')),
+        find.descendant(of: find.byKey(const ValueKey('library-updated-$vision')), matching: find.text('Today')),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byKey(const ValueKey('created-$vision')),
+          of: find.byKey(const ValueKey('library-created-$vision')),
           matching: find.text(shortDate(DateTime.now(), DateTime.now())!),
         ),
         findsOneWidget,
@@ -262,18 +270,18 @@ void main() {
 
     testWidgets('frontmatter dates win over the file\'s', (tester) async {
       final ws = copyFixture();
-      File('$ws/Orbit/Resources/Old.md')
+      File('$ws/Orbit/_Library/Old.md')
           .writeAsStringSync('---\ncreated: 2024-03-05\nupdated: 2025-01-09\n---\n\n# Old\n');
       final (:c, :nav, ws: _) = await boot(tester, workspace: ws);
-      nav.go(const TeamDocumentsTarget('ORB'));
+      nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      const old = 'Orbit/Resources/Old.md';
+      const old = 'Orbit/_Library/Old.md';
       expect(
-        find.descendant(of: find.byKey(const ValueKey('created-$old')), matching: find.text('Mar 5, 2024')),
+        find.descendant(of: find.byKey(const ValueKey('library-created-$old')), matching: find.text('Mar 5, 2024')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: find.byKey(const ValueKey('updated-$old')), matching: find.text('Jan 9, 2025')),
+        find.descendant(of: find.byKey(const ValueKey('library-updated-$old')), matching: find.text('Jan 9, 2025')),
         findsOneWidget,
       );
     });

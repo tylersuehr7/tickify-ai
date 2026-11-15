@@ -1,17 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
-import '../common/dates.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
+import 'document_columns.dart';
+import 'document_entries.dart';
 import 'document_rules.dart';
 import 'document_status.dart';
 
@@ -29,99 +28,9 @@ class DocGroup {
   final String folder;
 }
 
-/// A document in a list: its note, name, status (a team's documents have one, F-39), dates, and the path below its
-/// group's folder.
-typedef DocEntry = ({
-  Note note,
-  String name,
-  String? status,
-  String? version, // a team document's (F-40)
-  String? supersededBy, // the newer version's number, when one supersedes it
-  String subfolder,
-  DateTime? created,
-  DateTime? updated,
-});
-
-/// The documents (kind `document`) under [folder], by folder then name. A document's name is its file's (its heading
-/// follows it: renaming one renames the other). Dates come from the frontmatter (`created`, `updated`) when it has
-/// them, else from the file in [root]: modified, and created (the file's birth time), never later than [now] (a
-/// clock a little behind the file system's, or a fixed one in tests).
-List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime? now}) {
-  DateTime? atMost(DateTime? d) => d == null || now == null || !d.isAfter(now) ? d : now;
-  final notes = [
-    for (final n in ws.notes.values)
-      if (n.kind == NoteKind.document && n.path.startsWith('$folder/')) n,
-  ];
-  final births = root == null
-      ? const <String, DateTime>{}
-      : fileBirthTimes([
-          for (final n in notes)
-            if (n.string('created') == null) p.join(root, n.path),
-        ]);
-  final out = <DocEntry>[];
-  final superseded = supersededDocuments(ws);
-  for (final n in notes) {
-    final below = p.posix.dirname(n.path.substring(folder.length + 1));
-    final abs = root == null ? null : p.join(root, n.path);
-    DateTime? modified;
-    if (abs != null && n.string('updated') == null) {
-      try {
-        modified = File(abs).statSync().modified;
-      } on Object {
-        modified = null;
-      }
-    }
-    final team = documentTeam(ws, n);
-    out.add((
-      note: n,
-      name: p.posix.basenameWithoutExtension(n.path),
-      status: team == null ? null : documentStatus(team, n),
-      version: team == null ? null : documentVersion(n),
-      supersededBy: switch (superseded[n.path]) {
-        final newer? => documentVersion(newer),
-        null => null,
-      },
-      subfolder: below == '.' ? '' : below,
-      created: parseDate(n.string('created')) ?? atMost(abs == null ? null : births[abs]),
-      updated: parseDate(n.string('updated')) ?? atMost(modified),
-    ));
-  }
-  out.sort((a, b) {
-    final c = a.subfolder.compareTo(b.subfolder);
-    return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-  });
-  return out;
-}
-
-final _births = <String, DateTime?>{};
-
-/// When each file was created (macOS keeps a birth time; `dart:io` does not expose it, so one `stat -f %B` call
-/// reads them all). Remembered per path: a file's birth time does not change.
-Map<String, DateTime> fileBirthTimes(List<String> paths) {
-  final missing = [
-    for (final path in paths)
-      if (!_births.containsKey(path)) path,
-  ];
-  if (missing.isNotEmpty && Platform.isMacOS) {
-    try {
-      final r = Process.runSync('stat', ['-f', '%B', ...missing]);
-      final lines = '${r.stdout}'.trim().split('\n');
-      for (final (k, path) in missing.indexed) {
-        final secs = k < lines.length ? int.tryParse(lines[k].trim()) : null;
-        _births[path] = secs == null || secs <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(secs * 1000);
-      }
-    } on Object {
-      for (final path in missing) {
-        _births[path] = null;
-      }
-    }
-  }
-  return {for (final path in paths) path: ?_births[path]};
-}
-
-/// A list of documents (PRD: Resources). A team's page groups the team's own documents and each
-/// project's; a project's tab lists its own. Click or Enter opens a document in the editor; its menu (right click,
-/// Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or moves it to the trash.
+/// A list of documents (PRD: Resources): a project's Documents tab. Pills over it show one status at a time. Click or
+/// Enter opens a document in the editor; its menu (right click, Control-click, ⋯) sets its status, renames it, makes
+/// a new version, shows it in its folder, copies a link to it, or moves it to the trash.
 class DocumentsView extends StatefulWidget {
   /// Creates the list.
   const DocumentsView({
@@ -130,8 +39,6 @@ class DocumentsView extends StatefulWidget {
     required this.nav,
     required this.groups,
     required this.createFolder,
-    this.title,
-    this.subtitle,
   });
 
   /// The workspace.
@@ -145,12 +52,6 @@ class DocumentsView extends StatefulWidget {
 
   /// Where "New document" puts a document: a `Resources` folder.
   final String createFolder;
-
-  /// A page title, or null when the list sits under a project's tabs.
-  final String? title;
-
-  /// Under the title.
-  final String? subtitle;
 
   @override
   State<DocumentsView> createState() => _DocumentsViewState();
@@ -185,15 +86,8 @@ class _DocumentsViewState extends State<DocumentsView> {
     _sel = 0;
   });
 
-  /// The team whose documents these are, if any (the Library's have no status).
-  Team? _team(Workspace ws) {
-    for (final g in widget.groups) {
-      for (final t in ws.teams.values) {
-        if (g.folder.startsWith('${t.folder}/')) return t;
-      }
-    }
-    return null;
-  }
+  /// The document workflow of the folder listed (its team's), whose statuses are the filters.
+  DocumentWorkflow? _workflow(Workspace ws) => documentWorkflowAt(ws, widget.createFolder);
 
   /// Every group's documents; with [filtered], only those in the status shown.
   List<(DocGroup, List<DocEntry>)> _data({bool filtered = true}) {
@@ -272,9 +166,9 @@ class _DocumentsViewState extends State<DocumentsView> {
         if (ws == null) return const SizedBox.shrink();
         final everything = _data(filtered: false);
         final all = everything.fold<int>(0, (n, g) => n + g.$2.length);
-        final team = _team(ws);
-        // A status no longer in the team's list shows nothing; show everything instead.
-        if (_filter != null && team != null && !team.documentStatuses.contains(_filter)) {
+        final workflow = _workflow(ws);
+        // A status no longer in the workflow shows nothing; show everything instead.
+        if (_filter != null && (workflow == null || !workflow.statuses.contains(_filter))) {
           widget.nav.memory.pageTabs.remove(_filterKey);
         }
         final data = _data();
@@ -285,10 +179,9 @@ class _DocumentsViewState extends State<DocumentsView> {
             if (d.status != null) counts[d.status!] = (counts[d.status!] ?? 0) + 1;
           }
         }
-        final filters = team == null ? const <String>[] : team.documentStatuses;
+        final filters = workflow == null ? const <String>[] : workflow.statuses;
         final commands = ShellCommands.of(context);
-        // On a team's page the button is in the header; on a project's tab it is in the tab bar, and here only as the
-        // call to action of an empty list.
+        // The button is in the project's tab bar; here only as the call to action of an empty list.
         final newDoc = TButton(
           'New document',
           kind: ButtonKind.primary,
@@ -298,14 +191,6 @@ class _DocumentsViewState extends State<DocumentsView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.title != null) ...[
-              PageHeader(
-                title: widget.title!,
-                subtitle: [?widget.subtitle, '$all ${all == 1 ? 'document' : 'documents'}'].join(' · '),
-                actions: [newDoc],
-              ),
-              const TDivider(),
-            ],
             Expanded(
               child: all == 0
                   ? EmptyScene(
@@ -335,7 +220,7 @@ class _DocumentsViewState extends State<DocumentsView> {
                               ),
                             ),
                           ),
-                        _Heads(status: team != null),
+                        const DocumentColumnHeads(name: 'Document', nameStart: _nameStart),
                         if (shown == 0)
                           Padding(
                             key: const ValueKey('documents-none-in-status'),
@@ -387,7 +272,6 @@ class _DocumentsViewState extends State<DocumentsView> {
                                   onStatus: ws.info.writable && d.status != null && d.supersededBy == null
                                       ? () => commands?.pick(documentStatusSpec(widget.repository, d.note.path))
                                       : null,
-                                  versions: team != null,
                                   onNewVersion: ws.info.writable && canSupersede(ws, d.note.path)
                                       ? () => commands?.pick(
                                           documentVersionSpec(

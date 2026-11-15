@@ -13,7 +13,7 @@ Tests compare against this file. **NOW = `2026-11-10T12:00:00-05:00`.** Worked o
 | Epics | 5 | ORB-001, ORB-010, ORB-014, HAR-001, HAR-006 |
 | Milestones | 5 | Engine M0, M1; Docs M1; Portal M1, M2 |
 | READMEs | 6 | workspace, 2 teams, 3 projects |
-| Documents (F-6) | 2 | `Orbit/Resources/Vision.md`, `…/P-ORB-001 Engine/Resources/Design.md` |
+| Documents (F-6) | 2 | `Orbit/_Library/Vision.md`, `…/P-ORB-001 Engine/Resources/Design.md` |
 | Typed + document notes | 42 | 29 + 5 + 6 + 2 |
 | Templates (schema, F-9) | 3 | one per project; not notes |
 | Boards | 3 | one `Board.base` per project |
@@ -83,8 +83,8 @@ Next project IDs: **P-ORB-003**, **P-HAR-002**.
 | `[[ORB-003 Parse frontmatter]]` | `Orbit/Projects/P-ORB-001 Engine/Issues/ORB-003 Parse frontmatter.md` | F-30 step 2 |
 | `[[ORB-012 Body writer- sections and criteria]]` | the ORB-012 file (title has `:`, F-11) | F-30 step 2 |
 | `[[Orbit/Projects/P-ORB-001 Engine/README\|Engine README]]` | that README | F-30 step 1, F-31 |
-| `[[Vision#Goals]]` | `Orbit/Resources/Vision.md`, heading `Goals` | F-30 step 2 |
-| `[[North Star]]` | `Orbit/Resources/Vision.md` (via `aliases`) | F-30 step 3 |
+| `[[Vision#Goals]]` | `Orbit/_Library/Vision.md`, heading `Goals` | F-30 step 2 |
+| `[[North Star]]` | `Orbit/_Library/Vision.md` (via `aliases`) | F-30 step 3 |
 | `[[ORB-020]]` | HAR-009 (via `aliases`) | F-30 step 3, F-12 |
 | `![[…/Board.base#M0]]` | the Engine board | F-29 embed |
 | the table link with `\|` | the Engine README | F-29 |

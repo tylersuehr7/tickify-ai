@@ -1,11 +1,11 @@
 {
   "now": "2026-11-12T10:00:00-05:00",
   "files": {
-    "Orbit/Resources/Spec.md": "---\nstatus: Approved\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Spec\n\nFinal words.\n"
+    "Orbit/_Library/Spec.md": "---\nstatus: Approved\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Spec\n\nFinal words.\n"
   },
   "edit": {
     "type": "WriteBody",
-    "path": "Orbit/Resources/Spec.md",
+    "path": "Orbit/_Library/Spec.md",
     "body": "\n# Spec\n\nChanged.\n"
   },
   "expect": "document-final"

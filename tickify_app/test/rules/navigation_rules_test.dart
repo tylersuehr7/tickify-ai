@@ -10,28 +10,25 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test(
-    'the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Documents',
-    () {
-      final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
-      expect(rows.take(6), ['Home', 'Needs attention', 'Agents', 'Library', 'Problems', 'Settings']);
-      expect(rows.skip(6), [
-        'Harbor',
-        'Triage',
-        'Issues',
-        'Projects',
-        'Documents',
-        'Orbit',
-        'Triage',
-        'Issues',
-        'Projects',
-        'Documents',
-      ]);
-      expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
-      final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
-      expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
-    },
-  );
+  test('the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Library', () {
+    final rows = sidebarEntries(ws, problems: 2).map((e) => e.label).toList();
+    expect(rows.take(6), ['Home', 'Needs attention', 'Agents', 'Library', 'Problems', 'Settings']);
+    expect(rows.skip(6), [
+      'Harbor',
+      'Triage',
+      'Issues',
+      'Projects',
+      'Library',
+      'Orbit',
+      'Triage',
+      'Issues',
+      'Projects',
+      'Library',
+    ]);
+    expect(sidebarEntries(ws, problems: 2).firstWhere((e) => e.label == 'Problems').count, 2);
+    final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
+    expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
+  });
 
   test('an issue lives in its team\'s Projects, or in Triage while it is in the Triage view, else in Issues', () {
     expect(issueSection(ws, ws.issue('ORB-007')!), const TeamProjectsTarget('ORB'));
@@ -49,7 +46,9 @@ void main() {
     expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const IssueTarget('ORB-007')), const TeamProjectsTarget('ORB'));
-    expect(sidebarSection(ws, const DocTarget('Orbit/Resources/Vision.md')), const TeamDocumentsTarget('ORB'));
+    expect(sidebarSection(ws, const DocTarget('Orbit/_Library/Vision.md')), const LibraryTarget('ORB'));
+    expect(sidebarSection(ws, const DocTarget('Orbit/Resources/Old.md')), const LibraryTarget('ORB'));
+    expect(sidebarSection(ws, const DocTarget('_Library/Notes.md')), const LibraryTarget());
     expect(sidebarSection(ws, const DocTarget('Orbit/Templates/Issue.md')), const SettingsTarget());
     expect(sidebarSection(ws, const SettingsTarget()), const SettingsTarget());
     expect(sidebarSection(null, const ProblemsTarget()), const ProblemsTarget());
@@ -60,7 +59,7 @@ void main() {
     final p = ws.project('P-ORB-001')!;
     expect(targetForPath(ws, p.readme.path), const ProjectTarget('P-ORB-001'));
     expect(targetForPath(ws, p.milestones['M1']!.note.path), const MilestoneTarget('P-ORB-001', 'M1'));
-    expect(targetForPath(ws, 'Orbit/Resources/Vision.md'), const DocTarget('Orbit/Resources/Vision.md'));
+    expect(targetForPath(ws, 'Orbit/_Library/Vision.md'), const DocTarget('Orbit/_Library/Vision.md'));
   });
 
   test('the project a view is in: a project, its milestone or one of its issues; nothing elsewhere', () {

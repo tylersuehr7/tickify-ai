@@ -81,6 +81,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'RenameFolder' => RenameFolder(j['path']! as String, j['name']! as String),
   'DeleteFolder' => DeleteFolder(j['path']! as String),
   'MoveToFolder' => MoveToFolder(j['path']! as String, j['folder']! as String),
+  'MoveResourcesToLibrary' => MoveResourcesToLibrary(j['team']! as String),
   'CreateRecurringIssue' => CreateRecurringIssue(j['path']! as String, j['day']! as String),
   'SetRecurring' => SetRecurring(j['path']! as String, j['key']! as String, j['value'] as String?),
   'Batch' => Batch([for (final e in (j['edits']! as List).cast<Map<String, Object?>>()) decodeEdit(e)]),

@@ -21,6 +21,10 @@ void main() {
     expect(libraryPathOf('./'), '_Library');
     expect(libraryPathOf('Notes/Plan'), '_Library/Notes/Plan');
     expect(libraryPathOf('_Library/Notes/'), '_Library/Notes');
+    expect(libraryPathOf('Specs', root: 'Orbit/_Library'), 'Orbit/_Library/Specs');
+    expect(libraryPathOf('.', root: 'Orbit/_Library'), 'Orbit/_Library');
+    expect(libraryPathOf('_Library/Notes', root: 'Orbit/_Library'), '_Library/Notes'); // another library
+    expect(libraryPathOf('Orbit/_Library/Specs'), 'Orbit/_Library/Specs');
   });
 
   test('mkdir, new, list, mv, rename, rm; links follow; the trash keeps what was removed', () async {
@@ -64,5 +68,38 @@ void main() {
     r = await lib(['new', 'index']);
     expect(r.exit, 3, reason: jsonEncode(envelope(r)));
     expect((await lib(['rm', '.'])).exit, 3);
+  });
+
+  test('--team works in that team\'s Library; mv takes a full path into another library', () async {
+    var r = await lib(['mkdir', 'Specs', '--team', 'ORB']);
+    expect(r.exit, 0, reason: r.out);
+    expect(data(r), {'path': 'Orbit/_Library/Specs'});
+    r = await lib(['new', 'Engine', '--in', 'Specs', '--team', 'ORB']);
+    expect(data(r), {'path': 'Orbit/_Library/Specs/Engine.md'});
+    expect(File('$ws/Orbit/_Library/Specs/Engine.md').readAsStringSync(), startsWith('---\nstatus: Draft\n'));
+    final text = await tickify(['library', 'list', '--team', 'ORB'], cwd: ws);
+    expect(text.out.trim(), 'Specs/\n  Engine\nVision');
+    r = await lib(['mv', 'Specs/Engine', '_Library', '--team', 'ORB']);
+    expect(data(r), {'from': 'Orbit/_Library/Specs/Engine.md', 'to': '_Library/Engine.md'});
+    r = await lib(['rename', '.', 'X', '--team', 'ORB']);
+    expect(r.exit, 3);
+    r = await lib(['list', '--team', 'NOPE']);
+    expect(r.exit, 2);
+  });
+
+  test('move-resources: a team\'s old Resources/ goes into its Library, links following', () async {
+    Directory('$ws/Orbit/Resources/Old').createSync(recursive: true);
+    File('$ws/Orbit/Resources/Old/Brief.md').writeAsStringSync('# Brief\n');
+    File('$ws/Orbit/Resources/Notes.md').writeAsStringSync('# Notes\n\nSee [[Orbit/Resources/Old/Brief]].\n');
+    var r = await tickify(['library', 'move-resources', '--team', 'ORB', '--dry-run'], cwd: ws);
+    expect(r.exit, 0, reason: r.err);
+    expect(File('$ws/Orbit/Resources/Notes.md').existsSync(), isTrue);
+    r = await lib(['move-resources', '--team', 'ORB']);
+    expect(r.exit, 0, reason: r.out);
+    expect(data(r), {'from': 'Orbit/Resources', 'to': 'Orbit/_Library', 'moved': 2});
+    expect(File('$ws/Orbit/_Library/Old/Brief.md').existsSync(), isTrue);
+    expect(File('$ws/Orbit/_Library/Notes.md').readAsStringSync(), contains('[[Orbit/_Library/Old/Brief]]'));
+    r = await lib(['move-resources', '--team', 'ORB']);
+    expect(error(r)['code'], 'NOTHING_TO_MOVE');
   });
 }

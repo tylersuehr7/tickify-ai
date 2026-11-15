@@ -51,7 +51,8 @@ class PathBar extends StatelessWidget {
     final steps =
         crumbs ??
         [
-          for (final part in parts.take(parts.length - 1)) (label: part, onTap: null),
+          // A library's folder reads as what it is.
+          for (final part in parts.take(parts.length - 1)) (label: part == '_Library' ? 'Library' : part, onTap: null),
           (label: p.basenameWithoutExtension(parts.last), onTap: null),
         ];
     final sep = TextSpan(

@@ -177,7 +177,7 @@ void main() {
       for (final target in const [
         IssueTarget('ORB-003'),
         MilestoneTarget('P-ORB-001', 'M1'),
-        DocTarget('Orbit/Resources/Vision.md'),
+        DocTarget('Orbit/_Library/Vision.md'),
         ProjectTarget('P-ORB-001'),
       ]) {
         nav.go(target);
@@ -269,17 +269,16 @@ void main() {
   });
 
   group('resources', () {
-    testWidgets('a team\'s Documents are only its documents: no project documents, no project headings', (
+    testWidgets('a team\'s Library is only its Library: no project documents, nothing of the workspace\'s', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamDocumentsTarget('ORB'));
+      nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
-      expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
-      final list = find.byKey(const ValueKey('documents-list'));
-      expect(find.descendant(of: list, matching: find.text('P-ORB-001 Engine')), findsNothing);
-      expect(find.descendant(of: list, matching: find.text('P-ORB-002 Docs')), findsNothing);
+      expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
+      final tree = find.byKey(const ValueKey('library-tree'));
+      expect(find.descendant(of: tree, matching: find.text('P-ORB-001 Engine')), findsNothing);
     });
 
     testWidgets('a project\'s Documents tab has its own documents and its New document button in the tab bar', (

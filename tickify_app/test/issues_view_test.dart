@@ -125,7 +125,7 @@ void main() {
               .map((e) => (e.widget as Text).data)
               .first,
       ];
-      expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Documents']);
+      expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Library']);
       final open = c.workspace!.issues.values.where(
         (i) => i.teamKey == 'ORB' && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status),
       );

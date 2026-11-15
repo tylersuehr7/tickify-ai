@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "WriteBody",
-    "path": "Orbit/Resources/Nope.md",
+    "path": "Orbit/_Library/Nope.md",
     "body": "x"
   },
   "expect": "not-found"

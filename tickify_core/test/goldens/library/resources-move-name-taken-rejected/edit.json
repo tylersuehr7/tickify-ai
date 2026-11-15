@@ -1,0 +1,11 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Orbit/Resources/Vision.md": "# Vision, again\n"
+  },
+  "edit": {
+    "type": "MoveResourcesToLibrary",
+    "team": "ORB"
+  },
+  "expect": "exists"
+}

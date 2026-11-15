@@ -58,21 +58,21 @@ void main() {
   });
 
   test('a created document is indexed, never an issue, and found by its name', () {
-    final after = run(const CreateDocument('Orbit/Resources', 'Launch notes'));
+    final after = run(const CreateDocument('Orbit/_Library', 'Launch notes'));
     final ws = buildWorkspace(after);
-    expect(ws.notes['Orbit/Resources/Launch notes.md']?.kind, NoteKind.document);
+    expect(ws.notes['Orbit/_Library/Launch notes.md']?.kind, NoteKind.document);
     expect(ws.resolver.resolve('Launch notes'), isA<Resolved>());
   });
 
   test('WriteBody leaves every byte of the frontmatter alone, and keeps CRLF', () {
-    const path = 'Orbit/Resources/Crlf.md';
+    const path = 'Orbit/_Library/Crlf.md';
     files = {...files, path: '---\r\ntitle: x\r\n---\r\n\r\n# Old\r\n'};
     final after = run(const WriteBody(path, '\n# New\n\nline\n'));
     expect(after[path], '---\r\ntitle: x\r\n---\r\n\r\n# New\r\n\r\nline\r\n');
   });
 
   test('WriteBody with the right base hash applies; its inverse restores the file', () {
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     final ws = buildWorkspace(files);
     final edit = WriteBody(path, '\n# Vision\n\nEdited.\n', baseHash: ws.notes[path]!.hash);
     final p = (plan(ws, edit, const Human('Tyler'), clock) as Planned).plan;
@@ -82,7 +82,7 @@ void main() {
   });
 
   test('a body round-trips: noteBodyText of the written file is what was written', () {
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     final after = run(const WriteBody(path, '\nhello\n'));
     expect(noteBodyText(parseNote(path, after[path]!)), '\nhello\n');
   });
@@ -298,15 +298,15 @@ void main() {
 
   group('document dates', () {
     test('a new document carries created and updated', () {
-      final after = run(const CreateDocument('Orbit/Resources', 'Launch notes'));
-      final n = parseNote('Orbit/Resources/Launch notes.md', after['Orbit/Resources/Launch notes.md']!);
+      final after = run(const CreateDocument('Orbit/_Library', 'Launch notes'));
+      final n = parseNote('Orbit/_Library/Launch notes.md', after['Orbit/_Library/Launch notes.md']!);
       expect((n.string('created'), n.string('updated')), ('2026-11-12', '2026-11-12'));
       expect(n.h1, 'Launch notes');
       expect(noteBodyText(n), '\n# Launch notes\n');
     });
 
     test('writing a body stamps updated when the note keeps one, and touches no other frontmatter byte', () {
-      const path = 'Orbit/Resources/Dated.md';
+      const path = 'Orbit/_Library/Dated.md';
       files = {...files, path: '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-01-02\n---\n\n# D\n'};
       final after = run(const WriteBody(path, '\n# D\n\nMore.\n'));
       expect(after[path], '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-11-12\n---\n\n# D\n\nMore.\n');
@@ -338,9 +338,9 @@ void main() {
         ...files,
         tpl: '---\ntags: [template]\n---\n\n# {{title}}\n\nWritten {{date}} for {{team}}.\n\n## Decision\n',
       };
-      current = apply(current, const CreateDocument('Orbit/Resources', 'Cache layer', template: tpl));
+      current = apply(current, const CreateDocument('Orbit/_Library', 'Cache layer', template: tpl));
       expect(
-        current['Orbit/Resources/Cache layer.md'],
+        current['Orbit/_Library/Cache layer.md'],
         '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Cache layer\n\nWritten 2026-11-12 for '
         'Orbit.\n\n## Decision\n',
       );
@@ -350,14 +350,14 @@ void main() {
       final current = apply({
         ...files,
         tpl: 'Just notes.\n',
-      }, const CreateDocument('Orbit/Resources', 'Raw', template: tpl));
-      expect(current['Orbit/Resources/Raw.md'], endsWith('---\n\n# Raw\n\nJust notes.\n'));
+      }, const CreateDocument('Orbit/_Library', 'Raw', template: tpl));
+      expect(current['Orbit/_Library/Raw.md'], endsWith('---\n\n# Raw\n\nJust notes.\n'));
     });
 
     test('a template that is not a template of the folder\'s team is refused', () {
       final r = plan(
         buildWorkspace(files),
-        const CreateDocument('Orbit/Resources', 'X', template: 'Orbit/Resources/Vision.md'),
+        const CreateDocument('Orbit/_Library', 'X', template: 'Orbit/_Library/Vision.md'),
         const Human('Tyler'),
         clock,
       );

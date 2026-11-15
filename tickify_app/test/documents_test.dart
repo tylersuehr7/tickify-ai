@@ -17,9 +17,9 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// A team's Documents list, against real files: each row is named by its file (the name; its heading follows), and
+/// A project's Documents list, against real files: each row is named by its file (the name; its heading follows), and
 /// its menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
-/// Team documents have a status (F-39): a column, a filter, set from the menu, the page or Settings' final ones.
+/// Documents have a status (F-39): before the name, a filter, set from the menu, the page or Settings' final ones.
 void main() {
   final temps = <String>[];
   final launcher0 = launcher, copyText0 = copyText;
@@ -47,9 +47,16 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(const CreateDocument('Orbit/Resources', 'launch-notes', body: 'Steps.\n'));
+      await c.apply(
+        const CreateDocument('Orbit/Projects/P-ORB-001 Engine/Resources', 'launch-notes', body: 'Steps.\n'),
+      );
       // Its heading says something else: the list shows the file's name.
-      await c.apply(const WriteBody('Orbit/Resources/launch-notes.md', '# Launch notes, draft\n\nSteps.\n'));
+      await c.apply(
+        const WriteBody(
+          'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes.md',
+          '# Launch notes, draft\n\nSteps.\n',
+        ),
+      );
       await c.problemsReady;
     });
     final nav = Nav();
@@ -63,7 +70,7 @@ void main() {
         ),
       ),
     );
-    nav.go(const TeamDocumentsTarget('ORB'));
+    nav.openProject('P-ORB-001', tab: ProjectTab.documents);
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
   }
@@ -78,7 +85,7 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
-  const notes = 'Orbit/Resources/launch-notes.md';
+  const notes = 'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes.md';
 
   testWidgets('rows are named by their files; the menu renames, copies a link, shows its folder, and trashes', (
     tester,
@@ -119,7 +126,7 @@ void main() {
     expect(key('document-rename-$notes'), findsOneWidget);
     await tester.enterText(find.descendant(of: key('documents-list'), matching: find.byType(EditableText)), 'Launch');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    const launch = 'Orbit/Resources/Launch.md';
+    const launch = 'Orbit/Projects/P-ORB-001 Engine/Resources/Launch.md';
     await until(tester, () => key('doc-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$notes').existsSync(), isFalse);
     expect(find.descendant(of: key('doc-$launch'), matching: find.text('Launch')), findsOneWidget);
@@ -129,7 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(key('document-rename'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: key('documents-list'), matching: find.byType(EditableText)), 'Vision');
+    await tester.enterText(find.descendant(of: key('documents-list'), matching: find.byType(EditableText)), 'Design');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(tester, () => key('documents-error').evaluate().isNotEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -159,7 +166,7 @@ void main() {
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 99'));
     await tester.runAsync(() => c.open(ws));
     await tester.pumpAndSettle();
-    await tester.tap(key('doc-Orbit/Resources/Vision.md'), buttons: kSecondaryButton);
+    await tester.tap(key('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(key('document-reveal'), findsOneWidget);
     expect(key('document-copy-link'), findsOneWidget);
@@ -173,7 +180,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
   }
 
-  /// The status a row shows before its name: the one whose icon it draws.
+  /// The status a row shows in its Status column: the one whose icon it draws.
   String? shown(WidgetTester tester, String path) {
     final icon = tester.widget<StatusIcon>(find.descendant(of: key('status-$path'), matching: find.byType(StatusIcon)));
     return const ['Draft', 'Rejected', 'Approved'].where((s) => documentGlyphFor(s) == icon.status).firstOrNull;
@@ -181,13 +188,13 @@ void main() {
 
   Finder inFilter(String text) => find.descendant(of: key('documents-filter'), matching: find.text(text));
 
-  testWidgets('each team document shows its status; the filter shows one status; the menu sets it, ⌘Z takes it back', (
+  testWidgets('each document shows its status; the filter shows one status; the menu sets it, ⌘Z takes it back', (
     tester,
   ) async {
     final (:c, nav: _, :ws) = await boot(tester);
     // A new document starts in Draft; one without a status is in Draft too.
     expect(shown(tester, notes), 'Draft');
-    expect(shown(tester, 'Orbit/Resources/Vision.md'), 'Draft');
+    expect(shown(tester, 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), 'Draft');
     expect(inFilter('All'), findsOneWidget);
 
     // Nothing is Approved yet.
@@ -214,7 +221,7 @@ void main() {
     await tester.tap(inFilter('Approved'));
     await tester.pumpAndSettle();
     expect(key('doc-$notes'), findsOneWidget);
-    expect(key('doc-Orbit/Resources/Vision.md'), findsNothing);
+    expect(key('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), findsNothing);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/documents_status_dark.png'));
 
     // ⌘Z: back to Draft, so out of this filter.
@@ -288,11 +295,11 @@ void main() {
   testWidgets('a final document gets a new version: it keeps the name, the one before is renamed and struck through, '
       'Compare shows the change, and ⌘Z on its page takes it back', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const old = 'Orbit/Resources/launch-notes 1.0.md';
+    const old = 'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes 1.0.md';
     await tester.runAsync(() => c.apply(const SetDocumentStatus(notes, 'Approved')));
     nav.go(const DocTarget(notes));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.0');
+    expect(tester.widget<Text>(key('document-version')).data, 'v1.0');
 
     // New version…: a minor or a major revision.
     await tester.tap(key('document-new-version'));
@@ -303,7 +310,7 @@ void main() {
     await until(tester, () => key('document-supersedes').evaluate().isNotEmpty);
     // The page stays on the plain name: the new version, a Draft to write in.
     expect(nav.current, const DocTarget(notes));
-    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.1');
+    expect(tester.widget<Text>(key('document-version')).data, 'v1.1');
     expect(find.descendant(of: key('document-status'), matching: find.text('Draft')), findsOneWidget);
     expect(key('document-new-version'), findsNothing);
     expect(File('$ws/$old').readAsStringSync(), contains('status: Approved'));
@@ -330,7 +337,7 @@ void main() {
     expect(nav.current, const DocTarget(notes));
 
     // In the list: the one before struck through; each with its version.
-    nav.go(const TeamDocumentsTarget('ORB'));
+    nav.openProject('P-ORB-001', tab: ProjectTab.documents);
     await tester.pumpAndSettle();
     expect(key('superseded-$old'), findsOneWidget);
     expect(find.descendant(of: key('version-$notes'), matching: find.text('1.1')), findsOneWidget);
@@ -345,7 +352,7 @@ void main() {
     await undo(tester);
     await until(tester, () => key('document-final').evaluate().isNotEmpty);
     expect(File('$ws/$old').existsSync(), isFalse);
-    expect(tester.widget<Text>(key('document-version')).data, 'Version 1.0');
+    expect(tester.widget<Text>(key('document-version')).data, 'v1.0');
     await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -4,7 +4,6 @@ import '../agents/agents_page.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../documents/document_page.dart';
-import '../documents/documents_view.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_page.dart';
 import '../issues/issue_query.dart';
@@ -24,8 +23,12 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
       WorkspaceTarget() => home(),
       ProjectTarget(:final project) => ProjectPage(repository: c, nav: nav, project: project),
       TeamProjectsTarget(:final team) => ProjectsPage(repository: c, nav: nav, team: team),
-      TeamDocumentsTarget(:final team) => _teamDocuments(c, nav, team),
-      LibraryTarget() => LibraryPage(repository: c, nav: nav),
+      LibraryTarget(:final team) => LibraryPage(
+        key: ValueKey('library-page-$team'),
+        repository: c,
+        nav: nav,
+        team: team,
+      ),
       AgentsTarget() => AgentsPage(repository: c, nav: nav),
       MilestoneTarget(:final project, :final milestone) => MilestonePage(
         repository: c,
@@ -98,18 +101,3 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
         ),
       ),
     };
-
-/// A team's documents: what lives in its `Resources/`. A project's documents are on the project's own Resources tab;
-/// projects, milestones and issues are never listed here.
-Widget _teamDocuments(WorkspaceRepository c, Nav nav, String key) {
-  final ws = c.workspace, team = ws?.team(key);
-  if (ws == null || team == null) return const SizedBox.shrink();
-  return DocumentsView(
-    repository: c,
-    nav: nav,
-    title: 'Documents',
-    subtitle: team.name,
-    createFolder: '${team.folder}/Resources',
-    groups: [DocGroup('', '${team.folder}/Resources')],
-  );
-}

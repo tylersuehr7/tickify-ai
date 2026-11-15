@@ -9,7 +9,7 @@
   "edit": {
     "type": "MoveToFolder",
     "path": "_Library/Notes/Plan.md",
-    "folder": "Orbit/Resources"
+    "folder": "Orbit/Projects/P-ORB-001 Engine/Resources"
   },
   "expect": "not-library"
 }

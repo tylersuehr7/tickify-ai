@@ -103,7 +103,7 @@ void main() {
       expect(bad, isEmpty);
       expect(count, greaterThan(100));
       // The two alias cases from EXPECTED-vault-v1.md.
-      expect('${resolver.resolve('North Star')}', 'Resolved(Orbit/Resources/Vision.md, alias)');
+      expect('${resolver.resolve('North Star')}', 'Resolved(Orbit/_Library/Vision.md, alias)');
       expect(
         '${resolver.resolve('ORB-020')}',
         'Resolved(Harbor/Projects/P-HAR-001 Portal/Issues/HAR-009 Queue metrics.md, alias)',

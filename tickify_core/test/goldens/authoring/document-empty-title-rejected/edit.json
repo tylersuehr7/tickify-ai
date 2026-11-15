@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "CreateDocument",
-    "folder": "Orbit/Resources",
+    "folder": "Orbit/_Library",
     "title": ""
   },
   "expect": "title-empty"

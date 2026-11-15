@@ -9,7 +9,7 @@ import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import 'document_rules.dart';
 
-/// New document: a title and where it lives (a team's or project's Resources).
+/// New document: a title and where it lives (a library or a folder in one, or a project's documents).
 class NewDocumentDialog extends StatefulWidget {
   /// Creates the dialog; [folder] is where it starts.
   const NewDocumentDialog({super.key, required this.repository, required this.nav, required this.onClose, this.folder});
@@ -23,7 +23,7 @@ class NewDocumentDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
-  /// The `Resources` folder to start in.
+  /// The folder to start in: a library, a folder in one, or a project's `Resources`.
   final String? folder;
 
   @override
@@ -46,18 +46,25 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
     return team == null ? const [] : documentTemplates(_ws, team.key);
   }
 
-  /// Every place a document can go: (folder, label). Each team's and project's Documents, then the Library and its
-  /// folders.
-  List<(String, String)> get _places => [
-    for (final t in _ws.teams.values) ...[
-      ('${t.folder}/Resources', '${t.name} · Documents'),
-      for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
-        ('${p.folder}/Resources', '${p.id} ${p.title} · Documents'),
-    ],
-    (libraryFolder, 'Library'),
-    for (final f in _libraryFolders(libraryTree(_ws)))
-      (f, 'Library › ${f.substring(libraryFolder.length + 1).replaceAll('/', ' › ')}'),
-  ];
+  /// Every place a document can go: (folder, label). Each team's Library and its folders, and its projects'
+  /// Documents; then the workspace's Library and its folders.
+  List<(String, String)> get _places {
+    Iterable<(String, String)> library(String root, String label) sync* {
+      yield (root, label);
+      for (final f in _libraryFolders(libraryTree(_ws, root: root))) {
+        yield (f, '$label › ${f.substring(root.length + 1).replaceAll('/', ' › ')}');
+      }
+    }
+
+    return [
+      for (final t in _ws.teams.values) ...[
+        ...library(teamLibrary(t), '${t.name} · Library'),
+        for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
+          ('${p.folder}/Resources', '${p.id} ${p.title} · Documents'),
+      ],
+      ...library(libraryFolder, 'Library'),
+    ];
+  }
 
   static Iterable<String> _libraryFolders(LibraryEntry folder) sync* {
     for (final e in folder.children.where((e) => e.folder)) {

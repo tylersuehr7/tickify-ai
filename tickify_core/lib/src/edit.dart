@@ -652,7 +652,18 @@ final class MoveToFolder extends Edit {
   final String folder;
 }
 
-/// Moves the Library folder at [path], with everything in it, to `.trash/` (F-37).
+/// Moves everything in [team]'s `Resources/` (where a team's documents were kept before teams had a Library) into
+/// its Library, `<Team>/_Library` (F-37), folders and all. Links to them follow (F-31). When the Library has
+/// something of the same name, nothing moves (`exists`).
+final class MoveResourcesToLibrary extends Edit {
+  /// Creates the edit.
+  const MoveResourcesToLibrary(this.team);
+
+  /// The team's key.
+  final String team;
+}
+
+/// Moves the library folder at [path], with everything in it, to `.trash/` (F-37).
 final class DeleteFolder extends Edit {
   /// Creates the edit.
   const DeleteFolder(this.path);
@@ -957,6 +968,8 @@ class _Planner {
         return _renameFolder(edit);
       case DeleteFolder():
         return _deleteFolder(edit);
+      case MoveResourcesToLibrary():
+        return _moveResourcesToLibrary(edit);
       case MoveToFolder():
         return _moveToFolder(edit);
       case SetTeamList():
@@ -1712,7 +1725,7 @@ class _Planner {
   Problem? _setDocumentStatuses(SetTeamList e, Team team, List<String> values, List<String> dropped, String path) {
     final docs = teamDocuments(ws, team).toList();
     for (final d in dropped) {
-      final n = docs.where((doc) => documentStatus(team, doc) == d).length;
+      final n = docs.where((doc) => documentStatus(teamDocumentWorkflow(team), doc) == d).length;
       if (n > 0) {
         return _problem(
           'status-in-use',
@@ -1931,9 +1944,12 @@ class _Planner {
         _folderTaken(path);
   }
 
-  /// Whether [path] is a folder in the Library (not the Library itself).
+  /// Whether [path] is a folder in a library (not a library itself).
   bool _isLibraryFolder(String path) =>
-      isLibraryPath(path) && path != libraryFolder && !path.split('/').contains('..') && ws.hasFolder(path);
+      isLibraryPath(path) && !isLibraryRoot(path) && !path.split('/').contains('..') && ws.hasFolder(path);
+
+  /// Whether [path] is a library things can go in: the workspace's, or an existing team's (F-37).
+  bool _isLibrary(String path) => path == libraryFolder || ws.teams.values.any((t) => teamLibrary(t) == path);
 
   /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-37).
   String _trashPath(String name) {
@@ -1953,9 +1969,13 @@ class _Planner {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
     final parent = e.parent.replaceAll(RegExp(r'/+$'), '');
-    final known = parent == libraryFolder || ws.hasFolder(parent) || _makeFolders.contains(parent);
+    final known = _isLibrary(parent) || ws.hasFolder(parent) || _makeFolders.contains(parent);
     if (!isLibraryPath(parent) || parent.split('/').contains('..') || !known) {
-      return _problem('not-library', 'folders are made in the Library ($libraryFolder), not $parent', parent);
+      return _problem(
+        'not-library',
+        'folders are made in a library ($libraryFolder, or a team\'s), not $parent',
+        parent,
+      );
     }
     final (name, problem) = _entryName(e.name, 'a folder', parent);
     if (problem != null) return problem;
@@ -2010,7 +2030,7 @@ class _Planner {
   Problem? _renameFolder(RenameFolder e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a Library folder', e.path);
+    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a library folder', e.path);
     final (name, problem) = _entryName(e.name, 'a folder', e.path);
     if (problem != null) return problem;
     final to = _join(_parentOf(e.path), name);
@@ -2031,8 +2051,8 @@ class _Planner {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
     final into = e.folder.replaceAll(RegExp(r'/+$'), '');
-    if (into != libraryFolder && !_isLibraryFolder(into)) {
-      return _problem('not-library', 'things are moved into the Library or a folder in it, not $into', into);
+    if (!_isLibrary(into) && !_isLibraryFolder(into)) {
+      return _problem('not-library', 'things are moved into a library or a folder in one, not $into', into);
     }
     final name = e.path.split('/').last;
     final to = '$into/$name';
@@ -2043,7 +2063,7 @@ class _Planner {
       return _relocatePath(e.path, to);
     }
     if (!_isLibraryFolder(e.path)) {
-      return _problem('not-library', '${e.path} is not a document or folder in the Library', e.path);
+      return _problem('not-library', '${e.path} is not a document or folder in a library', e.path);
     }
     if (into == e.path || into.startsWith('${e.path}/')) {
       return _problem('into-itself', 'a folder cannot go inside itself', e.path);
@@ -2061,8 +2081,50 @@ class _Planner {
   Problem? _deleteFolder(DeleteFolder e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a Library folder', e.path);
+    if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a library folder', e.path);
     _folderMoves.add((e.path, _trashPath(e.path.split('/').last)));
+    return null;
+  }
+
+  Problem? _moveResourcesToLibrary(MoveResourcesToLibrary e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final team = ws.team(e.team);
+    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final from = '${team.folder}/Resources', to = teamLibrary(team), inside = '$from/';
+    final paths = [
+      for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])
+        if (path.startsWith(inside)) path,
+    ];
+    final folders = [
+      for (final f in ws.folders)
+        if (f.startsWith(inside)) f,
+    ];
+    if (paths.isEmpty && folders.isEmpty) return _problem('nothing-to-move', '$from has nothing in it', from);
+    final movedTo = {for (final path in paths) path: '$to/${path.substring(inside.length)}'};
+    if (!_folderExists(to) && !_pathTaken(to)) {
+      // No Library yet: the folder becomes it.
+      _rewriteLinksTo(movedTo);
+      _folderMoves.add((from, to));
+      return null;
+    }
+    // Into the Library there is: each thing at the top of Resources/ goes in by name.
+    final top = <String>{
+      for (final path in [...paths, ...folders]) path.substring(inside.length).split('/').first,
+    };
+    for (final name in top) {
+      if (_pathTaken('$to/$name') || _folderExists('$to/$name')) {
+        return _problem('exists', 'there is already "$name" in $to: rename one of them first', '$to/$name');
+      }
+    }
+    _rewriteLinksTo(movedTo);
+    for (final name in top.toList()..sort()) {
+      if (paths.contains('$from/$name')) {
+        _moves['$from/$name'] = '$to/$name';
+      } else {
+        _folderMoves.add(('$from/$name', '$to/$name'));
+      }
+    }
     return null;
   }
 
@@ -2254,15 +2316,15 @@ views:
     if (blocked != null) return blocked;
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
-    final team = documentTeam(ws, n);
-    if (team == null) {
+    final workflow = documentWorkflow(ws, n);
+    if (workflow == null) {
       return _problem(
         'not-reviewable',
-        '${e.path} is not a team\'s document; only those have a status (the Library\'s do not)',
+        '${e.path} is not in a library or a project, the documents that have a status',
         e.path,
       );
     }
-    final rule = checkDocumentStatusChange(team, n, e.status, actor);
+    final rule = checkDocumentStatusChange(workflow, n, e.status, actor);
     if (rule is Refused) return rule.problem;
     if (n.string('status') == e.status) return null;
     if (supersededDocuments(ws)[e.path] case final newer?) {
@@ -2280,9 +2342,13 @@ views:
     if (blocked != null) return blocked;
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
-    final team = documentTeam(ws, n);
-    if (team == null) {
-      return _problem('not-reviewable', '${e.path} is not a team\'s document; only those have versions', e.path);
+    final workflow = documentWorkflow(ws, n);
+    if (workflow == null) {
+      return _problem(
+        'not-reviewable',
+        '${e.path} is not in a library or a project, the documents that have versions',
+        e.path,
+      );
     }
     if (supersededDocuments(ws)[e.path] case final newer?) {
       return _problem('document-superseded', '${e.path} already has a newer version: ${newer.path}', e.path);
@@ -2290,7 +2356,7 @@ views:
     if (!isFinalDocument(ws, e.path)) {
       return _problem(
         'document-not-final',
-        '${e.path} is ${documentStatus(team, n)}: a new version comes once it is final (${team.documentFinalStatuses.join(', ')})',
+        '${e.path} is ${documentStatus(workflow, n)}: a new version comes once it is final (${workflow.finalStatuses.join(', ')})',
         e.path,
       );
     }
@@ -2317,7 +2383,7 @@ views:
     }
     final today = clock.today();
     for (final (k, v) in [
-      ('status', team.documentStatuses.first),
+      ('status', workflow.first),
       ('version', next),
       ('supersedes', pathLink(old, old.split('/').last.replaceFirst(RegExp(r'\.md$'), ''))),
       ('created', today),
@@ -2357,14 +2423,14 @@ views:
     if (blocked != null) return blocked;
     final folder = e.folder.replaceAll(RegExp(r'/+$'), '');
     final roots = [
-      for (final t in ws.teams.values) '${t.folder}/Resources',
-      for (final p in ws.projects.values) '${p.folder}/Resources',
       libraryFolder,
+      for (final t in ws.teams.values) teamLibrary(t),
+      for (final p in ws.projects.values) '${p.folder}/Resources',
     ];
     if (!roots.any((r) => folder == r || folder.startsWith('$r/')) || folder.split('/').contains('..')) {
       return _problem(
         'not-resources',
-        "documents live in a team's or project's Resources folder or in the Library, not $folder",
+        "documents live in a library (the workspace's or a team's) or a project's Resources folder, not $folder",
         folder,
       );
     }
@@ -2385,11 +2451,9 @@ views:
       }
       text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': team.name}), title);
     }
-    // A team's documents start in its first document status (F-39); the Library's have none.
-    final team = ws.teams.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
-    final status = team == null
-        ? ''
-        : 'status: ${yamlScalar(team.documentStatuses.firstOrNull ?? 'Draft')}\nversion: "1.0"\n';
+    // A document starts in its workflow's first status, at version 1.0 (F-39, F-40).
+    final workflow = documentWorkflowAt(ws, path);
+    final status = workflow == null ? '' : 'status: ${yamlScalar(workflow.first)}\nversion: "1.0"\n';
     _extra.add(Create(path, '---\n${status}created: $today\nupdated: $today\n---\n\n$text'));
     return null;
   }
@@ -2407,10 +2471,9 @@ views:
       return _problem('note-changed', '${e.path} changed on disk since it was opened', e.path);
     }
     if (isFinalDocument(ws, e.path)) {
-      final team = documentTeam(ws, n)!;
       return _problem(
         'document-final',
-        '${e.path} is ${documentStatus(team, n)}, which is final: it is read-only (set another status to edit it)',
+        '${e.path} is ${documentStatus(documentWorkflow(ws, n)!, n)}, which is final: it is read-only (set another status to edit it)',
         e.path,
       );
     }

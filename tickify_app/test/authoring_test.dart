@@ -157,7 +157,7 @@ void main() {
     expect(find.text('Fixture project.'), findsOneWidget); // the README, rendered
   });
 
-  testWidgets('G then P and G then D go to the team\'s Projects and Documents (G then R, its old name, too)', (
+  testWidgets('G then P and G then D go to the team\'s Projects and Library (G then R, an old name, too)', (
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
@@ -170,13 +170,13 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
     await tester.pumpAndSettle();
-    expect(nav.current, isA<TeamDocumentsTarget>());
+    expect(nav.current, isA<LibraryTarget>().having((t) => t.team, 'team', isNotNull));
     nav.go(const TriageTarget('ORB'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
     await tester.pumpAndSettle();
-    expect(nav.current, isA<TeamDocumentsTarget>());
+    expect(nav.current, isA<LibraryTarget>().having((t) => t.team, 'team', isNotNull));
   });
 
   testWidgets('New project makes P-ORB-003 with its files and opens its Overview', (tester) async {
@@ -216,7 +216,7 @@ void main() {
     await tester.pumpAndSettle();
     const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
     expect(find.byKey(const ValueKey('doc-$design')), findsOneWidget);
-    expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsNothing); // the team's, not the project's
+    expect(find.byKey(const ValueKey('doc-Orbit/_Library/Vision.md')), findsNothing); // the team's, not the project's
     await tester.tap(find.byKey(const ValueKey('doc-$design')));
     await tester.pumpAndSettle();
     expect(nav.current, const DocTarget(design));
@@ -225,21 +225,25 @@ void main() {
     expect(nav.tabOf('P-ORB-001'), ProjectTab.documents); // back to the tab it was left on
   });
 
-  testWidgets('team Documents lists the team\'s documents; New document makes one to write in', (tester) async {
+  testWidgets('a team\'s Library lists its documents; New document makes one to write in', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const TeamDocumentsTarget('ORB'));
+    nav.go(const LibraryTarget('ORB'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('doc-Orbit/Resources/Vision.md')), findsOneWidget);
-    expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
+    expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsOneWidget);
     expect(find.text('Orbit · 1 document'), findsOneWidget);
 
-    await tester.tap(find.text('New document'));
+    await tester.tap(find.byKey(const ValueKey('library-new-document')));
     await tester.pumpAndSettle();
-    expect(find.text('Orbit · Documents'), findsOneWidget); // where it will go
-    await tester.enterText(field('doc-title'), 'Launch plan');
-    await tester.tap(find.text('Create document'));
-    await settle(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Launch plan.md'));
-    const path = 'Orbit/Resources/Launch plan.md';
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('library-draft-Orbit/_Library')),
+        matching: find.byType(EditableText),
+      ),
+      'Launch plan',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester, () => c.workspace!.notes.containsKey('Orbit/_Library/Launch plan.md'));
+    const path = 'Orbit/_Library/Launch plan.md';
     final today = Clock.system().today();
     final head =
         '---\nstatus: Draft\nversion: "1.0"\ncreated: $today\nupdated: $today\n---\n\n'; // dated, a Draft at 1.0
@@ -261,7 +265,7 @@ void main() {
 
   testWidgets('a document is shown rendered; clicking a block turns only that block into its source', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const DocTarget('Orbit/Resources/Vision.md'));
+    nav.go(const DocTarget('Orbit/_Library/Vision.md'));
     await tester.pumpAndSettle();
     expect(editor(), findsNothing); // reading first
     expect(find.byKey(const ValueKey('block-0')), findsOneWidget); // # Vision
@@ -296,7 +300,7 @@ void main() {
 
   testWidgets('the editor saves as you type: only that block, frontmatter and the rest untouched', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     final before = File('$ws/$path').readAsStringSync();
     final head = before.substring(0, before.indexOf('\n# Vision'));
     nav.go(const DocTarget(path));
@@ -327,7 +331,7 @@ void main() {
 
   testWidgets('a blank line splits the block being edited; arrows and Backspace move between blocks', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('block-1')));
@@ -361,7 +365,7 @@ void main() {
 
   testWidgets('leaving the editor saves what is pending', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('block-1')));
@@ -378,7 +382,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
@@ -416,7 +420,7 @@ void main() {
 
   testWidgets('Load theirs drops the unsaved text for the file on disk', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/Resources/Vision.md';
+    const path = 'Orbit/_Library/Vision.md';
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
@@ -458,7 +462,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsOneWidget);
-    expect(find.text('Go to its Documents'), findsOneWidget);
+    expect(find.text('Go to its Library'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsNothing);
@@ -535,11 +539,11 @@ void main() {
       await tester.pumpAndSettle();
       await golden(tester, 'project_resources_dark');
 
-      nav.go(const TeamDocumentsTarget('ORB'));
+      nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      await golden(tester, 'team_resources_dark');
+      await golden(tester, 'team_library_dark');
 
-      nav.go(const DocTarget('Orbit/Resources/Vision.md'));
+      nav.go(const DocTarget('Orbit/_Library/Vision.md'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('block-1')));
       await tester.pumpAndSettle();

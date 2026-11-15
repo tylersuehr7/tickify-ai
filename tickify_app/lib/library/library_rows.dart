@@ -1,12 +1,14 @@
 // The Library's rows: a folder or document, and the field a new one (or a rename) is typed in.
 part of 'library_page.dart';
 
-/// A folder (click: open or close; + makes something in it) or a document (click: write in it). ⋯ or a right click
-/// renames it or moves it to the trash.
+/// A folder (click: open or close; + makes something in it) or a document (click: write in it), with a document's
+/// status (a button that changes it), version and dates in their columns. ⋯ or a right click sets the status, makes a
+/// new version, renames, shows it in its folder, copies a link, or moves it to the trash.
 class _EntryTile extends StatefulWidget {
-  const _EntryTile({super.key, required this.vm, required this.row});
+  const _EntryTile({super.key, required this.vm, required this.row, this.doc});
   final LibraryViewModel vm;
   final EntryRow row;
+  final DocEntry? doc; // a document's status, version and dates
 
   @override
   State<_EntryTile> createState() => _EntryTileState();
@@ -28,6 +30,13 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
       closingRowMenu(() => widget.vm.startNew(_here, folder: false)),
       leading: const MenuGlyph(MenuGlyphKind.newDocument),
     ),
+    if (ShellCommands.of(context) case final commands? when widget.vm.hasTemplates)
+      MenuItem(
+        'library-new-from-template-in',
+        'New from template…',
+        closingRowMenu(() => commands.newDocument(folder: _here)),
+        leading: const MenuGlyph(MenuGlyphKind.newDocument),
+      ),
     MenuItem(
       'library-new-folder-in',
       'New folder',
@@ -36,25 +45,86 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
     ),
   ];
 
-  /// The row's menu (right click, Control-click, or ⋯): make something here, rename it, or trash it.
-  List<MenuEntry> get _menuEntries => [
-    ..._newEntries,
-    const MenuDivider(),
-    MenuItem(
-      'library-rename',
-      'Rename',
-      closingRowMenu(() => widget.vm.startRename(_entry.path)),
-      leading: const MenuGlyph(MenuGlyphKind.rename),
-    ),
-    const MenuDivider(),
-    MenuItem(
-      'library-delete',
-      'Move to trash',
-      closingRowMenu(() => widget.vm.delete(_entry.path)),
-      detail: '⌘Z undoes',
-      leading: const MenuGlyph(MenuGlyphKind.trash),
-    ),
-  ];
+  /// Picks the document's status; null when it can't change (a folder, a superseded version, read-only).
+  VoidCallback? get _pickStatus {
+    final d = widget.doc, commands = ShellCommands.of(context);
+    if (d == null || d.status == null || d.supersededBy != null || !widget.vm.writable || commands == null) return null;
+    return () => commands.pick(documentStatusSpec(widget.vm.repository, d.note.path));
+  }
+
+  /// Picks a minor or major new version; null unless the document is final and the latest (F-40).
+  VoidCallback? get _pickVersion {
+    final d = widget.doc, ws = widget.vm.repository.workspace, commands = ShellCommands.of(context);
+    if (d == null || ws == null || !widget.vm.writable || commands == null || !canSupersede(ws, d.note.path)) {
+      return null;
+    }
+    final repository = widget.vm.repository;
+    return () => commands.pick(
+      documentVersionSpec(
+        repository,
+        d.note.path,
+        apply: ({required major}) => repository.apply(NewDocumentVersion(d.note.path, major: major)),
+      ),
+    );
+  }
+
+  /// The row's menu (right click, Control-click, or ⋯): make something here; a document's status and new version;
+  /// rename; show it, copy a link to it; trash it.
+  List<MenuEntry> get _menuEntries {
+    final d = widget.doc, root = widget.vm.repository.root;
+    final status = _pickStatus, version = _pickVersion;
+    return [
+      ..._newEntries,
+      const MenuDivider(),
+      if (status != null)
+        MenuItem(
+          'library-set-status',
+          'Set status…',
+          closingRowMenu(status),
+          detail: d!.status,
+          leading: StatusIcon(documentGlyphFor(d.status!)),
+        ),
+      if (version != null)
+        MenuItem(
+          'library-new-version',
+          'New version…',
+          closingRowMenu(version),
+          detail: d!.version,
+          leading: const MenuGlyph(MenuGlyphKind.newDocument),
+        ),
+      MenuItem(
+        'library-rename',
+        'Rename',
+        closingRowMenu(() => widget.vm.startRename(_entry.path)),
+        leading: const MenuGlyph(MenuGlyphKind.rename),
+      ),
+      if (d != null) ...[
+        const MenuDivider(),
+        if (root != null)
+          MenuItem(
+            'library-reveal',
+            'Show in its folder',
+            closingRowMenu(() => showInFolder(p.join(root, d.note.path))),
+            leading: const MenuGlyph(MenuGlyphKind.reveal),
+          ),
+        MenuItem(
+          'library-copy-link',
+          'Copy link',
+          closingRowMenu(() => copyText('[[${d.name}]]')),
+          detail: '[[${d.name}]]',
+          leading: const MenuGlyph(MenuGlyphKind.link),
+        ),
+      ],
+      const MenuDivider(),
+      MenuItem(
+        'library-delete',
+        'Move to trash',
+        closingRowMenu(() => widget.vm.delete(_entry.path)),
+        detail: '⌘Z undoes',
+        leading: const MenuGlyph(MenuGlyphKind.trash),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +145,9 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
     }
     final writable = vm.writable;
     final actions = _hover || rowMenuShowing;
+    final d = widget.doc;
+    final now = vm.repository.clock.now();
+    final superseded = d?.supersededBy != null;
     // A folder takes what is dropped on it; a document, beside it.
     final dropInto = e.folder ? e.path : parentFolder(e.path);
     Widget tile({required bool target}) => MouseRegion(
@@ -107,11 +180,26 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
               const SizedBox(width: ThemeTokens.s2),
               if (e.folder) FolderGlyph(color: t.textDim, open: row.open) else DocGlyph(color: t.textFaint),
               const SizedBox(width: ThemeTokens.s3),
-              // The name takes the free space, so the dates line up under their heading on every row.
+              // The name takes the free space, so the columns line up under their headings on every row.
               Expanded(
                 child: Row(
                   children: [
-                    Flexible(child: TText(e.name)),
+                    // A superseded version is struck through (F-40).
+                    Flexible(
+                      child: superseded
+                          ? Text(
+                              e.name,
+                              key: ValueKey('superseded-${e.path}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.body.copyWith(
+                                color: t.textFaint,
+                                decoration: TextDecoration.lineThrough,
+                                decorationColor: t.textFaint,
+                              ),
+                            )
+                          : TText(e.name),
+                    ),
                     if (e.folder) ...[
                       const SizedBox(width: ThemeTokens.s3),
                       Text('${documentCount(e)}', style: t.small.copyWith(color: t.textFaint)),
@@ -126,36 +214,18 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (e.folder)
-                        Builder(
-                          builder: (context) => RowButton(
-                            key: ValueKey('library-add-${e.path}'),
-                            glyph: '+',
-                            tooltip: 'New document or folder in ${e.name}',
-                            onTap: () => showRowMenu(rowMenuUnder(context), _newEntries),
-                          ),
-                        ),
                       Builder(
                         builder: (context) => RowButton(
                           key: ValueKey('library-more-${e.path}'),
                           glyph: '⋯',
-                          tooltip: 'More: new, rename, move to trash',
+                          tooltip: 'More: new, status, version, rename, copy link, move to trash',
                           onTap: () => showRowMenu(rowMenuUnder(context), _menuEntries),
                         ),
                       ),
                     ],
                   ),
                 ),
-              SizedBox(
-                width: _dateWidth,
-                child: e.folder
-                    ? null
-                    : Text(
-                        relativeDate(_updated(vm.repository, e.path), vm.repository.clock.now()) ?? '',
-                        textAlign: TextAlign.right,
-                        style: t.small.copyWith(color: t.textFaint),
-                      ),
-              ),
+              DocumentColumns(path: e.path, doc: d, now: now, onStatus: _pickStatus, keyPrefix: 'library-'),
             ],
           ),
         ),
@@ -163,6 +233,7 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
     );
     return withRowMenu(
       id: 'library-menu',
+      width: 240,
       child: DragTarget<String>(
         onWillAcceptWithDetails: (d) => writable && canMoveInto(d.data, dropInto),
         onAcceptWithDetails: (d) {
@@ -230,19 +301,5 @@ class _DragChip extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// When the document at [path] last changed: its `updated` date, else the file's.
-DateTime? _updated(WorkspaceRepository repository, String path) {
-  final n = repository.workspace?.notes[path];
-  final dated = parseDate(n?.string('updated'));
-  if (dated != null) return dated;
-  final root = repository.root;
-  if (root == null) return null;
-  try {
-    return File('$root/$path').statSync().modified;
-  } on Object {
-    return null;
   }
 }

@@ -1,11 +1,11 @@
 {
   "now": "2026-11-12T10:00:00-05:00",
   "files": {
-    "Orbit/Resources/Spec 1.0.md": "---\nstatus: Approved\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Spec\n\nThe first words.\n",
-    "Orbit/Resources/Spec.md": "---\nstatus: Approved\nversion: \"1.1\"\nsupersedes: \"[[Orbit/Resources/Spec 1.0|Spec 1.0]]\"\ncreated: 2026-11-05\nupdated: 2026-11-06\n---\n\n# Spec\n\nThe decided words.\n"
+    "Orbit/_Library/Spec 1.0.md": "---\nstatus: Approved\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Spec\n\nThe first words.\n",
+    "Orbit/_Library/Spec.md": "---\nstatus: Approved\nversion: \"1.1\"\nsupersedes: \"[[Orbit/_Library/Spec 1.0|Spec 1.0]]\"\ncreated: 2026-11-05\nupdated: 2026-11-06\n---\n\n# Spec\n\nThe decided words.\n"
   },
   "edit": {
     "type": "NewDocumentVersion",
-    "path": "Orbit/Resources/Spec.md"
+    "path": "Orbit/_Library/Spec.md"
   }
 }

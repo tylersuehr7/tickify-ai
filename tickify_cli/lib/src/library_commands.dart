@@ -3,9 +3,10 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify library …`: the workspace's own documents, in folders (FORMAT.md F-37). Paths are inside `_Library/`
-/// (the prefix and `.md` may be left off): `tickify library new "Plan" --in Notes`, `tickify library mv Notes/Plan
-/// Archive`.
+/// `tickify library …`: the workspace's own documents, in folders (FORMAT.md F-37), or with `--team <KEY>` that
+/// team's (`<Team>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
+/// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`_Library/…`, `Orbit/_Library/…`)
+/// names another library, so `mv` moves between them.
 class LibraryCommand extends TickifyCommand {
   /// Creates the command and its subcommands.
   LibraryCommand() {
@@ -15,42 +16,59 @@ class LibraryCommand extends TickifyCommand {
     addSubcommand(_MoveEntry());
     addSubcommand(_RenameEntry());
     addSubcommand(_TrashEntry());
+    addSubcommand(_MoveResources());
   }
 
   @override
   final name = 'library';
   @override
   final description =
-      'The Library: the workspace\'s own documents in folders (_Library/). List, make, move, rename, '
-      'trash.';
+      'Libraries: the workspace\'s own documents in folders (_Library/), or a team\'s with --team '
+      '(<Team>/_Library/). List, make, move, rename, trash.';
 }
 
-/// The workspace path for [arg], a path inside the Library: `_Library` itself for `""`, `.` or `/`.
-String libraryPathOf(String arg) {
+/// A `tickify library` subcommand: it works on the workspace's Library, or with `--team` on that team's.
+abstract class _LibraryCommand extends TickifyCommand {
+  _LibraryCommand() {
+    argParser.addOption('team', help: 'Work in this team\'s Library (<Team>/_Library) instead (its key).');
+  }
+
+  /// The library this command works in: `_Library`, or the team's.
+  String root(Workspace ws) {
+    final key = argResults!['team'] as String?;
+    if (key == null) return libraryFolder;
+    final team = ws.team(key) ?? (throw CliError('NOT_FOUND', 'no team $key', Exit.notFound));
+    return teamLibrary(team);
+  }
+}
+
+/// The workspace path for [arg], a path inside the library [root] (default the workspace's): [root] itself for `""`,
+/// `.` or `/`. A full path into any library (`_Library/…`, `<Team>/_Library/…`) stays as it is.
+String libraryPathOf(String arg, {String root = libraryFolder}) {
   var a = arg.trim().replaceAll('\\', '/');
   while (a.startsWith('./')) {
     a = a.substring(2);
   }
   a = a.replaceAll(RegExp(r'^/+|/+$'), '');
-  if (a.isEmpty || a == '.' || a == libraryFolder) return libraryFolder;
-  return a.startsWith('$libraryFolder/') ? a : '$libraryFolder/$a';
+  if (a.isEmpty || a == '.') return root;
+  return libraryRootOf(a) != null ? a : '$root/$a';
 }
 
-/// The Library document or folder [arg] names in [ws] (a document may be named without `.md`).
-({String path, bool folder}) _entry(Workspace ws, String arg) {
-  final path = libraryPathOf(arg);
-  if (path == libraryFolder || ws.hasFolder(path)) return (path: path, folder: true);
+/// The library document or folder [arg] names in [ws] (a document may be named without `.md`).
+({String path, bool folder}) _entry(Workspace ws, String arg, String root) {
+  final path = libraryPathOf(arg, root: root);
+  if (isLibraryRoot(path) || ws.hasFolder(path)) return (path: path, folder: true);
   for (final doc in [path, '$path.md']) {
     if (ws.notes.containsKey(doc)) return (path: doc, folder: false);
   }
-  throw CliError('NOT_FOUND', 'nothing at $path in the Library', Exit.notFound);
+  throw CliError('NOT_FOUND', 'nothing at $path in the library', Exit.notFound);
 }
 
-/// The Library folder [arg] names in [ws] (the Library itself for none).
-String _folder(Workspace ws, String? arg) {
-  final path = libraryPathOf(arg ?? '');
-  if (path == libraryFolder || ws.hasFolder(path)) return path;
-  throw CliError('NOT_FOUND', 'no folder $path in the Library', Exit.notFound);
+/// The library folder [arg] names in [ws] (the library [root] itself for none).
+String _folder(Workspace ws, String? arg, String root) {
+  final path = libraryPathOf(arg ?? '', root: root);
+  if (isLibraryRoot(path) || ws.hasFolder(path)) return path;
+  throw CliError('NOT_FOUND', 'no folder $path in the library', Exit.notFound);
 }
 
 /// [cmd]'s arguments, exactly [n] of them.
@@ -70,13 +88,13 @@ String? _madePath(Plan plan) {
       ch.whereType<MakeFolder>().map((c) => c.path).lastOrNull;
 }
 
-class _ListLibrary extends TickifyCommand {
+class _ListLibrary extends _LibraryCommand {
   @override
   final name = 'list';
   @override
-  final description = 'Show the Library\'s tree (or one folder\'s): folders first, then documents.';
+  final description = 'Show the library\'s tree (or one folder\'s): folders first, then documents.';
   @override
-  final invocation = 'tickify library list [folder]';
+  final invocation = 'tickify library list [folder] [--team <KEY>]';
 
   @override
   Future<int> run() async {
@@ -84,7 +102,7 @@ class _ListLibrary extends TickifyCommand {
     final ws = await c.load();
     final rest = argResults!.rest;
     if (rest.length > 1) usageException('list takes at most one folder');
-    final at = _folder(ws, rest.firstOrNull);
+    final at = _folder(ws, rest.firstOrNull, root(ws));
     LibraryEntry? find(LibraryEntry e) {
       if (e.path == at) return e;
       for (final child in e.children.where((x) => x.folder)) {
@@ -94,7 +112,7 @@ class _ListLibrary extends TickifyCommand {
       return null;
     }
 
-    final root = find(libraryTree(ws))!;
+    final top = find(libraryTree(ws, root: libraryRootOf(at)!))!;
     Map<String, Object?> json(LibraryEntry e) => {
       'path': e.path,
       'name': e.name,
@@ -109,30 +127,30 @@ class _ListLibrary extends TickifyCommand {
       }
     }
 
-    text(root, 0);
-    c.ok(json(root), lines.isEmpty ? '(empty)' : lines.join('\n'));
+    text(top, 0);
+    c.ok(json(top), lines.isEmpty ? '(empty)' : lines.join('\n'));
     return Exit.ok;
   }
 }
 
-class _NewDocument extends TickifyCommand {
+class _NewDocument extends _LibraryCommand {
   _NewDocument() {
-    argParser.addOption('in', help: 'The Library folder it goes in (default: the top).');
+    argParser.addOption('in', help: 'The library folder it goes in (default: the top).');
   }
 
   @override
   final name = 'new';
   @override
-  final description = 'Make a document: `# <title>` in <title>.md.';
+  final description = 'Make a document: `# <title>` in <title>.md, a Draft at version 1.0.';
   @override
-  final invocation = 'tickify library new "<title>" [--in <folder>]';
+  final invocation = 'tickify library new "<title>" [--in <folder>] [--team <KEY>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [title] = _rest(this, 1, 'new takes the document\'s title');
-    final edit = CreateDocument(_folder(ws, argResults!['in'] as String?), title);
+    final edit = CreateDocument(_folder(ws, argResults!['in'] as String?, root(ws)), title);
     return runEdit(c, ws, edit, (after, plan) {
       final path = _madePath(plan);
       return ({'path': path}, '$path');
@@ -140,9 +158,9 @@ class _NewDocument extends TickifyCommand {
   }
 }
 
-class _NewFolder extends TickifyCommand {
+class _NewFolder extends _LibraryCommand {
   _NewFolder() {
-    argParser.addOption('in', help: 'The Library folder it goes in (default: the top).');
+    argParser.addOption('in', help: 'The library folder it goes in (default: the top).');
   }
 
   @override
@@ -150,14 +168,14 @@ class _NewFolder extends TickifyCommand {
   @override
   final description = 'Make a folder (it stays, even empty).';
   @override
-  final invocation = 'tickify library mkdir <name> [--in <folder>]';
+  final invocation = 'tickify library mkdir <name> [--in <folder>] [--team <KEY>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [folderName] = _rest(this, 1, 'mkdir takes the folder\'s name');
-    final edit = CreateFolder(_folder(ws, argResults!['in'] as String?), folderName);
+    final edit = CreateFolder(_folder(ws, argResults!['in'] as String?, root(ws)), folderName);
     return runEdit(c, ws, edit, (after, plan) {
       final path = _madePath(plan);
       return ({'path': path}, '$path/');
@@ -165,21 +183,23 @@ class _NewFolder extends TickifyCommand {
   }
 }
 
-class _MoveEntry extends TickifyCommand {
+class _MoveEntry extends _LibraryCommand {
   @override
   final name = 'mv';
   @override
-  final description = 'Move a document or folder into another folder (`.` for the top); links to it follow.';
+  final description =
+      'Move a document or folder into another folder (`.` for the top, a full path for another library); links to '
+      'it follow.';
   @override
-  final invocation = 'tickify library mv <path> <folder>';
+  final invocation = 'tickify library mv <path> <folder> [--team <KEY>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [what, into] = _rest(this, 2, 'mv takes what to move and the folder it goes in');
-    final from = _entry(ws, what);
-    final edit = MoveToFolder(from.path, _folder(ws, into));
+    final from = _entry(ws, what, root(ws));
+    final edit = MoveToFolder(from.path, _folder(ws, into, root(ws)));
     return runEdit(c, ws, edit, (after, plan) {
       final to = _madePath(plan);
       return ({'from': from.path, 'to': to}, '${from.path} → $to');
@@ -187,21 +207,21 @@ class _MoveEntry extends TickifyCommand {
   }
 }
 
-class _RenameEntry extends TickifyCommand {
+class _RenameEntry extends _LibraryCommand {
   @override
   final name = 'rename';
   @override
   final description = 'Rename a document (its # title too) or a folder; links to it follow.';
   @override
-  final invocation = 'tickify library rename <path> <new name>';
+  final invocation = 'tickify library rename <path> <new name> [--team <KEY>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [what, to] = _rest(this, 2, 'rename takes what to rename and its new name');
-    final e = _entry(ws, what);
-    if (e.path == libraryFolder) throw CliError('REFUSED', 'the Library itself is not renamed', Exit.refused);
+    final e = _entry(ws, what, root(ws));
+    if (isLibraryRoot(e.path)) throw CliError('REFUSED', 'a library itself is not renamed', Exit.refused);
     final Edit edit = e.folder ? RenameFolder(e.path, to) : RenameDocument(e.path, to);
     return runEdit(c, ws, edit, (after, plan) {
       final path = _madePath(plan);
@@ -210,25 +230,54 @@ class _RenameEntry extends TickifyCommand {
   }
 }
 
-class _TrashEntry extends TickifyCommand {
+class _TrashEntry extends _LibraryCommand {
   @override
   final name = 'rm';
   @override
   final description = 'Move a document or folder (with everything in it) to .trash/, where it can be put back.';
   @override
-  final invocation = 'tickify library rm <path>';
+  final invocation = 'tickify library rm <path> [--team <KEY>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [what] = _rest(this, 1, 'rm takes what to move to the trash');
-    final e = _entry(ws, what);
-    if (e.path == libraryFolder) throw CliError('REFUSED', 'the Library itself is not trashed', Exit.refused);
+    final e = _entry(ws, what, root(ws));
+    if (isLibraryRoot(e.path)) throw CliError('REFUSED', 'a library itself is not trashed', Exit.refused);
     final Edit edit = e.folder ? DeleteFolder(e.path) : DeleteDocument(e.path);
     return runEdit(c, ws, edit, (after, plan) {
       final to = _madePath(plan);
       return ({'path': e.path, 'trash': to}, '${e.path} → $to');
+    });
+  }
+}
+
+class _MoveResources extends TickifyCommand {
+  _MoveResources() {
+    argParser.addOption('team', help: 'The team (its key).', mandatory: true);
+  }
+
+  @override
+  final name = 'move-resources';
+  @override
+  final description =
+      'Move everything in a team\'s old Resources/ into its Library (folders and all); links follow. Nothing moves '
+      'when the Library has something of the same name.';
+  @override
+  final invocation = 'tickify library move-resources --team <KEY>';
+
+  @override
+  Future<int> run() async {
+    final c = await ctx();
+    final ws = await c.load();
+    _rest(this, 0, 'move-resources takes only --team');
+    final key = argResults!['team'] as String;
+    final team = ws.team(key) ?? (throw CliError('NOT_FOUND', 'no team $key', Exit.notFound));
+    return runEdit(c, ws, MoveResourcesToLibrary(team.key), (after, plan) {
+      final moved = plan.changes.whereType<Move>().length + plan.changes.whereType<MoveFolder>().length;
+      final from = '${team.folder}/Resources', to = teamLibrary(team);
+      return ({'from': from, 'to': to, 'moved': moved}, '$from → $to');
     });
   }
 }

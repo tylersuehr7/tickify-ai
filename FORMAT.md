@@ -11,7 +11,8 @@ Conventions: paths are relative to the workspace root and use `/`. Files are UTF
 ## 1. Workspace and layout
 
 **F-1 Workspace.** A workspace is a folder whose `README.md` has frontmatter `type: workspace` and an integer
-`format`. Optional keys: `title`, `updated`.
+`format`. Optional keys: `title`, `updated`, and `document_statuses` and `document_final_statuses` for the workspace's
+Library (F-39; the same defaults as a team's, F-5).
 
 **F-2 Versioning.** This document is format `1`. A reader that supports format *N* opens a workspace with
 `format` > *N* read-only and says "update TickifyAI". A folder without a workspace README (F-1) is read-only.
@@ -23,7 +24,8 @@ Team READMEs carry the same `format`; a mismatch is a problem.
 README.md                                  type: workspace (F-1)
 _Library/**                                the workspace's library: documents in folders (F-37)
 <Team>/README.md                           type: team (F-5)
-<Team>/Resources/**                        team documents (F-6)
+<Team>/_Library/**                         the team's library: its documents, in folders (F-37)
+<Team>/Resources/**                        where team documents were kept before; moved into _Library (F-37)
 <Team>/Templates/Project.md                the overview a new project's README starts with (F-9)
 <Team>/Templates/Issue.md                  the team's issue template: Triage issues, and each new project's (F-9)
 <Team>/Templates/Documents/<Name>.md       document templates (F-9)
@@ -59,16 +61,16 @@ reserved for TickifyAI, F-37: such a folder is never a team, and a team's name n
 | `project_statuses` | list of text | no | `Backlog`, `Scoping`, `In Progress`, `Completed`, `Live`, `Canceled` | Project workflow, in order |
 | `project_labels` | list of text | no | `[]` | Project labels, apart from issue labels |
 | `milestone_statuses` | list of text | no | `Planned`, `In Progress`, `In Review`, `Done` | Milestone workflow, in order (F-27) |
-| `document_statuses` | list of text | no | `Draft`, `Rejected`, `Approved` | Document workflow, in order (F-39) |
+| `document_statuses` | list of text | no | `Draft`, `Rejected`, `Approved` | Document workflow, in order: the team's Library and its projects' documents (F-39) |
 | `document_final_statuses` | list of `document_statuses` | no | those of `Rejected`, `Approved` it has | Read-only statuses (F-39) |
 | `members` | list of text | yes | | The first member is the lead |
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
 
-**F-6 Documents.** Everything under `<Team>/Resources/`, `<project>/Resources/` and `_Library/` is a document: indexed
-for search and link resolution, never parsed as an issue, milestone or README. A document may have frontmatter;
-TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated` when it edits one
-that has it. A team's documents also have a status (F-39); the Library's do not.
+**F-6 Documents.** Everything under `_Library/`, `<Team>/_Library/`, `<project>/Resources/` (and `<Team>/Resources/`,
+F-37) is a document: indexed for search and link resolution, never parsed as an issue, milestone or README. A document
+may have frontmatter; TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated`
+when it edits one that has it. Documents also have a status and a version (F-39, F-40).
 
 **F-7 Project.** A folder `<Team>/Projects/P-<KEY>-### <Name>/` whose `README.md` has `type: project`:
 
@@ -251,10 +253,14 @@ weren't edited, only kept pointing at the right file.
 original. TickifyAI writers hold an advisory lock on `<workspace>/.tickify-lock` around the final check and rename, so
 they never interleave. Readers ignore leftover temp files and the lock file (F-4).
 
-**F-37 Library.** `_Library/` holds the workspace's own documents, in folders of any depth the owner makes. Every
-Markdown file in it is a document (F-6), whatever its name (`README.md` and `Templates/` included); a folder in it
-exists even when empty. Deleting a document or folder from TickifyAI moves it to `.trash/` (ignored by F-4, and
-Obsidian's own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back.
+**F-37 Libraries.** `_Library/` holds the workspace's own documents, and each team's `<Team>/_Library/` the team's,
+in folders of any depth the owner makes. Every Markdown file in a library is a document (F-6), whatever its name
+(`README.md` and `Templates/` included); a folder in one exists even when empty. Documents and folders move between
+libraries freely. Deleting a document or folder from TickifyAI moves it to `.trash/` (ignored by F-4, and Obsidian's
+own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back. A team's documents used to be kept in
+`<Team>/Resources/`: they are still its documents, but lint warns about them (`team-resources`), and its fix moves
+everything there into the team's Library (folders and all, links following; refused when the Library already has
+something of the same name). New documents are never made there.
 
 **F-38 Recurring issues.** Each `<Team>/Templates/Recurring/<Name>.md` makes a new issue on a schedule. Its
 frontmatter has `recurs` (required), and optionally `project` (a project of the team; absent: the team's Triage),
@@ -267,14 +273,15 @@ past a month's end falls on its last day. A template is due on the latest schedu
 not before `starts`, and after `last_created`: it makes one issue titled `<title> <YYYY-MM-DD>` for that day (missed
 days make no more), and sets `last_created` to the day in the same write, so a second tool finds nothing due.
 
-**F-39 Team documents.** A document (F-6) inside a team's folder (its `Resources/`, a project's) has a `status`, one
-of the team's `document_statuses`; one without the key is in the first. A new one starts in the first, written
+**F-39 Document statuses.** A document (F-6) has a `status`, one of its workflow's statuses: inside a team's folder
+(its Library, a project's `Resources/`) the team's `document_statuses` (F-5), in the workspace's Library the workspace
+README's (F-1); one without the key is in the first. A new one starts in the first, written
 `status: <first>` and `version: "1.0"` before `created`. A status in `document_final_statuses` is **final**: the document is read-only
 (writers refuse to change its body), though it can still be renamed, moved to the trash, or given another status.
 The first status is never final. Agents never set a final status, nor change one: a person approves, rejects and
-reopens. A `status` the team doesn't have is a problem (`document-status-unknown`).
+reopens. A `status` its workflow doesn't have is a problem (`document-status-unknown`).
 
-**F-40 Document versions.** A team document's `version` is `<major>.<minor>`, always quoted (`"1.10"` is not
+**F-40 Document versions.** A document's `version` is `<major>.<minor>`, always quoted (`"1.10"` is not
 `1.1`); one without the key is `"1.0"`. Only a new version changes it: the latest version of a document, once final,
 gets a minor (`1.3` → `1.4`) or major (`1.3` → `2.0`) revision. The latest version always has the plain file name:
 the one it replaces is renamed `<name> <version>.md`, its text unchanged, and links to it are rewritten to follow it

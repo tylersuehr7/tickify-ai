@@ -217,7 +217,7 @@ void main() {
 
   group('backlinks', () {
     test('every note linking to a note, by any form of link (heading, alias), once per line', () {
-      final vision = backlinksTo(ws, 'Orbit/Resources/Vision.md');
+      final vision = backlinksTo(ws, 'Orbit/_Library/Vision.md');
       expect(vision.map((b) => (b.path, b.line)), [
         ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 5), // [[Vision#Goals]]
         ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 6), // [[North Star]] (its alias)

@@ -334,18 +334,6 @@ class _GlyphPainter extends CustomPainter {
           ),
           stroke,
         );
-      case TeamDocumentsTarget():
-        canvas.drawPath(
-          Path()
-            ..moveTo(w * .2, 1.5)
-            ..lineTo(w * .62, 1.5)
-            ..lineTo(w * .84, w * .3)
-            ..lineTo(w * .84, w - 1.5)
-            ..lineTo(w * .2, w - 1.5)
-            ..close(),
-          stroke,
-        );
-        canvas.drawLine(Offset(w * .36, w * .58), Offset(w * .68, w * .58), stroke);
       case LibraryTarget():
         // Three books on a shelf, the last one leaning.
         canvas.drawRRect(

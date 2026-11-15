@@ -54,7 +54,7 @@ void main() {
   const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
 
   testWidgets('a document lists the notes that mention it, with the lines; a click opens one', (tester) async {
-    final (c: _, :nav) = await boot(tester, const DocTarget('Orbit/Resources/Vision.md'));
+    final (c: _, :nav) = await boot(tester, const DocTarget('Orbit/_Library/Vision.md'));
     expect(key('backlinks'), findsOneWidget);
     expect(find.descendant(of: key('backlinks'), matching: find.text('Linked from')), findsOneWidget);
     expect(key('backlink-$design'), findsOneWidget);

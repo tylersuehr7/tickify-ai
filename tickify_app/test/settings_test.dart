@@ -237,7 +237,7 @@ void main() {
         final s = AppSettings(file: file)..mode = AppearanceMode.dark;
         final (:c, :nav, ws: _, settings: _) = await boot(tester, settings: s);
         await tester.runAsync(
-          () => c.apply(const CreateDocument('Orbit/Resources', 'Plan', body: 'A paragraph to read.\n\n## Goals')),
+          () => c.apply(const CreateDocument('Orbit/_Library', 'Plan', body: 'A paragraph to read.\n\n## Goals')),
         );
         await openSettings(tester);
         Finder key(String k) => find.byKey(ValueKey(k));
@@ -270,7 +270,7 @@ void main() {
         final saved = AppSettings(file: file).prose;
         expect((saved.body, saved.title, saved.lineHeight), (16.0, 25.0, 1.5));
         // A document is drawn with it.
-        nav.go(const DocTarget('Orbit/Resources/Plan.md'));
+        nav.go(const DocTarget('Orbit/_Library/Plan.md'));
         await tester.pumpAndSettle();
         expect(sizeIn(find.byKey(const ValueKey('doc')), 'A paragraph'), 16);
         expect(sizeIn(find.byKey(const ValueKey('doc')), 'Plan'), 25); // its title

@@ -25,7 +25,7 @@ void main() {
     Directory(support).deleteSync(recursive: true);
   });
 
-  test('sidebar rows: the workspace, then Triage, Issues, Projects and Documents for each team, with counts', () async {
+  test('sidebar rows: the workspace, then Triage, Issues, Projects and Library for each team, with counts', () async {
     await c.open(ws);
     final rows = sidebarEntries(c.workspace!)
         .map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
@@ -40,12 +40,12 @@ void main() {
       '  Triage (0)',
       '  Issues (8)',
       '  Projects (1)',
-      '  Documents (0)',
+      '  Library (0)',
       'Orbit',
       '  Triage (2)',
       '  Issues (17)',
       '  Projects (2)',
-      '  Documents (1)',
+      '  Library (1)',
     ]);
   });
 
@@ -74,7 +74,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(nav.current, const TeamDocumentsTarget('HAR'));
+    expect(nav.current, const LibraryTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(nav.current, const TeamProjectsTarget('HAR'));

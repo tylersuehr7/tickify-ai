@@ -122,6 +122,9 @@ final class Workspace {
       );
     } else {
       final format = root.integer('format');
+      final documentStatuses = root.fields.containsKey('document_statuses')
+          ? root.list('document_statuses')
+          : defaultDocumentStatuses;
       info = WorkspaceInfo(
         title: root.string('title'),
         format: format,
@@ -132,6 +135,13 @@ final class Workspace {
             ? 'format $format is newer than this TickifyAI supports ($formatVersion): update TickifyAI'
             : null,
         canInitialize: format == null,
+        documentStatuses: documentStatuses,
+        documentFinalStatuses: root.fields.containsKey('document_final_statuses')
+            ? root.list('document_final_statuses')
+            : [
+                for (final s in defaultDocumentFinalStatuses)
+                  if (documentStatuses.contains(s)) s,
+              ],
       );
     }
 

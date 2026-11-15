@@ -120,6 +120,21 @@ class _IssueListState extends State<IssueList> {
         final ws = widget.repository.workspace;
         if (ws == null) return const SizedBox.shrink();
         final q = _vm.current, rows = _vm.rows, selection = widget.nav.selection;
+        // Nothing at all to list: no filters or headings, only what an empty list says (and the header, Triage's
+        // quick add, that makes one).
+        if (!_vm.hasAny) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.title != null) ...[
+                PageHeader(title: widget.title!, subtitle: widget.subtitle?.call(0), actions: widget.actions),
+                const TDivider(),
+              ],
+              ?widget.header,
+              Expanded(child: widget.empty ?? const _EmptyIssues(filtered: false)),
+            ],
+          );
+        }
         final list = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

@@ -1,0 +1,11 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Stray.md": "# Stray\n"
+  },
+  "edit": {
+    "type": "NewDocumentVersion",
+    "path": "Stray.md"
+  },
+  "expect": "not-reviewable"
+}

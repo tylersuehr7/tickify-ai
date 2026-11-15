@@ -179,11 +179,11 @@ void main() {
       expect(find.byKey(const ValueKey('save-status')), findsNothing); // an issue's edits are written at once
       expect(find.text('Open in Obsidian'), findsNothing); // the app is where you work on it
 
-      await at(const DocTarget('Orbit/Resources/Vision.md'));
+      await at(const DocTarget('Orbit/_Library/Vision.md'));
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
       expect(within('path-bar', find.text('Saved')), findsOneWidget);
       final crumbs = crumbsText();
-      expect(crumbs, 'Orbit  ›  Resources  ›  Vision');
+      expect(crumbs, 'Orbit  ›  Library  ›  Vision');
 
       nav.openProject('P-ORB-001');
       await tester.pumpAndSettle();
@@ -342,19 +342,51 @@ void main() {
       expect(chevron.center.dy, closeTo(text.center.dy, 1));
     });
 
-    testWidgets('Documents: the Created and Updated headings sit over their values', (tester) async {
+    testWidgets('Documents: columns as a Library\'s: Status over the icon; Version, Created, Updated over values', (
+      tester,
+    ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamDocumentsTarget('ORB'));
+      nav.openProject('P-ORB-001', tab: ProjectTab.documents);
       await tester.pumpAndSettle();
-      const doc = 'Orbit/Resources/Vision.md';
+      const doc = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
+      for (final (head, key) in [('Version', 'version'), ('Created', 'created'), ('Updated', 'updated')]) {
+        expect(
+          tester.getRect(find.text(head)).right,
+          closeTo(tester.getRect(find.byKey(ValueKey('$key-$doc'))).right, 1),
+          reason: head,
+        );
+      }
+      final icon = find.descendant(of: find.byKey(const ValueKey('status-$doc')), matching: find.byType(StatusIcon));
+      expect(tester.getRect(find.text('Status')).left, closeTo(tester.getRect(icon).left, 1));
       expect(
-        tester.getRect(find.text('Created')).right,
-        closeTo(tester.getRect(find.byKey(const ValueKey('created-$doc'))).right, 1),
+        find.descendant(of: find.byKey(const ValueKey('status-$doc')), matching: find.text('Draft')),
+        findsOneWidget,
       );
-      expect(
-        tester.getRect(find.text('Updated')).right,
-        closeTo(tester.getRect(find.byKey(const ValueKey('updated-$doc'))).right, 1),
+      // After the name, not before it.
+      expect(tester.getRect(icon).left, greaterThan(tester.getRect(find.text('Design')).right));
+      expect(tester.getRect(find.text('Document')).left, closeTo(tester.getRect(find.text('Design')).left, 1));
+    });
+
+    testWidgets('a Library: Status over the status\'s icon; Version, Created, Updated over their values', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const LibraryTarget('ORB'));
+      await tester.pumpAndSettle();
+      const doc = 'Orbit/_Library/Vision.md';
+      for (final (head, key) in [('Version', 'version'), ('Created', 'created'), ('Updated', 'updated')]) {
+        expect(
+          tester.getRect(find.text(head)).right,
+          closeTo(tester.getRect(find.byKey(ValueKey('library-$key-$doc'))).right, 1),
+          reason: head,
+        );
+      }
+      final icon = find.descendant(
+        of: find.byKey(const ValueKey('library-status-$doc')),
+        matching: find.byType(StatusIcon),
       );
+      expect(tester.getRect(find.text('Status')).left, closeTo(tester.getRect(icon).left, 1));
+      expect(tester.getRect(find.text('Name')).left, closeTo(tester.getRect(find.text('Vision')).left, 1));
     });
 
     test('the app icon: every macOS size, from a 1024 master', () {

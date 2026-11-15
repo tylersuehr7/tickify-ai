@@ -57,7 +57,7 @@ void main() {
     expect(mermaidSource('flowchart TD'), isNull);
   });
 
-  const path = 'Orbit/Resources/Arch.md';
+  const path = 'Orbit/_Library/Arch.md';
   var tests = 0;
   Future<WorkspaceRepository> boot(WidgetTester tester, String body) async {
     tester.view.physicalSize = const Size(1600, 1000);
@@ -69,7 +69,7 @@ void main() {
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(CreateDocument('Orbit/Resources', 'Arch', body: body));
+      await c.apply(CreateDocument('Orbit/_Library', 'Arch', body: body));
       await c.problemsReady;
       await c.searchSynced;
     });

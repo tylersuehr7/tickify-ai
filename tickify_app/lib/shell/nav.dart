@@ -70,19 +70,6 @@ final class TeamProjectsTarget extends NavTarget {
   int get hashCode => Object.hash('projects', team);
 }
 
-/// A team's documents: its `Resources/` and, grouped below, each project's.
-final class TeamDocumentsTarget extends NavTarget {
-  /// Creates the target.
-  const TeamDocumentsTarget(this.team);
-
-  /// Team key.
-  final String team;
-  @override
-  bool operator ==(Object other) => other is TeamDocumentsTarget && other.team == team;
-  @override
-  int get hashCode => Object.hash('resources', team);
-}
-
 /// The tabs of a project page.
 enum ProjectTab {
   /// The project's README: the overview / requirements document, editable.
@@ -165,14 +152,18 @@ final class AgentsTarget extends NavTarget {
   int get hashCode => 5;
 }
 
-/// The Library: the workspace's own documents, in folders (`_Library/`, FORMAT.md F-37).
+/// A Library (FORMAT.md F-37): the workspace's own documents, in folders (`_Library/`), or with [team] that team's
+/// (`<Team>/_Library/`).
 final class LibraryTarget extends NavTarget {
-  /// The single value.
-  const LibraryTarget();
+  /// The workspace's Library, or [team]'s.
+  const LibraryTarget([this.team]);
+
+  /// Team key; null for the workspace's.
+  final String? team;
   @override
-  bool operator ==(Object other) => other is LibraryTarget;
+  bool operator ==(Object other) => other is LibraryTarget && other.team == team;
   @override
-  int get hashCode => 4;
+  int get hashCode => Object.hash('library', team);
 }
 
 /// Settings: appearance for this computer, workflow (statuses, labels) for this workspace, and the app's version.

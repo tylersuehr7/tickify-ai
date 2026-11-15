@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,11 +147,15 @@ void main() {
         tester,
         () => c.workspace!.notes[tpl]!.text.contains('## Decision'),
       ); // in the snapshot, not just on disk
-      nav.go(const TeamDocumentsTarget('ORB'));
+      // In the team's Library, its menus start one from a template (the dialog, in that folder).
+      nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New document'));
+      await tester.tap(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('library-new-from-template-in')));
       await tester.pumpAndSettle();
       expect(find.text('Blank document'), findsOneWidget);
+      expect(find.text('Orbit · Library'), findsOneWidget); // where it goes
       await tester.tap(find.byKey(const ValueKey('doc-template')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Design review')));
@@ -158,9 +163,9 @@ void main() {
       expect(find.text('Template: Design review'), findsOneWidget);
       await tester.enterText(field('doc-title'), 'Cache layer');
       await tester.tap(find.text('Create document'));
-      await until(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Cache layer.md'));
+      await until(tester, () => c.workspace!.notes.containsKey('Orbit/_Library/Cache layer.md'));
       expect(
-        File('$ws/Orbit/Resources/Cache layer.md').readAsStringSync(),
+        File('$ws/Orbit/_Library/Cache layer.md').readAsStringSync(),
         endsWith('\n# Cache layer\n\n## Options\n\n## Decision\n'),
       );
       await tester.pump(const Duration(seconds: 5));

@@ -34,7 +34,7 @@ void main() {
     temps.clear();
   });
 
-  const path = 'Orbit/Resources/Plan.md';
+  const path = 'Orbit/_Library/Plan.md';
   const body =
       '## Goals\n\nShip the **parser** and *writer*, then `lint`. See [[ORB-007 Lint]] and [[Roadmap]].\n\n'
       '- [ ] Draft the spec\n- [x] Pick a name\n\n'
@@ -56,7 +56,7 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(CreateDocument('Orbit/Resources', 'Plan', body: text));
+      await c.apply(CreateDocument('Orbit/_Library', 'Plan', body: text));
       await c.problemsReady;
       await c.searchSynced;
     });
@@ -319,8 +319,8 @@ void main() {
   testWidgets('a link to a document that does not exist yet makes it when clicked', (tester) async {
     final (:c, :nav, ws: _) = await boot(tester);
     await tester.tap(key('create-link-Roadmap'));
-    await until(tester, () => nav.current == const DocTarget('Orbit/Resources/Roadmap.md'));
-    expect(c.workspace!.notes.containsKey('Orbit/Resources/Roadmap.md'), isTrue);
+    await until(tester, () => nav.current == const DocTarget('Orbit/_Library/Roadmap.md'));
+    expect(c.workspace!.notes.containsKey('Orbit/_Library/Roadmap.md'), isTrue);
     await tester.pump(const Duration(seconds: 1)); // lint's wait after the change
   });
 
@@ -331,7 +331,7 @@ void main() {
     temps.add(png.parent.path);
     debugDropFiles([png.path], tester.getTopLeft(key('block-5')) + const Offset(60, 2));
     await until(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
-    expect(File('$ws/Orbit/Resources/attachments/diagram.png').existsSync(), isTrue);
+    expect(File('$ws/Orbit/_Library/attachments/diagram.png').existsSync(), isTrue);
   });
 
   testWidgets('the outline: a rail of dashes at the right; hovered, the headings; a click scrolls to one', (

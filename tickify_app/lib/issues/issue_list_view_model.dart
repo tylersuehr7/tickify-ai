@@ -80,6 +80,30 @@ class IssueListViewModel extends ChangeNotifier {
   /// How many issues are shown.
   int get shown => ids.length;
 
+  bool? _hasAny;
+  Workspace? _hasAnyFor;
+
+  /// Whether the list has any issue at all, with every filter off and closed ones shown: when not, it is bare (no
+  /// filter bar or headings, only what an empty list shows), as an empty Milestones or Documents tab is.
+  bool get hasAny {
+    final ws = repository.workspace;
+    if (ws == null) return false;
+    if (_hasAny == null || _hasAnyFor != ws) {
+      final everything = query.copyWith(
+        ready: false,
+        blocked: false,
+        claimed: false,
+        clearWaiting: true,
+        hideClosed: false,
+        triageStatusOnly: false,
+        groupBy: GroupBy.none,
+      );
+      _hasAny = listRows(ws, everything, DateTime.now()).any((r) => r is IssueRow);
+      _hasAnyFor = ws;
+    }
+    return _hasAny!;
+  }
+
   /// The issue the peek panel shows, if it is open and the selected issue is in the workspace.
   String? get peeked {
     final id = nav.selection.current;

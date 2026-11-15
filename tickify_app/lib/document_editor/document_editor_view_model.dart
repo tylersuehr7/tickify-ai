@@ -728,14 +728,14 @@ class DocumentEditorViewModel extends ChangeNotifier {
     if (ws != null && to != null) nav.go(targetForPath(ws, to));
   }
 
-  /// Makes the document an unresolved link [target] names, next to this note (in its Resources or Library folder, or
-  /// else the team's or project's Resources), and opens it.
+  /// Makes the document an unresolved link [target] names, next to this note (in its library folder or project's
+  /// Resources, or else where a new document goes from here), and opens it.
   Future<void> createLinkedDocument(String target) async {
     final ws = repository.workspace;
     if (ws == null || !writable) return;
     final title = sanitizeTitle(target.split('|').first.split('#').first.split('/').last);
     if (title.isEmpty) return;
-    final beside = path.contains('/Resources/') || isLibraryPath(path);
+    final beside = isLibraryPath(path) || ws.projects.values.any((p) => path.startsWith('${p.folder}/Resources/'));
     final folder = beside ? p.posix.dirname(path) : defaultDocumentFolder(ws, nav.current);
     if (folder == null) return;
     final r = await repository.apply(CreateDocument(folder, title));

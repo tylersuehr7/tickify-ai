@@ -9,6 +9,8 @@ final class WorkspaceInfo {
     required this.writable,
     this.notWritableReason,
     this.canInitialize = false,
+    this.documentStatuses = defaultDocumentStatuses,
+    this.documentFinalStatuses = defaultDocumentFinalStatuses,
   });
 
   /// `title` from the README.
@@ -25,6 +27,12 @@ final class WorkspaceInfo {
 
   /// Whether `InitWorkspace` can make this folder a workspace: it has no workspace README, or one without a format.
   final bool canInitialize;
+
+  /// The document statuses of the workspace's Library (`document_statuses` in the README, F-1, F-39).
+  final List<String> documentStatuses;
+
+  /// Which of [documentStatuses] are final (`document_final_statuses` in the README, F-1, F-39).
+  final List<String> documentFinalStatuses;
 }
 
 /// The project statuses a team has when its README names none (F-5 `project_statuses`).

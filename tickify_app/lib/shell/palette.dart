@@ -434,12 +434,7 @@ List<PaletteItem> Function(String) paletteCommands(
         () => nav.go(TeamProjectsTarget(team.key)),
         id: 'projects-${team.key}',
       ),
-      PaletteItem(
-        'Teams',
-        '${team.name} · Documents',
-        () => nav.go(TeamDocumentsTarget(team.key)),
-        id: 'resources-${team.key}',
-      ),
+      PaletteItem('Teams', '${team.name} · Library', () => nav.go(LibraryTarget(team.key)), id: 'library-${team.key}'),
     ],
     for (final pr in ws.projects.values) ...[
       PaletteItem('Projects', '${pr.id} ${pr.title}', () => nav.go(ProjectTarget(pr.id)), id: 'project-${pr.id}'),
