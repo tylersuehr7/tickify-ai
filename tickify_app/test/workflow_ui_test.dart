@@ -131,7 +131,7 @@ void main() {
       expect(m, greaterThan(n));
       expect(find.descendant(of: pill, matching: find.text('$m problems')), findsOneWidget);
       await expectLater(
-        find.byKey(const ValueKey('sidebar-problems')),
+        find.byKey(const ValueKey('sidebar-foot')),
         matchesGoldenFile('goldens/sidebar_problems_dark.png'),
       );
     });

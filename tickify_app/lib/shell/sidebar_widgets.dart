@@ -301,60 +301,63 @@ class _Foot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = problems ?? 0;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, ThemeTokens.s3),
-      child: Row(
-        children: [
-          // Problems first (it grows into a pill, giving room up before it would overflow), then Settings.
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.centerLeft,
-                    child: n > 0
-                        ? _ProblemsPill(
-                            key: const ValueKey('sidebar-problems'),
-                            count: n,
-                            selected: current is ProblemsTarget,
-                            onTap: onProblems,
-                          )
-                        : _FootButton(
-                            key: const ValueKey('sidebar-problems'),
-                            label: 'Problems',
-                            target: const ProblemsTarget(),
-                            selected: current is ProblemsTarget,
-                            onTap: onProblems,
-                          ),
+    return RepaintBoundary(
+      key: const ValueKey('sidebar-foot'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, ThemeTokens.s3),
+        child: Row(
+          children: [
+            // Problems first (it grows into a pill, giving room up before it would overflow), then Settings.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.centerLeft,
+                      child: n > 0
+                          ? _ProblemsPill(
+                              key: const ValueKey('sidebar-problems'),
+                              count: n,
+                              selected: current is ProblemsTarget,
+                              onTap: onProblems,
+                            )
+                          : _FootButton(
+                              key: const ValueKey('sidebar-problems'),
+                              label: 'Problems',
+                              target: const ProblemsTarget(),
+                              selected: current is ProblemsTarget,
+                              onTap: onProblems,
+                            ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 2),
-                _FootButton(
-                  key: const ValueKey('sidebar-settings'),
-                  label: 'Settings',
-                  target: const SettingsTarget(),
-                  selected: current is SettingsTarget,
-                  onTap: onSettings,
-                ),
-              ],
-            ),
-          ),
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              key: const ValueKey('sidebar-shortcuts'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onShortcuts,
-              child: Semantics(
-                button: true,
-                label: 'Keyboard shortcuts',
-                child: const Padding(padding: EdgeInsets.all(ThemeTokens.s1 + 2), child: TKbd('?')),
+                  const SizedBox(width: 2),
+                  _FootButton(
+                    key: const ValueKey('sidebar-settings'),
+                    label: 'Settings',
+                    target: const SettingsTarget(),
+                    selected: current is SettingsTarget,
+                    onTap: onSettings,
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: const ValueKey('sidebar-shortcuts'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onShortcuts,
+                child: Semantics(
+                  button: true,
+                  label: 'Keyboard shortcuts',
+                  child: const Padding(padding: EdgeInsets.all(ThemeTokens.s1 + 2), child: TKbd('?')),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

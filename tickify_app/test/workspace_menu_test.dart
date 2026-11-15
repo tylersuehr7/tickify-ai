@@ -104,6 +104,11 @@ void main() {
     final kbd = tester.getRect(find.descendant(of: key('workspace-settings'), matching: find.byType(TKbd)));
     expect(row.right - kbd.right, lessThanOrEqualTo(ThemeTokens.s3 + 1));
     expect(key('switch-$ws'), findsNothing); // not the open one
+    // Lint's result shows at the sidebar's foot: wait for it, so the picture does not depend on timing.
+    for (var k = 0; k < 100 && c.problems == null; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    await tester.pumpAndSettle();
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/workspace_menu_dark.png'));
 
     // Nothing is highlighted until an arrow key picks an item; Enter then chooses it (Settings).
