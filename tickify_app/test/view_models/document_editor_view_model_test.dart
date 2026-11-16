@@ -218,6 +218,35 @@ void main() {
     expect(file(ws), '$head# Plan\n\n| A | B |\n|---|---|\n| 1 | two |\n| 3 |  |\n');
   });
 
+  test('column widths are a comment above the table; fitting to content takes it away; ⌘Z undoes each', () async {
+    final (:vm, :ws, nav: _) = await editing('| A | B |\n|---|---|\n| 1 | 2 |');
+    vm.sizeTableColumns(1, [30, 70]);
+    await vm.save();
+    expect(file(ws), '$head# Plan\n\n<!-- column widths: 30% 70% -->\n| A | B |\n|---|---|\n| 1 | 2 |\n');
+    vm.sizeTableColumns(1, null);
+    await vm.save();
+    expect(file(ws), '$head# Plan\n\n| A | B |\n|---|---|\n| 1 | 2 |\n');
+    vm.undo();
+    await vm.save();
+    expect(file(ws), contains('<!-- column widths: 30% 70% -->'));
+  });
+
+  test(
+    'copy: one block as Markdown, or the whole document as on screen (unsaved text too), not its frontmatter',
+    () async {
+      final (:vm, ws: _, nav: _) = await editing('First paragraph.\n\n| A | B |\n|---|---|\n| 1 | 2 |');
+      await vm.copyBlock(2);
+      expect(clipboard, '| A | B |\n|---|---|\n| 1 | 2 |');
+      expect(vm.repository.notice.value?.text, 'Copied the block');
+      vm.activate(1);
+      vm.text.text = 'First paragraph, edited.'; // not saved yet
+      await vm.copyAll();
+      expect(clipboard, '# Plan\n\nFirst paragraph, edited.\n\n| A | B |\n|---|---|\n| 1 | 2 |');
+      expect(clipboard, isNot(contains('---\nstatus')));
+      expect(vm.repository.notice.value?.text, 'Copied the whole document');
+    },
+  );
+
   test('a pasted image is saved beside the note and shown where the caret was', () async {
     final (:vm, :ws, nav: _) = await editing('Intro.');
     readClipboardText = () async => null;

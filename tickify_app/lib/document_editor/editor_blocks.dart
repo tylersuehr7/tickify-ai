@@ -109,6 +109,25 @@ class _BlockRowState extends State<_BlockRow> {
                 : widget.child,
           ),
         ),
+        // The right gutter: copy the block (its Markdown), shown under the pointer, read-only workspaces too.
+        SizedBox(
+          width: _gutter,
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: heading == null
+                  ? 3
+                  : (heading <= 2 ? ThemeTokens.s5 + 4 : ThemeTokens.s4 + 3), // level with the grip
+            ),
+            child: Align(
+              alignment: Alignment.topRight,
+              child: _CopyBlockButton(
+                key: ValueKey('copy-block-$i'),
+                visible: _hover && !editing,
+                onCopy: () => vm.copyBlock(i),
+              ),
+            ),
+          ),
+        ),
       ],
     );
     return MouseRegion(
@@ -134,7 +153,7 @@ class _BlockRowState extends State<_BlockRow> {
             if (_dropAbove != null)
               Positioned(
                 left: _gutter,
-                right: 0,
+                right: _gutter,
                 top: _dropAbove! ? -2 : null,
                 bottom: _dropAbove! ? null : 2,
                 child: _DropLine(color: t.accent),
@@ -180,7 +199,7 @@ class _DropTailState extends State<_DropTail> {
           if (_over)
             Positioned(
               left: _gutter,
-              right: 0,
+              right: _gutter,
               top: 0,
               child: _DropLine(color: t.accent),
             ),
@@ -285,6 +304,116 @@ class _DragFeedback extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Copies its block: two overlapping pages, which turn into a tick for a moment once copied.
+class _CopyBlockButton extends StatefulWidget {
+  const _CopyBlockButton({super.key, required this.visible, required this.onCopy});
+  final bool visible;
+  final Future<void> Function() onCopy;
+
+  @override
+  State<_CopyBlockButton> createState() => _CopyBlockButtonState();
+}
+
+class _CopyBlockButtonState extends State<_CopyBlockButton> {
+  var _hover = false, _copied = false;
+  Timer? _reset;
+
+  Future<void> _copy() async {
+    await widget.onCopy();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TickifyTheme.of(context);
+    final shown = widget.visible || _copied;
+    return MouseRegion(
+      cursor: shown ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: shown ? _copy : null,
+        child: Semantics(
+          label: _copied ? 'Copied' : 'Copy block',
+          button: true,
+          child: AnimatedOpacity(
+            duration: ThemeTokens.quick,
+            opacity: shown ? 1 : 0,
+            child: Container(
+              width: 20,
+              height: 20,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(color: _hover ? t.hover : null, borderRadius: BorderRadius.circular(4)),
+              child: CustomPaint(
+                painter: _CopyGlyphPainter(_copied ? t.success : (_hover ? t.textDim : t.textFaint), copied: _copied),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Two overlapping rounded pages (copy), or a tick (copied).
+class _CopyGlyphPainter extends CustomPainter {
+  _CopyGlyphPainter(this.color, {required this.copied});
+  final Color color;
+  final bool copied;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (copied) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(w * .15, w * .55)
+          ..lineTo(w * .4, w * .8)
+          ..lineTo(w * .88, w * .25),
+        stroke,
+      );
+      return;
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * .32, w * .32, w * .62, w * .62), const Radius.circular(2)),
+      stroke,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * .2, w * .68)
+        ..lineTo(w * .14, w * .68)
+        ..arcToPoint(Offset(w * .06, w * .6), radius: const Radius.circular(2), clockwise: true)
+        ..lineTo(w * .06, w * .14)
+        ..arcToPoint(Offset(w * .14, w * .06), radius: const Radius.circular(2), clockwise: true)
+        ..lineTo(w * .6, w * .06)
+        ..arcToPoint(Offset(w * .68, w * .14), radius: const Radius.circular(2), clockwise: true)
+        ..lineTo(w * .68, w * .2),
+      stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CopyGlyphPainter old) => old.color != color || old.copied != copied;
 }
 
 /// Six dots, two columns of three: a handle to drag by.

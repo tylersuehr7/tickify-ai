@@ -91,6 +91,20 @@ extension EditorBlockActions on DocumentEditorViewModel {
     if (cut) deleteSelected();
   }
 
+  /// Copies block [i] as Markdown (what its copy button does; read-only workspaces too).
+  Future<void> copyBlock(int i) async {
+    if (i < 0 || i >= doc.blocks.length) return;
+    await copyText(doc.textOf(i, i));
+    repository.notice.value = const Notice('Copied the block');
+  }
+
+  /// Copies the whole document as Markdown, as it is on screen (what is not saved yet included): its title and body,
+  /// not its frontmatter.
+  Future<void> copyAll() async {
+    await copyText(doc.join().trim());
+    repository.notice.value = const Notice('Copied the whole document');
+  }
+
   /// Pastes the clipboard's Markdown as blocks after the selection, and selects them.
   Future<void> pasteBlocks() async {
     final s = selected;
@@ -306,6 +320,9 @@ extension EditorBlockActions on DocumentEditorViewModel {
 
   /// Removes column [col] of table block [i] (its only column stays).
   void removeTableColumn(int i, int col) => _changeTable(i, (t) => removeColumn(t, col));
+
+  /// Sets table block [i]'s column widths to [percents] of the text's width (null: they fit their content again).
+  void sizeTableColumns(int i, List<double>? percents) => _changeTable(i, (t) => setTableWidths(t, percents));
 
   /// A key while editing a cell. Returns whether it was used.
   KeyEventResult onCellKey(LogicalKeyboardKey k, {bool shift = false}) {

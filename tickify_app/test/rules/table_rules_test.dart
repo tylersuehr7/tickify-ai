@@ -78,4 +78,56 @@ void main() {
       ['1'],
     ]);
   });
+
+  group('column widths', () {
+    const plain = '| Name | Notes |\n| --- | --- |\n| A | B |';
+
+    test('set widths are a comment above the table: Markdown readers hide it; the table reads as before', () {
+      final set = setTableWidths(plain, [30, 70.4]);
+      expect(set, '<!-- column widths: 30% 70% -->\n$plain');
+      expect(isTable(set), isTrue);
+      expect(tableRows(set), tableRows(plain));
+      expect(tableWidths(set), [30, 70]);
+      expect(tableWidths(plain), isNull); // none: columns fit their content
+      expect(setTableWidths(set, null), plain); // back to fitting their content
+      expect(setTableWidths(set, [50, 50]).split('\n').first, '<!-- column widths: 50% 50% -->'); // replaced
+      // As many as columns, or none at all.
+      expect(tableWidths('<!-- column widths: 30% -->\n$plain'), isNull);
+      expect(tableWidths('<!-- column widths: wide 70% -->\n$plain'), isNull);
+    });
+
+    test('editing a table with set widths keeps them; a new column gets the average, a removed one takes its own', () {
+      final set = setTableWidths(plain, [20, 60]);
+      expect(setCell(set, 1, 1, 'C').split('\n'), [
+        '<!-- column widths: 20% 60% -->',
+        ...setCell(plain, 1, 1, 'C').split('\n'),
+      ]);
+      expect(addRow(set).split('\n').first, '<!-- column widths: 20% 60% -->');
+      expect(removeRow(set, 1).split('\n'), ['<!-- column widths: 20% 60% -->', '| Name | Notes |', '| --- | --- |']);
+      expect(addColumn(set).split('\n').first, '<!-- column widths: 20% 60% 40% -->');
+      expect(addColumn(set, at: 0).split('\n').first, '<!-- column widths: 40% 20% 60% -->');
+      expect(tableRows(addColumn(set, at: 1)).first, ['Name', 'Column', 'Notes']);
+      expect(removeColumn(set, 0).split('\n').first, '<!-- column widths: 60% -->');
+      // Without widths, nothing is added.
+      expect(addColumn(plain).startsWith('<!--'), isFalse);
+    });
+
+    test(
+      'columns fit their content: all of it when it fits; else short ones keep theirs and long ones share the rest',
+      () {
+        expect(tableColumnWidths(natural: [100, 200], available: 600), [100, 200]);
+        expect(tableColumnWidths(natural: [40, 50], available: 600), [72, 72]); // never narrower than the least
+        // 600 wide: ID (80) and Owner (120) fit their share; the two long ones split the 400 left.
+        expect(tableColumnWidths(natural: [80, 900, 120, 1400], available: 600), [80, 200, 120, 200]);
+        // Too many columns for the minimum: each takes it, and the table scrolls.
+        final tight = tableColumnWidths(natural: [500, 500, 500], available: 150);
+        expect(tight, [72, 72, 72]);
+      },
+    );
+
+    test('set widths are shares of the text width, at least the least; past 100% the table is wider than the page', () {
+      expect(tableColumnWidths(natural: [10, 10], available: 500, percents: [20, 80]), [100, 400]);
+      expect(tableColumnWidths(natural: [10, 10], available: 500, percents: [5, 150]), [72, 750]);
+    });
+  });
 }

@@ -241,6 +241,71 @@ void main() {
     await until(tester, () => file(ws).contains('| Parser | Ada |\n|  |  |'));
   });
 
+  testWidgets('a table with long text stays on the page: short columns fit, long ones wrap; a dragged border sizes '
+      'its column (kept in the file); a double-click fits them again', (tester) async {
+    final long = List.filled(90, 'word').join(' ');
+    final (c: _, nav: _, :ws) = await boot(
+      tester,
+      text: '| ID | Notes | Owner |\n| --- | --- | --- |\n| ORB-1 | $long | Tyler |',
+    );
+    Rect at(String k) => tester.getRect(key(k));
+    final table = at('table-1'), notes = at('cell-1-1-1'), id = at('cell-1-1-0');
+    expect(notes.right, lessThanOrEqualTo(table.right + 1)); // not off the page
+    expect(notes.height, greaterThan(60)); // it wraps
+    expect(id.width, lessThan(notes.width / 3)); // the short column stays narrow
+    expect(key('table-scroll-1'), findsNothing);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/table_wrap_dark.png'));
+
+    // Drag the border between ID and Notes: ID widens, Notes gives it the room (the table keeps its width, on the
+    // page), and the file keeps the widths.
+    await tester.drag(key('table-resize-1-0'), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    await until(tester, () => file(ws).contains('<!-- column widths: '));
+    expect(at('cell-1-1-0').width, greaterThan(id.width + 80));
+    expect(at('cell-1-1-1').width, lessThan(notes.width - 80));
+    expect(at('cell-1-1-2').right, closeTo(notes.right + at('cell-1-1-2').width, 2)); // the table's right edge stays
+    expect(key('table-scroll-1'), findsNothing);
+    expect(file(ws), contains('<!-- column widths: '));
+    expect(file(ws), contains('\n| ID | Notes | Owner |\n')); // the table itself is as it was
+
+    // Its menu says so, and fits them again; so does a double-click on a border.
+    await tester.tap(key('cell-1-1-2'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(key('table-fit-columns'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(key('table-resize-1-0'));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(key('table-resize-1-0'));
+    await tester.pumpAndSettle();
+    await until(tester, () => !file(ws).contains('column widths'));
+    expect(at('cell-1-1-0').width, closeTo(id.width, 1));
+  });
+
+  testWidgets(
+    'a block\'s copy button (at its right, under the pointer) copies it; the bar\'s Copy, the whole document',
+    (tester) async {
+      await boot(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(key('block-2')));
+      await tester.pumpAndSettle();
+      final copy = key('copy-block-2');
+      // In the right gutter, level with the block's top, past its text.
+      expect(tester.getRect(copy).left, greaterThanOrEqualTo(tester.getRect(key('block-2')).right - 1));
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(clipboard, startsWith('Ship the **parser** and *writer*'));
+      await tester.pump(const Duration(seconds: 2)); // the tick goes back to the copy mark
+
+      await tester.tap(key('copy-document'));
+      await tester.pumpAndSettle();
+      expect(clipboard, startsWith('# Plan\n\n## Goals\n'));
+      expect(clipboard, endsWith('Something for later.'));
+    },
+  );
+
   testWidgets('a table cell\'s menu adds a row above or below and a column left or right, removes either; ⌘Z', (
     tester,
   ) async {

@@ -283,6 +283,8 @@ class _DocEditorState extends State<DocEditor> {
               path: widget.path,
               state: _vm.writable ? _vm.status : null,
               actions: [
+                // The whole document, as Markdown (its title and body; what is not saved yet included).
+                PathBarAction('Copy', key: const ValueKey('copy-document'), onTap: (_) => _vm.copyAll()),
                 if (ShellCommands.of(context)?.showHistory case final history?)
                   PathBarAction('History', key: const ValueKey('history-button'), onTap: (_) => history(widget.path)),
                 if (ShellCommands.of(context)?.share case final share?)
@@ -314,10 +316,9 @@ class _DocEditorState extends State<DocEditor> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: documentWidth + 2 * _gutter),
-            child: Padding(
-              padding: const EdgeInsets.only(right: _gutter),
-              child: _body(context, t),
-            ),
+            // Each block has a gutter on both sides (drag at the left, copy at the right); the rest of the page
+            // keeps the right one as padding.
+            child: _body(context, t),
           ),
         ),
       ],
@@ -360,7 +361,7 @@ class _DocEditorState extends State<DocEditor> {
       children: [
         // A team document's status, above its title (F-39).
         Padding(
-          padding: const EdgeInsets.only(left: _gutter),
+          padding: const EdgeInsets.symmetric(horizontal: _gutter),
           child: DocumentFacts(
             repository: widget.repository,
             nav: widget.nav,
@@ -379,7 +380,7 @@ class _DocEditorState extends State<DocEditor> {
           ),
         if (visible.isEmpty && !writable)
           Padding(
-            padding: const EdgeInsets.only(top: ThemeTokens.s4, left: _gutter),
+            padding: const EdgeInsets.only(top: ThemeTokens.s4, left: _gutter, right: _gutter),
             child: Text('Nothing written yet.', style: t.dim),
           ),
         if (writable)
@@ -403,7 +404,7 @@ class _DocEditorState extends State<DocEditor> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.only(left: _gutter),
+          padding: const EdgeInsets.symmetric(horizontal: _gutter),
           child: Backlinks(repository: widget.repository, nav: widget.nav, path: widget.path),
         ),
       ],

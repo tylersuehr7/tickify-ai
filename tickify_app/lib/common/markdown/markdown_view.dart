@@ -164,8 +164,14 @@ class _Renderer {
 
   List<Widget> blocks(List<md.Node> nodes, {int depth = 0}) => [
     for (final n in nodes)
-      if (n is md.Element) block(n, depth) else if (n.textContent.trim().isNotEmpty) _para([n], _body),
+      if (n is md.Element)
+        block(n, depth)
+      // An HTML comment is a note to whoever reads the source (a table's column widths): hidden, as Obsidian does.
+      else if (n.textContent.trim().isNotEmpty && !_comment.hasMatch(n.textContent))
+        _para([n], _body),
   ];
+
+  static final _comment = RegExp(r'^\s*<!--[\s\S]*-->\s*$');
 
   Widget block(md.Element e, int depth) {
     switch (e.tag) {
