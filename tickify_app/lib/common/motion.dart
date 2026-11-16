@@ -14,10 +14,12 @@ Color hueShift(Color c, double degrees) {
   return h.withHue((h.hue + degrees) % 360).toColor();
 }
 
-/// Animations run only while TickifyAI is the active app. Behind other windows, minimized, or in the background, every
-/// ticker below is muted, so nothing asks for new frames: an endless ambient animation (an empty state's float) would
-/// otherwise keep the app drawing sixty frames a second for as long as it is left open, spending battery and GPU on
-/// a window no one is looking at. Back in front, they carry on where they stopped.
+/// Animations run only while TickifyAI can be seen. Minimized, hidden or in the background, every ticker below is
+/// muted, so nothing asks for new frames: an endless ambient animation (an empty state's float) would otherwise keep
+/// the app drawing sixty frames a second for as long as it is left open, spending battery and GPU on a window no one
+/// is looking at. A window that is only unfocused ("inactive": another app in front, this one still showing) keeps
+/// animating: it can still be scrolled, and its scroll must spring back. Restored from the Dock, macOS can leave the
+/// app "inactive" until something else changes; that must not freeze it.
 class ActiveAppTickers extends StatefulWidget {
   /// Wraps [child].
   const ActiveAppTickers({super.key, required this.child});
@@ -45,7 +47,10 @@ class _ActiveAppTickersState extends State<ActiveAppTickers> {
     super.dispose();
   }
 
+  /// Whether the window is out of sight.
+  bool get _away =>
+      _state == AppLifecycleState.hidden || _state == AppLifecycleState.paused || _state == AppLifecycleState.detached;
+
   @override
-  Widget build(BuildContext context) =>
-      TickerMode(enabled: _state == null || _state == AppLifecycleState.resumed, child: widget.child);
+  Widget build(BuildContext context) => TickerMode(enabled: !_away, child: widget.child);
 }

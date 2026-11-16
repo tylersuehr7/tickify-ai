@@ -65,6 +65,7 @@ void main() {
       for (final (key, name) in [('CRU', 'Crude Empire'), ('GEM', 'Gem Haul'), ('LOOP', 'Loop Runner')]) {
         await c.apply(CreateTeam(key, name));
       }
+      await c.problemsReady; // the foot shows lint's result: wait for it, so the picture does not depend on timing
     });
     final nav = Nav()..go(const TeamProjectsTarget('ORB'));
     await tester.pumpWidget(
