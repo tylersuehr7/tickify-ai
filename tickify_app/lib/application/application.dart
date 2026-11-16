@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../common/markdown/prose_style.dart';
+import '../common/motion.dart';
 import '../common/theme.dart';
 import 'settings.dart';
 
@@ -47,53 +48,56 @@ class _RootState extends State<_Root> {
     return WidgetsApp(
       color: ThemeTokens.dark.accent,
       debugShowCheckedModeBanner: false,
-      builder: (context, _) => ListenableBuilder(
-        listenable: _settings,
-        builder: (context, _) {
-          final brightness =
-              widget.brightness ??
-              switch (_settings.mode) {
-                AppearanceMode.light => Brightness.light,
-                AppearanceMode.dark => Brightness.dark,
-                AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
-              };
-          final base = brightness == Brightness.dark ? ThemeTokens.dark : ThemeTokens.light;
-          final finish = _settings.finish; // a finish is a whole look: its tint and accent, over the chosen ones
-          final theme = base
-              .withBackground(finish?.tint ?? _settings.background.tint)
-              .withAccent(finish?.accentOn(brightness) ?? _settings.accent.on(brightness));
-          return AppSettingsScope(
-            settings: _settings,
-            child: TickifyTheme(
-              tokens: theme,
-              child: ProseTheme(
-                style: _settings.prose,
-                child: DefaultTextStyle(
-                  style: theme.body,
-                  child: ColoredBox(
-                    color: theme.chrome,
-                    child: finish == null
-                        ? _OverlayRoot(home: widget.home)
-                        : Stack(
-                            children: [
-                              // Under everything: the canvas covers it, the frame shows it.
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: CustomPaint(
-                                    key: ValueKey('finish-paint-${finish.id}'),
-                                    painter: finish.frame(dark: brightness == Brightness.dark),
+      // Nothing animates while the app is not the active one (it would keep drawing frames no one sees).
+      builder: (context, _) => ActiveAppTickers(
+        child: ListenableBuilder(
+          listenable: _settings,
+          builder: (context, _) {
+            final brightness =
+                widget.brightness ??
+                switch (_settings.mode) {
+                  AppearanceMode.light => Brightness.light,
+                  AppearanceMode.dark => Brightness.dark,
+                  AppearanceMode.system => MediaQuery.platformBrightnessOf(context),
+                };
+            final base = brightness == Brightness.dark ? ThemeTokens.dark : ThemeTokens.light;
+            final finish = _settings.finish; // a finish is a whole look: its tint and accent, over the chosen ones
+            final theme = base
+                .withBackground(finish?.tint ?? _settings.background.tint)
+                .withAccent(finish?.accentOn(brightness) ?? _settings.accent.on(brightness));
+            return AppSettingsScope(
+              settings: _settings,
+              child: TickifyTheme(
+                tokens: theme,
+                child: ProseTheme(
+                  style: _settings.prose,
+                  child: DefaultTextStyle(
+                    style: theme.body,
+                    child: ColoredBox(
+                      color: theme.chrome,
+                      child: finish == null
+                          ? _OverlayRoot(home: widget.home)
+                          : Stack(
+                              children: [
+                                // Under everything: the canvas covers it, the frame shows it.
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      key: ValueKey('finish-paint-${finish.id}'),
+                                      painter: finish.frame(dark: brightness == Brightness.dark),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Positioned.fill(child: _OverlayRoot(home: widget.home)),
-                            ],
-                          ),
+                                Positioned.fill(child: _OverlayRoot(home: widget.home)),
+                              ],
+                            ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
