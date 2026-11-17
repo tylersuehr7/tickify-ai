@@ -1,3 +1,4 @@
+import 'board.dart';
 import 'edit.dart';
 import 'links.dart';
 import 'model.dart';
@@ -134,6 +135,34 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       '${project.folder}/Resources',
       severity: Severity.warning,
     );
+  }
+
+  // Boards (F-32): a view for every milestone, and issues from the project's own folder.
+  for (final project in ws.projects.values) {
+    final board = project.boardPath == null ? null : ws.boards[project.boardPath];
+    if (board == null) continue;
+    final from = boardIssuesFolder(board);
+    if (from != null && boardFolderIsStale(project, from.folder)) {
+      add(
+        'board-folder-stale',
+        'Board.base shows issues from "${from.folder}", which is outside ${project.folder} (was the project renamed?)',
+        project.boardPath!,
+        line: from.line,
+        severity: Severity.warning,
+      );
+    }
+    final views = boardViewNames(board);
+    for (final m in project.milestones.values) {
+      if (views.contains(m.id)) continue;
+      final embed = m.note.text.split('\n').indexWhere((l) => l.contains('Board.base#${m.id}]]'));
+      add(
+        'board-view-missing',
+        'Board.base has no view "${m.id}", so ${m.title}\'s issue list shows nothing',
+        m.note.path,
+        line: embed < 0 ? null : embed,
+        severity: Severity.warning,
+      );
+    }
   }
 
   for (var k = 0; k < out.length; k++) {
@@ -279,6 +308,23 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     }
   }
 
+  // Log authors (F-24): a member, an agent or the word `agent`. Any team's, since issues move between teams.
+  final authors = {
+    'agent',
+    for (final t in ws.teams.values) ...t.members,
+    for (final t in ws.teams.values) ...t.agents,
+  };
+  for (final l in n.log) {
+    if (l.author == null || authors.contains(l.author)) continue;
+    add(
+      'log-author-unknown',
+      '"${l.author}" is not a member or an agent; the text in a Log line\'s parentheses is who wrote it',
+      i.path,
+      line: l.line,
+      severity: Severity.warning,
+    );
+  }
+
   // Claims (F-18).
   final by = n.string('claimed_by'), at = n.string('claimed_at');
   if ((by == null) != (at == null)) {
@@ -373,6 +419,11 @@ Edit? _fixFor(Workspace ws, Problem p) {
     case 'team-resources':
       final team = ws.teams.values.where((t) => '${t.folder}/Resources' == p.path).firstOrNull;
       return team == null ? null : MoveResourcesToLibrary(team.key);
+    case 'board-view-missing' || 'board-folder-stale':
+      final project = ws.projects.values
+          .where((x) => x.boardPath == p.path || p.path.startsWith('${x.folder}/Milestones/'))
+          .firstOrNull;
+      return project == null ? null : RepairBoard(project.id);
     case 'project-resources':
       final project = ws.projects.values.where((x) => '${x.folder}/Resources' == p.path).firstOrNull;
       return project == null ? null : MoveResourcesToLibrary(project.id);

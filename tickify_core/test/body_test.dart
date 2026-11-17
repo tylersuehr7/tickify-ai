@@ -40,5 +40,11 @@ void main() {
       formatHeaderLine(milestoneLink: m, priorityName: 'High', parentLink: '[[T-1 Epic]]'),
       '**Milestone:** $m · **Priority:** High · **Parent:** [[T-1 Epic]]',
     );
+    // No milestone (Triage, or a project issue not in one yet): the parent and Epic are still written.
+    expect(
+      formatHeaderLine(priorityName: 'High', parentLink: '[[T-1 Epic]]'),
+      '**Priority:** High · **Parent:** [[T-1 Epic]]',
+    );
+    expect(formatHeaderLine(priorityName: 'Low', epic: true), '**Priority:** Low · **Epic**');
   });
 }

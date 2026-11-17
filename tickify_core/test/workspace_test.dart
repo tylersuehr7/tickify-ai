@@ -25,6 +25,9 @@ String summary(Workspace ws) {
       'blocks=${ws.index.blocks(i.id)} children=${ws.index.children(i.id)}',
     );
   }
+  for (final e in ws.boards.entries.toList()..sort((a, b) => a.key.compareTo(b.key))) {
+    b.writeln('board ${e.key} ${hashText(e.value)}');
+  }
   for (final p in ws.problems.map((p) => '$p').toList()..sort()) {
     b.writeln('problem $p');
   }
@@ -63,6 +66,9 @@ void main() {
       expect(ws.notes.values.where((n) => n.kind == NoteKind.template).length, 3);
       expect(ws.otherPaths.where((p) => p.endsWith('Board.base')).length, 3);
       expect(ws.otherPaths.where((p) => !p.endsWith('Board.base')), ['notes.txt']);
+      // Boards' texts are kept (F-32: TickifyAI adds a milestone's view), attachments' aren't.
+      expect(ws.boards.keys, hasLength(3));
+      expect(ws.boards['Orbit/Projects/P-ORB-001 Engine/Board.base'], contains('name: M1'));
       expect(ws.problems, isEmpty);
     });
     test('blocks', () {

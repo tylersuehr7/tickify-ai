@@ -1,0 +1,18 @@
+filters:
+  and:
+    - file.inFolder("Lint/Projects/P-LNT-001 Main/Issues")
+views:
+  - type: table
+    name: M1
+  - type: table
+    name: M2
+    filters:
+      and:
+        - milestone == "M2"
+    order:
+      - file.name
+      - status
+      - labels
+    sort:
+      - property: file.name
+        direction: ASC

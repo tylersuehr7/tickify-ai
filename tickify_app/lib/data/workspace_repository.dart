@@ -448,7 +448,9 @@ class WorkspaceRepository extends ChangeNotifier {
       }
     }
     for (final path in paths) {
-      final text = path.endsWith('.md') ? after.notes[path]?.text : (after.otherPaths.contains(path) ? '' : null);
+      final text = path.endsWith('.md')
+          ? after.notes[path]?.text
+          : (after.otherPaths.contains(path) ? after.boards[path] ?? '' : null);
       ws = ws.withText(path, text);
     }
     if (result.plan.changes.any((c) => c is MakeFolder || c is RemoveFolder || c is MoveFolder)) {

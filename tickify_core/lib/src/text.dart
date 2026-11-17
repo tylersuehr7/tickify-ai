@@ -219,11 +219,10 @@ int _insertAt(Note note, String key, List<String> order) {
 
 // ---- Body (FORMAT.md F-20…F-24) -------------------------------------------------------------------------------
 
-/// The header line for an issue (F-21): Triage issues get only the priority; project issues the milestone link,
-/// the priority and then `**Epic**` or the parent link (if any).
+/// The header line for an issue (F-21): the milestone link (if it is in one), the priority, then `**Epic**` or the
+/// parent link (if any).
 String formatHeaderLine({String? milestoneLink, required String priorityName, String? parentLink, bool epic = false}) {
-  if (milestoneLink == null) return '**Priority:** $priorityName';
-  final parts = ['**Milestone:** $milestoneLink', '**Priority:** $priorityName'];
+  final parts = [if (milestoneLink != null) '**Milestone:** $milestoneLink', '**Priority:** $priorityName'];
   if (epic) {
     parts.add('**Epic**');
   } else if (parentLink != null) {

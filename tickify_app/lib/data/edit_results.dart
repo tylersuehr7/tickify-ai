@@ -63,6 +63,7 @@ String describeEdit(Edit edit) => switch (edit) {
   MoveToFolder(:final path, :final folder) =>
     'Moved ${_stem(path)} to ${isLibraryRoot(folder) ? (folder == libraryFolder ? 'the Library' : '${folder.split('/').first}\'s Library') : folder.split('/').last}',
   MoveResourcesToLibrary(:final owner) => 'Moved $owner\'s Resources into its Library',
+  RepairBoard(:final project) => 'Updated $project\'s board',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

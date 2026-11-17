@@ -3,6 +3,7 @@
 /// Pure Dart: no Flutter, `dart:ui`, `dart:ffi` or native dependencies (TDP TD-2).
 library;
 
+export 'src/board.dart';
 export 'src/edit.dart';
 export 'src/format.dart';
 export 'src/io.dart';

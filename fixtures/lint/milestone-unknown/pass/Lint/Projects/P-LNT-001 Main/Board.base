@@ -1,0 +1,8 @@
+filters:
+  and:
+    - file.inFolder("Lint/Projects/P-LNT-001 Main/Issues")
+views:
+  - type: table
+    name: M1
+  - type: table
+    name: "M2"

@@ -170,12 +170,13 @@ keys.
 
 | Issue | Header line |
 | --- | --- |
-| In a project, with a parent | `**Milestone:** <milestone link> · **Priority:** <Name> · **Parent:** <issue link>` |
-| In a project, no parent | `**Milestone:** <milestone link> · **Priority:** <Name>` |
-| Epic | `**Milestone:** <milestone link> · **Priority:** <Name> · **Epic**` |
-| Triage | `**Priority:** <Name>` |
+| In a milestone, with a parent | `**Milestone:** <milestone link> · **Priority:** <Name> · **Parent:** <issue link>` |
+| In a milestone, no parent | `**Milestone:** <milestone link> · **Priority:** <Name>` |
+| Epic in a milestone | `**Milestone:** <milestone link> · **Priority:** <Name> · **Epic**` |
+| No milestone (Triage, or a project issue not in one) | `**Priority:** <Name>`, then ` · **Parent:** <issue link>` or ` · **Epic**` as above |
 
-The milestone link is written `[[<project path>/Milestones/M<n> <Name>|M<n> <Name>]]` (F-31). A header line that
+The `**Milestone:**` part is there exactly when the issue has a `milestone`; `**Parent:**` exactly when it has a
+`parent` (an epic has `**Epic**` instead). The milestone link is written `[[<project path>/Milestones/M<n> <Name>|M<n> <Name>]]` (F-31). A header line that
 disagrees with the frontmatter is a problem; the frontmatter is the truth.
 
 **F-22 Sections.** A section is a line starting `## `. Names with meaning (exact, case-sensitive): `Why`, `Scope`,
@@ -192,8 +193,10 @@ below a criterion belong to it. Other lines in the section are ignored.
 ^- (\d{4}-\d{2}-\d{2})(?: \(([^,)]+)(?:, session ([^)]+))?\))?: (.*)$
 ```
 
-The optional author is a member, an agent or the word `agent`; a line without one is by the team's lead (the
-first member). Tools only ever append Log lines.
+The optional author is a member, an agent or the word `agent` (any team's: issues move between teams); a line
+without one is by the team's lead (the first member). Anything else in the parentheses is read as an author too, so
+lint warns about an author that is none of these (`log-author-unknown`): a note such as "merge pass" goes after the
+colon. Tools only ever append Log lines.
 
 **F-25 Fenced code.** Lines between ```` ``` ```` or `~~~` fences are opaque: no sections, criteria, Log lines or
 header line are read inside them.
@@ -237,8 +240,12 @@ projects, and `[[<ID> <Title>]]` for issues, whose filenames are unique (F-11, F
 
 ## 5. Board.base
 
-**F-32 Boards.** One `Board.base` per project (Obsidian Bases YAML). TickifyAI v1 reads only the view names; it
-adds a view `M<n>` for a new milestone (P1) and never removes, reorders or edits a view it didn't create.
+**F-32 Boards.** One `Board.base` per project (Obsidian Bases YAML). TickifyAI v1 reads only the view names and
+the folder of the board's own filter (`file.inFolder("<project path>/Issues")`); it adds a view `M<n>` for a new
+milestone, after the other views, and never removes, reorders or edits a view it didn't create. Lint warns when a
+milestone has no view (`board-view-missing`: its `## Issues` embed shows nothing) and when the filter's folder is
+outside the project (`board-folder-stale`: the project folder was renamed by hand); the fix for both adds the
+missing views and points the filter at the project's `Issues/`.
 
 ## 6. Writing
 

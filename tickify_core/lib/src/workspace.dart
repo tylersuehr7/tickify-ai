@@ -13,14 +13,24 @@ final _milestoneId = RegExp(r'^M(\d+)$');
 /// A whole workspace: typed teams, projects, milestones and issues, with every derived relationship (TDP TD-3).
 /// Immutable; [withText] returns an updated copy.
 final class Workspace {
-  Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}, this.folders = const {}]) {
+  Workspace._(
+    this.notes,
+    this.otherPaths, [
+    this.unparsed = const {},
+    this.folders = const {},
+    this.boards = const {},
+  ]) {
     _build();
   }
 
-  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12), the other paths, and the
-  /// folders that exist.
-  factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths, {Set<String> folders = const {}}) =>
-      Workspace._(notes, otherPaths, const {}, folders);
+  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12), the other paths, the
+  /// folders that exist and the boards' texts.
+  factory Workspace.fromNotes(
+    Map<String, Note> notes,
+    List<String> otherPaths, {
+    Set<String> folders = const {},
+    Map<String, String> boards = const {},
+  }) => Workspace._(notes, otherPaths, const {}, folders, boards);
 
   /// Folders known to exist, empty ones included (F-37: a Library folder exists even when empty). A folder holding a
   /// file is also implied by the file's path; [hasFolder] checks both.
@@ -37,7 +47,7 @@ final class Workspace {
   }
 
   /// The workspace with its folders replaced by [folders] (after folders are made, moved or removed).
-  Workspace withFolders(Set<String> folders) => Workspace._(notes, otherPaths, unparsed, folders);
+  Workspace withFolders(Set<String> folders) => Workspace._(notes, otherPaths, unparsed, folders, boards);
 
   /// Markdown files that exist but weren't parsed (scoped loads, TD-9). They still resolve links and count for IDs.
   final Set<String> unparsed;
@@ -47,6 +57,10 @@ final class Workspace {
 
   /// Boards and attachments: listed, linkable, not parsed as Markdown (F-4, F-32).
   final List<String> otherPaths;
+
+  /// The texts of the `Board.base` files that were read, by path (F-32: TickifyAI adds a new milestone's view and
+  /// checks the board's folder). A board in [otherPaths] but not here wasn't read; edits then leave it alone.
+  final Map<String, String> boards;
 
   /// The workspace README's facts and writability.
   late final WorkspaceInfo info;
@@ -69,10 +83,13 @@ final class Workspace {
   /// Parse problems plus loading problems. Lint adds the rest.
   late final List<Problem> problems;
 
-  /// The workspace with [path] replaced by [text], or removed when [text] is null. Only that file is re-parsed.
+  /// The workspace with [path] replaced by [text], or removed when [text] is null. Only that file is re-parsed. For
+  /// a board, an empty [text] means "exists, not read" (as for attachments): its text is forgotten.
   Workspace withText(String path, String? text) {
     final notes = Map.of(this.notes);
     final others = List.of(otherPaths);
+    final boards = Map.of(this.boards)..remove(path);
+    if (text != null && text.isNotEmpty && isBoardPath(path)) boards[path] = text;
     if (text == null) {
       notes.remove(path);
       others.remove(path);
@@ -82,7 +99,7 @@ final class Workspace {
       others.add(path);
     }
     final unparsed = {...this.unparsed}..remove(path);
-    return Workspace._(notes, others..sort(), unparsed, folders);
+    return Workspace._(notes, others..sort(), unparsed, folders, boards);
   }
 
   /// The issue with [id], or null.
@@ -383,15 +400,20 @@ final class Index {
 Future<Workspace> loadWorkspace(VaultFs fs) async {
   final notes = <String, Note>{};
   final others = <String>[];
+  final boards = <String, String>{};
   for (final path in await fs.listPaths()) {
     if (path.endsWith('.md')) {
       final text = await fs.read(path);
       if (text != null) notes[path] = parseNote(path, text);
     } else {
       others.add(path);
+      if (isBoardPath(path)) {
+        final text = await fs.read(path);
+        if (text != null && text.isNotEmpty) boards[path] = text;
+      }
     }
   }
-  return Workspace._(notes, others, const {}, (await fs.listFolders()).toSet());
+  return Workspace._(notes, others, const {}, (await fs.listFolders()).toSet(), boards);
 }
 
 /// Builds a workspace from texts (path → text); non-`.md` paths are boards and attachments; [folders] are folders
@@ -399,15 +421,17 @@ Future<Workspace> loadWorkspace(VaultFs fs) async {
 Workspace buildWorkspace(Map<String, String> files, {Set<String> folders = const {}}) {
   final notes = <String, Note>{};
   final others = <String>[];
+  final boards = <String, String>{};
   for (final e in files.entries) {
     if (isExcludedPath(e.key)) continue;
     if (e.key.endsWith('.md')) {
       notes[e.key] = parseNote(e.key, e.value);
     } else {
       others.add(e.key);
+      if (isBoardPath(e.key) && e.value.isNotEmpty) boards[e.key] = e.value;
     }
   }
-  return Workspace._(notes, others..sort(), const {}, folders);
+  return Workspace._(notes, others..sort(), const {}, folders, boards);
 }
 
 /// Loads only what a command needs (TDP TD-9): every path is listed (so links resolve and IDs stay unique), but only
@@ -475,18 +499,31 @@ Future<Workspace> loadScoped(
       addProjectOf(path);
     }
   }
+  final boards = <String, String>{};
   Future<void> addProjects() async {
     for (final path in md) {
       if (projectFolders.any((f) => path.startsWith('$f/')) && kindForPath(path) != NoteKind.issue) await parse(path);
+    }
+    for (final f in projectFolders) {
+      final board = '$f/Board.base';
+      if (boards.containsKey(board) || !others.contains(board)) continue;
+      final text = await fs.read(board);
+      if (text != null && text.isNotEmpty) boards[board] = text;
     }
   }
 
   await addProjects();
   // Phase 3: what the loaded issues point at.
-  final ws = Workspace._(notes, others, {
-    for (final p in md)
-      if (!notes.containsKey(p)) p,
-  });
+  final ws = Workspace._(
+    notes,
+    others,
+    {
+      for (final p in md)
+        if (!notes.containsKey(p)) p,
+    },
+    const {},
+    boards,
+  );
   final referenced = <String>{};
   final issuePathById = <String, List<String>>{
     for (final path in md)
@@ -511,8 +548,14 @@ Future<Workspace> loadScoped(
     addProjectOf(path);
   }
   await addProjects();
-  return Workspace._(notes, others, {
-    for (final p in md)
-      if (!notes.containsKey(p)) p,
-  });
+  return Workspace._(
+    notes,
+    others,
+    {
+      for (final p in md)
+        if (!notes.containsKey(p)) p,
+    },
+    const {},
+    boards,
+  );
 }

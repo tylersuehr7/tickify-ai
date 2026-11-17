@@ -120,6 +120,15 @@ class WorkspaceWatcher {
     for (final rel in paths) {
       final f = File(p.join(root, rel));
       final exists = f.existsSync();
+      if (isBoardPath(rel)) {
+        // A board's text is kept (F-32), so a change to it counts, not only its coming and going.
+        final text = exists ? f.readAsStringSync() : null;
+        if (text != ws.boards[rel] || exists != ws.otherPaths.contains(rel)) {
+          ws = ws.withText(rel, text);
+          changed++;
+        }
+        continue;
+      }
       if (!rel.endsWith('.md')) {
         final known = ws.otherPaths.contains(rel);
         if (exists != known) {

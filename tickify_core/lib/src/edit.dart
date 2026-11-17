@@ -1,3 +1,4 @@
+import 'board.dart';
 import 'format.dart';
 import 'io.dart';
 import 'links.dart';
@@ -663,6 +664,17 @@ final class MoveResourcesToLibrary extends Edit {
   final String owner;
 }
 
+/// Brings [project]'s `Board.base` up to date (F-32): a view for each milestone that has none, and its own filter
+/// pointed at the project's `Issues/` folder again when it names a folder outside the project (after the project
+/// folder was renamed by hand). The fix for `board-view-missing` and `board-folder-stale`.
+final class RepairBoard extends Edit {
+  /// Creates the edit.
+  const RepairBoard(this.project);
+
+  /// Project ID.
+  final String project;
+}
+
 /// Moves the library folder at [path], with everything in it, to `.trash/` (F-37).
 final class DeleteFolder extends Edit {
   /// Creates the edit.
@@ -970,6 +982,8 @@ class _Planner {
         return _deleteFolder(edit);
       case MoveResourcesToLibrary():
         return _moveResourcesToLibrary(edit);
+      case RepairBoard():
+        return _repairBoard(edit);
       case MoveToFolder():
         return _moveToFolder(edit);
       case SetTeamList():
@@ -1504,6 +1518,37 @@ class _Planner {
       '',
     ].join('\n');
     _extra.add(Create(path, text));
+    _editBoard(p, (board) => boardViewNames(board).contains(id) ? board : addBoardView(board, id));
+    return null;
+  }
+
+  /// Changes [p]'s `Board.base` (as this plan has it so far) with [change]. A project without one, or whose board
+  /// wasn't read, is left alone.
+  void _editBoard(Project p, String Function(String board) change) {
+    final path = p.boardPath;
+    final current = path == null ? null : _texts[path] ?? ws.boards[path];
+    if (path == null || current == null) return;
+    _originals.putIfAbsent(path, () => ws.boards[path]!);
+    _texts[path] = change(current);
+  }
+
+  Problem? _repairBoard(RepairBoard e) {
+    final blocked = _requireWritable();
+    if (blocked != null) return blocked;
+    final p = ws.project(e.project);
+    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
+    if (p.boardPath == null || ws.boards[p.boardPath] == null) {
+      return _problem('not-found', '${p.id} has no Board.base', p.folder);
+    }
+    _editBoard(p, (board) {
+      var out = board;
+      final folder = boardIssuesFolder(out)?.folder;
+      if (folder != null && boardFolderIsStale(p, folder)) out = setBoardIssuesFolder(out, '${p.folder}/Issues');
+      for (final m in p.milestones.keys) {
+        if (!boardViewNames(out).contains(m)) out = addBoardView(out, m);
+      }
+      return out;
+    });
     return null;
   }
 
