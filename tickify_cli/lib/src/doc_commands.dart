@@ -3,10 +3,10 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify doc …`: documents with a status and versions (FORMAT.md F-39, F-40): those in a library (the workspace's
-/// or a team's) or a project. A document is named by its path (`.md` may be left off) or its name: `tickify doc status
-/// "Security Standards" "In Review"`, `tickify doc new-version Orbit/_Library/Spec --major`. Agents draft; only a
-/// person sets a final status.
+/// `tickify doc …`: documents with a status and versions (FORMAT.md F-39, F-40): those in a library (the workspace's,
+/// a team's or a project's; teams' and projects' old Resources/ too). A document is named by its path (`.md` may be
+/// left off) or its name: `tickify doc status "Security Standards" "In Review"`,
+/// `tickify doc new-version Orbit/_Library/Spec --major`. Agents draft; only a person sets a final status.
 class DocCommand extends TickifyCommand {
   /// Creates the command and its subcommands.
   DocCommand() {
@@ -134,9 +134,9 @@ class _NewDoc extends TickifyCommand {
   _NewDoc() {
     argParser
       ..addOption('team', help: 'The team whose Library it goes in (its key).')
-      ..addOption('project', help: 'The project whose Resources it goes in (its ID).')
+      ..addOption('project', help: 'The project whose Library it goes in (its ID).')
       ..addFlag('library', negatable: false, help: 'In the workspace\'s Library.')
-      ..addOption('folder', help: 'A folder inside the Library it goes in (with --team or --library).')
+      ..addOption('folder', help: 'A folder inside the Library it goes in.')
       ..addOption('template', help: 'A document template of the team, by name (Templates/Documents/<name>).');
   }
 
@@ -160,7 +160,6 @@ class _NewDoc extends TickifyCommand {
       usageException('new takes one of --team, --project or --library');
     }
     final templateName = argResults!['template'] as String?;
-    if (sub != null && projectId != null) usageException('--folder is for a library (--team or --library)');
     if (templateName != null && inLibrary) {
       usageException('--template takes a team\'s template: use --team or --project');
     }
@@ -168,7 +167,7 @@ class _NewDoc extends TickifyCommand {
     Team? team;
     if (projectId != null) {
       final p = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
-      folder = '${p.folder}/Resources';
+      folder = projectLibrary(p);
       team = ws.team(p.teamKey)!;
     } else if (teamKey != null) {
       team = ws.team(teamKey) ?? (throw CliError('NOT_FOUND', 'no team $teamKey', Exit.notFound));

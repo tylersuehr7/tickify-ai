@@ -86,7 +86,7 @@ void main() {
     expect(p.path, 'Orbit/Resources');
     expect(p.severity, Severity.warning);
     expect(p.message, startsWith('2 documents are in Orbit/Resources'));
-    expect(p.fix, isA<MoveResourcesToLibrary>().having((e) => e.team, 'team', 'ORB'));
+    expect(p.fix, isA<MoveResourcesToLibrary>().having((e) => e.owner, 'owner', 'ORB'));
   });
 
   test('versions: X.Y, minor or major; a missing one is 1.0', () {

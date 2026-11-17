@@ -25,6 +25,10 @@ void main() {
     expect(libraryPathOf('.', root: 'Orbit/_Library'), 'Orbit/_Library');
     expect(libraryPathOf('_Library/Notes', root: 'Orbit/_Library'), '_Library/Notes'); // another library
     expect(libraryPathOf('Orbit/_Library/Specs'), 'Orbit/_Library/Specs');
+    // A project's library is a library too: a full path into it stays.
+    const project = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+    expect(libraryPathOf('Specs', root: project), '$project/Specs');
+    expect(libraryPathOf('$project/Specs'), '$project/Specs');
   });
 
   test('mkdir, new, list, mv, rename, rm; links follow; the trash keeps what was removed', () async {
@@ -102,4 +106,40 @@ void main() {
     r = await lib(['move-resources', '--team', 'ORB']);
     expect(error(r)['code'], 'NOTHING_TO_MOVE');
   });
+
+  test('--project works in that project\'s Library (its document is there); not with --team too', () async {
+    const root = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+    var r = await lib(['mkdir', 'Specs', '--project', 'P-ORB-001']);
+    expect(r.exit, 0, reason: r.out);
+    expect(data(r), {'path': '$root/Specs'});
+    r = await lib(['new', 'API', '--in', 'Specs', '--project', 'P-ORB-001']);
+    expect(data(r), {'path': '$root/Specs/API.md'});
+    expect(File('$ws/$root/Specs/API.md').readAsStringSync(), startsWith('---\nstatus: Draft\n'));
+    final text = await tickify(['library', 'list', '--project', 'P-ORB-001'], cwd: ws);
+    expect(text.out.trim(), 'Specs/\n  API\nDesign');
+    r = await lib(['list', '--project', 'P-NOPE-001']);
+    expect(r.exit, 2);
+    r = await lib(['list', '--project', 'P-ORB-001', '--team', 'ORB']);
+    expect(r.exit, 1);
+  });
+
+  test(
+    'move-resources --project: a project\'s old Resources/ goes into its Library; one of --team, --project',
+    () async {
+      const project = 'Orbit/Projects/P-ORB-001 Engine';
+      Directory('$ws/$project/Resources').createSync(recursive: true);
+      File('$ws/$project/Resources/Brief.md').writeAsStringSync('# Brief\n');
+      final r = await lib(['move-resources', '--project', 'P-ORB-001']);
+      expect(r.exit, 0, reason: r.out);
+      expect(data(r), {'from': '$project/Resources', 'to': '$project/_Library', 'moved': 1});
+      expect(File('$ws/$project/_Library/Brief.md').existsSync(), isTrue);
+      expect(File('$ws/$project/_Library/Design.md').existsSync(), isTrue); // what was there stays
+      for (final args in [
+        ['move-resources'],
+        ['move-resources', '--team', 'ORB', '--project', 'P-ORB-001'],
+      ]) {
+        expect((await lib(args)).exit, 1, reason: '$args');
+      }
+    },
+  );
 }

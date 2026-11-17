@@ -45,6 +45,27 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
     ),
   ];
 
+  /// Whether a right click opens a menu: always in a writable workspace; in a read-only one, a document's.
+  bool get _hasMenu => widget.vm.writable || widget.doc != null;
+
+  /// What a document's menu offers whether or not the workspace can be written: show it in its folder, copy a link.
+  List<MenuEntry> _readEntries(DocEntry d, String? root) => [
+    if (root != null)
+      MenuItem(
+        'library-reveal',
+        'Show in its folder',
+        closingRowMenu(() => showInFolder(p.join(root, d.note.path))),
+        leading: const MenuGlyph(MenuGlyphKind.reveal),
+      ),
+    MenuItem(
+      'library-copy-link',
+      'Copy link',
+      closingRowMenu(() => copyText('[[${d.name}]]')),
+      detail: '[[${d.name}]]',
+      leading: const MenuGlyph(MenuGlyphKind.link),
+    ),
+  ];
+
   /// Picks the document's status; null when it can't change (a folder, a superseded version, read-only).
   VoidCallback? get _pickStatus {
     final d = widget.doc, commands = ShellCommands.of(context);
@@ -73,6 +94,8 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
   List<MenuEntry> get _menuEntries {
     final d = widget.doc, root = widget.vm.repository.root;
     final status = _pickStatus, version = _pickVersion;
+    // A read-only workspace's document: only what reads it (show it, copy a link to it).
+    if (!widget.vm.writable) return d == null ? const [] : _readEntries(d, root);
     return [
       ..._newEntries,
       const MenuDivider(),
@@ -98,23 +121,7 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
         closingRowMenu(() => widget.vm.startRename(_entry.path)),
         leading: const MenuGlyph(MenuGlyphKind.rename),
       ),
-      if (d != null) ...[
-        const MenuDivider(),
-        if (root != null)
-          MenuItem(
-            'library-reveal',
-            'Show in its folder',
-            closingRowMenu(() => showInFolder(p.join(root, d.note.path))),
-            leading: const MenuGlyph(MenuGlyphKind.reveal),
-          ),
-        MenuItem(
-          'library-copy-link',
-          'Copy link',
-          closingRowMenu(() => copyText('[[${d.name}]]')),
-          detail: '[[${d.name}]]',
-          leading: const MenuGlyph(MenuGlyphKind.link),
-        ),
-      ],
+      if (d != null) ...[const MenuDivider(), ..._readEntries(d, root)],
       const MenuDivider(),
       MenuItem(
         'library-delete',
@@ -158,12 +165,12 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
           // Control-click is the Mac's other right click.
-          if (writable && HardwareKeyboard.instance.isControlPressed) {
+          if (_hasMenu && HardwareKeyboard.instance.isControlPressed) {
             return showRowMenu(rowMenuAt(d.globalPosition), _menuEntries);
           }
           e.folder ? vm.toggle(e.path) : vm.open(e.path);
         },
-        onSecondaryTapUp: writable ? (d) => showRowMenu(rowMenuAt(d.globalPosition), _menuEntries) : null,
+        onSecondaryTapUp: _hasMenu ? (d) => showRowMenu(rowMenuAt(d.globalPosition), _menuEntries) : null,
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
           height: 36,

@@ -10,25 +10,29 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
-import '../documents/document_columns.dart';
-import '../documents/document_entries.dart';
 import '../documents/document_rules.dart';
 import '../documents/document_status.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
+import 'document_columns.dart';
+import 'document_entries.dart';
 import 'library_rules.dart';
 import 'library_view_model.dart';
 
 part 'library_rows.dart';
 
-/// A Library (FORMAT.md F-37): the workspace's own documents in `_Library/`, or a team's in `<Team>/_Library/`, in
-/// folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
+/// A Library (FORMAT.md F-37): the workspace's own documents in `_Library/`, a team's in `<Team>/_Library/`, or a
+/// project's in `<project>/_Library/` (its Library tab), in folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
 /// a folder to open it, a document to write in it; New document and New folder make one at the top or, from a
 /// folder's +, inside it; ⋯ (or a right click) sets the status, makes a new version, renames or moves to the trash,
-/// which ⌘Z takes back. A team's documents still in its old `Resources/` are offered a move in.
+/// which ⌘Z takes back. A team's or project's documents still in its old `Resources/` are offered a move in.
 class LibraryPage extends StatefulWidget {
-  /// Creates the page: the workspace's Library, or with [team] that team's.
-  const LibraryPage({super.key, required this.repository, required this.nav, this.team});
+  /// Creates the page: the workspace's Library, or with [team] that team's. With [viewModel] it shows that Library
+  /// (a project's) under its page's tabs, without a header of its own: the tab bar has its buttons.
+  const LibraryPage({super.key, required this.repository, required this.nav, this.team, this.viewModel});
+
+  /// The Library shown under a page's tabs (a project's), made and kept by that page.
+  final LibraryViewModel? viewModel;
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -44,7 +48,10 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  late var _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
+  LibraryViewModel? _own; // made here when no page passes one
+  LibraryViewModel get _vm => widget.viewModel ?? (_own ??= _make());
+
+  LibraryViewModel _make() => LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
   final _menu = OverlayPortalController(); // right click on empty space: make something at the top
   var _menuAt = Rect.zero;
   FocusNode? _returnFocus;
@@ -66,14 +73,14 @@ class _LibraryPageState extends State<LibraryPage> {
   void didUpdateWidget(LibraryPage old) {
     super.didUpdateWidget(old);
     if (old.repository != widget.repository || old.nav != widget.nav || old.team != widget.team) {
-      _vm.dispose();
-      _vm = LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
+      _own?.dispose();
+      _own = null;
     }
   }
 
   @override
   void dispose() {
-    _vm.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -89,7 +96,10 @@ class _LibraryPageState extends State<LibraryPage> {
         final rows = _vm.rows;
         final writable = _vm.writable;
         final teamName = widget.team == null ? null : ws?.team(widget.team!)?.name;
-        // Each document's status, version and dates, as the Documents lists show them.
+        final project = _vm.project == null ? null : ws?.project(_vm.project!);
+        final owner = teamName ?? project?.title; // whose documents still in Resources/ are offered a move in
+        final embedded = widget.viewModel != null;
+        // Each document's status, version and dates.
         final facts = ws == null
             ? const <String, DocEntry>{}
             : {
@@ -113,21 +123,23 @@ class _LibraryPageState extends State<LibraryPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PageHeader(
-              title: 'Library',
-              subtitle: [
-                ?teamName,
-                '$docs ${docs == 1 ? 'document' : 'documents'}',
-                if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
-              ].join(' · '),
-              actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
-            ),
-            const TDivider(),
-            if (inResources > 0 && teamName != null)
+            if (!embedded) ...[
+              PageHeader(
+                title: 'Library',
+                subtitle: [
+                  ?teamName,
+                  '$docs ${docs == 1 ? 'document' : 'documents'}',
+                  if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
+                ].join(' · '),
+                actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
+              ),
+              const TDivider(),
+            ],
+            if (inResources > 0 && owner != null)
               _ResourcesNotice(
                 key: const ValueKey('library-resources'),
                 count: inResources,
-                team: teamName,
+                team: owner,
                 error: _vm.resourcesError,
                 onMove: writable ? _vm.moveResourcesIn : null,
               ),
@@ -137,8 +149,10 @@ class _LibraryPageState extends State<LibraryPage> {
                   ? EmptyScene(
                       key: const ValueKey('library-empty'),
                       kind: SceneKind.documents,
-                      title: teamName == null ? 'Your library is empty' : '$teamName\'s library is empty',
-                      message: teamName == null
+                      title: owner == null ? 'Your library is empty' : '$owner\'s library is empty',
+                      message: project != null
+                          ? 'Specs, decisions, research, notes: the project\'s documents.'
+                          : teamName == null
                           ? 'Notes, references, anything that is not one team\'s.'
                           : 'Specs, decisions, research, notes: the team\'s documents.',
                       footer: writable

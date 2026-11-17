@@ -333,6 +333,9 @@ LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
 /// The Library of [team]: `<Team>/_Library` (F-37).
 String teamLibrary(Team team) => '${team.folder}/$libraryFolder';
 
+/// The Library of [project]: `<project folder>/_Library` (F-37).
+String projectLibrary(Project project) => '${project.folder}/$libraryFolder';
+
 // ---- Reviewable documents (FORMAT.md F-39) --------------------------------------------------------------------
 
 /// The document statuses a document follows (F-39): its team's (a team's Library, a project's documents), or the

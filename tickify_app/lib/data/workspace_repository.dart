@@ -10,6 +10,7 @@ import 'package:tickify_core/tickify_core.dart' as core show apply;
 import 'edit_results.dart';
 import 'lint_runner.dart';
 import 'note_history.dart';
+import 'platform.dart';
 import 'recent_workspaces.dart';
 import 'search_index.dart';
 import 'workspace_loader.dart';
@@ -40,6 +41,14 @@ class WorkspaceRepository extends ChangeNotifier {
 
   /// The open workspace's root, if any.
   String? root;
+
+  /// Copies the full path on disk of the note at [path] (workspace-relative), and says so.
+  Future<void> copyPath(String path) async {
+    final r = root;
+    if (r == null) return;
+    await copyText(p.join(r, path));
+    notice.value = const Notice('Copied the path');
+  }
 
   /// The current snapshot.
   Workspace? workspace;

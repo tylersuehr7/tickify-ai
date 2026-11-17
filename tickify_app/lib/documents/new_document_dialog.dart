@@ -23,7 +23,7 @@ class NewDocumentDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
-  /// The folder to start in: a library, a folder in one, or a project's `Resources`.
+  /// The folder to start in: a library (the workspace's, a team's or a project's) or a folder in one.
   final String? folder;
 
   @override
@@ -46,8 +46,8 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
     return team == null ? const [] : documentTemplates(_ws, team.key);
   }
 
-  /// Every place a document can go: (folder, label). Each team's Library and its folders, and its projects'
-  /// Documents; then the workspace's Library and its folders.
+  /// Every place a document can go: (folder, label). Each team's Library and its projects', with their folders; then
+  /// the workspace's Library and its folders.
   List<(String, String)> get _places {
     Iterable<(String, String)> library(String root, String label) sync* {
       yield (root, label);
@@ -60,7 +60,7 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
       for (final t in _ws.teams.values) ...[
         ...library(teamLibrary(t), '${t.name} · Library'),
         for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
-          ('${p.folder}/Resources', '${p.id} ${p.title} · Documents'),
+          ...library(projectLibrary(p), '${p.id} ${p.title} · Library'),
       ],
       ...library(libraryFolder, 'Library'),
     ];

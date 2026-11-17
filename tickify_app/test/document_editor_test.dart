@@ -208,6 +208,64 @@ void main() {
     await until(tester, () => file(ws).contains('# Plan\n\n## Later\n\n## Goals'));
   });
 
+  testWidgets('dragging across blocks selects them (⌘C copies them); within one block, nothing; a click still edits', (
+    tester,
+  ) async {
+    await boot(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    // From the paragraph (block 2), down through the list (3) to the table (4).
+    final start = tester.getTopLeft(key('block-2')) + const Offset(60, 6);
+    await mouse.addPointer(location: start);
+    await mouse.down(start);
+    await tester.pump();
+    await mouse.moveTo(start + const Offset(0, 4)); // still in the paragraph: nothing yet
+    await tester.pump();
+    expect(find.byKey(const ValueKey('selected-2')), findsNothing);
+    await mouse.moveTo(tester.getCenter(key('block-3')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('selected-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('selected-3')), findsOneWidget);
+    await mouse.moveTo(tester.getCenter(key('table-4')));
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    for (final k in [2, 3, 4]) {
+      expect(find.byKey(ValueKey('selected-$k')), findsOneWidget, reason: '$k');
+    }
+    expect(find.byKey(const ValueKey('selected-1')), findsNothing);
+    expect(find.byKey(const ValueKey('selected-5')), findsNothing);
+    expect(key('block-editor'), findsNothing); // the press did not start editing
+    await press(tester, LogicalKeyboardKey.keyC, meta: true);
+    await tester.pumpAndSettle();
+    expect(clipboard, startsWith('Ship the **parser**'));
+    expect(clipboard, endsWith('| Parser | Tyler |'));
+
+    // Back up past where it began: the range follows, from the first block.
+    await press(tester, LogicalKeyboardKey.escape);
+    final from = tester.getTopLeft(key('block-3')) + const Offset(60, 6);
+    await mouse.moveTo(from);
+    await mouse.down(from);
+    await tester.pump();
+    await mouse.moveTo(tester.getCenter(key('block-1')));
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final k in [1, 2, 3, 4]) find.byKey(ValueKey('selected-$k')).evaluate().isNotEmpty,
+      ],
+      [true, true, true, false],
+    );
+
+    // A click (no drag) still edits its block.
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.tap(key('block-6'));
+    await tester.pumpAndSettle();
+    expect(key('block-editor'), findsOneWidget);
+    expect(find.byKey(const ValueKey('selected-6')), findsNothing);
+  });
+
   testWidgets('a heading folds its section away and unfolds it', (tester) async {
     await boot(tester);
     expect(find.text('Something for later.'), findsOneWidget);
@@ -283,9 +341,10 @@ void main() {
   });
 
   testWidgets(
-    'a block\'s copy button (at its right, under the pointer) copies it; the bar\'s Copy, the whole document',
+    'a block\'s copy button (at its right, under the pointer) copies it; the bar\'s Copy, the whole document; the '
+    'breadcrumb\'s, the file\'s full path',
     (tester) async {
-      await boot(tester);
+      final (:c, nav: _, ws: _) = await boot(tester);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
@@ -303,6 +362,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(clipboard, startsWith('# Plan\n\n## Goals\n'));
       expect(clipboard, endsWith('Something for later.'));
+
+      // Beside the breadcrumb: the file's full path on disk.
+      await tester.tap(key('copy-path'));
+      await tester.pumpAndSettle();
+      expect(clipboard, '${c.root}/$path');
+      expect(c.notice.value?.text, 'Copied the path');
+      expect(
+        tester.getRect(key('copy-path')).left,
+        greaterThan(tester.getRect(find.byKey(const ValueKey('crumb-Plan'))).right),
+      );
     },
   );
 

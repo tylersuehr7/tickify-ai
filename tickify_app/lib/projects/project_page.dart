@@ -9,9 +9,10 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/document_editor.dart';
-import '../documents/documents_view.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
+import '../library/library_page.dart';
+import '../library/library_view_model.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'milestones_view.dart';
@@ -20,8 +21,8 @@ import 'status_pickers.dart';
 
 /// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
 /// README as an editable Markdown document (the requirements), **Issues** the list and board, **Milestones** where
-/// they are made and managed, **Resources** the project's documents.
-class ProjectPage extends StatelessWidget {
+/// they are made and managed, **Library** the project's documents in folders (as every Library, FORMAT.md F-37).
+class ProjectPage extends StatefulWidget {
   /// Creates the page.
   const ProjectPage({super.key, required this.repository, required this.nav, required this.project});
 
@@ -35,6 +36,35 @@ class ProjectPage extends StatelessWidget {
   final String project;
 
   @override
+  State<ProjectPage> createState() => _ProjectPageState();
+}
+
+class _ProjectPageState extends State<ProjectPage> {
+  WorkspaceRepository get repository => widget.repository;
+  Nav get nav => widget.nav;
+  String get project => widget.project;
+
+  /// The project's Library: kept here, so the tab bar's buttons make things in it.
+  LibraryViewModel? _library;
+
+  LibraryViewModel get library => _library ??= LibraryViewModel(repository: repository, nav: nav, project: project);
+
+  @override
+  void didUpdateWidget(ProjectPage old) {
+    super.didUpdateWidget(old);
+    if (old.project != widget.project || old.repository != widget.repository || old.nav != widget.nav) {
+      _library?.dispose();
+      _library = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _library?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     return ListenableBuilder(
@@ -45,8 +75,13 @@ class ProjectPage extends StatelessWidget {
         final tab = nav.tabOf(project);
         final progress = projectProgress(ws, p);
         final issues = ws.issues.values.where((i) => i.projectId == p.id).length;
+        // Its Library's documents (and any still in its old Resources/, which the Library offers to move in).
         final docs = ws.notes.values
-            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${p.folder}/Resources/'))
+            .where(
+              (n) =>
+                  n.kind == NoteKind.document &&
+                  (n.path.startsWith('${projectLibrary(p)}/') || n.path.startsWith('${p.folder}/Resources/')),
+            )
             .length;
         final commands = ShellCommands.of(context);
         final writable = ws.info.writable;
@@ -70,10 +105,22 @@ class ProjectPage extends StatelessWidget {
             kind: ButtonKind.primary,
             onPressed: writable ? () => commands?.newMilestone(project: p.id) : null,
           ),
-          ProjectTab.documents => TButton(
-            'New document',
-            kind: ButtonKind.primary,
-            onPressed: writable ? () => commands?.newDocument(folder: '${p.folder}/Resources') : null,
+          ProjectTab.library => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TButton(
+                'New folder',
+                key: const ValueKey('library-new-folder'),
+                onPressed: writable ? () => library.startNew(library.root, folder: true) : null,
+              ),
+              const SizedBox(width: ThemeTokens.s3),
+              TButton(
+                'New document',
+                key: const ValueKey('library-new-document'),
+                kind: ButtonKind.primary,
+                onPressed: writable ? () => library.startNew(library.root, folder: false) : null,
+              ),
+            ],
           ),
         };
         return Column(
@@ -147,7 +194,7 @@ class ProjectPage extends StatelessWidget {
                 const TTab('Overview'),
                 TTab('Issues', count: issues),
                 TTab('Milestones', count: p.milestones.length),
-                TTab('Documents', count: docs),
+                TTab('Library', count: docs),
               ],
               selected: tab.index,
               onSelect: (k) => nav.setTab(project, ProjectTab.values[k]),
@@ -178,12 +225,11 @@ class ProjectPage extends StatelessWidget {
                   nav: nav,
                   project: p.id,
                 ),
-                ProjectTab.documents => DocumentsView(
-                  key: ValueKey('resources-${p.id}'),
+                ProjectTab.library => LibraryPage(
+                  key: ValueKey('library-${p.id}'),
                   repository: repository,
                   nav: nav,
-                  groups: [DocGroup('', '${p.folder}/Resources')],
-                  createFolder: '${p.folder}/Resources',
+                  viewModel: library,
                 ),
               },
             ),

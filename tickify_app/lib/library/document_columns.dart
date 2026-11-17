@@ -1,4 +1,4 @@
-/// The columns at the right of a list of documents, shared by a project's Documents and the Libraries: Status (a
+/// The columns at the right of a Library's documents (the workspace's, a team's, a project's): Status (a
 /// button that changes it), Version, Created, Updated, and their headings.
 library;
 
@@ -7,8 +7,8 @@ import 'package:flutter/widgets.dart';
 import '../common/dates.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
+import '../documents/document_status.dart';
 import 'document_entries.dart';
-import 'document_status.dart';
 
 /// The widths of the columns.
 const documentStatusWidth = 112.0, documentVersionWidth = 64.0, documentDateWidth = 112.0;

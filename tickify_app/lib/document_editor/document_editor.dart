@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
@@ -24,6 +25,7 @@ import 'outline.dart';
 import 'table_rules.dart';
 
 part 'editor_blocks.dart';
+part 'editor_drag_select.dart';
 part 'editor_menus.dart';
 part 'table_grid.dart';
 
@@ -281,6 +283,7 @@ class _DocEditorState extends State<DocEditor> {
             // Where the file is, and whether it is saved: at the bottom, as on every page that shows a file.
             PathBar(
               path: widget.path,
+              onCopyPath: () => widget.repository.copyPath(widget.path),
               state: _vm.writable ? _vm.status : null,
               actions: [
                 // The whole document, as Markdown (its title and body; what is not saved yet included).
@@ -317,8 +320,8 @@ class _DocEditorState extends State<DocEditor> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: documentWidth + 2 * _gutter),
             // Each block has a gutter on both sides (drag at the left, copy at the right); the rest of the page
-            // keeps the right one as padding.
-            child: _body(context, t),
+            // keeps the right one as padding. Dragging across blocks selects them.
+            child: _DragSelect(vm: _vm, rowKeys: _rowKeys, scroll: _scroll, child: _body(context, t)),
           ),
         ),
       ],

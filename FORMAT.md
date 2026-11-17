@@ -37,7 +37,8 @@ _Library/**                                the workspace's library: documents in
   Templates/Issue.md                       the project's issue schema (F-9)
   Milestones/M<n> <Name>.md                milestones (F-27)
   Issues/<KEY>-### <Title>.md              issues (F-11)
-  Resources/**                             project documents
+  _Library/**                              the project's library: its documents, in folders (F-37)
+  Resources/**                             where project documents were kept before; moved into _Library (F-37)
 ```
 
 **F-4 Ignored paths and attachments.** Readers skip every folder or file whose name starts with `.` (`.obsidian/`,
@@ -61,14 +62,14 @@ reserved for TickifyAI, F-37: such a folder is never a team, and a team's name n
 | `project_statuses` | list of text | no | `Backlog`, `Scoping`, `In Progress`, `Completed`, `Live`, `Canceled` | Project workflow, in order |
 | `project_labels` | list of text | no | `[]` | Project labels, apart from issue labels |
 | `milestone_statuses` | list of text | no | `Planned`, `In Progress`, `In Review`, `Done` | Milestone workflow, in order (F-27) |
-| `document_statuses` | list of text | no | `Draft`, `Rejected`, `Approved` | Document workflow, in order: the team's Library and its projects' documents (F-39) |
+| `document_statuses` | list of text | no | `Draft`, `Rejected`, `Approved` | Document workflow, in order: the team's Library and its projects' Libraries (F-39) |
 | `document_final_statuses` | list of `document_statuses` | no | those of `Rejected`, `Approved` it has | Read-only statuses (F-39) |
 | `members` | list of text | yes | | The first member is the lead |
 | `agents` | list of text | no | `[]` | |
 | `updated` | date | no | | |
 
-**F-6 Documents.** Everything under `_Library/`, `<Team>/_Library/`, `<project>/Resources/` (and `<Team>/Resources/`,
-F-37) is a document: indexed for search and link resolution, never parsed as an issue, milestone or README. A document
+**F-6 Documents.** Everything under `_Library/`, `<Team>/_Library/`, `<project>/_Library/` (and the older
+`<Team>/Resources/` and `<project>/Resources/`, F-37) is a document: indexed for search and link resolution, never parsed as an issue, milestone or README. A document
 may have frontmatter; TickifyAI writes `created` and `updated` (dates) in the documents it creates, and sets `updated`
 when it edits one that has it. Documents also have a status and a version (F-39, F-40).
 
@@ -89,7 +90,7 @@ when it edits one that has it. Documents also have a status and a version (F-39,
 A project has no lead or members: it is the workspace owner's, with agents. A `lead` key written by an older version or another tool is ignored and left as it is.
 
 **F-8 Project contents.** `README.md`, `Board.base`, `Templates/Issue.md`, `Milestones/`, `Issues/` and
-`Resources/`. Any other file in the project folder is a document (F-6).
+`_Library/` (F-37). Any other file in the project folder is a document (F-6).
 
 **F-9 Templates are schema, not notes.** Files under any `Templates/` folder are never parsed as issues or
 milestones, and their placeholder text (`YYYY-MM-DD`, `<KEY>-000`, `""`) is not a problem. A project's
@@ -253,14 +254,14 @@ weren't edited, only kept pointing at the right file.
 original. TickifyAI writers hold an advisory lock on `<workspace>/.tickify-lock` around the final check and rename, so
 they never interleave. Readers ignore leftover temp files and the lock file (F-4).
 
-**F-37 Libraries.** `_Library/` holds the workspace's own documents, and each team's `<Team>/_Library/` the team's,
-in folders of any depth the owner makes. Every Markdown file in a library is a document (F-6), whatever its name
+**F-37 Libraries.** `_Library/` holds the workspace's own documents, each team's `<Team>/_Library/` the team's, and
+each project's `<project>/_Library/` the project's, in folders of any depth the owner makes. Every Markdown file in a library is a document (F-6), whatever its name
 (`README.md` and `Templates/` included); a folder in one exists even when empty. Documents and folders move between
 libraries freely. Deleting a document or folder from TickifyAI moves it to `.trash/` (ignored by F-4, and Obsidian's
-own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back. A team's documents used to be kept in
-`<Team>/Resources/`: they are still its documents, but lint warns about them (`team-resources`), and its fix moves
-everything there into the team's Library (folders and all, links following; refused when the Library already has
-something of the same name). New documents are never made there.
+own trash), named `<YYYY-MM-DD HHMMSS> <name>`, so it can be put back. Teams' and projects' documents used to be
+kept in their `Resources/`: those are still their documents, but lint warns about them (`team-resources`,
+`project-resources`), and the fix moves everything there into the Library (folders and all, links following;
+refused when the Library already has something of the same name). New documents are never made there.
 
 **F-38 Recurring issues.** Each `<Team>/Templates/Recurring/<Name>.md` makes a new issue on a schedule. Its
 frontmatter has `recurs` (required), and optionally `project` (a project of the team; absent: the team's Triage),
@@ -274,7 +275,7 @@ not before `starts`, and after `last_created`: it makes one issue titled `<title
 days make no more), and sets `last_created` to the day in the same write, so a second tool finds nothing due.
 
 **F-39 Document statuses.** A document (F-6) has a `status`, one of its workflow's statuses: inside a team's folder
-(its Library, a project's `Resources/`) the team's `document_statuses` (F-5), in the workspace's Library the workspace
+(its Library, its projects') the team's `document_statuses` (F-5), in the workspace's Library the workspace
 README's (F-1); one without the key is in the first. A new one starts in the first, written
 `status: <first>` and `version: "1.0"` before `created`. A status in `document_final_statuses` is **final**: the document is read-only
 (writers refuse to change its body), though it can still be renamed, moved to the trash, or given another status.

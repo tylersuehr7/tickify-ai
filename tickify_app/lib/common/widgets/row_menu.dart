@@ -6,8 +6,8 @@ import 'inputs.dart';
 import 'menu.dart';
 
 /// A list row's menu: opened by a right click, a Control-click or a [RowButton], shown as a [PopoverMenu] at the
-/// pointer or under the button. The keyboard goes back to where it was when the menu closes. The Library's rows and
-/// the Documents list share it.
+/// pointer or under the button. The keyboard goes back to where it was when the menu closes. Lists' rows (a Library's,
+/// a table's cells) share it.
 mixin RowMenuHost<T extends StatefulWidget> on State<T> {
   final _controller = OverlayPortalController();
   var _anchor = Rect.zero;

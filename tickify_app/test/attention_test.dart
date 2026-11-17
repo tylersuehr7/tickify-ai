@@ -344,29 +344,32 @@ void main() {
       expect(chevron.center.dy, closeTo(text.center.dy, 1));
     });
 
-    testWidgets('Documents: columns as a Library\'s: Status over the icon; Version, Created, Updated over values', (
+    testWidgets('a project\'s Library: Status over the icon; Version, Created, Updated over their values', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.openProject('P-ORB-001', tab: ProjectTab.documents);
+      nav.openProject('P-ORB-001', tab: ProjectTab.library);
       await tester.pumpAndSettle();
-      const doc = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
+      const doc = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
       for (final (head, key) in [('Version', 'version'), ('Created', 'created'), ('Updated', 'updated')]) {
         expect(
           tester.getRect(find.text(head)).right,
-          closeTo(tester.getRect(find.byKey(ValueKey('$key-$doc'))).right, 1),
+          closeTo(tester.getRect(find.byKey(ValueKey('library-$key-$doc'))).right, 1),
           reason: head,
         );
       }
-      final icon = find.descendant(of: find.byKey(const ValueKey('status-$doc')), matching: find.byType(StatusIcon));
+      final icon = find.descendant(
+        of: find.byKey(const ValueKey('library-status-$doc')),
+        matching: find.byType(StatusIcon),
+      );
       expect(tester.getRect(find.text('Status')).left, closeTo(tester.getRect(icon).left, 1));
       expect(
-        find.descendant(of: find.byKey(const ValueKey('status-$doc')), matching: find.text('Draft')),
+        find.descendant(of: find.byKey(const ValueKey('library-status-$doc')), matching: find.text('Draft')),
         findsOneWidget,
       );
       // After the name, not before it.
       expect(tester.getRect(icon).left, greaterThan(tester.getRect(find.text('Design')).right));
-      expect(tester.getRect(find.text('Document')).left, closeTo(tester.getRect(find.text('Design')).left, 1));
+      expect(tester.getRect(find.text('Name')).left, closeTo(tester.getRect(find.text('Design')).left, 1));
     });
 
     testWidgets('a Library: Status over the status\'s icon; Version, Created, Updated over their values', (

@@ -5,12 +5,12 @@ import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import 'library_rules.dart';
 
-/// A Library page's state (the workspace's Library, or a team's): which folders are open (remembered for the session
+/// A Library's state (the workspace's, a team's or a project's): which folders are open (remembered for the session
 /// in [Nav.memory]), the document or folder being named or renamed, and the edits each makes. Deletes go to the trash
 /// and undo with ⌘Z.
 class LibraryViewModel extends ChangeNotifier {
-  /// Creates the model, for the workspace's Library or, with [team], that team's.
-  LibraryViewModel({required this.repository, required this.nav, this.team});
+  /// Creates the model, for the workspace's Library or, with [team], that team's, or with [project], that project's.
+  LibraryViewModel({required this.repository, required this.nav, this.team, this.project});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -18,38 +18,45 @@ class LibraryViewModel extends ChangeNotifier {
   /// Navigation.
   final Nav nav;
 
-  /// The team whose Library this is (its key); null for the workspace's.
+  /// The team whose Library this is (its key); null for the workspace's or a project's.
   final String? team;
 
-  /// The Library's folder: `_Library`, or `<Team>/_Library`.
+  /// The project whose Library this is (its ID); null for the workspace's or a team's.
+  final String? project;
+
+  Project? get _project => project == null ? null : repository.workspace?.project(project!);
+  Team? get _team => team == null ? null : repository.workspace?.team(team!);
+
+  /// The Library's folder: `_Library`, `<Team>/_Library`, or `<project>/_Library`.
   String get root {
-    final t = team == null ? null : repository.workspace?.team(team!);
-    return t == null ? libraryFolder : teamLibrary(t);
+    if (_project case final p?) return projectLibrary(p);
+    if (_team case final t?) return teamLibrary(t);
+    return libraryFolder;
   }
 
-  /// How many of the team's documents are still in its `Resources/`, where they were kept before teams had a Library
-  /// (FORMAT.md F-37): shown so they can be moved in.
+  /// How many of the team's or project's documents are still in its `Resources/`, where they were kept before it had
+  /// a Library (FORMAT.md F-37): shown so they can be moved in.
   int get documentsInResources {
-    final ws = repository.workspace, t = team == null ? null : ws?.team(team!);
-    if (ws == null || t == null) return 0;
-    return ws.notes.keys.where((p) => p.startsWith('${t.folder}/Resources/')).length;
+    final ws = repository.workspace, folder = _project?.folder ?? _team?.folder;
+    if (ws == null || folder == null) return 0;
+    return ws.notes.keys.where((p) => p.startsWith('$folder/Resources/')).length;
   }
 
-  /// Whether the team has document templates to start one from (its `Templates/Documents/`); never for the
-  /// workspace's Library.
+  /// Whether the team (a project's: its team) has document templates to start one from (its
+  /// `Templates/Documents/`); never for the workspace's Library.
   bool get hasTemplates {
-    final ws = repository.workspace;
-    return ws != null && team != null && documentTemplates(ws, team!).isNotEmpty;
+    final ws = repository.workspace, key = _project?.teamKey ?? team;
+    return ws != null && key != null && documentTemplates(ws, key).isNotEmpty;
   }
 
   /// Why moving them in was refused, if it was.
   String? resourcesError;
 
-  /// Moves everything in the team's `Resources/` into its Library (⌘Z undoes).
+  /// Moves everything in the team's or project's `Resources/` into its Library (⌘Z undoes).
   Future<void> moveResourcesIn() async {
-    final key = team;
-    if (key == null) return;
-    final r = await repository.apply(MoveResourcesToLibrary(key));
+    final owner = project ?? team;
+    if (owner == null) return;
+    final r = await repository.apply(MoveResourcesToLibrary(owner));
     resourcesError = switch (r) {
       Applied() => null,
       Rejected(:final problem) => problem.message,

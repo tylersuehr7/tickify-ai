@@ -361,7 +361,9 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
   final headings = _overviewHeadings(body);
   final docs = [
     for (final d in ws.notes.values)
-      if (d.kind == NoteKind.document && d.path.startsWith('${p.folder}/Resources/')) d,
+      if (d.kind == NoteKind.document &&
+          (d.path.startsWith('${projectLibrary(p)}/') || d.path.startsWith('${p.folder}/Resources/')))
+        d,
   ]..sort((a, b) => a.path.compareTo(b.path));
   final issues = ws.index.workOrder(p);
   final hasText = _hasContent(body);

@@ -10,16 +10,20 @@ const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
 const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
 /// The name of a library folder (FORMAT.md F-37): the workspace's own documents, in folders, at the top
-/// (`_Library`); a team's in its folder (`<Team>/_Library`).
+/// (`_Library`); a team's in its folder (`<Team>/_Library`), a project's in its (`<Team>/Projects/<P>/_Library`).
 const libraryFolder = '_Library';
 
-/// The library [path] is in or is (`_Library`, or `<Team>/_Library`), or null when it is in none (F-37).
+/// The library [path] is in or is (`_Library`, `<Team>/_Library`, or a project's `<Team>/Projects/<P>/_Library`),
+/// or null when it is in none (F-37).
 String? libraryRootOf(String path) {
   if (path == libraryFolder || path.startsWith('$libraryFolder/')) return libraryFolder;
-  final slash = path.indexOf('/');
-  if (slash <= 0 || isReservedTopLevel(path.substring(0, slash))) return null;
-  final root = '${path.substring(0, slash)}/$libraryFolder';
-  return path == root || path.startsWith('$root/') ? root : null;
+  final parts = path.split('/');
+  if (parts.length < 2 || isReservedTopLevel(parts.first)) return null;
+  if (parts[1] == libraryFolder) return '${parts.first}/$libraryFolder';
+  if (parts.length >= 4 && parts[1] == 'Projects' && parts[3] == libraryFolder) {
+    return parts.take(4).join('/');
+  }
+  return null;
 }
 
 /// Whether [path] is a library folder (the workspace's or a team's) or anything in it (F-37).
@@ -38,6 +42,7 @@ NoteKind kindForPath(String path) {
   // Everything in a library is a document, whatever its name (F-37).
   if (parts.length > 1 && parts.first == libraryFolder) return NoteKind.document;
   if (parts.length > 2 && parts[1] == libraryFolder && !isReservedTopLevel(parts.first)) return NoteKind.document;
+  if (parts.length > 4 && parts[1] == 'Projects' && parts[3] == libraryFolder) return NoteKind.document;
   if (name == 'Board.base') return NoteKind.board;
   if (parts.contains('Templates')) return NoteKind.template;
   if (parts.contains('Resources')) return NoteKind.document;

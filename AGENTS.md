@@ -26,9 +26,9 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   lint, search); `RecentWorkspaces`, `LintRunner`, the loader, the watcher and `platform.dart` (OS calls, each a
   function value so tests can replace it) sit beside it.
 - One folder per feature: `shell/`, `start/`, `home/`, `agents/` (who is working on what: claims, `waiting_on`, agents'
-  Log lines), `issues/`, `projects/`, `documents/` (a project's Documents tab, a document's status and versions),
-  `library/` (the workspace's Library, `_Library/`, and each team's, `<Team>/_Library/`: documents in folders with a
-  status and version, FORMAT.md F-37/F-39), `settings/`, `problems/`, `ai/`,
+  Log lines), `issues/`, `projects/`, `documents/` (a document's status and versions, its page, Compare, the New document dialog),
+  `library/` (the Libraries: the workspace's `_Library/`, each team's `<Team>/_Library/` and each project's
+  `<project>/_Library/`, its Library tab: documents in folders with a status and version, FORMAT.md F-37/F-39), `settings/`, `problems/`, `ai/`,
   `mermaid_viewer/`, `easter_eggs/` (hidden extras; the app only knows a `Finish`, each one's look stays in there). `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
   notes render embeds, the outline, "Linked from", the History panel and Share (export as HTML or PDF). How big
@@ -71,10 +71,11 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 
 Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
-`tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--team <KEY>]` (the workspace's Library, `_Library/`, or a
-team's, `<Team>/_Library/`; trash goes to `.trash/`), `tickify library move-resources --team <KEY>` (a team's old
-`Resources/` into its Library), `tickify doc list|new|status|new-version` (documents in a library or project: a status and
-versions, FORMAT.md F-39/F-40; `doc new --team|--project|--library [--folder]`; agents draft and make versions, never set
-a final status such as Approved: Tyler does), `tickify recur [--list]`
+`tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--team <KEY> | --project <P-ID>]` (the workspace's
+Library, `_Library/`, a team's, `<Team>/_Library/`, or a project's, `<project>/_Library/`; trash goes to `.trash/`),
+`tickify library move-resources --team <KEY> | --project <P-ID>` (an old `Resources/` into the Library),
+`tickify doc list|new|status|new-version` (documents in a library: a status and versions, FORMAT.md F-39/F-40;
+`doc new --team|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
+status such as Approved: Tyler does), `tickify recur [--list]`
 (makes the issues recurring templates are due to make, FORMAT.md F-38; safe to run every session).
 Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).

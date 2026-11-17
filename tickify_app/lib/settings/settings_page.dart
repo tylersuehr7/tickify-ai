@@ -217,7 +217,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           _Field(
                             label: 'Document Statuses',
                             hint:
-                                'For the team\'s Library and its projects\' documents, in order; new ones start in the '
+                                'For the team\'s Library and its projects\' Libraries, in order; new ones start in the '
                                 'first. A final status makes a document read-only, and only a person sets one: agents '
                                 'draft.',
                             child: _Statuses(

@@ -219,8 +219,8 @@ void main() {
     test('every note linking to a note, by any form of link (heading, alias), once per line', () {
       final vision = backlinksTo(ws, 'Orbit/_Library/Vision.md');
       expect(vision.map((b) => (b.path, b.line)), [
-        ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 5), // [[Vision#Goals]]
-        ('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', 6), // [[North Star]] (its alias)
+        ('Orbit/Projects/P-ORB-001 Engine/_Library/Design.md', 5), // [[Vision#Goals]]
+        ('Orbit/Projects/P-ORB-001 Engine/_Library/Design.md', 6), // [[North Star]] (its alias)
       ]);
       expect(vision.first.text, '- Heading: [[Vision#Goals]]');
     });
@@ -228,7 +228,7 @@ void main() {
     test('an issue is linked from a document and from its epic\'s list; not from frontmatter or header lines', () {
       final from = backlinksTo(ws, ws.issue('ORB-003')!.path).map((b) => b.path).toSet();
       expect(from, {
-        'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md',
+        'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md',
         ws.issue('ORB-001')!.path, // the epic's ## Issues list
       });
       // ORB-006 names ORB-004 in blocked_by (frontmatter): a relation, not a mention.

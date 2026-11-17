@@ -8,7 +8,7 @@
   },
   "edit": {
     "type": "MoveToFolder",
-    "path": "Orbit/Projects/P-ORB-001 Engine/Resources/Design.md",
+    "path": "Orbit/Projects/P-ORB-001 Engine/Issues/ORB-001 Foundations.md",
     "folder": "_Library"
   },
   "expect": "not-library"

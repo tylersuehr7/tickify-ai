@@ -20,7 +20,7 @@ updated: 2026-11-10
 
 **Milestone:** [[Lint/Projects/P-LNT-001 Main/Milestones/M1 One|M1 One]] · **Priority:** Medium · **Parent:** [[LNT-001 Epic]]
 
-See [[P-LNT-001 Main/Resources/Plan]].
+See [[P-LNT-001 Main/_Library/Plan]].
 
 ## Acceptance criteria
 - [ ] Works.

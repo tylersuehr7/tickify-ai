@@ -276,23 +276,39 @@ void main() {
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsNothing);
+      expect(find.byKey(const ValueKey('library-Orbit/Projects/P-ORB-001 Engine/_Library/Design.md')), findsNothing);
       final tree = find.byKey(const ValueKey('library-tree'));
       expect(find.descendant(of: tree, matching: find.text('P-ORB-001 Engine')), findsNothing);
     });
 
-    testWidgets('a project\'s Documents tab has its own documents and its New document button in the tab bar', (
-      tester,
-    ) async {
-      final (:c, :nav, :ws) = await boot(tester);
-      nav.openProject('P-ORB-001', tab: ProjectTab.documents);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md')), findsOneWidget);
-      expect(find.text('New document'), findsOneWidget);
-      final tabs = tester.getRect(find.byKey(const ValueKey('tab-Documents')));
-      final button = tester.getRect(find.text('New document'));
-      expect((button.center.dy - tabs.center.dy).abs(), lessThan(2), reason: 'level with the tabs');
-    });
+    testWidgets(
+      'a project\'s Library tab: its own documents; New folder and New document in the tab bar make them there',
+      (tester) async {
+        final (:c, :nav, :ws) = await boot(tester);
+        nav.openProject('P-ORB-001', tab: ProjectTab.library);
+        await tester.pumpAndSettle();
+        const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+        expect(find.byKey(const ValueKey('library-$lib/Design.md')), findsOneWidget);
+        expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsNothing); // the team's
+        final tabs = tester.getRect(find.byKey(const ValueKey('tab-Library')));
+        for (final b in ['library-new-folder', 'library-new-document']) {
+          final button = tester.getRect(find.byKey(ValueKey(b)));
+          expect((button.center.dy - tabs.center.dy).abs(), lessThan(2), reason: '$b, level with the tabs');
+        }
+        await tester.tap(find.byKey(const ValueKey('library-new-folder')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(of: find.byKey(const ValueKey('library-tree')), matching: find.byType(EditableText)),
+          'Specs',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        for (var k = 0; k < 100 && !Directory('$ws/$lib/Specs').existsSync(); k++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        }
+        await tester.pumpAndSettle();
+        expect(Directory('$ws/$lib/Specs').existsSync(), isTrue);
+      },
+    );
   });
 
   group('projects', () {

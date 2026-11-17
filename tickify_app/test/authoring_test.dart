@@ -202,27 +202,30 @@ void main() {
     expect(find.byType(IssueList), findsOneWidget);
   });
 
-  testWidgets('a project page has Overview, Issues, Milestones and Documents tabs; Documents lists its documents', (
+  testWidgets('a project page has Overview, Issues, Milestones and Library tabs; its Library lists its documents', (
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const ProjectTarget('P-ORB-001'));
     await tester.pumpAndSettle();
     expect(find.byType(IssueList), findsOneWidget); // Issues is where work happens: the first stop
-    for (final tab in ['Overview', 'Issues', 'Milestones', 'Documents']) {
+    for (final tab in ['Overview', 'Issues', 'Milestones', 'Library']) {
       expect(find.byKey(ValueKey('tab-$tab')), findsOneWidget, reason: tab);
     }
-    await tester.tap(find.byKey(const ValueKey('tab-Documents')));
+    await tester.tap(find.byKey(const ValueKey('tab-Library')));
     await tester.pumpAndSettle();
-    const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
-    expect(find.byKey(const ValueKey('doc-$design')), findsOneWidget);
-    expect(find.byKey(const ValueKey('doc-Orbit/_Library/Vision.md')), findsNothing); // the team's, not the project's
-    await tester.tap(find.byKey(const ValueKey('doc-$design')));
+    const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
+    expect(find.byKey(const ValueKey('library-$design')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')),
+      findsNothing,
+    ); // the team's, not the project's
+    await tester.tap(find.byKey(const ValueKey('library-$design')));
     await tester.pumpAndSettle();
     expect(nav.current, const DocTarget(design));
     nav.back();
     await tester.pumpAndSettle();
-    expect(nav.tabOf('P-ORB-001'), ProjectTab.documents); // back to the tab it was left on
+    expect(nav.tabOf('P-ORB-001'), ProjectTab.library); // back to the tab it was left on
   });
 
   testWidgets('a team\'s Library lists its documents; New document makes one to write in', (tester) async {
@@ -535,9 +538,9 @@ void main() {
       await tester.pumpAndSettle();
       await golden(tester, 'project_overview_dark');
 
-      nav.setTab('P-ORB-001', ProjectTab.documents);
+      nav.setTab('P-ORB-001', ProjectTab.library);
       await tester.pumpAndSettle();
-      await golden(tester, 'project_resources_dark');
+      await golden(tester, 'project_library_dark');
 
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();

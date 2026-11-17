@@ -51,7 +51,7 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
-  const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
+  const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
 
   testWidgets('a document lists the notes that mention it, with the lines; a click opens one', (tester) async {
     final (c: _, :nav) = await boot(tester, const DocTarget('Orbit/_Library/Vision.md'));

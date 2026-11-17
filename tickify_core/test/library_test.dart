@@ -26,6 +26,14 @@ void main() {
     expect(libraryRootOf('_Library/A.md'), '_Library');
     expect(libraryRootOf('Orbit/Resources/A.md'), isNull);
     expect(libraryRootOf('_X/_Library/A.md'), isNull);
+    // A project's too.
+    expect(
+      libraryRootOf('Orbit/Projects/P-ORB-001 Engine/_Library/Specs/A.md'),
+      'Orbit/Projects/P-ORB-001 Engine/_Library',
+    );
+    expect(kindForPath('Orbit/Projects/P-ORB-001 Engine/_Library/README.md'), NoteKind.document);
+    expect(kindForPath('Orbit/Projects/P-ORB-001 Engine/_Library/Templates/Issue.md'), NoteKind.document);
+    expect(libraryRootOf('Orbit/Projects/P-ORB-001 Engine/Resources/A.md'), isNull);
     expect(isLibraryRoot('Orbit/_Library'), isTrue);
     expect(isLibraryRoot('Orbit/_Library/Specs'), isFalse);
     expect(kindForPath('Orbit/README.md'), NoteKind.teamReadme);
@@ -205,6 +213,34 @@ void main() {
       });
       ws = ((await apply(fs, ws, merged.plan.inverse, me, clock: clock)) as Applied).workspace;
       expect(ws.notes.keys, containsAll(['Orbit/Resources/Vision.md', 'Orbit/_Library/Kept.md']));
+    });
+
+    test('a project has its own Library too: documents with a status, folders; its old Resources/ moves in', () async {
+      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
+      const project = '---\ntype: project\nid: P-ORB-001\ntitle: Engine\nteam: ORB\n---\n\n# P-ORB-001 Engine\n';
+      void write(String path, String text) => File('${dir.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      write('Orbit/README.md', team);
+      write('Orbit/Projects/P-ORB-001 Engine/README.md', project);
+      write('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', '# Design\n');
+      var ws = await loadWorkspace(fs);
+      const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+      expect(projectLibrary(ws.project('P-ORB-001')!), lib);
+      final warned = lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'project-resources').single;
+      expect(warned.path, 'Orbit/Projects/P-ORB-001 Engine/Resources');
+      expect(warned.fix, isA<MoveResourcesToLibrary>().having((e) => e.owner, 'owner', 'P-ORB-001'));
+      ws = ((await apply(fs, ws, warned.fix!, me, clock: clock)) as Applied).workspace;
+      expect(ws.notes.keys, contains('$lib/Design.md'));
+      expect(lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'project-resources'), isEmpty);
+      // New documents and folders go in its Library (its old Resources/ takes none).
+      ws = ((await apply(fs, ws, const CreateFolder(lib, 'Specs'), me, clock: clock)) as Applied).workspace;
+      ws = ((await apply(fs, ws, const CreateDocument('$lib/Specs', 'API'), me, clock: clock)) as Applied).workspace;
+      expect(ws.notes['$lib/Specs/API.md']!.string('status'), 'Draft'); // the team's first document status
+      expect(
+        await apply(fs, ws, const CreateDocument('Orbit/Projects/P-ORB-001 Engine/Resources', 'Old'), me, clock: clock),
+        isA<Rejected>(),
+      );
     });
 
     test('a deleted document goes to the trash and comes back through undo, even after a reload', () async {

@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify library …`: the workspace's own documents, in folders (FORMAT.md F-37), or with `--team <KEY>` that
-/// team's (`<Team>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
+/// `tickify library …`: the workspace's own documents, in folders (FORMAT.md F-37), with `--team <KEY>` that team's
+/// (`<Team>/_Library`), or with `--project <P-ID>` that project's (`<project>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
 /// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`_Library/…`, `Orbit/_Library/…`)
 /// names another library, so `mv` moves between them.
 class LibraryCommand extends TickifyCommand {
@@ -23,27 +23,39 @@ class LibraryCommand extends TickifyCommand {
   final name = 'library';
   @override
   final description =
-      'Libraries: the workspace\'s own documents in folders (_Library/), or a team\'s with --team '
-      '(<Team>/_Library/). List, make, move, rename, trash.';
+      'Libraries: the workspace\'s own documents in folders (_Library/), a team\'s with --team (<Team>/_Library/), '
+      'or a project\'s with --project (<project>/_Library/). List, make, move, rename, trash.';
 }
 
-/// A `tickify library` subcommand: it works on the workspace's Library, or with `--team` on that team's.
+/// A `tickify library` subcommand: it works on the workspace's Library, with `--team` on that team's, or with
+/// `--project` on that project's.
 abstract class _LibraryCommand extends TickifyCommand {
   _LibraryCommand() {
-    argParser.addOption('team', help: 'Work in this team\'s Library (<Team>/_Library) instead (its key).');
+    argParser
+      ..addOption('team', help: 'Work in this team\'s Library (<Team>/_Library) instead (its key).')
+      ..addOption('project', help: 'Work in this project\'s Library (<project>/_Library) instead (its ID).');
   }
 
-  /// The library this command works in: `_Library`, or the team's.
-  String root(Workspace ws) {
-    final key = argResults!['team'] as String?;
-    if (key == null) return libraryFolder;
-    final team = ws.team(key) ?? (throw CliError('NOT_FOUND', 'no team $key', Exit.notFound));
-    return teamLibrary(team);
+  /// The library this command works in: `_Library`, the team's, or the project's.
+  String root(Workspace ws) => _ownerLibrary(this, ws) ?? libraryFolder;
+}
+
+/// The Library of the `--team` or `--project` [cmd] names (never both), or null for neither.
+String? _ownerLibrary(TickifyCommand cmd, Workspace ws) {
+  final teamKey = cmd.argResults!['team'] as String?, projectId = cmd.argResults!['project'] as String?;
+  if (teamKey != null && projectId != null) cmd.usageException('give --team or --project, not both');
+  if (projectId != null) {
+    final project = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
+    return projectLibrary(project);
   }
+  if (teamKey == null) return null;
+  final team = ws.team(teamKey) ?? (throw CliError('NOT_FOUND', 'no team $teamKey', Exit.notFound));
+  return teamLibrary(team);
 }
 
 /// The workspace path for [arg], a path inside the library [root] (default the workspace's): [root] itself for `""`,
-/// `.` or `/`. A full path into any library (`_Library/…`, `<Team>/_Library/…`) stays as it is.
+/// `.` or `/`. A full path into any library (`_Library/…`, `<Team>/_Library/…`, `<project>/_Library/…`) stays as it
+/// is.
 String libraryPathOf(String arg, {String root = libraryFolder}) {
   var a = arg.trim().replaceAll('\\', '/');
   while (a.startsWith('./')) {
@@ -94,7 +106,7 @@ class _ListLibrary extends _LibraryCommand {
   @override
   final description = 'Show the library\'s tree (or one folder\'s): folders first, then documents.';
   @override
-  final invocation = 'tickify library list [folder] [--team <KEY>]';
+  final invocation = 'tickify library list [folder] [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -143,7 +155,7 @@ class _NewDocument extends _LibraryCommand {
   @override
   final description = 'Make a document: `# <title>` in <title>.md, a Draft at version 1.0.';
   @override
-  final invocation = 'tickify library new "<title>" [--in <folder>] [--team <KEY>]';
+  final invocation = 'tickify library new "<title>" [--in <folder>] [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -168,7 +180,7 @@ class _NewFolder extends _LibraryCommand {
   @override
   final description = 'Make a folder (it stays, even empty).';
   @override
-  final invocation = 'tickify library mkdir <name> [--in <folder>] [--team <KEY>]';
+  final invocation = 'tickify library mkdir <name> [--in <folder>] [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -191,7 +203,7 @@ class _MoveEntry extends _LibraryCommand {
       'Move a document or folder into another folder (`.` for the top, a full path for another library); links to '
       'it follow.';
   @override
-  final invocation = 'tickify library mv <path> <folder> [--team <KEY>]';
+  final invocation = 'tickify library mv <path> <folder> [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -213,7 +225,7 @@ class _RenameEntry extends _LibraryCommand {
   @override
   final description = 'Rename a document (its # title too) or a folder; links to it follow.';
   @override
-  final invocation = 'tickify library rename <path> <new name> [--team <KEY>]';
+  final invocation = 'tickify library rename <path> <new name> [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -236,7 +248,7 @@ class _TrashEntry extends _LibraryCommand {
   @override
   final description = 'Move a document or folder (with everything in it) to .trash/, where it can be put back.';
   @override
-  final invocation = 'tickify library rm <path> [--team <KEY>]';
+  final invocation = 'tickify library rm <path> [--team <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -255,28 +267,31 @@ class _TrashEntry extends _LibraryCommand {
 
 class _MoveResources extends TickifyCommand {
   _MoveResources() {
-    argParser.addOption('team', help: 'The team (its key).', mandatory: true);
+    argParser
+      ..addOption('team', help: 'The team (its key).')
+      ..addOption('project', help: 'The project (its ID).');
   }
 
   @override
   final name = 'move-resources';
   @override
   final description =
-      'Move everything in a team\'s old Resources/ into its Library (folders and all); links follow. Nothing moves '
-      'when the Library has something of the same name.';
+      'Move everything in a team\'s or project\'s old Resources/ into its Library (folders and all); links follow. '
+      'Nothing moves when the Library has something of the same name.';
   @override
-  final invocation = 'tickify library move-resources --team <KEY>';
+  final invocation = 'tickify library move-resources (--team <KEY> | --project <P-ID>)';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
-    _rest(this, 0, 'move-resources takes only --team');
-    final key = argResults!['team'] as String;
-    final team = ws.team(key) ?? (throw CliError('NOT_FOUND', 'no team $key', Exit.notFound));
-    return runEdit(c, ws, MoveResourcesToLibrary(team.key), (after, plan) {
+    _rest(this, 0, 'move-resources takes only --team or --project');
+    final to = _ownerLibrary(this, ws) ?? usageException('give --team <KEY> or --project <P-ID>');
+    final teamKey = argResults!['team'] as String?, projectId = argResults!['project'] as String?;
+    final owner = projectId ?? teamKey!;
+    final from = '${to.substring(0, to.length - libraryFolder.length)}Resources';
+    return runEdit(c, ws, MoveResourcesToLibrary(owner), (after, plan) {
       final moved = plan.changes.whereType<Move>().length + plan.changes.whereType<MoveFolder>().length;
-      final from = '${team.folder}/Resources', to = teamLibrary(team);
       return ({'from': from, 'to': to, 'moved': moved}, '$from → $to');
     });
   }

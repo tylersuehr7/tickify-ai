@@ -81,8 +81,8 @@ enum ProjectTab {
   /// The project's milestones: status, progress, target dates; where they are made and edited.
   milestones('Milestones'),
 
-  /// The project's documents.
-  documents('Documents');
+  /// The project's Library: its documents, in folders (`<project>/_Library`, FORMAT.md F-37).
+  library('Library');
 
   const ProjectTab(this.label);
 
@@ -176,7 +176,7 @@ final class SettingsTarget extends NavTarget {
   int get hashCode => 2;
 }
 
-/// A note without a page of its own (a doc under `Resources/`, a README), shown read-only.
+/// A note without a page of its own (a document in a library, a README): read it, or edit it.
 final class DocTarget extends NavTarget {
   /// Creates the target.
   const DocTarget(this.path);

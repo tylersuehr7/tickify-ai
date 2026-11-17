@@ -13,7 +13,7 @@ Tests compare against this file. **NOW = `2026-11-10T12:00:00-05:00`.** Worked o
 | Epics | 5 | ORB-001, ORB-010, ORB-014, HAR-001, HAR-006 |
 | Milestones | 5 | Engine M0, M1; Docs M1; Portal M1, M2 |
 | READMEs | 6 | workspace, 2 teams, 3 projects |
-| Documents (F-6) | 2 | `Orbit/_Library/Vision.md`, `…/P-ORB-001 Engine/Resources/Design.md` |
+| Documents (F-6) | 2 | `Orbit/_Library/Vision.md`, `…/P-ORB-001 Engine/_Library/Design.md` |
 | Typed + document notes | 42 | 29 + 5 + 6 + 2 |
 | Templates (schema, F-9) | 3 | one per project; not notes |
 | Boards | 3 | one `Board.base` per project |

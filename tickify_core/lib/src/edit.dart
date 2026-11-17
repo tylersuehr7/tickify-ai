@@ -299,13 +299,13 @@ final class CreateProject extends Edit {
   final String? targetDate;
 }
 
-/// Creates the document [title] in [folder], which is a team's or project's `Resources/`, the Library
-/// (`_Library`), or a folder inside one (F-6, F-37). With [body], the document starts with it under the title.
+/// Creates the document [title] in [folder]: a library (the workspace's `_Library`, a team's or a project's) or a
+/// folder inside one (F-6, F-37). With [body], the document starts with it under the title.
 final class CreateDocument extends Edit {
   /// Creates the edit.
   const CreateDocument(this.folder, this.title, {this.body, this.template});
 
-  /// A `Resources` folder, workspace-relative.
+  /// A library or a folder in one, workspace-relative.
   final String folder;
 
   /// The title: the file name and the first heading.
@@ -652,15 +652,15 @@ final class MoveToFolder extends Edit {
   final String folder;
 }
 
-/// Moves everything in [team]'s `Resources/` (where a team's documents were kept before teams had a Library) into
-/// its Library, `<Team>/_Library` (F-37), folders and all. Links to them follow (F-31). When the Library has
-/// something of the same name, nothing moves (`exists`).
+/// Moves everything in a team's or project's `Resources/` (where their documents were kept before they had a
+/// Library) into its Library, `<Team>/_Library` or `<project>/_Library` (F-37), folders and all. Links to them follow
+/// (F-31). When the Library has something of the same name, nothing moves (`exists`).
 final class MoveResourcesToLibrary extends Edit {
-  /// Creates the edit.
-  const MoveResourcesToLibrary(this.team);
+  /// Creates the edit for [owner]: a team's key (`ORB`) or a project's ID (`P-ORB-001`).
+  const MoveResourcesToLibrary(this.owner);
 
-  /// The team's key.
-  final String team;
+  /// A team's key or a project's ID.
+  final String owner;
 }
 
 /// Moves the library folder at [path], with everything in it, to `.trash/` (F-37).
@@ -1949,7 +1949,10 @@ class _Planner {
       isLibraryPath(path) && !isLibraryRoot(path) && !path.split('/').contains('..') && ws.hasFolder(path);
 
   /// Whether [path] is a library things can go in: the workspace's, or an existing team's (F-37).
-  bool _isLibrary(String path) => path == libraryFolder || ws.teams.values.any((t) => teamLibrary(t) == path);
+  bool _isLibrary(String path) =>
+      path == libraryFolder ||
+      ws.teams.values.any((t) => teamLibrary(t) == path) ||
+      ws.projects.values.any((p) => projectLibrary(p) == path);
 
   /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-37).
   String _trashPath(String name) {
@@ -2089,9 +2092,11 @@ class _Planner {
   Problem? _moveResourcesToLibrary(MoveResourcesToLibrary e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = ws.team(e.team);
-    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
-    final from = '${team.folder}/Resources', to = teamLibrary(team), inside = '$from/';
+    final project = ws.project(e.owner), team = ws.team(e.owner);
+    if (project == null && team == null) return _problem('not-found', 'no team or project ${e.owner}', '');
+    final folder = project?.folder ?? team!.folder;
+    final from = '$folder/Resources', to = project != null ? projectLibrary(project) : teamLibrary(team!);
+    final inside = '$from/';
     final paths = [
       for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])
         if (path.startsWith(inside)) path,
@@ -2425,12 +2430,12 @@ views:
     final roots = [
       libraryFolder,
       for (final t in ws.teams.values) teamLibrary(t),
-      for (final p in ws.projects.values) '${p.folder}/Resources',
+      for (final p in ws.projects.values) projectLibrary(p),
     ];
     if (!roots.any((r) => folder == r || folder.startsWith('$r/')) || folder.split('/').contains('..')) {
       return _problem(
         'not-resources',
-        "documents live in a library (the workspace's or a team's) or a project's Resources folder, not $folder",
+        "documents live in a library (the workspace's, a team's or a project's), not $folder",
         folder,
       );
     }

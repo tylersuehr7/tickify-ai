@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "SetDocumentStatus",
-    "path": "Orbit/Projects/P-ORB-001 Engine/Resources/Design.md",
+    "path": "Orbit/Projects/P-ORB-001 Engine/_Library/Design.md",
     "status": "Approved"
   }
 }

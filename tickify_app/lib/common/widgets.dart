@@ -2,6 +2,7 @@
 library;
 
 export 'widgets/buttons.dart';
+export 'widgets/copy_button.dart';
 export 'widgets/dialog.dart';
 export 'widgets/diff_view.dart';
 export 'widgets/dropdown.dart';

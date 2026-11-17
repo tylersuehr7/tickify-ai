@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
 import '../theme.dart';
+import 'copy_button.dart';
 
 /// Whether a page's edits are on disk, for the [PathBar].
 enum SaveState {
@@ -30,7 +31,10 @@ typedef Crumb = ({String label, VoidCallback? onTap});
 /// is, as a breadcrumb; and, where the page edits it, whether it is saved.
 class PathBar extends StatelessWidget {
   /// Creates the bar for the file at [path] (workspace-relative).
-  const PathBar({super.key, required this.path, this.state, this.crumbs, this.actions = const []});
+  const PathBar({super.key, required this.path, this.state, this.crumbs, this.actions = const [], this.onCopyPath});
+
+  /// Copies the file's full path on disk (a button right after the breadcrumb); none without it.
+  final Future<void> Function()? onCopyPath;
 
   /// Small actions at the right end (History, Share).
   final List<Widget> actions;
@@ -88,6 +92,11 @@ class PathBar extends StatelessWidget {
                       onTap: step.onTap,
                     ),
                   ),
+                ],
+                // The file's full path on disk, to paste into a terminal, an editor or a chat.
+                if (onCopyPath case final copy?) ...[
+                  const SizedBox(width: ThemeTokens.s2),
+                  CopyButton(key: const ValueKey('copy-path'), label: 'Copy path', onCopy: copy),
                 ],
               ],
             ),

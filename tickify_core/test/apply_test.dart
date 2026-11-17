@@ -143,7 +143,7 @@ void main() {
 
   test('a rename racing a change in a linking file: retried, everything consistent', () async {
     final fs = MemoryFs(files);
-    const design = 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md';
+    const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
     var once = true;
     fs.beforeWrite = (path) {
       if (path == design && once) {

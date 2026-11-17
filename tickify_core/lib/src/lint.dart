@@ -122,6 +122,19 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       severity: Severity.warning,
     );
   }
+  // A project's, likewise, in its Library.
+  for (final project in ws.projects.values) {
+    final inside = '${project.folder}/Resources/';
+    final n = ws.notes.keys.where((p) => p.startsWith(inside)).length;
+    if (n == 0) continue;
+    add(
+      'project-resources',
+      '$n ${n == 1 ? 'document is' : 'documents are'} in ${project.id}\'s Resources: a project\'s documents are kept in '
+          'its Library (${projectLibrary(project)})',
+      '${project.folder}/Resources',
+      severity: Severity.warning,
+    );
+  }
 
   for (var k = 0; k < out.length; k++) {
     final fix = _fixFor(ws, out[k]);
@@ -360,6 +373,9 @@ Edit? _fixFor(Workspace ws, Problem p) {
     case 'team-resources':
       final team = ws.teams.values.where((t) => '${t.folder}/Resources' == p.path).firstOrNull;
       return team == null ? null : MoveResourcesToLibrary(team.key);
+    case 'project-resources':
+      final project = ws.projects.values.where((x) => '${x.folder}/Resources' == p.path).firstOrNull;
+      return project == null ? null : MoveResourcesToLibrary(project.id);
     case 'link-case':
       final l = WikiLink.parse(rawLink() ?? '');
       final r = l == null ? null : ws.resolver.resolve(l.target);

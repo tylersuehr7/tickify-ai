@@ -84,7 +84,7 @@ class IssueListViewModel extends ChangeNotifier {
   Workspace? _hasAnyFor;
 
   /// Whether the list has any issue at all, with every filter off and closed ones shown: when not, it is bare (no
-  /// filter bar or headings, only what an empty list shows), as an empty Milestones or Documents tab is.
+  /// filter bar or headings, only what an empty list shows), as an empty Milestones or Library tab is.
   bool get hasAny {
     final ws = repository.workspace;
     if (ws == null) return false;

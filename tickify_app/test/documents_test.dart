@@ -17,9 +17,9 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// A project's Documents list, against real files: each row is named by its file (the name; its heading follows), and
-/// its menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
-/// Documents have a status (F-39): before the name, a filter, set from the menu, the page or Settings' final ones.
+/// A project's Library, against real files: each row is named by its file (the name; its heading follows), and its
+/// menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
+/// Documents have a status (F-39): a button in its column, set from the menu, the page or Settings' final ones.
 void main() {
   final temps = <String>[];
   final launcher0 = launcher, copyText0 = copyText;
@@ -47,13 +47,11 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(
-        const CreateDocument('Orbit/Projects/P-ORB-001 Engine/Resources', 'launch-notes', body: 'Steps.\n'),
-      );
+      await c.apply(const CreateDocument('Orbit/Projects/P-ORB-001 Engine/_Library', 'launch-notes', body: 'Steps.\n'));
       // Its heading says something else: the list shows the file's name.
       await c.apply(
         const WriteBody(
-          'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes.md',
+          'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes.md',
           '# Launch notes, draft\n\nSteps.\n',
         ),
       );
@@ -70,7 +68,7 @@ void main() {
         ),
       ),
     );
-    nav.openProject('P-ORB-001', tab: ProjectTab.documents);
+    nav.openProject('P-ORB-001', tab: ProjectTab.library);
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
   }
@@ -85,73 +83,73 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
-  const notes = 'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes.md';
+  const notes = 'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes.md';
 
   testWidgets('rows are named by their files; the menu renames, copies a link, shows its folder, and trashes', (
     tester,
   ) async {
     final (:c, nav: _, :ws) = await boot(tester);
-    expect(find.descendant(of: key('doc-$notes'), matching: find.text('launch-notes')), findsOneWidget);
+    expect(find.descendant(of: key('library-$notes'), matching: find.text('launch-notes')), findsOneWidget);
     expect(find.text('Launch notes, draft'), findsNothing);
 
     // Right click: the menu.
-    await tester.tap(key('doc-$notes'), buttons: kSecondaryButton);
+    await tester.tap(key('library-$notes'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    expect(key('documents-menu'), findsOneWidget);
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/documents_menu_dark.png'));
+    expect(key('library-menu'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/project_library_menu_dark.png'));
 
     // Copy link: an Obsidian link by name.
     String? copied;
     copyText = (t) async => copied = t;
-    await tester.tap(key('document-copy-link'));
+    await tester.tap(key('library-copy-link'));
     await tester.pumpAndSettle();
     expect(copied, '[[launch-notes]]');
 
     // Show in its folder: the file, selected in its folder.
     final opened = <List<String>>[];
     launcher = (args) async => opened.add(args);
-    await tester.tap(key('doc-$notes'), buttons: kSecondaryButton);
+    await tester.tap(key('library-$notes'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(key('document-reveal'));
+    await tester.tap(key('library-reveal'));
     await tester.pumpAndSettle();
     expect(opened.single, ['-R', '${c.root}/$notes']);
 
     // Control-click is a right click too; Rename opens the name in place; Enter renames the file.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.tap(key('doc-$notes'));
+    await tester.tap(key('library-$notes'));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    await tester.tap(key('document-rename'));
+    await tester.tap(key('library-rename'));
     await tester.pumpAndSettle();
-    expect(key('document-rename-$notes'), findsOneWidget);
-    await tester.enterText(find.descendant(of: key('documents-list'), matching: find.byType(EditableText)), 'Launch');
+    expect(key('library-rename-$notes'), findsOneWidget);
+    await tester.enterText(find.descendant(of: key('library-tree'), matching: find.byType(EditableText)), 'Launch');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    const launch = 'Orbit/Projects/P-ORB-001 Engine/Resources/Launch.md';
-    await until(tester, () => key('doc-$launch').evaluate().isNotEmpty);
+    const launch = 'Orbit/Projects/P-ORB-001 Engine/_Library/Launch.md';
+    await until(tester, () => key('library-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$notes').existsSync(), isFalse);
-    expect(find.descendant(of: key('doc-$launch'), matching: find.text('Launch')), findsOneWidget);
+    expect(find.descendant(of: key('library-$launch'), matching: find.text('Launch')), findsOneWidget);
 
     // A name already taken is refused in place.
-    await tester.tap(key('doc-$launch'), buttons: kSecondaryButton);
+    await tester.tap(key('library-$launch'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(key('document-rename'));
+    await tester.tap(key('library-rename'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: key('documents-list'), matching: find.byType(EditableText)), 'Design');
+    await tester.enterText(find.descendant(of: key('library-tree'), matching: find.byType(EditableText)), 'Design');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => key('documents-error').evaluate().isNotEmpty);
+    await until(tester, () => key('library-error').evaluate().isNotEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
     // Move to trash, from ⋯; ⌘Z puts it back.
-    await tester.tap(key('doc-$launch'), buttons: kSecondaryButton);
+    await tester.tap(key('library-$launch'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(key('document-delete'));
-    await until(tester, () => key('doc-$launch').evaluate().isEmpty);
+    await tester.tap(key('library-delete'));
+    await until(tester, () => key('library-$launch').evaluate().isEmpty);
     expect(File('$ws/$launch').existsSync(), isFalse);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => key('doc-$launch').evaluate().isNotEmpty);
+    await until(tester, () => key('library-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$launch').existsSync(), isTrue);
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
   });
@@ -166,12 +164,12 @@ void main() {
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 99'));
     await tester.runAsync(() => c.open(ws));
     await tester.pumpAndSettle();
-    await tester.tap(key('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), buttons: kSecondaryButton);
+    await tester.tap(key('library-Orbit/Projects/P-ORB-001 Engine/_Library/Design.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    expect(key('document-reveal'), findsOneWidget);
-    expect(key('document-copy-link'), findsOneWidget);
-    expect(key('document-rename'), findsNothing);
-    expect(key('document-delete'), findsNothing);
+    expect(key('library-reveal'), findsOneWidget);
+    expect(key('library-copy-link'), findsOneWidget);
+    expect(key('library-rename'), findsNothing);
+    expect(key('library-delete'), findsNothing);
   });
 
   Future<void> undo(WidgetTester tester) async {
@@ -182,51 +180,36 @@ void main() {
 
   /// The status a row shows in its Status column: the one whose icon it draws.
   String? shown(WidgetTester tester, String path) {
-    final icon = tester.widget<StatusIcon>(find.descendant(of: key('status-$path'), matching: find.byType(StatusIcon)));
+    final icon = tester.widget<StatusIcon>(
+      find.descendant(of: key('library-status-$path'), matching: find.byType(StatusIcon)),
+    );
     return const ['Draft', 'Rejected', 'Approved'].where((s) => documentGlyphFor(s) == icon.status).firstOrNull;
   }
 
-  Finder inFilter(String text) => find.descendant(of: key('documents-filter'), matching: find.text(text));
-
-  testWidgets('each document shows its status; the filter shows one status; the menu sets it, ⌘Z takes it back', (
-    tester,
-  ) async {
+  testWidgets('each document shows its status; the menu (or the button) sets it, ⌘Z takes it back', (tester) async {
     final (:c, nav: _, :ws) = await boot(tester);
     // A new document starts in Draft; one without a status is in Draft too.
     expect(shown(tester, notes), 'Draft');
-    expect(shown(tester, 'Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), 'Draft');
-    expect(inFilter('All'), findsOneWidget);
-
-    // Nothing is Approved yet.
-    await tester.tap(inFilter('Approved'));
-    await tester.pumpAndSettle();
-    expect(key('documents-none-in-status'), findsOneWidget);
-    expect(key('doc-$notes'), findsNothing);
+    expect(shown(tester, 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md'), 'Draft');
 
     // Set status… from the menu: the picker marks the final ones.
-    await tester.tap(inFilter('All'));
+    await tester.tap(key('library-$notes'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(key('doc-$notes'), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    await tester.tap(key('document-set-status'));
+    await tester.tap(key('library-set-status'));
     await tester.pumpAndSettle();
     expect(find.descendant(of: key('pick-Approved'), matching: find.text('Final: read-only')), findsOneWidget);
     expect(find.descendant(of: key('pick-Draft'), matching: find.text('Final: read-only')), findsNothing);
     await tester.tap(key('pick-Approved'));
-    await until(tester, () => key('status-$notes').evaluate().isNotEmpty && shown(tester, notes) == 'Approved');
+    await until(tester, () => shown(tester, notes) == 'Approved');
     expect(
       File('$ws/$notes').readAsStringSync(),
       startsWith('---\nstatus: Approved\nversion: "1.0"\ncreated: 2026-11-12\n'),
     );
-    await tester.tap(inFilter('Approved'));
-    await tester.pumpAndSettle();
-    expect(key('doc-$notes'), findsOneWidget);
-    expect(key('doc-Orbit/Projects/P-ORB-001 Engine/Resources/Design.md'), findsNothing);
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/documents_status_dark.png'));
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/project_library_status_dark.png'));
 
-    // ⌘Z: back to Draft, so out of this filter.
+    // ⌘Z: back to Draft.
     await undo(tester);
-    await until(tester, () => key('doc-$notes').evaluate().isEmpty);
+    await until(tester, () => shown(tester, notes) == 'Draft');
     expect(File('$ws/$notes').readAsStringSync(), contains('status: Draft'));
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
   });
@@ -297,7 +280,7 @@ void main() {
   testWidgets('a final document gets a new version: it keeps the name, the one before is renamed and struck through, '
       'Compare shows the change, and ⌘Z on its page takes it back', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const old = 'Orbit/Projects/P-ORB-001 Engine/Resources/launch-notes 1.0.md';
+    const old = 'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes 1.0.md';
     await tester.runAsync(() => c.apply(const SetDocumentStatus(notes, 'Approved')));
     nav.go(const DocTarget(notes));
     await tester.pumpAndSettle();
@@ -339,13 +322,16 @@ void main() {
     expect(nav.current, const DocTarget(notes));
 
     // In the list: the one before struck through; each with its version.
-    nav.openProject('P-ORB-001', tab: ProjectTab.documents);
+    nav.openProject('P-ORB-001', tab: ProjectTab.library);
     await tester.pumpAndSettle();
     expect(key('superseded-$old'), findsOneWidget);
-    expect(find.descendant(of: key('version-$notes'), matching: find.text('1.1')), findsOneWidget);
-    expect(find.descendant(of: key('version-$old'), matching: find.text('1.0')), findsOneWidget);
+    expect(find.descendant(of: key('library-version-$notes'), matching: find.text('1.1')), findsOneWidget);
+    expect(find.descendant(of: key('library-version-$old'), matching: find.text('1.0')), findsOneWidget);
     // Its own column, before Created.
-    expect(tester.getRect(key('version-$notes')).right, lessThanOrEqualTo(tester.getRect(key('created-$notes')).left));
+    expect(
+      tester.getRect(key('library-version-$notes')).right,
+      lessThanOrEqualTo(tester.getRect(key('library-created-$notes')).left),
+    );
     expect(find.text('Version'), findsOneWidget);
 
     // ⌘Z on the new version's page: the version before is back under the plain name.

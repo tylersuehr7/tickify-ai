@@ -165,13 +165,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('milestones-empty'), findsOneWidget);
     // A project without issues or documents: no filters or headings, only what an empty tab says.
-    for (final (tab, empty) in [(ProjectTab.issues, 'issues-empty'), (ProjectTab.documents, 'documents-empty')]) {
+    for (final (tab, empty) in [(ProjectTab.issues, 'issues-empty'), (ProjectTab.library, 'library-empty')]) {
       nav.setTab(p, tab);
       await tester.pumpAndSettle();
       expect(key(empty), findsOneWidget);
       expect(find.byKey(const ValueKey('filter-Ready')), findsNothing);
       expect(find.byKey(const ValueKey('group-by')), findsNothing);
-      expect(find.byKey(const ValueKey('documents-filter')), findsNothing);
     }
     // With an issue the filters can hide, they are there, and say when they hide everything.
     unawaited(c.apply(CreateIssue('SID', 'First', project: p)));

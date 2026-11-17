@@ -14,7 +14,7 @@
 | F-3 | the whole tree | |
 | F-4 | `.obsidian/app.json`, `…/Issues/.tickify-tmp-ORB-002 Repo skeleton.md` (skipped); `notes.txt` (attachment) | |
 | F-5 | `Orbit/README.md` (every key), `Harbor/README.md` (defaults, TTL 4) | |
-| F-6 | `Orbit/_Library/Vision.md`, `…/P-ORB-001 Engine/Resources/Design.md` | documents |
+| F-6 | `Orbit/_Library/Vision.md`, `…/P-ORB-001 Engine/_Library/Design.md` | documents |
 | F-7 | the three project READMEs | |
 | F-8 | each project folder | |
 | F-9 | the three `Templates/Issue.md`; P-HAR-001's has `schema:` and extra properties | placeholders aren't problems |

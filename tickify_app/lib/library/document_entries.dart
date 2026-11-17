@@ -1,4 +1,4 @@
-/// The documents a list shows (a project's Documents, a Library): each one's name, status, version and dates.
+/// The documents a Library lists: each one's name, status, version and dates.
 library;
 
 import 'dart:io';

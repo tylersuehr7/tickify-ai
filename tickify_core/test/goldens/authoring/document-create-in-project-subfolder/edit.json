@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "CreateDocument",
-    "folder": "Orbit/Projects/P-ORB-001 Engine/Resources/Research",
+    "folder": "Orbit/Projects/P-ORB-001 Engine/_Library/Research",
     "title": "Prior art",
     "body": "Links and findings.\n"
   }

@@ -63,7 +63,7 @@ final class NewThingOverlay extends ShellOverlay {
   /// The team a project starts in.
   final String? team;
 
-  /// The folder a document starts in: a library, a folder in one, or a project's `Resources`.
+  /// The folder a document starts in: a library or a folder in one.
   final String? folder;
 
   /// The project a milestone belongs to.
