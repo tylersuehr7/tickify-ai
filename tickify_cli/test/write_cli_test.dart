@@ -38,13 +38,13 @@ void main() {
       env: agent,
     );
     expect(r.exit, 0, reason: r.out);
-    expect(data(r), {'id': 'ORB-021', 'path': 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-021 Undo stack.md'});
+    expect(data(r), {'id': 'ORB-021', 'path': 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-021.md'});
     final i = (await load()).issue('ORB-021')!;
     expect('${(i.milestone, i.priority, i.labels, i.note.log.single.session)}', '(M1, 2, [core], tai-m3-1)');
     final t = await tickify(['new', 'Idea: sync', '--triage', '--pod', 'ORB', '--json'], cwd: ws);
-    expect(data(t)['path'], 'Orbit/Triage/ORB-022 Idea- sync.md');
+    expect(data(t)['path'], 'Pods/ORB/Issues/ORB-022.md');
     final dry = await tickify(['new', 'Not written', '--triage', '--pod', 'ORB', '--dry-run'], cwd: ws);
-    expect(dry.out, contains('+++ b/Orbit/Triage/ORB-023 Not written.md'));
+    expect(dry.out, contains('+++ b/Pods/ORB/Issues/ORB-023.md'));
     expect((await load()).issue('ORB-023'), isNull);
     expect((await tickify(['new', 'x', '--json'], cwd: ws)).exit, 1); // neither --project nor --triage
   });
@@ -67,11 +67,11 @@ void main() {
     final i = w.issue('ORB-007')!;
     expect('${(i.status, i.priority, i.labels, i.note.headerLine!.priority)}', '(In Progress, 1, [docs], Urgent)');
     expect(w.index.blockers(w.issue('ORB-008')!).map((b) => b.id), ['ORB-007']);
-    expect(w.issue('HAR-009')!.parent, '[[HAR-006 Queue]]');
+    expect(w.issue('HAR-009')!.parent, '[[HAR-006]]');
     expect((w.issue('ORB-008')!.note['estimate'], w.issue('ORB-008')!.parent), (0.5, null));
     final rn = await tickify(['set', 'ORB-003', 'title', 'Parse YAML', '--json', '--as', 'Tyler'], cwd: ws);
     expect(rn.exit, 0);
-    expect((await load()).issue('ORB-003')!.path, 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-003 Parse YAML.md');
+    expect((await load()).issue('ORB-003')!.path, 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-003.md');
     final bad = await tickify(['set', 'ORB-007', 'labels', '+ux', '--json'], cwd: ws);
     expect((bad.exit, error(bad)['code']), (3, 'LABEL_UNKNOWN'));
     expect((await tickify(['set', 'ORB-007', 'labels', 'core', '--json'], cwd: ws)).exit, 1); // list needs +/-
@@ -99,11 +99,8 @@ void main() {
       'ORB-014',
       '--json',
     ], cwd: ws);
-    expect(data(m)['to'], 'Orbit/Projects/P-ORB-002 Docs/Issues/ORB-008 Docs pass.md');
-    expect(
-      data(await tickify(['move', 'ORB-008', '--triage', '--json'], cwd: ws))['to'],
-      'Orbit/Triage/ORB-008 Docs pass.md',
-    );
+    expect(data(m)['to'], 'Pods/ORB/Projects/P-ORB-002/Issues/ORB-008.md');
+    expect(data(await tickify(['move', 'ORB-008', '--triage', '--json'], cwd: ws))['to'], 'Pods/ORB/Issues/ORB-008.md');
     final l = await tickify(['log', 'ORB-007', 'tests first; 3 of 5 green.', '--json'], cwd: ws, env: agent);
     expect(data(l)['line'], '- 2026-11-12 (agent, session tai-m3-1): tests first; 3 of 5 green.');
     expect(

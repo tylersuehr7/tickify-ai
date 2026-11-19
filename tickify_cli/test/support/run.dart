@@ -41,9 +41,9 @@ Future<Run> tickify(List<String> args, {String? cwd, Map<String, String> env = c
 /// Parses a `--json` run's envelope.
 Map<String, Object?> envelope(Run r) => jsonDecode(r.out) as Map<String, Object?>;
 
-/// A temp copy of fixtures/vault-v1, removed after the test.
-String fixtureCopy() {
-  final src = Directory('${Directory.current.path}/../fixtures/vault-v1');
+/// A temp copy of fixtures/[name], removed after the test.
+String fixtureCopy([String name = 'vault-v2']) {
+  final src = Directory('${Directory.current.path}/../fixtures/$name');
   final dst = Directory.systemTemp.createTempSync('tks_cli_');
   for (final f in src.listSync(recursive: true).whereType<File>()) {
     final rel = f.path.substring(src.path.length + 1);

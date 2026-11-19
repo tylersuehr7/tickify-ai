@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 import 'support/run.dart';
 
-/// `tickify doc`: documents with a status from the command line (format/v1.md F-39, F-40), on a copy of the fixture. Agents
+/// `tickify doc`: documents with a status from the command line (format/v2.md F-34, F-35), on a copy of the fixture. Agents
 /// draft and make versions; only a person makes a document final.
 void main() {
   late String ws;
@@ -28,12 +28,9 @@ void main() {
     var r = await doc(['list']);
     expect(r.exit, 0, reason: r.out);
     final rows = (data(r)! as List).cast<Map<String, Object?>>();
-    expect(rows.map((d) => d['path']), [
-      'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md',
-      'Orbit/_Library/Vision.md',
-    ]);
-    expect(rows.last, {
-      'path': 'Orbit/_Library/Vision.md',
+    expect(rows.map((d) => d['path']), ['Pods/ORB/Library/Vision.md', 'Pods/ORB/Projects/P-ORB-001/Library/Design.md']);
+    expect(rows.first, {
+      'path': 'Pods/ORB/Library/Vision.md',
       'name': 'Vision',
       'pod': 'ORB',
       'status': 'Draft',
@@ -49,14 +46,14 @@ void main() {
     r = await doc(['list', '--pod', 'NOPE']);
     expect(r.exit, 2);
     final text = await tickify(['doc', 'list'], cwd: ws);
-    expect(text.out.trim().split('\n').last, 'Draft  1.0    Orbit/_Library/Vision');
+    expect(text.out.trim().split('\n').first, 'Draft  1.0    Pods/ORB/Library/Vision');
   });
 
   test('an agent drafts, a person approves, an agent makes the new version; agents never decide', () async {
     // An agent makes a document: a Draft at 1.0, in the pod's Library.
     var r = await doc(['new', 'Security Standards', '--pod', 'ORB']);
     expect(r.exit, 0, reason: r.out);
-    const path = 'Orbit/_Library/Security Standards.md';
+    const path = 'Pods/ORB/Library/Security Standards.md';
     expect((data(r)! as Map)['path'], path);
     expect(File('$ws/$path').readAsStringSync(), startsWith('---\nstatus: Draft\nversion: "1.0"\n'));
 
@@ -70,7 +67,7 @@ void main() {
     expect(error(r)['code'], 'DOCUMENT_NOT_FINAL');
 
     // A person approves it (by path, without .md).
-    r = await doc(['status', 'Orbit/_Library/Security Standards', 'Approved'], human: true);
+    r = await doc(['status', 'Pods/ORB/Library/Security Standards', 'Approved'], human: true);
     expect(r.exit, 0, reason: r.out);
     expect((data(r)! as Map)['final'], isTrue);
     // ...and an agent can't reopen it.
@@ -82,12 +79,12 @@ void main() {
     expect(r.exit, 0, reason: r.out);
     expect(data(r), containsPair('version', '2.0'));
     expect(data(r), containsPair('status', 'Draft'));
-    expect(data(r), containsPair('supersedes', 'Orbit/_Library/Security Standards 1.0.md'));
-    expect(File('$ws/Orbit/_Library/Security Standards 1.0.md').readAsStringSync(), contains('status: Approved'));
+    expect(data(r), containsPair('supersedes', 'Pods/ORB/Library/Security Standards 1.0.md'));
+    expect(File('$ws/Pods/ORB/Library/Security Standards 1.0.md').readAsStringSync(), contains('status: Approved'));
 
     // The list says which is superseded, and --latest leaves it out.
     final text = await tickify(['doc', 'list', '--pod', 'ORB'], cwd: ws);
-    expect(text.out, contains('Approved  1.0    Orbit/_Library/Security Standards 1.0  (superseded by 2.0)'));
+    expect(text.out, contains('Approved  1.0    Pods/ORB/Library/Security Standards 1.0  (superseded by 2.0)'));
     r = await doc(['list', '--latest']);
     expect((data(r)! as List).map((d) => (d as Map)['path']), isNot(contains(contains('1.0'))));
 
@@ -97,17 +94,17 @@ void main() {
   });
 
   test('a dry run writes nothing; documents outside libraries and projects, and unknown names, are refused', () async {
-    File('$ws/Orbit/_Library/Vision.md').writeAsStringSync(
-      File('$ws/Orbit/_Library/Vision.md')
+    File('$ws/Pods/ORB/Library/Vision.md').writeAsStringSync(
+      File('$ws/Pods/ORB/Library/Vision.md')
           .readAsStringSync()
           .replaceFirst('  - North Star\n', '  - North Star\nstatus: Approved\n'),
     );
-    final before = File('$ws/Orbit/_Library/Vision.md').readAsStringSync();
+    final before = File('$ws/Pods/ORB/Library/Vision.md').readAsStringSync();
     var r = await tickify(['doc', 'new-version', 'Vision', '--dry-run'], cwd: ws, env: agent);
     expect(r.exit, 0, reason: r.err);
     expect(r.out, contains('Vision 1.0'));
-    expect(File('$ws/Orbit/_Library/Vision.md').readAsStringSync(), before);
-    expect(File('$ws/Orbit/_Library/Vision 1.0.md').existsSync(), isFalse);
+    expect(File('$ws/Pods/ORB/Library/Vision.md').readAsStringSync(), before);
+    expect(File('$ws/Pods/ORB/Library/Vision 1.0.md').existsSync(), isFalse);
 
     File('$ws/Stray.md').writeAsStringSync('# Stray\n');
     r = await doc(['status', 'Stray', 'Draft'], human: true);
@@ -119,14 +116,14 @@ void main() {
   test(
     'libraries: new --library, --pod, --project (each with --folder), statuses, list --library; usage checked',
     () async {
-      Directory('$ws/_Library/Notes').createSync(recursive: true);
+      Directory('$ws/Library/Notes').createSync(recursive: true);
       var r = await doc(['new', 'Reading list', '--library', '--folder', 'Notes']);
       expect(r.exit, 0, reason: r.out);
-      const path = '_Library/Notes/Reading list.md';
+      const path = 'Library/Notes/Reading list.md';
       expect(data(r), containsPair('path', path));
       expect(data(r), containsPair('pod', null));
       expect(File('$ws/$path').readAsStringSync(), startsWith('---\nstatus: Draft\nversion: "1.0"\n'));
-      r = await doc(['status', '_Library/Notes/Reading list', 'Approved'], human: true);
+      r = await doc(['status', 'Library/Notes/Reading list', 'Approved'], human: true);
       expect(r.exit, 0, reason: r.out);
       expect((data(r)! as Map)['final'], isTrue);
       r = await doc(['list', '--library']);
@@ -134,12 +131,12 @@ void main() {
       r = await doc(['list', '--pod', 'ORB']);
       expect((data(r)! as List).map((d) => (d as Map)['path']), isNot(contains(path)));
       // A pod's: into its Library, a folder there too.
-      Directory('$ws/Orbit/_Library/Specs').createSync(recursive: true);
+      Directory('$ws/Pods/ORB/Library/Specs').createSync(recursive: true);
       r = await doc(['new', 'Engine', '--pod', 'ORB', '--folder', 'Specs']);
-      expect(data(r), containsPair('path', 'Orbit/_Library/Specs/Engine.md'));
+      expect(data(r), containsPair('path', 'Pods/ORB/Library/Specs/Engine.md'));
       expect(data(r), containsPair('pod', 'ORB'));
       // A project's: into its Library (never its old Resources/), a folder there too.
-      const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+      const lib = 'Pods/ORB/Projects/P-ORB-001/Library';
       r = await doc(['new', 'Cache', '--project', 'P-ORB-001']);
       expect(r.exit, 0, reason: r.out);
       expect(data(r), containsPair('path', '$lib/Cache.md'));

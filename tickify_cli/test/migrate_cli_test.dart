@@ -8,7 +8,7 @@ import 'support/run.dart';
 /// `tickify migrate`: a format 1 workspace converted to format 2, on a copy of the fixture.
 void main() {
   late String ws;
-  setUp(() => ws = fixtureCopy());
+  setUp(() => ws = fixtureCopy('vault-v1'));
   tearDown(() {
     for (final d in [ws, '$ws-v2']) {
       if (Directory(d).existsSync()) Directory(d).deleteSync(recursive: true);

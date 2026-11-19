@@ -21,7 +21,7 @@ void main() {
       expect((envelope(r)['data']! as Map)['root'], ws);
     });
     test('walks up from a nested folder', () async {
-      final r = await tickify(['info', '--json'], cwd: '$ws/Orbit/Projects/P-ORB-001 Engine/Issues');
+      final r = await tickify(['info', '--json'], cwd: '$ws/Pods/ORB/Projects/P-ORB-001/Issues');
       expect((envelope(r)['data']! as Map)['root'], ws);
     });
     test('not found: exit 5, NO_WORKSPACE', () async {
@@ -60,9 +60,9 @@ void main() {
       expect(envelope(r), {
         'v': 1,
         'ok': true,
-        'data': {'cli': cliVersion, 'format': 1},
+        'data': {'cli': cliVersion, 'format': 2},
       });
-      expect((await tickify(['version'])).out.trim(), 'tickify $cliVersion (format 1)');
+      expect((await tickify(['version'])).out.trim(), 'tickify $cliVersion (format 2)');
     });
     test('usage error: exit 1', () async {
       final r = await tickify(['frobnicate', '--json']);

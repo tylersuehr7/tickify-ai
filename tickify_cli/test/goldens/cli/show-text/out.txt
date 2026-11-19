@@ -1,7 +1,7 @@
 exit 0
 ORB-016 Format guide
 status: Todo · priority: Medium · P-ORB-002 M1
-path: Orbit/Projects/P-ORB-002 Docs/Issues/ORB-016 Format guide.md
+path: Pods/ORB/Projects/P-ORB-002/Issues/ORB-016.md
 labels: docs
 parent: ORB-014
 blocked by ORB-003 (In Review) ✓

@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'support/run.dart';
 
-/// Output goldens: each case's args.json is run against a copy of vault-v1; out.txt holds `exit <n>` and stdout.
+/// Output goldens: each case's args.json is run against a copy of vault-v2; out.txt holds `exit <n>` and stdout.
 void main() {
   late String ws;
   setUpAll(() => ws = fixtureCopy());

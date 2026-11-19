@@ -1,7 +1,7 @@
 exit 0
 HAR-006 Queue
 status: Backlog · priority: Medium · P-HAR-001 M2 · epic
-path: Harbor/Projects/P-HAR-001 Portal/Issues/HAR-006 Queue.md
+path: Pods/HAR/Projects/P-HAR-001/Issues/HAR-006.md
 blocked by HAR-001 (In Review) ✓
 children: HAR-007, HAR-008, HAR-010
 ready: no

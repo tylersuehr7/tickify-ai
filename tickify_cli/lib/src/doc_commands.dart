@@ -3,10 +3,10 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify doc …`: documents with a status and versions (format/v1.md F-39, F-40): those in a library (the workspace's,
+/// `tickify doc …`: documents with a status and versions (format/v2.md F-34, F-35): those in a library (the workspace's,
 /// a pod's or a project's). A document is named by its path (`.md` may be
 /// left off) or its name: `tickify doc status "Security Standards" "In Review"`,
-/// `tickify doc new-version Orbit/_Library/Spec --major`. Agents draft; only a person sets a final status.
+/// `tickify doc new-version Pods/ORB/Library/Spec --major`. Agents draft; only a person sets a final status.
 class DocCommand extends TickifyCommand {
   /// Creates the command and its subcommands.
   DocCommand() {
@@ -137,7 +137,7 @@ class _NewDoc extends TickifyCommand {
       ..addOption('project', help: 'The project whose Library it goes in (its ID).')
       ..addFlag('library', negatable: false, help: 'In the workspace\'s Library.')
       ..addOption('folder', help: 'A folder inside the Library it goes in.')
-      ..addOption('template', help: 'A document template of the pod, by name (Templates/Documents/<name>).');
+      ..addOption('template', help: 'A document template, by name (.templates/Documents/<name>).');
   }
 
   @override
@@ -180,7 +180,7 @@ class _NewDoc extends TickifyCommand {
       folder = '$folder/$sub';
       if (!ws.hasFolder(folder)) throw CliError('NOT_FOUND', 'no folder $folder', Exit.notFound);
     }
-    final template = templateName == null ? null : '${pod!.folder}/Templates/Documents/$templateName.md';
+    final template = templateName == null ? null : '$documentTemplatesFolder/$templateName.md';
     final edit = CreateDocument(folder, title, template: template);
     return runEdit(c, ws, edit, (after, plan) {
       final path = plan.changes.whereType<Create>().first.path;

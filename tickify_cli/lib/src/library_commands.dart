@@ -3,9 +3,9 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify library …`: the workspace's own documents, in folders (format/v1.md F-37), with `--pod <KEY>` that pod's
-/// (`<Pod>/_Library`), or with `--project <P-ID>` that project's (`<project>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
-/// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`_Library/…`, `Orbit/_Library/…`)
+/// `tickify library …`: the workspace's own documents, in folders (format/v2.md F-33), with `--pod <KEY>` that pod's
+/// (`Pods/<ID>/Library`), or with `--project <P-ID>` that project's (`<project>/Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
+/// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`Library/…`, `Pods/ORB/Library/…`)
 /// names another library, so `mv` moves between them.
 class LibraryCommand extends TickifyCommand {
   /// Creates the command and its subcommands.
@@ -22,8 +22,8 @@ class LibraryCommand extends TickifyCommand {
   final name = 'library';
   @override
   final description =
-      'Libraries: the workspace\'s own documents in folders (_Library/), a pod\'s with --pod (<Pod>/_Library/), '
-      'or a project\'s with --project (<project>/_Library/). List, make, move, rename, trash.';
+      'Libraries: the workspace\'s own documents in folders (Library/), a pod\'s with --pod (Pods/<ID>/Library/), '
+      'or a project\'s with --project (<project>/Library/). List, make, move, rename, trash.';
 }
 
 /// A `tickify library` subcommand: it works on the workspace's Library, with `--pod` on that pod's, or with
@@ -31,11 +31,11 @@ class LibraryCommand extends TickifyCommand {
 abstract class _LibraryCommand extends TickifyCommand {
   _LibraryCommand() {
     argParser
-      ..addOption('pod', help: 'Work in this pod\'s Library (<Pod>/_Library) instead (its key).')
-      ..addOption('project', help: 'Work in this project\'s Library (<project>/_Library) instead (its ID).');
+      ..addOption('pod', help: 'Work in this pod\'s Library (Pods/<ID>/Library) instead (its key).')
+      ..addOption('project', help: 'Work in this project\'s Library (<project>/Library) instead (its ID).');
   }
 
-  /// The library this command works in: `_Library`, the pod's, or the project's.
+  /// The library this command works in: `Library`, the pod's, or the project's.
   String root(Workspace ws) => _ownerLibrary(this, ws) ?? libraryFolder;
 }
 
@@ -53,7 +53,7 @@ String? _ownerLibrary(TickifyCommand cmd, Workspace ws) {
 }
 
 /// The workspace path for [arg], a path inside the library [root] (default the workspace's): [root] itself for `""`,
-/// `.` or `/`. A full path into any library (`_Library/…`, `<Pod>/_Library/…`, `<project>/_Library/…`) stays as it
+/// `.` or `/`. A full path into any library (`Library/…`, `Pods/<ID>/Library/…`, `<project>/Library/…`) stays as it
 /// is.
 String libraryPathOf(String arg, {String root = libraryFolder}) {
   var a = arg.trim().replaceAll('\\', '/');

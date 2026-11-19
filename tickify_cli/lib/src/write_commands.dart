@@ -54,7 +54,7 @@ class NewCommand extends TickifyCommand {
   NewCommand() {
     argParser
       ..addOption('project', help: 'Project ID; omit with --triage.')
-      ..addFlag('triage', negatable: false, help: 'Create in the pod\'s Triage/ (needs --pod).')
+      ..addFlag('triage', negatable: false, help: 'Create it outside any project, in Triage (needs --pod).')
       ..addOption('pod', help: 'Pod key (implied by --project).')
       ..addOption('milestone', help: 'Milestone in the project.')
       ..addOption('priority', help: '0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.')
@@ -97,7 +97,7 @@ class NewCommand extends TickifyCommand {
     };
     return runEdit(c, ws, CreateIssue(pod, title, project: projectId, fields: fields), (after, plan) {
       final path = plan.changes.whereType<Create>().single.path;
-      final id = path.split('/').last.split(' ').first;
+      final id = path.substring(path.lastIndexOf('/') + 1, path.length - 3);
       return ({'id': id, 'path': path}, 'created $id ($path)');
     });
   }
@@ -179,7 +179,7 @@ class MoveCommand extends TickifyCommand {
   MoveCommand() {
     argParser
       ..addOption('project', help: 'Target project ID.')
-      ..addFlag('triage', negatable: false, help: 'Move to the pod\'s Triage/.')
+      ..addFlag('triage', negatable: false, help: 'Move it out of its project, to the pod\'s own issues.')
       ..addOption('milestone', help: 'Milestone in the target project.')
       ..addOption('parent', help: 'Epic in the target project.');
   }
@@ -187,7 +187,8 @@ class MoveCommand extends TickifyCommand {
   @override
   final name = 'move';
   @override
-  final description = 'Move an issue to another project of its pod, or to Triage. The ID stays; links are rewritten.';
+  final description =
+      'Move an issue to another project of its pod, or out of any project. Its ID, and so every link to it, stays.';
   @override
   final invocation = 'tickify move <ID> (--project P-KEY-### [--milestone M1] [--parent ID] | --triage)';
 

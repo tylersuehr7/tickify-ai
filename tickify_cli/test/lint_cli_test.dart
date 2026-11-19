@@ -16,7 +16,7 @@ void main() {
     for (final c in [
       'claim-stale/fail',
       'header-line-mismatch/fail',
-      'filename-mismatch/fail',
+      'status-required-missing/fail',
       'yaml-unquoted-link/fail',
     ]) {
       final ws = lintFixtureCopy(c);
@@ -46,7 +46,7 @@ void main() {
     final before = snapshot(ws);
     final r = await tickify(['lint', '--fix', '--dry-run'], cwd: ws);
     expect(r.out, contains('-claimed_by: claude/s1'));
-    expect(r.out, contains('+++ b/Lint/Projects/P-LNT-001 Main/Issues/LNT-002 First.md'));
+    expect(r.out, contains('+++ b/Pods/LNT/Projects/P-LNT-001/Issues/LNT-002.md'));
     expect(r.exit, 3); // nothing was fixed
     expect(snapshot(ws), before);
   });

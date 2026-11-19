@@ -6,7 +6,7 @@ import 'package:tickify_cli/src/library_commands.dart';
 
 import 'support/run.dart';
 
-/// `tickify library`: the Library from the command line (format/v1.md F-37), on a copy of the fixture.
+/// `tickify library`: the Library from the command line (format/v2.md F-33), on a copy of the fixture.
 void main() {
   late String ws;
   setUp(() => ws = fixtureCopy());
@@ -17,16 +17,16 @@ void main() {
   Future<Run> lib(List<String> args) => tickify(['library', ...args, '--json'], cwd: ws, env: agent);
 
   test('paths are inside the Library: the prefix and .md may be left off', () {
-    expect(libraryPathOf(''), '_Library');
-    expect(libraryPathOf('./'), '_Library');
-    expect(libraryPathOf('Notes/Plan'), '_Library/Notes/Plan');
-    expect(libraryPathOf('_Library/Notes/'), '_Library/Notes');
-    expect(libraryPathOf('Specs', root: 'Orbit/_Library'), 'Orbit/_Library/Specs');
-    expect(libraryPathOf('.', root: 'Orbit/_Library'), 'Orbit/_Library');
-    expect(libraryPathOf('_Library/Notes', root: 'Orbit/_Library'), '_Library/Notes'); // another library
-    expect(libraryPathOf('Orbit/_Library/Specs'), 'Orbit/_Library/Specs');
+    expect(libraryPathOf(''), 'Library');
+    expect(libraryPathOf('./'), 'Library');
+    expect(libraryPathOf('Notes/Plan'), 'Library/Notes/Plan');
+    expect(libraryPathOf('Library/Notes/'), 'Library/Notes');
+    expect(libraryPathOf('Specs', root: 'Pods/ORB/Library'), 'Pods/ORB/Library/Specs');
+    expect(libraryPathOf('.', root: 'Pods/ORB/Library'), 'Pods/ORB/Library');
+    expect(libraryPathOf('Library/Notes', root: 'Pods/ORB/Library'), 'Library/Notes'); // another library
+    expect(libraryPathOf('Pods/ORB/Library/Specs'), 'Pods/ORB/Library/Specs');
     // A project's library is a library too: a full path into it stays.
-    const project = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+    const project = 'Pods/ORB/Projects/P-ORB-001/Library';
     expect(libraryPathOf('Specs', root: project), '$project/Specs');
     expect(libraryPathOf('$project/Specs'), '$project/Specs');
   });
@@ -37,36 +37,36 @@ void main() {
     expect(data(r)['children'], isEmpty);
 
     r = await lib(['mkdir', 'Notes']);
-    expect(data(r), {'path': '_Library/Notes'});
+    expect(data(r), {'path': 'Library/Notes'});
     await lib(['mkdir', 'Archive']);
     r = await lib(['new', 'Plan', '--in', 'Notes']);
-    expect(data(r), {'path': '_Library/Notes/Plan.md'});
-    expect(File('$ws/_Library/Notes/Plan.md').readAsStringSync(), contains('# Plan'));
+    expect(data(r), {'path': 'Library/Notes/Plan.md'});
+    expect(File('$ws/Library/Notes/Plan.md').readAsStringSync(), contains('# Plan'));
     await lib(['new', 'Index']);
-    File('$ws/_Library/Index.md').writeAsStringSync('# Index\n\nSee [[Notes/Plan]].\n');
+    File('$ws/Library/Index.md').writeAsStringSync('# Index\n\nSee [[Notes/Plan]].\n');
 
     final text = await tickify(['library', 'list'], cwd: ws);
     expect(text.out.trim(), 'Archive/\nNotes/\n  Plan\nIndex');
 
     r = await lib(['mv', 'Notes/Plan', 'Archive']);
-    expect(data(r), {'from': '_Library/Notes/Plan.md', 'to': '_Library/Archive/Plan.md'});
-    expect(File('$ws/_Library/Index.md').readAsStringSync(), contains('Archive/Plan'));
+    expect(data(r), {'from': 'Library/Notes/Plan.md', 'to': 'Library/Archive/Plan.md'});
+    expect(File('$ws/Library/Index.md').readAsStringSync(), contains('Archive/Plan'));
 
     r = await lib(['rename', 'Archive/Plan', 'Roadmap']);
-    expect(data(r)['to'], '_Library/Archive/Roadmap.md');
-    expect(File('$ws/_Library/Archive/Roadmap.md').readAsStringSync(), contains('# Roadmap'));
+    expect(data(r)['to'], 'Library/Archive/Roadmap.md');
+    expect(File('$ws/Library/Archive/Roadmap.md').readAsStringSync(), contains('# Roadmap'));
     r = await lib(['rename', 'Archive', 'Old']);
-    expect(data(r)['to'], '_Library/Old');
+    expect(data(r)['to'], 'Library/Old');
 
     r = await lib(['rm', 'Old']);
     expect(r.exit, 0, reason: r.out);
-    expect(Directory('$ws/_Library/Old').existsSync(), isFalse);
+    expect(Directory('$ws/Library/Old').existsSync(), isFalse);
     expect(data(r)['trash'], startsWith('.trash/'));
     expect(File('$ws/${data(r)['trash']}/Roadmap.md').existsSync(), isTrue);
 
     // Dry run writes nothing; a wrong path and a taken name are refused, saying why.
     r = await tickify(['library', 'rm', 'Index', '--dry-run'], cwd: ws);
-    expect(File('$ws/_Library/Index.md').existsSync(), isTrue);
+    expect(File('$ws/Library/Index.md').existsSync(), isTrue);
     r = await lib(['mv', 'Nope', '.']);
     expect((r.exit, error(r)['code']), (2, 'NOT_FOUND'));
     r = await lib(['new', 'index']);
@@ -77,14 +77,14 @@ void main() {
   test('--pod works in that pod\'s Library; mv takes a full path into another library', () async {
     var r = await lib(['mkdir', 'Specs', '--pod', 'ORB']);
     expect(r.exit, 0, reason: r.out);
-    expect(data(r), {'path': 'Orbit/_Library/Specs'});
+    expect(data(r), {'path': 'Pods/ORB/Library/Specs'});
     r = await lib(['new', 'Engine', '--in', 'Specs', '--pod', 'ORB']);
-    expect(data(r), {'path': 'Orbit/_Library/Specs/Engine.md'});
-    expect(File('$ws/Orbit/_Library/Specs/Engine.md').readAsStringSync(), startsWith('---\nstatus: Draft\n'));
+    expect(data(r), {'path': 'Pods/ORB/Library/Specs/Engine.md'});
+    expect(File('$ws/Pods/ORB/Library/Specs/Engine.md').readAsStringSync(), startsWith('---\nstatus: Draft\n'));
     final text = await tickify(['library', 'list', '--pod', 'ORB'], cwd: ws);
     expect(text.out.trim(), 'Specs/\n  Engine\nVision');
-    r = await lib(['mv', 'Specs/Engine', '_Library', '--pod', 'ORB']);
-    expect(data(r), {'from': 'Orbit/_Library/Specs/Engine.md', 'to': '_Library/Engine.md'});
+    r = await lib(['mv', 'Specs/Engine', 'Library', '--pod', 'ORB']);
+    expect(data(r), {'from': 'Pods/ORB/Library/Specs/Engine.md', 'to': 'Library/Engine.md'});
     r = await lib(['rename', '.', 'X', '--pod', 'ORB']);
     expect(r.exit, 3);
     r = await lib(['list', '--pod', 'NOPE']);
@@ -92,7 +92,7 @@ void main() {
   });
 
   test('--project works in that project\'s Library (its document is there); not with --pod too', () async {
-    const root = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+    const root = 'Pods/ORB/Projects/P-ORB-001/Library';
     var r = await lib(['mkdir', 'Specs', '--project', 'P-ORB-001']);
     expect(r.exit, 0, reason: r.out);
     expect(data(r), {'path': '$root/Specs'});

@@ -26,5 +26,5 @@ ORB-014  In Progress M1  Medium [epic] Guides
 ORB-015  In Progress M1  Medium Getting started  #docs  (claimed by claude/orb-d1-1)
 ORB-016  Todo        M1  Medium Format guide  #docs
 ORB-017  Todo        M1  Medium CLI guide  #docs
-ORB-018  Backlog     -   Urgent Crash on empty vault  #core
+ORB-018  Triage      -   Urgent Crash on empty vault  #core
 ORB-019  Todo        -   None   Idea: dark theme  #app  (ready)

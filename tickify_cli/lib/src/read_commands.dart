@@ -23,7 +23,7 @@ Map<String, Object?> issueSummary(Workspace ws, Issue i, DateTime now) => {
   'path': i.path,
 };
 
-/// Issues in board order: pod, then project (Triage last), then milestone number, then ID.
+/// Issues in board order: pod, then project (issues in none last), then milestone number, then ID.
 List<Issue> boardOrder(Workspace ws, Iterable<Issue> issues) {
   int milestone(Issue i) =>
       i.projectId == null ? 1 << 20 : (ws.project(i.projectId!)?.milestones[i.milestone]?.number ?? 1 << 19);
@@ -141,7 +141,7 @@ class ShowCommand extends TickifyCommand {
       ..writeln('${i.id} ${i.title}')
       ..writeln(
         'status: ${i.status} · priority: ${_priorityNames[i.priority.clamp(0, 4)]} · '
-        '${i.projectId == null ? 'Triage' : '${i.projectId} ${i.milestone ?? ''}'}'
+        '${i.projectId == null ? 'No project' : '${i.projectId} ${i.milestone ?? ''}'}'
         '${i.type == IssueType.epic ? ' · epic' : ''}',
       )
       ..writeln('path: ${i.path}');
