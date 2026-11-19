@@ -84,9 +84,10 @@ One command (`tickify migrate`, and a button in the app), run on a copy first, u
    `Library/` where it is. Loose Markdown files in a project folder move into its `Library/`.
 3. Each project folder loses its name and its README's `team` becomes `pod`; `Triage/` becomes `Issues/`; issue
    and milestone files are renamed to their IDs; milestone `title`s lose their `M<n> ` prefix and gain `project`.
-   Each pod's `statuses` gain whichever of `Triage`, `Done` and `Canceled` they lack. Issues keep their
-   statuses: one that was in `Triage/` with a status other than `Triage` is no longer in Triage, and the report
-   lists them.
+   Each pod's `statuses` gain whichever of `Triage`, `Done` and `Canceled` they lack. An issue that was in the
+   `Triage/` of a team with no `Triage` status gets `status: Triage`, so it is still in Triage. In a team that had
+   the status, an issue in `Triage/` with another status keeps it and is no longer in Triage; the report lists
+   both.
 4. Templates become one `.templates/`: issue properties from every team's and project's `Issue.md` are merged
    into one (a property two templates type differently is reported, and the conversion stops); `Documents/`
    templates are merged by name, a clash keeping both with the pod's ID added; the `Project.md` and issue body

@@ -244,6 +244,7 @@ List<Command<int>> commands() => [
   ...writeCommands(),
   DocCommand(),
   LibraryCommand(),
+  MigrateCommand(),
 ];
 
 /// `tickify version`.
@@ -321,3 +322,59 @@ List<String> protectRemovals(List<String> args) {
 
 /// Prefix [protectRemovals] puts on a `-item` value.
 const removalMark = 'tickify-remove:';
+
+/// `tickify migrate`: a format 1 workspace converted to format 2 (format/CHANGELOG.md).
+class MigrateCommand extends TickifyCommand {
+  /// Creates the command.
+  MigrateCommand() {
+    argParser
+      ..addOption('to', help: 'The folder the converted copy goes in (default: <workspace>-v2).')
+      ..addFlag('in-place', negatable: false, help: 'Convert the workspace itself, with no copy.');
+  }
+
+  @override
+  final name = 'migrate';
+  @override
+  final description =
+      'Convert a format 1 workspace to format 2: by default into a copy beside it, leaving the original as it is.';
+  @override
+  final invocation = 'tickify migrate [--to <folder> | --in-place] [--dry-run]';
+
+  @override
+  Future<int> run() async {
+    final r = runner! as _Runner, g = globalResults!;
+    final json = g['json'] as bool, dry = g['dry-run'] as bool;
+    final inPlace = argResults!['in-place'] as bool, to = argResults!['to'] as String?;
+    if (inPlace && to != null) throw UsageError('give --to or --in-place, not both');
+    final root = findWorkspace(r.cwd, r.env, g['workspace'] as String?);
+    if (root == null) {
+      throw CliError('NO_WORKSPACE', 'no TickifyAI workspace here; use --workspace', Exit.workspace);
+    }
+    final target = inPlace ? root : p.absolute(r.cwd, to ?? '$root-v2');
+    final Migration m;
+    try {
+      m = dry
+          ? planConversion(root, now: r.clock.now())
+          : convertWorkspace(root, to: inPlace ? null : target, now: r.clock.now()).migration;
+    } on MigrationError catch (e) {
+      throw CliError('NOT_CONVERTIBLE', e.message, Exit.refused);
+    }
+    final data = {
+      'workspace': target,
+      'dry_run': dry,
+      'moved': m.moves.length,
+      'changed': m.texts.length,
+      'report': m.report,
+    };
+    if (json) {
+      r.out.writeln(jsonEncode({'v': 1, 'ok': true, 'data': data}));
+    } else {
+      r.out.writeln('${dry ? 'Would convert' : 'Converted'} to format 2: $target');
+      r.out.writeln('${m.moves.length} files moved, ${m.texts.length} changed');
+      for (final line in m.report) {
+        r.out.writeln('- $line');
+      }
+    }
+    return Exit.ok;
+  }
+}

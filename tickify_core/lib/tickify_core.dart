@@ -8,6 +8,8 @@ export 'src/format.dart';
 export 'src/io.dart';
 export 'src/links.dart';
 export 'src/lint.dart';
+export 'src/migrate.dart';
+export 'src/migrate_io.dart';
 export 'src/model.dart';
 export 'src/note.dart';
 export 'src/parse.dart';

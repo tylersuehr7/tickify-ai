@@ -1,0 +1,26 @@
+filters:
+  and:
+    - file.inFolder("Orbit/Projects/P-ORB-001 Engine/Issues")
+views:
+  - type: table
+    name: M0
+    filters:
+      and:
+        - milestone == "M0"
+    order:
+      - file.name
+      - status
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: M1
+    filters:
+      and:
+        - milestone == "M1"
+    order:
+      - file.name
+      - status
+    sort:
+      - property: file.name
+        direction: ASC

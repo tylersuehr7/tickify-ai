@@ -2,6 +2,9 @@
 
 - `vault-v1/` — a hand-designed, valid format v1 workspace (TAI-019). Its answers are in `EXPECTED-vault-v1.md`
   (beside it, so the file isn't part of the workspace). Never edit one without the other.
+- `vault-v2/` — `vault-v1` converted to format 2 by `migrateV1ToV2` (`tickify migrate`), with what the conversion
+  reported in `vault-v2-report.txt`. Generated: `UPDATE_GOLDENS=1 dart test test/migrate_test.dart` in `tickify_core`
+  rewrites both. Never edit it by hand.
 - `obsidian-writes/` — files as Obsidian itself writes them (TAI-020; needs Tyler at the keyboard).
 - `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule (TAI-026).
 

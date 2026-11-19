@@ -1,0 +1,10 @@
+.templates/Issue.md starts from P-HAR-001's template
+Harbor/Projects/P-HAR-001 Portal/Board.base moved to the trash
+Issue template of P-ORB-001 merged into .templates/Issue.md; the file is in the trash
+Issue template of P-ORB-002 merged into .templates/Issue.md; the file is in the trash
+ORB-018 was in Triage/: its status is now Triage (was Backlog)
+ORB-019 was in Triage/: its status is now Triage (was Todo)
+Orbit/Projects/P-ORB-001 Engine/Board.base moved to the trash
+Orbit/Projects/P-ORB-002 Docs/Board.base moved to the trash
+Pods/HAR/README.md: added the Triage status
+Pods/ORB/README.md: added the Triage status
