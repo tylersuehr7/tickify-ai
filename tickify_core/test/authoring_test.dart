@@ -97,7 +97,10 @@ void main() {
     final after = run(const CreateMilestone('P-ORB-001', 'Telemetry', targetDate: '2027-02-01'));
     final ws = buildWorkspace(after);
     final m = ws.projects['P-ORB-001']!.milestones['M2']!;
-    expect((m.title, m.status), ('M2 Telemetry', 'Planned'));
+    expect(m.title, 'M2 Telemetry');
+    expect(m.note.fields.containsKey('status'), isFalse); // never written: it follows from its issues (F-27)
+    expect(milestoneStatus(ws, ws.projects['P-ORB-001']!, 'M2'), 'Planned');
+    expect(m.note.sections.map((s) => s.name), ['Description', 'Additional notes']);
     expect(m.note.string('target_date'), '2027-02-01');
     expect(problemKeys(after).difference(before), isEmpty);
     // Issues can be put in it straight away.

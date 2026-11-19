@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/projects/status_glyphs.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 /// Each project and milestone status has a glyph; older names map to the nearest.
 void main() {
@@ -13,9 +14,7 @@ void main() {
     expect(statusGlyphFor('Custom'), 'Custom');
   });
 
-  test('milestone statuses: Planned (or none) is Backlog, the rest are issue statuses', () {
-    expect(milestoneGlyphFor('Planned'), 'Backlog');
-    expect(milestoneGlyphFor(null), 'Backlog');
-    expect(milestoneGlyphFor('In Review'), 'In Review');
+  test('milestone statuses: Planned is the not-started ring, the rest the issue glyph of the same name', () {
+    expect([for (final s in milestoneStatuses) milestoneGlyphFor(s)], ['Backlog', 'In Progress', 'Done', 'Canceled']);
   });
 }

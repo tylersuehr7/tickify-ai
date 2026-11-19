@@ -202,12 +202,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
-                            label: 'Milestone Statuses',
-                            hint: 'The milestone workflow, in order. Renaming one renames it on every milestone that has it.',
-                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.milestone),
-                          ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
                             label: 'Document Statuses',
                             hint:
                                 'For the pod\'s Library and its projects\' Libraries, in order; new ones start in the '

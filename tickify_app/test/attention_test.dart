@@ -249,11 +249,11 @@ void main() {
           matching: find.byWidgetPredicate(
             (w) =>
                 w is Text &&
-                (w.data == 'unused' || RegExp(r'^\d+ (issue|project|milestone|label)').hasMatch(w.data ?? '')),
+                (w.data == 'unused' || RegExp(r'^\d+ (issue|project|document|label)').hasMatch(w.data ?? '')),
           ),
         ),
       );
-      final rows = ['status-Backlog', 'status-Todo', 'status-QA', 'status-Done', 'pstatus-Live', 'mstatus-Planned'];
+      final rows = ['status-Backlog', 'status-Todo', 'status-QA', 'status-Done', 'pstatus-Live', 'dstatus-Draft'];
       for (final r in rows) {
         final edge = tester.getRect(find.byKey(ValueKey(r))).right - 12; // the row's padding
         expect(count(r).right, closeTo(edge, 1), reason: '$r: the count ends at the right edge');

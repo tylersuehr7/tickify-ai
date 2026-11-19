@@ -6,6 +6,7 @@ import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/markdown/note_body.dart';
+import '../common/markdown/prose_section.dart';
 import '../common/markdown/prose_style.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -149,10 +150,9 @@ class IssuePage extends StatelessWidget {
               ),
           ] else if (heading != null && !_fixedSections.contains(heading))
             // Why, Scope, Out of scope, Notes…: click to edit in place (just that section is written).
-            _ProseSection(
+            ProseSection(
               key: ValueKey('section-${i.id}-$heading'),
-              repository: repository,
-              issue: i.id,
+              onSave: (text) => repository.apply(SetSection(i.id, heading, text)),
               heading: heading,
               text: text,
               writable: ws.info.writable && !peek,

@@ -187,7 +187,7 @@ void main() {
   });
 
   group('milestone statuses', () {
-    testWidgets('are a table in Settings; a rename follows on the milestones, and pickers offer the pod\'s list', (
+    testWidgets('are not a pod\'s to set: no table in Settings; a milestone shows the status its issues give it', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3600));
@@ -197,29 +197,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
-      expect(find.text('Milestone Statuses'), findsOneWidget);
-      for (final s in defaultMilestoneStatuses) {
-        expect(find.byKey(ValueKey('mstatus-$s')), findsOneWidget, reason: s);
-      }
-      expect(within('mstatus-In Progress', find.text('3 milestones')), findsOneWidget);
-      unawaited(
-        c.apply(
-          const SetPodList(
-            'ORB',
-            'milestone_statuses',
-            ['Planned', 'Building', 'In Review', 'Done'],
-            renames: {'In Progress': 'Building'},
-          ),
-        ),
-      );
-      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.status == 'Building');
-      expect(find.byKey(const ValueKey('mstatus-Building')), findsOneWidget);
+      expect(find.text('Project Statuses'), findsOneWidget);
+      expect(find.text('Milestone Statuses'), findsNothing);
+      expect(find.byKey(const ValueKey('add-milestone-status')), findsNothing);
+
+      // M1: nothing started, so Planned; once an issue is In Progress, so is the milestone.
       nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
       await tester.pumpAndSettle();
+      Finder status(String s) =>
+          find.descendant(of: find.byKey(const ValueKey('milestone-status')), matching: find.text(s));
+      expect(status('Planned'), findsOneWidget);
+      unawaited(c.apply(const SetProperty('ORB-011', 'status', 'In Progress')));
+      await until(tester, () => c.workspace!.issue('ORB-011')!.status == 'In Progress');
+      expect(status('In Progress'), findsOneWidget);
+      // Shown, not set: a click opens no picker.
       await tester.tap(find.byKey(const ValueKey('milestone-status')));
       await tester.pumpAndSettle();
-      expect(find.text('Building'), findsWidgets);
-      expect(find.text('In Progress'), findsNothing);
+      expect(find.byKey(const ValueKey('picker')), findsNothing);
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -295,6 +289,8 @@ void main() {
       expect(issue, contains('`## Why`'));
 
       nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-Overview'))); // where its text is, as a project's
       await tester.pumpAndSettle();
       expect(await open(), startsWith('Write up milestone M1'));
 

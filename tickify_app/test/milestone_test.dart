@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/common/markdown/note_body.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/document_editor/embeds.dart';
 import 'package:tickify_app/issues/issue_list.dart';
@@ -54,7 +56,7 @@ void main() {
   test('a milestone body leaves out the frontmatter, H1 and Project line', () async {
     final w = await loadWorkspace(LocalFs(ws));
     final body = noteBody(w.project('P-ORB-001')!.milestones['M0']!.note);
-    expect(body, startsWith('## Goal\n'));
+    expect(body, startsWith('## Description\n'));
     expect(body, isNot(contains('**Project:**')));
   });
 
@@ -62,6 +64,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(at);
     await tester.pumpWidget(
@@ -74,34 +77,134 @@ void main() {
     return nav;
   }
 
-  testWidgets('the milestone overview: goal, exit criteria, progress, Summary; its issues are on the Issues tab', (
+  /// Waits (in real time, since writes are real) until [done], then the frames it causes.
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var k = 0; k < 240 && !done(); k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
+    }
+    await tester.pumpAndSettle();
+    expect(done(), isTrue, reason: 'it happened; last notice: ${c.notice.value?.text}');
+  }
+
+  const m0 = 'Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M0.md';
+  String text(Finder f) => (f.evaluate().single.widget as TText).text;
+
+  testWidgets('the milestone page is laid out as its project\'s: header, facts, tabs, the issue list, the path bar', (
     tester,
   ) async {
     final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
-    final overview = find.byKey(const ValueKey('milestone-overview'));
-    expect(find.descendant(of: overview, matching: find.text('The foundations milestone of Engine.')), findsOneWidget);
+    final w = c.workspace!, p = w.project('P-ORB-001')!;
+    // The header: the title, where it is (its project is a link), progress, the status its issues give it, the date.
+    expect(find.text('M0 Foundations'), findsWidgets);
+    expect(find.text('Orbit · '), findsOneWidget);
+    final progress = milestoneProgress(w, p, 'M0');
+    expect(text(find.byKey(const ValueKey('milestone-progress'))), '${progress.done}/${progress.total} done');
     expect(
-      find.descendant(of: overview, matching: find.text('Every issue in the milestone is In Review or Done.')),
+      find.descendant(of: find.byKey(const ValueKey('milestone-status')), matching: find.text('In Progress')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: overview, matching: find.text('Written when the milestone reaches In Review.')),
-      findsOneWidget,
-    ); // Summary
-    expect(find.textContaining('25% · 1 Done · 1 In Review · of 8 (1 canceled not counted)'), findsOneWidget);
-    // A milestone note has no issues embed of its own (format/v2.md F-27): the Issues tab lists them.
-    expect(find.byKey(const ValueKey('embed-P-ORB-001-M0')), findsNothing);
+    expect(find.text('Target 2026-12-01'), findsOneWidget);
+    // It opens on its issues: the list every list is, with its filters and column heads; the path bar at the bottom.
+    expect(find.byType(IssueList), findsOneWidget);
+    expect(find.byType(ListToolbar), findsOneWidget);
+    expect(find.byType(ListColumnHeads), findsOneWidget);
+    expect(find.byKey(const ValueKey('filter-Ready')), findsOneWidget);
+    expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-path')), findsOneWidget);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/milestone_dark.png'));
 
-    // The Issues tab is the filterable list, and the choice sticks for this milestone.
-    await tester.tap(find.byKey(const ValueKey('tab-Issues')));
+    // The project in the line under the title goes to it.
+    await tester.tap(find.byKey(const ValueKey('milestone-project')));
     await tester.pumpAndSettle();
-    expect(find.byType(IssueList), findsOneWidget);
+    expect(nav.current, const ProjectTarget('P-ORB-001'));
+    nav.back();
+    await tester.pumpAndSettle();
+
+    // The tab shown sticks for this milestone.
+    await tester.tap(find.byKey(const ValueKey('tab-Overview')));
+    await tester.pumpAndSettle();
+    expect(find.byType(IssueList), findsNothing);
     nav.go(const IssueTarget('ORB-001'));
     await tester.pumpAndSettle();
     nav.back();
     await tester.pumpAndSettle();
-    expect(find.byType(IssueList), findsOneWidget);
+    expect(find.byKey(const ValueKey('milestone-overview')), findsOneWidget);
+  });
+
+  testWidgets('Overview: Description and Additional notes, each edited in place; only that section is written', (
+    tester,
+  ) async {
+    final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Overview';
+    await tester.tap(find.byKey(const ValueKey('tab-Overview')));
+    await tester.pumpAndSettle();
+    final overview = find.byKey(const ValueKey('milestone-overview'));
+    expect(find.descendant(of: overview, matching: find.text('Description')), findsOneWidget);
+    expect(find.descendant(of: overview, matching: find.text('Additional notes')), findsOneWidget);
+    expect(find.descendant(of: overview, matching: find.text('The foundations milestone of Engine.')), findsOneWidget);
+    expect(find.textContaining('Exit criteria'), findsNothing);
+    expect(find.byKey(const ValueKey('embed-P-ORB-001-M0')), findsNothing);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/milestone_overview_dark.png'));
+
+    final before = File('$ws/$m0').readAsStringSync();
+    await tester.tap(find.byKey(const ValueKey('section-edit-Description')));
+    await tester.pumpAndSettle();
+    final editor = find.descendant(
+      of: find.byKey(const ValueKey('section-editor-Description')),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(editor).controller.text, 'The foundations milestone of Engine.');
+    await tester.enterText(editor, 'Lay the **foundations**.\n\n- parser\n- writer');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await until(tester, () => c.workspace!.notes[m0]!.text.contains('- writer'));
+    expect(
+      File('$ws/$m0').readAsStringSync(),
+      // That section, and `updated` (today, on the test clock); the rest byte for byte.
+      before
+          .replaceFirst('updated: 2026-11-10', 'updated: 2026-11-15')
+          .replaceFirst('The foundations milestone of Engine.', 'Lay the **foundations**.\n\n- parser\n- writer'),
+    );
+    expect(find.byKey(const ValueKey('section-editor-Description')), findsNothing);
+    expect(find.descendant(of: overview, matching: find.textContaining('parser', findRichText: true)), findsWidgets);
+
+    // A heading that would split the section is refused, and nothing is written.
+    final saved = File('$ws/$m0').readAsStringSync();
+    await tester.tap(find.byKey(const ValueKey('section-edit-Additional notes')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('section-editor-Additional notes')),
+        matching: find.byType(EditableText),
+      ),
+      '## Another section',
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(c.notice.value?.error, isTrue);
+    expect(File('$ws/$m0').readAsStringSync(), saved);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a note from before format 2 reads its Goal as the Description; an empty section says what goes there', (
+    tester,
+  ) async {
+    final f = File('$ws/$m0');
+    final head = f.readAsStringSync().split('## Description').first;
+    f.writeAsStringSync('$head## Goal\nShip the base.\n\n## Exit criteria\n- [ ] All Done.\n\n## Summary\n');
+    final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
+    nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Overview';
+    await tester.tap(find.byKey(const ValueKey('tab-Overview')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ship the base.'), findsOneWidget);
+    expect(find.text('Goal'), findsNothing);
+    expect(find.textContaining('Exit criteria'), findsNothing);
+    expect(find.textContaining('All Done.'), findsNothing);
+    expect(find.text('Add notes: decisions, constraints, what it leaves out…'), findsOneWidget);
   });
 
   testWidgets('an embedded milestone in an issue body renders as its issues in work order; Open goes to it', (

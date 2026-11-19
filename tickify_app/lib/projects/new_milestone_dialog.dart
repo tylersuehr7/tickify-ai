@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/edit_results.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 
-/// New milestone: a name, a status and an optional target date, in one project.
+/// New milestone: a name and an optional target date, in one project. Its status is not chosen: it follows from
+/// its issues.
 class NewMilestoneDialog extends StatefulWidget {
   /// Creates the dialog for [project].
   const NewMilestoneDialog({
@@ -38,19 +38,10 @@ class NewMilestoneDialog extends StatefulWidget {
 class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
   final _name = TextEditingController(), _date = TextEditingController();
   final _focus = FocusNode(debugLabel: 'milestone-name');
-  String? _chosen;
   String? _error;
-  PickerSpec? _picker;
   var _busy = false;
 
   Workspace get _ws => widget.repository.workspace!;
-
-  /// The project's pod's milestone statuses.
-  List<String> get _statuses =>
-      _ws.pod(_ws.project(widget.project)?.podKey ?? '')?.milestoneStatuses ?? defaultMilestoneStatuses;
-
-  /// The chosen status, else the pod's first.
-  String get _status => _chosen ?? (_statuses.isEmpty ? 'Planned' : _statuses.first);
 
   @override
   void initState() {
@@ -68,11 +59,6 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
     super.dispose();
   }
 
-  void _closePicker() {
-    setState(() => _picker = null);
-    _focus.requestFocus();
-  }
-
   String? get _dateProblem {
     final d = _date.text.trim();
     return d.isEmpty || RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(d) ? null : 'Use YYYY-MM-DD, like 2027-03-31';
@@ -86,7 +72,7 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
     setState(() => _busy = true);
     final date = _date.text.trim();
     final r = await widget.repository.apply(
-      CreateMilestone(widget.project, name, status: _status, targetDate: date.isEmpty ? null : date),
+      CreateMilestone(widget.project, name, targetDate: date.isEmpty ? null : date),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -108,9 +94,8 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
     final p = _ws.project(widget.project)!;
     return DialogFrame(
       title: 'New milestone in ${p.title}',
-      onClose: _picker == null ? widget.onClose : _closePicker,
+      onClose: widget.onClose,
       onSubmit: _create,
-      picker: _picker,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -126,32 +111,19 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
             },
           ),
           const SizedBox(height: ThemeTokens.s4),
-          Row(
-            children: [
-              PickerChip(
-                key: const ValueKey('milestone-status'),
-                label: _status,
-                onTap: () => setState(
-                  () => _picker = PickerSpec(
-                    title: 'Status',
-                    items: () => [for (final s in _statuses) PickerItem(s, s, checked: s == _status)],
-                    choose: (it) => setState(() => _chosen = it.id),
-                  ),
-                ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 200,
+              child: TInput(
+                key: const ValueKey('milestone-date'),
+                controller: _date,
+                placeholder: 'Target date (optional)',
+                error: _dateProblem != null,
+                onChanged: (_) => setState(() => _error = null),
+                onSubmitted: (_) => _create(),
               ),
-              const SizedBox(width: ThemeTokens.s3),
-              SizedBox(
-                width: 200,
-                child: TInput(
-                  key: const ValueKey('milestone-date'),
-                  controller: _date,
-                  placeholder: 'Target date (optional)',
-                  error: _dateProblem != null,
-                  onChanged: (_) => setState(() => _error = null),
-                  onSubmitted: (_) => _create(),
-                ),
-              ),
-            ],
+            ),
           ),
           if (_dateProblem != null) ...[
             const SizedBox(height: ThemeTokens.s2),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -372,10 +373,11 @@ void main() {
   });
 
   group('milestones', () {
-    testWidgets('the Milestones tab lists them with status, progress and date; a status is changed from the list', (
+    testWidgets('the Milestones tab lists them with status, progress and date; the status follows from the issues', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
+      c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12));
       nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('tab-Milestones')), findsOneWidget);
@@ -385,15 +387,43 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('milestone-M1')), matching: find.text('2026-12-01')),
         findsOneWidget,
       ); // M1's target date
+      String status(String id) => tester
+          .widget<Text>(find.descendant(of: find.byKey(ValueKey('milestone-status-$id')), matching: find.byType(Text)))
+          .data!;
+      Color? dateColor(String id) => tester
+          .widget<Text>(find.descendant(of: find.byKey(ValueKey('milestone-date-$id')), matching: find.byType(Text)))
+          .style
+          ?.color;
+      final project = c.workspace!.project('P-ORB-001')!;
+      expect(status('M0'), 'In Progress');
+      expect(status('M1'), 'Planned'); // nothing in it has been started
+      expect(status('M0'), milestoneStatus(c.workspace!, project, 'M0'));
+      final progress = milestoneProgress(c.workspace!, project, 'M0');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('milestone-M0')),
+          matching: find.text('${progress.done}/${progress.total}'),
+        ),
+        findsOneWidget,
+      );
+
+      // A status is not set here: a click on it opens the milestone, as anywhere on the row; no picker.
+      final onTime = dateColor('M1');
+      unawaited(c.apply(const SetProperty('ORB-011', 'status', 'In Progress')));
+      await until(tester, () => c.workspace!.issue('ORB-011')!.status == 'In Progress');
+      expect(status('M1'), 'In Progress');
+
+      // Past its target date and not closed: the date is in the warning color.
+      c.clock = Clock.fixed(DateTime.utc(2026, 12, 20, 12));
+      unawaited(c.apply(const SetProperty('ORB-011', 'status', 'Todo')));
+      await until(tester, () => c.workspace!.issue('ORB-011')!.status == 'Todo');
+      expect(dateColor('M1'), isNot(onTime));
+      expect(dateColor('M1'), dateColor('M0'));
 
       await tester.tap(find.byKey(const ValueKey('milestone-status-M1')));
       await tester.pumpAndSettle();
-      for (final s in defaultMilestoneStatuses) {
-        expect(find.text(s), findsWidgets, reason: s);
-      }
-      await tester.tap(find.text('In Review').last);
-      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.status == 'In Review');
-      expect(nav.current, const ProjectTarget('P-ORB-001')); // changing a status did not open the milestone
+      expect(find.byKey(const ValueKey('picker')), findsNothing);
+      expect(nav.current, const MilestoneTarget('P-ORB-001', 'M1'));
       await tester.pump(const Duration(seconds: 5));
     });
 
@@ -431,14 +461,17 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('the milestone page changes status, target date and name', (tester) async {
+    testWidgets('the milestone page changes target date and name; its status is shown, not set', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('milestone-status')), matching: find.text('Planned')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('milestone-status')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done').last);
-      await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.status == 'Done');
+      expect(find.byKey(const ValueKey('picker')), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('milestone-target')));
       await tester.pumpAndSettle();
@@ -595,6 +628,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
 
+      c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
       nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
       await tester.pumpAndSettle();
       await golden('project_milestones_dark');

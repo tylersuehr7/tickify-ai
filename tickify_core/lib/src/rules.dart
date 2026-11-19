@@ -126,6 +126,19 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
   return (done: done, total: total);
 }
 
+/// The status of [milestone] of [p] (F-27): never written, it follows from the milestone's issues, canceled ones
+/// left out. `Done` when every one is Done; `In Progress` when one has been started (it is In Progress, In Review or
+/// Done); `Planned` when none has, or the milestone has no issues; `Canceled` when it has issues and every one is
+/// Canceled.
+String milestoneStatus(Workspace ws, Project p, String milestone) {
+  final issues = ws.issues.values.where((i) => i.projectId == p.id && i.milestone == milestone).toList();
+  final counted = issues.where((i) => i.status != 'Canceled').toList();
+  if (counted.isEmpty) return issues.isEmpty ? 'Planned' : 'Canceled';
+  if (counted.every((i) => i.status == 'Done')) return 'Done';
+  const started = {'In Progress', 'In Review', 'Done'};
+  return counted.any((i) => started.contains(i.status)) ? 'In Progress' : 'Planned';
+}
+
 /// How far along a milestone is (UX-11): Done and In Review against the total. Statuses that resolve blockers without
 /// being Done or In Review (Canceled) are left out of the total and counted in [left].
 ({int done, int inReview, int total, int left}) milestoneProgress(Workspace ws, Project p, String milestone) {
@@ -141,16 +154,13 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
   );
 }
 
-/// Which of a pod's status lists: its issues', its projects', its milestones' or its documents'.
+/// Which of a pod's status lists: its issues', its projects' or its documents'.
 enum StatusKind {
   /// Its issues' statuses (`statuses`).
   issue('statuses', 'issue'),
 
   /// Its projects' statuses (`project_statuses`).
   project('project_statuses', 'project'),
-
-  /// Its milestones' statuses (`milestone_statuses`).
-  milestone('milestone_statuses', 'milestone'),
 
   /// Its documents' statuses (`document_statuses`, F-34).
   document('document_statuses', 'document');
@@ -160,7 +170,7 @@ enum StatusKind {
   /// The pod README key that holds the list.
   final String key;
 
-  /// What is in these statuses: issue, project, milestone.
+  /// What is in these statuses: issue, project, document.
   final String noun;
 }
 
@@ -168,7 +178,6 @@ enum StatusKind {
 List<String> statusesOf(Pod pod, StatusKind kind) => switch (kind) {
   StatusKind.issue => pod.statuses,
   StatusKind.project => pod.projectStatuses,
-  StatusKind.milestone => pod.milestoneStatuses,
   StatusKind.document => pod.documentStatuses,
 };
 
@@ -179,16 +188,12 @@ int insertStatusAt(List<String> statuses) {
   return k < 0 ? statuses.length : k;
 }
 
-/// How many of [pod]'s issues, projects or milestones are in each status of [kind]. A status nothing is in is absent.
+/// How many of [pod]'s issues, projects or documents are in each status of [kind]. A status nothing is in is absent.
 Map<String, int> statusUseCounts(Workspace ws, Pod pod, StatusKind kind) {
   final projects = ws.projects.values.where((p) => p.podKey == pod.key);
   final used = switch (kind) {
     StatusKind.issue => [for (final i in ws.issues.values.where((i) => i.podKey == pod.key)) i.status],
     StatusKind.project => [for (final p in projects) projectStatus(p)],
-    StatusKind.milestone => [
-      for (final p in projects)
-        for (final m in p.milestones.values) ?m.status,
-    ],
     StatusKind.document => [
       for (final n in podDocuments(ws, pod))
         if (documentWorkflow(ws, n) case final w?) documentStatus(w, n),

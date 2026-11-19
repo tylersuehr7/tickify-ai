@@ -43,8 +43,9 @@ final class WorkspaceInfo {
 /// The project statuses a pod has when its README names none (F-5 `project_statuses`).
 const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
 
-/// The milestone statuses a pod has when its README names none (F-5 `milestone_statuses`, F-27).
-const defaultMilestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
+/// What a milestone's status can be (F-27). It is never written: it follows from the milestone's issues
+/// (`milestoneStatus`).
+const milestoneStatuses = ['Planned', 'In Progress', 'Done', 'Canceled'];
 
 /// The document statuses a pod has when its README names none (F-5 `document_statuses`, F-34). The first is where a
 /// document starts, and what one without a `status` is in.
@@ -72,7 +73,6 @@ final class Pod {
     required this.readme,
     this.projectStatuses = defaultProjectStatuses,
     this.projectLabels = const [],
-    this.milestoneStatuses = defaultMilestoneStatuses,
     this.documentStatuses = defaultDocumentStatuses,
     this.documentFinalStatuses = defaultDocumentFinalStatuses,
     this.issueTemplate,
@@ -122,9 +122,6 @@ final class Pod {
 
   /// Labels its projects can carry (`project_labels`), apart from its issues' [labels].
   final List<String> projectLabels;
-
-  /// Its milestones' workflow, in order (`milestone_statuses`; [defaultMilestoneStatuses] when the README has none).
-  final List<String> milestoneStatuses;
 
   /// Its documents' workflow, in order (`document_statuses`; [defaultDocumentStatuses] when the README has none).
   final List<String> documentStatuses;
@@ -189,13 +186,7 @@ final class IssueTemplate {
 /// A milestone note (F-27).
 final class Milestone {
   /// Creates a milestone.
-  const Milestone({
-    required this.id,
-    required this.number,
-    required this.title,
-    required this.status,
-    required this.note,
-  });
+  const Milestone({required this.id, required this.number, required this.title, required this.note});
 
   /// `M<n>`.
   final String id;
@@ -205,9 +196,6 @@ final class Milestone {
 
   /// `M<n> Name`.
   final String title;
-
-  /// One of the pod's milestone statuses (`Planned`, `In Progress`, `In Review`, `Done` by default).
-  final String? status;
 
   /// The note.
   final Note note;

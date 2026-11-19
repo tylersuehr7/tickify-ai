@@ -32,8 +32,9 @@ Version 2 also drops customization that went unused: templates and issue propert
 | Project README | `team` | `pod` |
 | Issue file | `<ID> <Title>.md` | `<ID>.md` |
 | Milestone file | `M<n> <Name>.md` | `<ProjectID>-M<n>.md` |
-| Milestone frontmatter | `title: M<n> <Name>` | `title: <Name>`, plus `project` |
-| Milestone body | `## Issues` with the board embed | no `## Issues` section |
+| Milestone frontmatter | `title: M<n> <Name>`, `status` | `title: <Name>`, plus `project`; no `status` |
+| Milestone status | one of the team's `milestone_statuses`, set by hand | follows from its issues: Planned, In Progress, Done, Canceled |
+| Milestone body | Goal, Exit criteria, Out of scope, Issues (the board embed), Summary | Description, Additional notes |
 | Issues without a project | `<Team>/Triage/`; no `parent` | `Pods/<PodID>/Issues/`; `parent` allowed |
 | Triage | the issues in `<Team>/Triage/`, whatever their status | the issues whose `status` is `Triage`, in a project or not |
 | Required statuses | none (`Triage` optional) | every pod has `Triage`, `Done`, `Canceled`; not removable |
@@ -84,6 +85,9 @@ One command (`tickify migrate`, and a button in the app), run on a copy first, u
    `Library/` where it is. Loose Markdown files in a project folder move into its `Library/`.
 3. Each project folder loses its name and its README's `team` becomes `pod`; `Triage/` becomes `Issues/`; issue
    and milestone files are renamed to their IDs; milestone `title`s lose their `M<n> ` prefix and gain `project`.
+   Milestones lose `status` (and pods `milestone_statuses`); `## Goal` becomes `## Description` and `## Summary`
+   `## Additional notes`; `## Exit criteria` and `## Out of scope` are removed, what a person wrote in them kept
+   under Additional notes.
    Each pod's `statuses` gain whichever of `Triage`, `Done` and `Canceled` they lack. An issue in `Backlog` in the
    `Triage/` of a team with no `Triage` status gets `status: Triage`, so it is still in Triage. Any other issue in
    `Triage/` keeps its status and is no longer in Triage; the report lists both.

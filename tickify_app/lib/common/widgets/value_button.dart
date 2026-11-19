@@ -9,7 +9,17 @@ import '../widgets.dart';
 /// A small button-like value in a page header: [label] with a chevron, hover-highlighted. Opens a picker.
 class ValueButton extends StatefulWidget {
   /// Creates the button.
-  const ValueButton({super.key, required this.label, required this.onTap, this.leading, this.faint = false});
+  const ValueButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.leading,
+    this.faint = false,
+    this.color,
+  });
+
+  /// The label's color, when it says something (a late date in the warning color); the usual dim text when null.
+  final Color? color;
 
   /// The current value (or a prompt to set one).
   final String label;
@@ -58,7 +68,7 @@ class _ValueButtonState extends State<ValueButton> {
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: t.body.copyWith(color: widget.faint ? t.textFaint : t.textDim),
+                  style: t.body.copyWith(color: widget.color ?? (widget.faint ? t.textFaint : t.textDim)),
                 ),
               ),
               if (enabled && _hover) ...[const SizedBox(width: ThemeTokens.s2), TChevronDown(color: t.textFaint)],

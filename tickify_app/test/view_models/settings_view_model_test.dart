@@ -46,9 +46,8 @@ void main() {
     expect(await repository.apply(const SetProperty('ORB-007', 'status', 'Todo')), applied());
     expect(await vm.removeStatus(StatusKind.issue, 'Checks'), applied());
     expect(statuses(), isNot(contains('Checks')));
-    // Milestone statuses rename on the milestones.
-    expect(await vm.renameStatus(StatusKind.milestone, 'In Progress', 'Building'), applied());
-    expect(repository.workspace!.project('P-ORB-001')!.milestones['M1']!.status, 'Building');
+    // A milestone's status is not a pod's list: it follows from its issues.
+    expect([for (final k in StatusKind.values) k.key], isNot(contains('milestone_statuses')));
   });
 
   test('labels: add, rename on every issue that has it, remove strips it; project labels are apart', () async {

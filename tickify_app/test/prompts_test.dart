@@ -46,22 +46,27 @@ void main() {
     expect(prompt, isNot(contains('--workspace')));
   });
 
-  test('a milestone prompt has its goal, exit criteria, issues in work order, and the next-issue loop', () {
-    final p = ws.project('P-ORB-001')!;
-    final m = p.milestones['M1']!;
-    final prompt = milestonePrompt(ws, p, m, root: root);
-    expect(prompt, contains('milestone ${m.title} of ${p.id} ${p.title}'));
-    expect(prompt, contains('## Goal\nThe writers milestone of Engine.'));
-    expect(prompt, contains('## Exit criteria\n1. [ ]'));
-    final order = ws.index.workOrder(p, milestone: 'M1');
-    var last = -1;
-    for (final i in order) {
-      final at = prompt.indexOf('- ${i.id} ${i.title}');
-      expect(at, greaterThan(last), reason: '${i.id} in work order');
-      last = at;
-    }
-    expect(prompt, contains('tickify next --project ${p.id} --milestone M1 --claim --workspace "$root"'));
-  });
+  test(
+    'a milestone prompt has its description, its status from its issues, issues in work order, and the next-issue loop',
+    () {
+      final p = ws.project('P-ORB-001')!;
+      final m = p.milestones['M1']!;
+      final prompt = milestonePrompt(ws, p, m, root: root);
+      expect(prompt, contains('milestone ${m.title} of ${p.id} ${p.title}'));
+      expect(prompt, contains('## Description\nThe writers milestone of Engine.'));
+      expect(prompt, contains('## Additional notes\n'));
+      expect(prompt, contains('· Status: ${milestoneStatus(ws, p, 'M1')}'));
+      expect(prompt, isNot(contains('Exit criteria')));
+      final order = ws.index.workOrder(p, milestone: 'M1');
+      var last = -1;
+      for (final i in order) {
+        final at = prompt.indexOf('- ${i.id} ${i.title}');
+        expect(at, greaterThan(last), reason: '${i.id} in work order');
+        last = at;
+      }
+      expect(prompt, contains('tickify next --project ${p.id} --milestone M1 --claim --workspace "$root"'));
+    },
+  );
 
   group('write with AI', () {
     test('an issue draft asks for each prose section and for criteria via the CLI, keeping the format', () {
@@ -112,13 +117,15 @@ void main() {
       },
     );
 
-    test('a milestone draft writes Goal, Exit criteria and Out of scope, and leaves the embed alone', () {
+    test('a milestone draft writes its Description and Additional notes, and no other section', () {
       final p = ws.project('P-ORB-001')!, m = p.milestones['M1']!;
       final prompt = milestoneDraftPrompt(ws, p, m, root: root);
       expect(prompt, startsWith('Write up milestone ${m.title}'));
-      expect(prompt, contains('`## Goal`'));
-      expect(prompt, contains('`## Exit criteria`'));
-      expect(prompt, contains('Leave `## Issues`'));
+      expect(prompt, contains('`## Description`'));
+      expect(prompt, contains('`## Additional notes`'));
+      expect(prompt, contains('Its Description now:\nThe writers milestone of Engine.'));
+      expect(prompt, isNot(contains('Exit criteria')));
+      expect(prompt, isNot(contains('`## Goal`')));
       for (final i in ws.index.workOrder(p, milestone: 'M1')) {
         expect(prompt, contains('- ${i.id} ${i.title} (${i.status})'), reason: i.id);
       }

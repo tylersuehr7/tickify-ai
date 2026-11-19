@@ -98,7 +98,7 @@ class _RowState extends State<_Row> {
   }
 }
 
-/// A pod's statuses, for its issues (`statuses`), projects (`project_statuses`), milestones (`milestone_statuses`)
+/// A pod's statuses, for its issues (`statuses`), projects (`project_statuses`)
 /// or documents (`document_statuses`): add, move, rename, remove. Issues' six built-in statuses can be moved but not
 /// renamed or removed. Document statuses can be made final (read-only), all but the first, where documents start.
 class _Statuses extends StatelessWidget {
@@ -118,7 +118,6 @@ class _Statuses extends StatelessWidget {
     final (row, a) = switch (kind) {
       StatusKind.issue => ('status', ''),
       StatusKind.project => ('pstatus', 'p-'),
-      StatusKind.milestone => ('mstatus', 'm-'),
       StatusKind.document => ('dstatus', 'd-'),
     };
     final locked = kind == StatusKind.issue;
@@ -131,7 +130,6 @@ class _Statuses extends StatelessWidget {
             leading: StatusIcon(switch (kind) {
               StatusKind.issue => s,
               StatusKind.project => statusGlyphFor(s),
-              StatusKind.milestone => milestoneGlyphFor(s),
               StatusKind.document => documentGlyphFor(s),
             }),
             title: Row(
@@ -196,7 +194,6 @@ class _Statuses extends StatelessWidget {
             key: ValueKey(switch (kind) {
               StatusKind.issue => 'add-status',
               StatusKind.project => 'add-project-status',
-              StatusKind.milestone => 'add-milestone-status',
               StatusKind.document => 'add-document-status',
             }),
             placeholder: 'Add a status (it goes before the closing ones)',

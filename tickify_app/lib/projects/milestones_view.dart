@@ -7,11 +7,12 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
+import 'milestone_rules.dart';
 import 'status_glyphs.dart';
-import 'status_pickers.dart';
 
-/// A project's milestones, in order: status (click it to change), progress and target date. Click or Enter opens
-/// one; "New milestone" makes the next.
+/// A project's milestones, in order: status (it follows from the milestone's issues, so it is shown, not set),
+/// progress and target date, late ones in the warning color. Click or Enter opens one; "New milestone" makes the
+/// next.
 class MilestonesView extends StatefulWidget {
   /// Creates the list for [project].
   const MilestonesView({super.key, required this.repository, required this.nav, required this.project});
@@ -71,6 +72,7 @@ class _MilestonesViewState extends State<MilestonesView> {
         final ws = widget.repository.workspace, p = ws?.project(widget.project);
         if (ws == null || p == null) return const SizedBox.shrink();
         final commands = ShellCommands.of(context);
+        final today = widget.repository.clock.today();
         final milestones = p.milestones.values.toList();
         if (milestones.isEmpty) {
           return EmptyScene(
@@ -91,7 +93,6 @@ class _MilestonesViewState extends State<MilestonesView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _Heads(),
-            const TDivider(),
             Expanded(
               child: ListView(
                 key: const ValueKey('milestones-list'),
@@ -100,12 +101,11 @@ class _MilestonesViewState extends State<MilestonesView> {
                   for (final (k, m) in milestones.indexed)
                     _Row(
                       milestone: m,
+                      status: milestoneStatus(ws, p, m.id),
                       progress: milestoneProgress(ws, p, m.id),
+                      today: today,
                       selected: k == _sel,
                       onOpen: () => widget.nav.go(MilestoneTarget(p.id, m.id)),
-                      onStatus: ws.info.writable
-                          ? () => commands?.pick(milestoneStatusSpec(widget.repository, p, m))
-                          : null,
                     ),
                 ],
               ),
@@ -117,39 +117,37 @@ class _MilestonesViewState extends State<MilestonesView> {
   }
 }
 
-const _idWidth = 56.0, _progressWidth = 170.0, _dateWidth = 100.0, _statusWidth = 128.0;
+const _idWidth = 56.0, _progressWidth = 150.0, _dateWidth = 92.0, _statusWidth = 140.0;
 
 class _Heads extends StatelessWidget {
   const _Heads();
 
   @override
   Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final style = t.small.copyWith(color: t.textFaint, fontWeight: FontWeight.w500);
-    const edge = ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(edge, ThemeTokens.s3, edge, ThemeTokens.s2),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _idWidth + 14 + ThemeTokens.s4,
-            child: Text('ID', style: style),
-          ),
-          Expanded(child: Text('Milestone', style: style)),
-          SizedBox(
-            width: _statusWidth,
-            child: Text('Status', style: style),
-          ),
-          SizedBox(
-            width: _progressWidth,
-            child: Text('Progress', style: style),
-          ),
-          SizedBox(
-            width: _dateWidth,
-            child: Text('Target', style: style),
-          ),
-        ],
-      ),
+    final style = ListColumnHeads.styleOf(context);
+    return ListColumnHeads(
+      key: const ValueKey('milestone-columns'),
+      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2),
+      children: [
+        const SizedBox(width: 14 + ThemeTokens.s4),
+        SizedBox(
+          width: _idWidth,
+          child: Text('ID', style: style),
+        ),
+        Expanded(child: Text('Milestone', style: style)),
+        SizedBox(
+          width: _statusWidth,
+          child: Text('Status', style: style),
+        ),
+        SizedBox(
+          width: _progressWidth,
+          child: Text('Progress', style: style),
+        ),
+        SizedBox(
+          width: _dateWidth,
+          child: Text('Target', style: style),
+        ),
+      ],
     );
   }
 }
@@ -157,16 +155,17 @@ class _Heads extends StatelessWidget {
 class _Row extends StatefulWidget {
   const _Row({
     required this.milestone,
+    required this.status,
     required this.progress,
+    required this.today,
     required this.selected,
     required this.onOpen,
-    required this.onStatus,
   });
   final Milestone milestone;
+  final String status, today;
   final ({int done, int inReview, int total, int left}) progress;
   final bool selected;
   final VoidCallback onOpen;
-  final VoidCallback? onStatus;
 
   @override
   State<_Row> createState() => _RowState();
@@ -178,8 +177,9 @@ class _RowState extends State<_Row> {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final m = widget.milestone, pr = widget.progress;
-    final name = m.title.startsWith('${m.id} ') ? m.title.substring(m.id.length + 1) : m.title;
+    final m = widget.milestone, pr = widget.progress, status = widget.status;
+    final date = m.note.string('target_date');
+    final closed = status == 'Done' || status == 'Canceled';
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -190,7 +190,7 @@ class _RowState extends State<_Row> {
         onTap: widget.onOpen,
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
-          height: 46,
+          height: 44,
           padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 + ThemeTokens.s2),
           decoration: BoxDecoration(
             color: widget.selected ? t.selected : (_hover ? t.hover : const Color(0x00000000)),
@@ -198,23 +198,16 @@ class _RowState extends State<_Row> {
           ),
           child: Row(
             children: [
-              StatusIcon(milestoneGlyphFor(m.status)),
+              StatusIcon(milestoneGlyphFor(status)),
               const SizedBox(width: ThemeTokens.s4),
               SizedBox(
                 width: _idWidth,
                 child: TText(m.id, kind: TextKind.mono),
               ),
-              Expanded(child: TText(name)),
+              Expanded(child: TText(milestoneName(m), color: closed ? t.textDim : null)),
               SizedBox(
                 width: _statusWidth,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ValueButton(
-                    key: ValueKey('milestone-status-${m.id}'),
-                    label: m.status ?? '—',
-                    onTap: widget.onStatus,
-                  ),
-                ),
+                child: TText(status, key: ValueKey('milestone-status-${m.id}'), kind: TextKind.dim),
               ),
               SizedBox(
                 width: _progressWidth,
@@ -222,15 +215,20 @@ class _RowState extends State<_Row> {
                     ? const TText('No issues', kind: TextKind.small)
                     : Row(
                         children: [
-                          TProgress((pr.done + pr.inReview) / pr.total, width: 84),
+                          TProgress(pr.done / pr.total, width: 72),
                           const SizedBox(width: ThemeTokens.s3),
-                          TText('${pr.done + pr.inReview}/${pr.total}', kind: TextKind.small),
+                          TText('${pr.done}/${pr.total}', kind: TextKind.small),
                         ],
                       ),
               ),
               SizedBox(
                 width: _dateWidth,
-                child: TText(m.note.string('target_date') ?? '—', kind: TextKind.dim),
+                child: TText(
+                  date ?? '—',
+                  key: ValueKey('milestone-date-${m.id}'),
+                  kind: TextKind.dim,
+                  color: milestoneOverdue(date, status, widget.today) ? t.warning : null,
+                ),
               ),
             ],
           ),

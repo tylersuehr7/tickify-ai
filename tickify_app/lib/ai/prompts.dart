@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/markdown/note_body.dart';
+import '../projects/milestone_rules.dart';
 
 const _priorities = ['None', 'Urgent', 'High', 'Medium', 'Low'];
 
@@ -107,17 +108,12 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
       ..writeln(context.join('\n'));
   }
   if (milestone != null) {
-    final goal = milestone.note.sections.where((s) => s.name == 'Goal').firstOrNull;
-    if (goal != null) {
-      final lines = milestone.note.text.split('\n');
-      final next = milestone.note.sections.where((s) => s.line > goal.line).firstOrNull?.line ?? lines.length;
-      final text = lines.sublist(goal.line + 1, next).join('\n').trim();
-      if (text.isNotEmpty) {
-        out
-          ..writeln()
-          ..writeln('## The milestone\'s goal')
-          ..writeln(_excerpt(text));
-      }
+    final text = milestoneSection(noteBodyText(milestone.note), 'Description');
+    if (text.isNotEmpty) {
+      out
+        ..writeln()
+        ..writeln('## The milestone')
+        ..writeln(_excerpt(text));
     }
   }
   final log = n.log;
@@ -135,39 +131,26 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
   return out.toString().trim();
 }
 
-/// A prompt for an AI agent to work through milestone [m] of [project]: its goal, its exit criteria, its issues in
-/// work order with their state, and the loop to follow.
+/// A prompt for an AI agent to work through milestone [m] of [project]: its description, its issues in work order
+/// with their state, and the loop to follow.
 String milestonePrompt(Workspace ws, Project project, Milestone m, {String? root}) {
   final issues = ws.index.workOrder(project, milestone: m.id);
   final open = issues.where((i) => !const {'Done', 'Canceled'}.contains(i.status)).toList();
   final n = m.note;
-  final lines = n.text.split('\n');
-  String section(String name) {
-    final s = n.sections.where((x) => x.name == name).firstOrNull;
-    if (s == null) return '';
-    final next = n.sections.where((x) => x.line > s.line).firstOrNull?.line ?? lines.length;
-    return lines.sublist(s.line + 1, next).join('\n').trim();
-  }
-
+  final body = noteBodyText(n);
   final ws0 = root == null ? '' : ' --workspace "$root"';
   final out = StringBuffer()
     ..writeln('You are working through milestone ${m.title} of ${project.id} ${project.title}, tracked in a TickifyAI')
     ..writeln('workspace (an Obsidian vault of Markdown files${root == null ? '' : ' at $root'}).')
     ..writeln()
-    ..writeln('Milestone file: ${_abs(root, n.path)} · Status: ${m.status ?? '—'}');
-  final goal = section('Goal');
-  if (goal.isNotEmpty) {
-    out
-      ..writeln()
-      ..writeln('## Goal')
-      ..writeln(goal);
-  }
-  if (n.criteria.isNotEmpty) {
-    out
-      ..writeln()
-      ..writeln('## Exit criteria');
-    for (final (k, c) in n.criteria.indexed) {
-      out.writeln('${k + 1}. [${c.checked ? 'x' : ' '}] ${c.text.trim()}');
+    ..writeln('Milestone file: ${_abs(root, n.path)} · Status: ${milestoneStatus(ws, project, m.id)}');
+  for (final name in milestoneSectionNames) {
+    final text = milestoneSection(body, name);
+    if (text.isNotEmpty) {
+      out
+        ..writeln()
+        ..writeln('## $name')
+        ..writeln(text);
     }
   }
   out
@@ -220,7 +203,11 @@ const _sectionGuide = {
   'Out of scope': 'what a reader might assume is included but is not, so nobody builds it',
   'Notes': 'constraints, edge cases, prior decisions and pointers a builder needs (or leave it empty)',
   'Goal': 'the outcome when this is done, for the user, in 2-3 sentences',
-  'Summary': 'leave it empty: it is written when the milestone ends',
+  // A milestone.
+  'Description':
+      'the outcome when this is done, for the user, and what it deliberately leaves out (a short paragraph, '
+      'then a list if it helps)',
+  'Additional notes': 'constraints, decisions and pointers a builder needs; leave it empty when there are none',
   // A project's brief (the built-in project template).
   'Background': 'why this project exists: the problem it solves, for whom, and why now (a short paragraph)',
   'Goals': 'the outcomes it is after, as a short list',
@@ -399,7 +386,7 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
       ..writeln()
       ..writeln('## Milestones');
     for (final m in p.milestones.values.toList()..sort((a, b) => a.number.compareTo(b.number))) {
-      out.writeln('- ${m.title} (${m.status ?? '—'}): ${_abs(root, m.note.path)}');
+      out.writeln('- ${m.title} (${milestoneStatus(ws, p, m.id)}): ${_abs(root, m.note.path)}');
     }
   }
   if (issues.isNotEmpty) {
@@ -430,8 +417,8 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
   return out.toString().trim();
 }
 
-/// "Write with AI" for milestone [m] of [project]: a prompt for an agent to draft its Goal, Exit criteria and Out of
-/// scope from the project overview and the milestone's issues.
+/// "Write with AI" for milestone [m] of [project]: a prompt for an agent to draft its Description (and Additional
+/// notes) from the project overview and the milestone's issues.
 String milestoneDraftPrompt(Workspace ws, Project project, Milestone m, {String? root}) {
   final n = m.note;
   final issues = ws.index.workOrder(project, milestone: m.id);
@@ -446,12 +433,13 @@ String milestoneDraftPrompt(Workspace ws, Project project, Milestone m, {String?
     ..writeln(
       '(an Obsidian vault of Markdown files${root == null ? '' : ' at $root'}). Draft its content in its file: the',
     )
-    ..writeln('outcome it delivers, how we know it is done, and what it deliberately leaves out.')
+    ..writeln('outcome it delivers and what it deliberately leaves out.')
     ..writeln()
     ..writeln('## The milestone')
-    ..writeln('File: ${_abs(root, n.path)} · Status: ${m.status ?? '—'}');
-  for (final s in const ['Goal', 'Out of scope']) {
-    final text = _section(n, s);
+    ..writeln('File: ${_abs(root, n.path)} · Status: ${milestoneStatus(ws, project, m.id)}');
+  final body = noteBodyText(n);
+  for (final s in milestoneSectionNames) {
+    final text = milestoneSection(body, s);
     if (text.isNotEmpty) {
       out
         ..writeln()
@@ -468,7 +456,7 @@ String milestoneDraftPrompt(Workspace ws, Project project, Milestone m, {String?
       ..writeln()
       ..writeln('## The project\'s other milestones (don\'t overlap them)');
     for (final x in others) {
-      out.writeln('- ${x.title} (${x.status ?? '—'}): ${_abs(root, x.note.path)}');
+      out.writeln('- ${x.title} (${milestoneStatus(ws, project, x.id)}): ${_abs(root, x.note.path)}');
     }
   }
   out
@@ -482,11 +470,11 @@ String milestoneDraftPrompt(Workspace ws, Project project, Milestone m, {String?
     ..writeln()
     ..writeln('## What to write')
     ..writeln('Edit ${_abs(root, n.path)} in place:')
-    ..writeln('- `## Goal`: ${_guide('Goal')}.')
-    ..writeln('- `## Exit criteria`: 3-6 `- [ ] ` lines, each an observable, checkable outcome. Keep the ones there.')
-    ..writeln('- `## Out of scope`: ${_guide('Out of scope')}.')
-    ..writeln('- Leave `## Issues` (an embed of the board) and `## Summary` as they are.')
-    ..writeln('- Don\'t create issues. If the goal needs issues it does not have, list them at the end of your reply.')
+    ..writeln('- `## Description`: ${_guide('Description')}.')
+    ..writeln('- `## Additional notes`: ${_guide('Additional notes')}.')
+    ..writeln('- Keep those two headings and add no other `##` section. Its status is not written: it follows from')
+    ..writeln('  its issues.')
+    ..writeln('- Don\'t create issues. If it needs issues it does not have, list them at the end of your reply.')
     ..writeln()
     ..write(_draftRules(root));
   return out.toString().trim();

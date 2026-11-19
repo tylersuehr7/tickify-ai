@@ -394,7 +394,7 @@ Migration migrateV1ToV2(
         if (missing.isNotEmpty) {
           report.add('$to: added the ${missing.join(', ')} status${missing.length == 1 ? '' : 'es'}');
         }
-        text = f.set('type', 'pod').renamed('key', 'id').set('format', '2').withStatuses([
+        text = f.set('type', 'pod').renamed('key', 'id').set('format', '2').removed('milestone_statuses').withStatuses([
           if (!statuses.contains('Triage')) 'Triage',
           ...statuses,
           for (final s in _required.skip(1))
@@ -406,7 +406,11 @@ Migration migrateV1ToV2(
         final f = _Front.of(text);
         final title = f.string('title') ?? '';
         final name = title.startsWith('M$n ') ? title.substring(n.length + 2) : title;
-        text = _withoutBoardSection(f.set('title', _quoted(name)).inserted('project', project, after: 'id').text);
+        text = _milestoneBody(
+          _withoutBoardSection(
+            f.set('title', _quoted(name)).inserted('project', project, after: 'id').removed('status').text,
+          ),
+        );
       case _Issue(:final id, :final triage):
         final f = _Front.of(text);
         if (f.string('type') == 'ticket') text = f.set('type', 'issue').text;
@@ -444,6 +448,54 @@ String _withoutBoardSection(String text) {
   if (!inside.every((l) => RegExp(r'^!\[\[[^\]]*\]\]\s*$').hasMatch(l.trim()))) return text;
   lines.removeRange(start, end);
   return lines.join('\n');
+}
+
+/// A milestone's body with version 2's sections (F-28): `## Goal` is `## Description`, `## Summary` is
+/// `## Additional notes`, and `## Exit criteria` and `## Out of scope` are gone. What a person wrote in those two is
+/// kept, under Additional notes; the line every version 1 milestone was given is not.
+String _milestoneBody(String text) {
+  const stock = '- [ ] Every issue in the milestone is In Review or Done.';
+  final lines = text.split('\n');
+  final out = <String>[], kept = <String>[];
+  String? dropping;
+  for (final l in lines) {
+    final t = l.trimRight();
+    if (t.startsWith('## ')) {
+      final name = t.substring(3);
+      dropping = name == 'Exit criteria' || name == 'Out of scope' ? name : null;
+      if (dropping != null) continue;
+      out.add(switch (name) {
+        'Goal' => l.replaceFirst('Goal', 'Description'),
+        'Summary' => l.replaceFirst('Summary', 'Additional notes'),
+        _ => l,
+      });
+    } else if (dropping != null) {
+      if (t.isEmpty || t == stock) continue;
+      if (!kept.contains('**$dropping**')) kept.addAll(['', '**$dropping**']);
+      kept.add(t);
+    } else {
+      out.add(l);
+    }
+  }
+  if (kept.isEmpty) return out.join('\n');
+  var at = out.indexWhere((l) => l.trimRight() == '## Additional notes');
+  if (at < 0) {
+    while (out.isNotEmpty && out.last.trim().isEmpty) {
+      out.removeLast();
+    }
+    out.addAll(['', '## Additional notes']);
+    at = out.length - 1;
+  }
+  var end = at + 1;
+  while (end < out.length && !out[end].startsWith('## ')) {
+    end++;
+  }
+  while (end > at + 1 && out[end - 1].trim().isEmpty) {
+    end--;
+  }
+  out.insertAll(end, kept);
+  if (out.last.isNotEmpty) out.add('');
+  return out.join('\n');
 }
 
 /// A note's frontmatter as lines: enough to read a scalar or a list and to change a key in place.
@@ -519,6 +571,12 @@ final class _Front {
     if (s == null) return this;
     final cr = _lines[s.$1].endsWith('\r') ? '\r' : '';
     return _Front([..._lines.take(s.$1), '$key: $value$cr', ..._lines.skip(s.$2)], _end - (s.$2 - s.$1 - 1));
+  }
+
+  _Front removed(String key) {
+    final s = _span(key);
+    if (s == null) return this;
+    return _Front([..._lines.take(s.$1), ..._lines.skip(s.$2)], _end - (s.$2 - s.$1));
   }
 
   _Front renamed(String key, String to) {

@@ -49,7 +49,7 @@ class SettingsViewModel extends ChangeNotifier {
   Future<ApplyResult> moveStatus(StatusKind kind, String status, int delta) =>
       _setList(kind.key, moveItem(_statuses(kind), status, delta));
 
-  /// Renames [from] to [to], on every issue, project or milestone that has it.
+  /// Renames [from] to [to], on every issue, project or document that has it.
   Future<ApplyResult> renameStatus(StatusKind kind, String from, String to) =>
       _setList(kind.key, [for (final s in _statuses(kind)) s == from ? to : s], renames: {from: to});
 

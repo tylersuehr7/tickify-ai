@@ -27,11 +27,6 @@ project_statuses:
   - Live
   - Canceled
 project_labels: []
-milestone_statuses:
-  - Planned
-  - In Progress
-  - In Review
-  - Done
 document_statuses:
   - Draft
   - Rejected

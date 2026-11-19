@@ -94,8 +94,8 @@ void main() {
     });
     expect(
       m.texts['Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md'],
-      '---\nid: M1\nproject: P-ORB-001\ntitle: "First cut"\nstatus: Planned\n---\n\n# M1 First cut\n\n'
-      '## Goal\nShip.\n\n## Summary\n',
+      '---\nid: M1\nproject: P-ORB-001\ntitle: "First cut"\n---\n\n# M1 First cut\n\n'
+      '## Description\nShip.\n\n## Additional notes\n',
     );
     final two = m.texts['Pods/ORB/Projects/P-ORB-001/Issues/ORB-002.md']!;
     expect(two, contains('parent: "[[ORB-001]]"\nblocked_by:\n  - "[[ORB-003]]"\n'));

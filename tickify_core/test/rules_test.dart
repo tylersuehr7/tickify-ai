@@ -169,15 +169,42 @@ void main() {
       expect(insertStatusAt(['A', 'B']), 2);
     });
 
+    test('a milestone\'s status follows from its issues: canceled ones left out (F-27)', () {
+      const pod =
+          '---\ntype: pod\nid: ORB\nname: Orbit\nformat: 2\nstatuses: [Triage, Backlog, Todo, In Progress, In Review, Done, Canceled]\nmembers: [Tyler]\n---\n';
+      const p = 'Pods/ORB/Projects/P-ORB-001';
+      String status(List<String> statuses) {
+        final w = buildWorkspace({
+          'README.md': '---\ntype: workspace\nformat: 2\n---\n',
+          'Pods/ORB/README.md': pod,
+          '$p/README.md': '---\ntype: project\nid: P-ORB-001\ntitle: Engine\npod: ORB\n---\n',
+          '$p/Milestones/P-ORB-001-M1.md': '---\nid: M1\nproject: P-ORB-001\ntitle: One\n---\n',
+          for (final (k, s) in statuses.indexed)
+            '$p/Issues/ORB-00${k + 1}.md':
+                '---\nid: ORB-00${k + 1}\ntitle: T\ntype: issue\nstatus: $s\nmilestone: M1\n---\n',
+        });
+        return milestoneStatus(w, w.project('P-ORB-001')!, 'M1');
+      }
+
+      expect(status([]), 'Planned'); // nothing in it yet
+      expect(status(['Triage', 'Backlog', 'Todo']), 'Planned'); // nothing started
+      expect(status(['Todo', 'In Progress']), 'In Progress');
+      expect(status(['Todo', 'In Review']), 'In Progress');
+      expect(status(['Backlog', 'Done']), 'In Progress');
+      expect(status(['Done', 'Done']), 'Done');
+      expect(status(['Done', 'Canceled']), 'Done'); // canceled issues don't count
+      expect(status(['Todo', 'Canceled']), 'Planned');
+      expect(status(['Canceled', 'Canceled']), 'Canceled'); // it has issues, and none is left
+      expect(milestoneStatuses, ['Planned', 'In Progress', 'Done', 'Canceled']);
+    });
+
     test('each kind reads its own list and counts its own uses', () {
       final pod = ws.pod('ORB')!;
       expect(statusesOf(pod, StatusKind.issue), pod.statuses);
       expect(statusesOf(pod, StatusKind.project), pod.projectStatuses);
-      expect(statusesOf(pod, StatusKind.milestone), pod.milestoneStatuses);
       final issues = statusUseCounts(ws, pod, StatusKind.issue);
       expect(issues['Todo'], ws.issues.values.where((i) => i.podKey == 'ORB' && i.status == 'Todo').length);
       expect(issues.values.fold(0, (a, b) => a + b), ws.issues.values.where((i) => i.podKey == 'ORB').length);
-      expect(statusUseCounts(ws, pod, StatusKind.milestone)['In Progress'], 3);
       expect(labelUseCount(ws, pod, 'core', forProjects: false), greaterThan(0));
       expect(labelUseCount(ws, pod, 'core', forProjects: true), 0);
     });

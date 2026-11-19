@@ -13,9 +13,11 @@ String statusGlyphFor(String projectStatus) => switch (projectStatus) {
   _ => projectStatus,
 };
 
-/// The issue status whose glyph stands for a milestone status.
-String milestoneGlyphFor(String? milestoneStatus) => switch (milestoneStatus) {
-  'Planned' => 'Backlog',
-  final s? => s,
-  null => 'Backlog',
+/// The issue status whose glyph stands for a milestone status (`milestoneStatus`: Planned, In Progress, Done or
+/// Canceled): Planned is the dashed ring of something not started, the rest are the issue glyphs of the same name.
+String milestoneGlyphFor(String milestoneStatus) => switch (milestoneStatus) {
+  'In Progress' => 'In Progress',
+  'Done' => 'Done',
+  'Canceled' => 'Canceled',
+  _ => 'Backlog',
 };

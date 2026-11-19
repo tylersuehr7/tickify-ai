@@ -198,9 +198,6 @@ final class Workspace {
         readme: n,
         projectStatuses: n.fields.containsKey('project_statuses') ? n.list('project_statuses') : defaultProjectStatuses,
         projectLabels: n.list('project_labels'),
-        milestoneStatuses: n.fields.containsKey('milestone_statuses')
-            ? n.list('milestone_statuses')
-            : defaultMilestoneStatuses,
         documentStatuses: documentStatuses,
         documentFinalStatuses: n.fields.containsKey('document_final_statuses')
             ? n.list('document_final_statuses')
@@ -237,7 +234,6 @@ final class Workspace {
               id: mn.string('id')!,
               number: int.parse(mm[1]!),
               title: '${mn.string('id')} ${mn.string('title') ?? ''}'.trimRight(), // as it is shown (F-27)
-              status: mn.string('status'),
               note: mn,
             ),
       };

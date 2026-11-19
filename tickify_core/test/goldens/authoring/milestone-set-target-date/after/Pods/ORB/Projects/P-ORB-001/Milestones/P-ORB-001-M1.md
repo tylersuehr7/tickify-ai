@@ -2,7 +2,6 @@
 id: M1
 project: P-ORB-001
 title: "Writers"
-status: In Progress
 target_date: 2027-01-15
 updated: 2026-11-12
 ---
@@ -11,14 +10,11 @@ updated: 2026-11-12
 
 **Project:** [[Pods/ORB/Projects/P-ORB-001/README|P-ORB-001]]
 
-## Goal
+## Description
 The writers milestone of Engine.
 
-## Exit criteria
-- [ ] Every issue in the milestone is In Review or Done.
-
-## Out of scope
-- Anything in later milestones.
-
-## Summary
+## Additional notes
 Written when the milestone reaches `In Review`.
+
+**Out of scope**
+- Anything in later milestones.

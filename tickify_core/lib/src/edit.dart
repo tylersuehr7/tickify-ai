@@ -329,7 +329,8 @@ final class SetProjectProperty extends Edit {
   final Object? value;
 }
 
-/// Sets `status` or `target_date` of milestone [milestone] of [project] (F-27). A `target_date` of null clears it.
+/// Sets `target_date` of milestone [milestone] of [project] (F-27); null clears it. A milestone's status is not
+/// set: it follows from its issues (`milestoneStatus`).
 final class SetMilestoneProperty extends Edit {
   /// Creates the edit.
   const SetMilestoneProperty(this.project, this.milestone, this.key, this.value);
@@ -340,27 +341,24 @@ final class SetMilestoneProperty extends Edit {
   /// Milestone ID, e.g. `M2`.
   final String milestone;
 
-  /// `status` or `target_date`.
+  /// `target_date`.
   final String key;
 
-  /// One of the pod's milestone statuses, a `YYYY-MM-DD` date, or null for `target_date`.
+  /// A `YYYY-MM-DD` date, or null.
   final Object? value;
 }
 
-/// Creates the next milestone of [project] (F-27, F-28): `M<n> <name>.md` in its `Milestones/`, with the standard
-/// sections and the issues embed.
+/// Creates the next milestone of [project] (F-27, F-28): `<project>-M<n>.md` in its `Milestones/`, with the
+/// standard sections.
 final class CreateMilestone extends Edit {
   /// Creates the edit.
-  const CreateMilestone(this.project, this.name, {this.status, this.targetDate});
+  const CreateMilestone(this.project, this.name, {this.targetDate});
 
   /// Project ID.
   final String project;
 
   /// The name after `M<n>`.
   final String name;
-
-  /// One of the pod's milestone statuses; the first of them when null.
-  final String? status;
 
   /// `YYYY-MM-DD`, if any.
   final String? targetDate;
@@ -388,7 +386,7 @@ final class RenameMilestone extends Edit {
 const builtinStatuses = defaultPodStatuses;
 
 /// Sets one of a pod's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels`,
-/// `milestone_statuses`, `document_statuses` or `document_final_statuses`, to [values], in that order. [renames] maps
+/// `document_statuses` or `document_final_statuses`, to [values], in that order. [renames] maps
 /// an old value to its new name: every issue, project, milestone or document of the pod that has it is changed too.
 /// A status that is dropped must be unused; a label that is dropped is removed from what has it. Built-in issue
 /// statuses ([builtinStatuses]) stay. `document_final_statuses` are some of `document_statuses` (none is fine), never
@@ -400,7 +398,7 @@ final class SetPodList extends Edit {
   /// Pod key.
   final String pod;
 
-  /// `statuses`, `labels`, `project_statuses`, `project_labels`, `milestone_statuses`, `document_statuses` or
+  /// `statuses`, `labels`, `project_statuses`, `project_labels`, `document_statuses` or
   /// `document_final_statuses`.
   final String key;
 
@@ -1291,7 +1289,7 @@ class _Planner {
   }
 
   static const _projectOrder = ['type', 'id', 'title', 'pod', 'status', 'labels', 'target_date', 'repos', 'updated'];
-  static const _milestoneOrder = ['id', 'project', 'title', 'status', 'target_date', 'updated'];
+  static const _milestoneOrder = ['id', 'project', 'title', 'target_date', 'updated'];
 
   Problem? _setProjectProperty(SetProjectProperty e) {
     final blocked = _requireWritable();
@@ -1320,7 +1318,10 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final m = p.milestones[e.milestone];
     if (m == null) return _problem('not-found', 'no milestone ${e.milestone} in ${p.id}', '');
-    final bad = _checkNoteValue(m.note.path, e.key, e.value, ws.pod(p.podKey)!.milestoneStatuses, 'milestone');
+    if (e.key != 'target_date') {
+      return _problem('not-settable', '${e.key} of a milestone is not set: only its target_date is', m.note.path);
+    }
+    final bad = _checkNoteValue(m.note.path, e.key, e.value, const [], 'milestone');
     return bad ?? _setNoteField(m.note.path, e.key, e.value, _milestoneOrder);
   }
 
@@ -1331,11 +1332,6 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', '');
-    final statuses = ws.pod(p.podKey)!.milestoneStatuses;
-    final status = e.status ?? (statuses.isEmpty ? 'Planned' : statuses.first);
-    if (!statuses.contains(status)) {
-      return _problem('status-unknown', '"$status" is not a milestone status (${statuses.join(', ')})', '');
-    }
     final target = e.targetDate;
     if (target != null && !_isoDate.hasMatch(target)) {
       return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
@@ -1359,7 +1355,6 @@ class _Planner {
       'id: $id',
       'project: ${p.id}',
       'title: "${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
-      'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'updated: ${clock.today()}',
       '---',
@@ -1368,14 +1363,9 @@ class _Planner {
       '',
       '**Project:** ${pathLink(p.readme.path, p.id)}',
       '',
-      '## Goal',
+      '## Description',
       '',
-      '## Exit criteria',
-      '- [ ] Every issue in the milestone is In Review or Done.',
-      '',
-      '## Out of scope',
-      '',
-      '## Summary',
+      '## Additional notes',
       '',
     ].join('\n');
     _extra.add(Create(path, text));
@@ -1404,7 +1394,7 @@ class _Planner {
 
   static const _podOrder = [
     'type', 'id', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
-    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
+    'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'document_statuses', //
     'document_final_statuses', 'members', 'agents', 'updated',
   ];
 
@@ -1415,17 +1405,15 @@ class _Planner {
     if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
     final path = pod.readme.path;
     const keys = [
-      'statuses', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
-      'document_final_statuses',
+      'statuses', 'labels', 'project_statuses', 'project_labels', 'document_statuses', 'document_final_statuses', //
     ];
     if (!keys.contains(e.key)) return _problem('not-settable', '${e.key} is not set by this edit', path);
     final isStatus = e.key.endsWith('statuses');
     final forProjects = e.key.startsWith('project_');
-    final forMilestones = e.key.startsWith('milestone_');
     final forDocuments = e.key.startsWith('document_');
     final finals = e.key == 'document_final_statuses';
     final what =
-        '${forProjects ? 'project ' : (forMilestones ? 'milestone ' : (forDocuments ? 'document ' : ''))}'
+        '${forProjects ? 'project ' : (forDocuments ? 'document ' : '')}'
         '${isStatus ? 'status' : 'label'}';
     final values = [for (final v in e.values) v.replaceAll(RegExp(r'\s+'), ' ').trim()];
     if (values.any((v) => v.isEmpty)) return _problem('value-empty', 'a $what needs a name', path);
@@ -1438,7 +1426,6 @@ class _Planner {
       'statuses' => pod.statuses,
       'labels' => pod.labels,
       'project_statuses' => pod.projectStatuses,
-      'milestone_statuses' => pod.milestoneStatuses,
       'document_statuses' => pod.documentStatuses,
       'document_final_statuses' => pod.documentFinalStatuses,
       _ => pod.projectLabels,
@@ -1453,7 +1440,6 @@ class _Planner {
         if (!kept.contains(v)) v,
     ];
     if (forProjects) return _setProjectList(e, pod, values, dropped, path, isStatus);
-    if (forMilestones) return _setMilestoneStatuses(e, pod, values, dropped, path);
     if (finals) return _setDocumentFinalStatuses(e, pod, values, path);
     if (forDocuments) return _setDocumentStatuses(e, pod, values, dropped, path);
     final issues = ws.issues.values.where((i) => i.podKey == pod.key).toList();
@@ -1555,29 +1541,6 @@ class _Planner {
             if (!dropped.contains(l)) e.renames[l] ?? l,
         ], _projectOrder);
       }
-      if (problem != null) return problem;
-    }
-    return _setNoteField(path, e.key, values, _podOrder);
-  }
-
-  /// [SetPodList] for `milestone_statuses`: the milestones of the pod's projects follow renames; a dropped status
-  /// must be unused.
-  Problem? _setMilestoneStatuses(SetPodList e, Pod pod, List<String> values, List<String> dropped, String path) {
-    final milestones = [for (final p in ws.projects.values.where((p) => p.podKey == pod.key)) ...p.milestones.values];
-    for (final d in dropped) {
-      final n = milestones.where((m) => m.status == d).length;
-      if (n > 0) {
-        return _problem(
-          'status-in-use',
-          '$n milestone${n == 1 ? ' is' : 's are'} "$d": move ${n == 1 ? 'it' : 'them'} first',
-          path,
-        );
-      }
-    }
-    for (final m in milestones) {
-      final to = e.renames[m.status];
-      if (to == null) continue;
-      final problem = _setNoteField(m.note.path, 'status', to, _milestoneOrder);
       if (problem != null) return problem;
     }
     return _setNoteField(path, e.key, values, _podOrder);
@@ -1988,7 +1951,6 @@ class _Planner {
       ..._yamlList('labels', e.labels),
       ..._yamlList('project_statuses', defaultProjectStatuses),
       ..._yamlList('project_labels', const []),
-      ..._yamlList('milestone_statuses', defaultMilestoneStatuses),
       ..._yamlList('document_statuses', defaultDocumentStatuses),
       ..._yamlList('document_final_statuses', defaultDocumentFinalStatuses),
       ..._yamlList('members', members),

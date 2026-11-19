@@ -34,7 +34,9 @@ String previewExcerpt(String body, {int maxChars = 220}) {
   }
   for (final pr in ws.projects.values) {
     for (final m in pr.milestones.values) {
-      if (m.note.path == path) return (glyph: milestoneGlyphFor(m.status), kicker: m.id, title: m.title);
+      if (m.note.path == path) {
+        return (glyph: milestoneGlyphFor(milestoneStatus(ws, pr, m.id)), kicker: m.id, title: m.title);
+      }
     }
   }
   return (glyph: null, kicker: null, title: note?.h1 ?? p.basenameWithoutExtension(path));

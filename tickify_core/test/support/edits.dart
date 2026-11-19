@@ -62,7 +62,6 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'CreateMilestone' => CreateMilestone(
     j['project']! as String,
     j['name']! as String,
-    status: j['status'] as String?,
     targetDate: j['targetDate'] as String?,
   ),
   'RenameMilestone' => RenameMilestone(j['project']! as String, j['milestone']! as String, j['name']! as String),
