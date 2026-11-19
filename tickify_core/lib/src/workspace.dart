@@ -142,13 +142,16 @@ final class Workspace {
       info = WorkspaceInfo(
         title: root.string('title'),
         format: format,
-        writable: format != null && format <= formatVersion,
+        writable: format == formatVersion,
         notWritableReason: format == null
             ? 'README.md has no integer format'
             : format > formatVersion
             ? 'format $format is newer than this TickifyAI supports ($formatVersion): update TickifyAI'
+            : format < formatVersion
+            ? 'this workspace is format $format: convert it to format $formatVersion (tickify migrate)'
             : null,
         canInitialize: format == null,
+        canConvert: format != null && format < formatVersion,
         documentStatuses: documentStatuses,
         documentFinalStatuses: root.fields.containsKey('document_final_statuses')
             ? root.list('document_final_statuses')

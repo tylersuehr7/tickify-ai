@@ -109,7 +109,7 @@ final class HistoryOverlay extends ShellOverlay {
   final String path;
 }
 
-/// What a document's version changed since the one it supersedes ([older] → [newer], F-40).
+/// What a document's version changed since the one it supersedes ([older] → [newer], F-35).
 final class CompareOverlay extends ShellOverlay {
   /// Creates the overlay.
   const CompareOverlay(this.older, this.newer);

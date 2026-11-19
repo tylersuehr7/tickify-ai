@@ -105,7 +105,7 @@ void main() {
     test('[[ opens the link menu with what is typed after it', () {
       expect(wikilinkQuery(v('see [[ORB|]]')), (start: 6, query: 'ORB'));
       expect(wikilinkQuery(v('see [[done]] |')), isNull);
-      expect(show(completeWikilink(v('see [[ORB|]] after'), 6, '[[ORB-007 Parser]]')), 'see [[ORB-007 Parser]]| after');
+      expect(show(completeWikilink(v('see [[ORB|]] after'), 6, '[[ORB-007]]')), 'see [[ORB-007]]| after');
     });
   });
 

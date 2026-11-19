@@ -21,7 +21,7 @@ import 'library_view_model.dart';
 
 part 'library_rows.dart';
 
-/// A Library (format/v1.md F-37): the workspace's own documents in `_Library/`, a pod's in `<Pod>/_Library/`, or a
+/// A Library (format/v2.md F-33): the workspace's own documents in `_Library/`, a pod's in `<Pod>/_Library/`, or a
 /// project's in `<project>/_Library/` (its Library tab), in folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
 /// a folder to open it, a document to write in it; New document and New folder make one at the top or, from a
 /// folder's +, inside it; ⋯ (or a right click) sets the status, makes a new version, renames or moves to the trash,

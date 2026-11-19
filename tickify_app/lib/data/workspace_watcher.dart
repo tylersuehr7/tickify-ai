@@ -57,7 +57,7 @@ class WorkspaceWatcher {
       // Atomic saves (TickifyAI's own, Obsidian's, most editors') write a temp file and rename it over the target.
       // On macOS the rename is reported only by the temp file's path (no destination), so the folder is compared.
       if (isExcludedPath(rel) || (e is FileSystemMoveEvent && e.destination == null)) {
-        if (!folder.split('/').any((s) => s.startsWith('.'))) _dirtyFolders.add(folder);
+        if (folder.isEmpty || !isExcludedPath(folder)) _dirtyFolders.add(folder);
         if (isExcludedPath(rel)) continue;
       }
       if (e.isDirectory) _folderEvent = true;
@@ -167,7 +167,9 @@ class WorkspaceWatcher {
     final prefix = root.length + 1;
     void walk(Directory d) {
       for (final e in d.listSync(followLinks: false)) {
-        if (p.basename(e.path).startsWith('.')) continue;
+        if (p.basename(e.path).startsWith('.') && isExcludedPath(p.posix.joinAll(p.split(e.path.substring(prefix))))) {
+          continue;
+        }
         if (e is Directory) {
           walk(e);
         } else if (e is File) {

@@ -48,8 +48,8 @@ void main() {
       final (:repository, :nav, :ws) = await opened.fixture();
       final vm = ShellViewModel(repository: repository, nav: nav);
       addTearDown(vm.dispose);
-      expect(await repository.apply(const CreateDocument('Orbit/_Library', 'Draft')), isA<Applied>());
-      const draft = 'Orbit/_Library/Draft.md';
+      expect(await repository.apply(const CreateDocument('Pods/ORB/Library', 'Draft')), isA<Applied>());
+      const draft = 'Pods/ORB/Library/Draft.md';
       nav.go(const DocTarget(draft));
       // The editor has nothing left to undo (it is not on screen here at all): the next step is the creation.
       press(vm, LogicalKeyboardKey.keyZ, meta: true);
@@ -82,11 +82,11 @@ void main() {
       expect(repository.notice.value?.text, contains('would delete this issue'));
 
       // A document renamed while open: ⌘Z renames it back, and the page follows.
-      await repository.apply(const RenameDocument('Orbit/_Library/Vision.md', 'North Star'));
-      nav.go(const DocTarget('Orbit/_Library/North Star.md'));
+      await repository.apply(const RenameDocument('Pods/ORB/Library/Vision.md', 'North Star'));
+      nav.go(const DocTarget('Pods/ORB/Library/North Star.md'));
       press(vm, LogicalKeyboardKey.keyZ, meta: true);
-      await until(() => nav.current == const DocTarget('Orbit/_Library/Vision.md'));
-      expect(File('$ws/Orbit/_Library/Vision.md').existsSync(), isTrue);
+      await until(() => nav.current == const DocTarget('Pods/ORB/Library/Vision.md'));
+      expect(File('$ws/Pods/ORB/Library/Vision.md').existsSync(), isTrue);
     });
   });
 
@@ -96,17 +96,17 @@ void main() {
       final (:repository, :nav, ws: _) = await opened.fixture();
       final vm = ShellViewModel(repository: repository, nav: nav);
       addTearDown(vm.dispose);
-      const vision = 'Orbit/_Library/Vision.md';
+      const vision = 'Pods/ORB/Library/Vision.md';
       nav.go(const DocTarget(vision));
       nav.go(const WorkspaceTarget());
       nav.back(); // forward now holds Home; back holds where we started
       expect(nav.current, const DocTarget(vision));
       expect(await repository.apply(const RenameDocument(vision, 'North Star')), isA<Applied>());
       await pumpEventQueue();
-      expect(nav.current, const DocTarget('Orbit/_Library/North Star.md'));
+      expect(nav.current, const DocTarget('Pods/ORB/Library/North Star.md'));
       nav.forward();
       nav.back();
-      expect(nav.current, const DocTarget('Orbit/_Library/North Star.md')); // its place in history followed too
+      expect(nav.current, const DocTarget('Pods/ORB/Library/North Star.md')); // its place in history followed too
       await repository.undo();
       await pumpEventQueue();
       expect(nav.current, const DocTarget(vision));

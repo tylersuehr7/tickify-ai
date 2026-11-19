@@ -147,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       _Section(
                         title: 'Pod',
                         subtitle: ws.info.writable
-                            ? 'Each pod\'s workflow: its statuses, labels and templates.'
+                            ? 'Each pod\'s workflow: its statuses and labels.'
                             : 'This folder is read-only, so its statuses and labels can be seen but not changed.',
                         // One pod at a time, chosen from a list that searches (any number of pods fits).
                         trailing: ValueButton(
@@ -215,15 +215,17 @@ class _SettingsPageState extends State<SettingsPage> {
                                 'draft.',
                             child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.document),
                           ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
-                            label: 'Templates',
-                            hint:
-                                'Markdown files in the pod\'s Templates folder. {{title}}, {{date}} and {{team}} (and {{id}} '
-                                'for projects) are filled in; the first heading becomes the title.',
-                            child: _Templates(vm: _vm, pod: pod, writable: ws.info.writable),
-                          ),
                         ],
+                      ),
+                    ],
+                    if (ws != null && ws.info.format != null) ...[
+                      const SizedBox(height: ThemeTokens.s6),
+                      _Section(
+                        title: 'Templates',
+                        subtitle:
+                            'What a new project, issue or document starts from, in every pod. {{title}}, {{date}} and '
+                            '{{pod}} (and {{id}} for projects) are filled in; the first heading becomes the title.',
+                        children: [_Templates(vm: _vm, writable: ws.info.writable)],
                       ),
                     ],
                     const SizedBox(height: ThemeTokens.s6),

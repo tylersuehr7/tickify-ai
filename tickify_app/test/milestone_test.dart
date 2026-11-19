@@ -34,20 +34,21 @@ void main() {
     expect((p.done, p.inReview, p.total, p.left), (1, 1, 8, 1)); // ORB-002 Done, ORB-003 In Review, ORB-009 Canceled
   });
 
-  test('board embed targets: full path, suffix, project-wide view, not a board', () async {
+  test('issue-list embed targets: a milestone by ID or path, a project README, nothing else', () async {
     final w = await loadWorkspace(LocalFs(ws));
     String? show(String t, {String? from}) {
       final r = boardEmbedTarget(w, t, fromPath: from);
       return r == null ? null : '${r.project.id} ${r.milestone}';
     }
 
-    expect(show('Orbit/Projects/P-ORB-001 Engine/Board.base#M1'), 'P-ORB-001 M1');
-    expect(show('P-ORB-001 Engine/Board.base#M0'), 'P-ORB-001 M0');
-    expect(show('Orbit/Projects/P-ORB-001 Engine/Board.base#Everything'), 'P-ORB-001 null');
-    expect(show('ORB-001 Foundations'), isNull);
-    // A bare `Board.base` matches every project with a board: the embedding note's project decides.
-    expect(show('Board.base#M1', from: 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-008 Lint.md'), 'P-ORB-001 M1');
-    expect(show('Board.base#M1'), isNull);
+    expect(show('P-ORB-001-M1'), 'P-ORB-001 M1');
+    expect(show('P-ORB-001-M1|M1'), 'P-ORB-001 M1');
+    expect(show('Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M0'), 'P-ORB-001 M0');
+    expect(show('Pods/ORB/Projects/P-ORB-001/README|P-ORB-001'), 'P-ORB-001 null');
+    expect(show('ORB-001'), isNull); // an issue
+    expect(show('Vision'), isNull); // a document
+    expect(show('P-ORB-001-M9'), isNull); // no such milestone
+    expect(show('Pods/ORB/Projects/P-ORB-001/Board.base#M1'), isNull); // format 1's board: gone
   });
 
   test('a milestone body leaves out the frontmatter, H1 and Project line', () async {
@@ -73,7 +74,7 @@ void main() {
     return nav;
   }
 
-  testWidgets('the milestone overview: goal, exit criteria, progress, the issues embed in work order, Summary', (
+  testWidgets('the milestone overview: goal, exit criteria, progress, Summary; its issues are on the Issues tab', (
     tester,
   ) async {
     final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M0'));
@@ -88,13 +89,8 @@ void main() {
       findsOneWidget,
     ); // Summary
     expect(find.textContaining('25% · 1 Done · 1 In Review · of 8 (1 canceled not counted)'), findsOneWidget);
-    final embed = find.byKey(const ValueKey('embed-P-ORB-001-M0'));
-    expect(embed, findsOneWidget);
-    final ids = [
-      for (final e in find.descendant(of: embed, matching: find.textContaining(RegExp(r'^ORB-\d+$'))).evaluate())
-        (e.widget as Text).data!,
-    ];
-    expect(ids, ['ORB-001', 'ORB-002', 'ORB-003', 'ORB-004', 'ORB-005', 'ORB-006', 'ORB-007', 'ORB-008', 'ORB-009']);
+    // A milestone note has no issues embed of its own (format/v2.md F-27): the Issues tab lists them.
+    expect(find.byKey(const ValueKey('embed-P-ORB-001-M0')), findsNothing);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/milestone_dark.png'));
 
     // The Issues tab is the filterable list, and the choice sticks for this milestone.
@@ -108,20 +104,23 @@ void main() {
     expect(find.byType(IssueList), findsOneWidget);
   });
 
-  testWidgets('a board embed in an issue body renders as the milestone list; Open goes to the milestone', (
+  testWidgets('an embedded milestone in an issue body renders as its issues in work order; Open goes to it', (
     tester,
   ) async {
-    final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('ORB-008 '));
+    final f = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md');
     f.writeAsStringSync(
-      f.readAsStringSync().replaceFirst(
-        '## Log',
-        'See ![[Orbit/Projects/P-ORB-001 Engine/Board.base#M1]] for the next step.\n\n## Log',
-      ),
+      f.readAsStringSync().replaceFirst('## Log', 'See ![[P-ORB-001-M1]] for the next step.\n\n## Log'),
     );
     final nav = await pumpShell(tester, const IssueTarget('ORB-008'));
     final embed = find.byKey(const ValueKey('embed-P-ORB-001-M1'));
     expect(embed, findsOneWidget);
-    expect(find.descendant(of: embed, matching: find.text('ORB-011')), findsOneWidget);
+    final ids = [
+      for (final e in find.descendant(of: embed, matching: find.textContaining(RegExp(r'^ORB-\d+$'))).evaluate())
+        (e.widget as Text).data!,
+    ];
+    final project = c.workspace!.project('P-ORB-001')!;
+    expect(ids, contains('ORB-011'));
+    expect(ids, [for (final i in c.workspace!.index.workOrder(project, milestone: 'M1')) i.id]);
     expect(find.text('See '), findsOneWidget); // text around the embed is kept, as its own paragraphs
     expect(find.textContaining('for the next step.'), findsOneWidget);
     await tester.tap(find.descendant(of: embed, matching: find.text('Open')));

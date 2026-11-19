@@ -344,8 +344,8 @@ extension EditorBlockActions on DocumentEditorViewModel {
   // ---------------------------------------------------------------------------------------------------------------
   // Images and files
 
-  /// Where this note's attachments go: an `attachments` folder beside it.
-  String get attachmentFolder => p.posix.join(p.posix.dirname(path), 'attachments');
+  /// Where every note's attachments go (format/v2.md F-8): the workspace's one `Media/` folder.
+  String get attachmentFolder => mediaFolder;
 
   /// Asks for an image and inserts it.
   Future<void> insertImage() async {

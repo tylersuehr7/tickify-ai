@@ -73,7 +73,7 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
     return () => commands.pick(documentStatusSpec(widget.vm.repository, d.note.path));
   }
 
-  /// Picks a minor or major new version; null unless the document is final and the latest (F-40).
+  /// Picks a minor or major new version; null unless the document is final and the latest (F-35).
   VoidCallback? get _pickVersion {
     final d = widget.doc, ws = widget.vm.repository.workspace, commands = ShellCommands.of(context);
     if (d == null || ws == null || !widget.vm.writable || commands == null || !canSupersede(ws, d.note.path)) {
@@ -191,7 +191,7 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
               Expanded(
                 child: Row(
                   children: [
-                    // A superseded version is struck through (F-40).
+                    // A superseded version is struck through (F-35).
                     Flexible(
                       child: superseded
                           ? Text(

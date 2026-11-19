@@ -117,7 +117,7 @@ void main() {
     final before = filesOf(dir);
     expect(await c.apply(const SetTitle('ORB-003', 'Parse YAML frontmatter')), isA<Applied>());
     expect(lint(c.workspace!, now: DateTime.now()).where((p) => p.code.startsWith('link-')), isEmpty);
-    expect(c.workspace!.issue('ORB-003')!.path, endsWith('ORB-003 Parse YAML frontmatter.md'));
+    expect(c.workspace!.issue('ORB-003')!.path, endsWith('ORB-003.md'));
     expect(await c.undo(), isA<Applied>());
     expect(filesOf(dir), before);
     await c.search?.close();

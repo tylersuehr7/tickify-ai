@@ -184,7 +184,7 @@ void main() {
   group('problems', () {
     testWidgets('no problems: the all-clear illustration, not a bare line', (tester) async {
       final dir = Directory.systemTemp.createTempSync('tks_clean_').path;
-      File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Clean"\nformat: 1\n---\n\n# Clean\n');
+      File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Clean"\nformat: 2\n---\n\n# Clean\n');
       final (:c, :nav, :ws) = await boot(tester, workspace: dir);
       await tester.runAsync(() async {
         await c.apply(const CreatePod('CLN', 'Clean'));
@@ -202,34 +202,31 @@ void main() {
   });
 
   group('triage', () {
-    testWidgets(
-      'a pod without the Triage status is offered it; then new Triage issues start in it, with no priority and a date',
-      (tester) async {
-        final (:c, :nav, :ws) = await boot(tester);
-        nav.go(const TriageTarget('HAR'));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('triage-status-offer')), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('add-triage-status')));
-        await until(tester, () => c.workspace!.pods['HAR']!.statuses.first == 'Triage');
-        expect(find.byKey(const ValueKey('triage-status-offer')), findsNothing);
+    testWidgets('every pod has the Triage status: new Triage issues start in it, with no priority and a date', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const TriageTarget('HAR'));
+      await tester.pumpAndSettle();
+      expect(c.workspace!.pods['HAR']!.statuses.first, 'Triage');
+      expect(find.byKey(const ValueKey('triage-status-offer')), findsNothing);
 
-        await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
-        await tester.enterText(field('triage-quick-add'), 'Login loops');
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Login loops'));
-        final i = c.workspace!.issues.values.firstWhere((i) => i.title == 'Login loops');
-        expect((i.status, i.priority, i.inTriage), ('Triage', 0, true));
-        expect(
-          find.descendant(
-            of: find.byKey(ValueKey('created-${i.id}')),
-            matching: find.text(shortDate(DateTime.now(), DateTime.now())!),
-          ),
-          findsOneWidget,
-        );
-        await expectLater(find.byType(Shell), matchesGoldenFile('goldens/triage_status_dark.png'));
-        await tester.pump(const Duration(seconds: 5));
-      },
-    );
+      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
+      await tester.enterText(field('triage-quick-add'), 'Login loops');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Login loops'));
+      final i = c.workspace!.issues.values.firstWhere((i) => i.title == 'Login loops');
+      expect((i.status, i.priority, i.inTriage), ('Triage', 0, true));
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('created-${i.id}')),
+          matching: find.text(shortDate(DateTime.now(), DateTime.now())!),
+        ),
+        findsOneWidget,
+      );
+      await expectLater(find.byType(Shell), matchesGoldenFile('goldens/triage_status_dark.png'));
+      await tester.pump(const Duration(seconds: 5));
+    });
 
     testWidgets('every Triage row shows when it was created', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
@@ -254,7 +251,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      const vision = 'Orbit/_Library/Vision.md';
+      const vision = 'Pods/ORB/Library/Vision.md';
       expect(
         find.descendant(of: find.byKey(const ValueKey('library-$vision')), matching: find.text('Vision')),
         findsOneWidget,
@@ -286,12 +283,12 @@ void main() {
 
     testWidgets('frontmatter dates win over the file\'s', (tester) async {
       final ws = copyFixture();
-      File('$ws/Orbit/_Library/Old.md')
+      File('$ws/Pods/ORB/Library/Old.md')
           .writeAsStringSync('---\ncreated: 2024-03-05\nupdated: 2025-01-09\n---\n\n# Old\n');
       final (:c, :nav, ws: _) = await boot(tester, workspace: ws);
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      const old = 'Orbit/_Library/Old.md';
+      const old = 'Pods/ORB/Library/Old.md';
       expect(
         find.descendant(of: find.byKey(const ValueKey('library-created-$old')), matching: find.text('Mar 5, 2024')),
         findsOneWidget,

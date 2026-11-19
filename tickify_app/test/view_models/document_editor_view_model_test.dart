@@ -27,15 +27,15 @@ void main() {
     await opened.dispose();
   });
 
-  // A pod document starts in Draft, at 1.0 (F-39, F-40).
+  // A pod document starts in Draft, at 1.0 (F-34, F-35).
   const head = '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\n';
-  const path = 'Orbit/_Library/Plan.md';
+  const path = 'Pods/ORB/Library/Plan.md';
 
   /// A document [body] (under its `# Plan` heading) in a fresh workspace, and an editor on it.
   Future<({DocumentEditorViewModel vm, String ws, Nav nav})> editing(String body) async {
     final (:repository, :nav, :ws) = await opened.fixture();
     repository.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
-    final r = await repository.apply(CreateDocument('Orbit/_Library', 'Plan', body: body));
+    final r = await repository.apply(CreateDocument('Pods/ORB/Library', 'Plan', body: body));
     expect(r, isA<Applied>());
     var t = DateTime(2026, 11, 11, 12);
     final vm = DocumentEditorViewModel(
@@ -144,7 +144,7 @@ void main() {
     type(vm, 'ORB-007');
     final pick = vm.linkItems.first;
     expect(pick.kind, 'Issue');
-    expect(pick.link, startsWith('[[ORB-007 '));
+    expect(pick.link, '[[ORB-007]]');
     key(vm, LogicalKeyboardKey.enter);
     expect(vm.text.text, 'See ${pick.link}');
     expect(vm.menu, isNull);
@@ -247,14 +247,14 @@ void main() {
     },
   );
 
-  test('a pasted image is saved beside the note and shown where the caret was', () async {
+  test('a pasted image is saved in the workspace\'s Media folder and shown where the caret was', () async {
     final (:vm, :ws, nav: _) = await editing('Intro.');
     readClipboardText = () async => null;
     readClipboardImage = () async => Uint8List.fromList([137, 80, 78, 71]);
     vm.activate(1);
     await vm.paste();
-    expect(File('$ws/Orbit/_Library/attachments/Pasted image.png').existsSync(), isTrue);
-    expect(vm.repository.workspace!.otherPaths, contains('Orbit/_Library/attachments/Pasted image.png'));
+    expect(File('$ws/Media/Pasted image.png').existsSync(), isTrue);
+    expect(vm.repository.workspace!.otherPaths, contains('Media/Pasted image.png'));
     await vm.save();
     expect(file(ws), '$head# Plan\n\nIntro.\n\n![[Pasted image.png]]\n');
   });
@@ -272,18 +272,18 @@ void main() {
     final (:vm, ws: _, :nav) = await editing('See [[Roadmap]].');
     expect(vm.resolve('Roadmap'), isNull);
     await vm.createLinkedDocument('Roadmap');
-    expect(vm.resolve('Roadmap'), 'Orbit/_Library/Roadmap.md');
-    expect(nav.current, const DocTarget('Orbit/_Library/Roadmap.md'));
+    expect(vm.resolve('Roadmap'), 'Pods/ORB/Library/Roadmap.md');
+    expect(nav.current, const DocTarget('Pods/ORB/Library/Roadmap.md'));
   });
 
   test('on a document\'s own page, ⌘Z is the document\'s alone: with nothing left to undo it stops there', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
     await repository.apply(const SetProperty('ORB-003', 'priority', 1)); // an edit elsewhere, earlier
-    await repository.apply(const CreateDocument('Orbit/_Library', 'Fresh', body: 'x\n'));
+    await repository.apply(const CreateDocument('Pods/ORB/Library', 'Fresh', body: 'x\n'));
     final own = DocumentEditorViewModel(
       repository: repository,
       nav: nav,
-      path: 'Orbit/_Library/Fresh.md',
+      path: 'Pods/ORB/Library/Fresh.md',
       ownsUndo: true,
     );
     addTearDown(own.dispose);
@@ -317,12 +317,12 @@ void main() {
     test('leaving an edited title renames the file; links to it follow; the heading keeps what was typed', () async {
       final (:vm, :ws, nav: _) = await editing('Steps.\n');
       final repository = vm.repository;
-      await repository.apply(const WriteBody('Orbit/_Library/Vision.md', '# Vision\n\nSee [[Plan]].\n'));
+      await repository.apply(const WriteBody('Pods/ORB/Library/Vision.md', '# Vision\n\nSee [[Plan]].\n'));
       await retitle(vm, 'Launch plan: v2');
       expect(File('$ws/$path').existsSync(), isFalse);
-      final moved = File('$ws/Orbit/_Library/Launch plan- v2.md').readAsStringSync(); // ':' is not a file name
+      final moved = File('$ws/Pods/ORB/Library/Launch plan- v2.md').readAsStringSync(); // ':' is not a file name
       expect(moved, contains('# Launch plan: v2\n\nSteps.\n'));
-      expect(File('$ws/Orbit/_Library/Vision.md').readAsStringSync(), contains('[[Launch plan- v2]]'));
+      expect(File('$ws/Pods/ORB/Library/Vision.md').readAsStringSync(), contains('[[Launch plan- v2]]'));
       await repository.undo(); // one step: the name goes back (the heading stays as typed: that was its own save)
       expect(File('$ws/$path').existsSync(), isTrue);
     });
@@ -337,13 +337,13 @@ void main() {
       vm.activate(0);
       vm.activate(1);
       await vm.idle;
-      expect(File('$ws/Orbit/_Library/Planning.md').existsSync(), isTrue); // left: now it follows
+      expect(File('$ws/Pods/ORB/Library/Planning.md').existsSync(), isTrue); // left: now it follows
     });
 
     test('a heading that already differed from the file name is the writer\'s own: the file keeps its name', () async {
       final (:repository, :nav, :ws) = await opened.fixture();
-      await repository.apply(const CreateDocument('Orbit/_Library', 'notes-2026', body: 'x\n'));
-      const at = 'Orbit/_Library/notes-2026.md';
+      await repository.apply(const CreateDocument('Pods/ORB/Library', 'notes-2026', body: 'x\n'));
+      const at = 'Pods/ORB/Library/notes-2026.md';
       await repository.apply(const WriteBody(at, '# Field notes\n\nx\n'));
       final vm = DocumentEditorViewModel(repository: repository, nav: nav, path: at);
       addTearDown(vm.dispose);
@@ -362,8 +362,8 @@ void main() {
 
   test('clicking below a new document\'s empty block before typing keeps editing it (it used to throw)', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
-    await repository.apply(const CreateDocument('Orbit/_Library', 'Blank'));
-    final vm = DocumentEditorViewModel(repository: repository, nav: nav, path: 'Orbit/_Library/Blank.md');
+    await repository.apply(const CreateDocument('Pods/ORB/Library', 'Blank'));
+    final vm = DocumentEditorViewModel(repository: repository, nav: nav, path: 'Pods/ORB/Library/Blank.md');
     addTearDown(vm.dispose);
     expect(vm.active, 1); // a new document opens ready to type under its heading
     vm.openTail(); // the click below it
@@ -372,6 +372,6 @@ void main() {
     expect(vm.doc.blocks.map((b) => b.text), ['# Blank', '']);
     type(vm, 'Typed.');
     await vm.save();
-    expect(File('${repository.root}/Orbit/_Library/Blank.md').readAsStringSync(), endsWith('# Blank\n\nTyped.\n'));
+    expect(File('${repository.root}/Pods/ORB/Library/Blank.md').readAsStringSync(), endsWith('# Blank\n\nTyped.\n'));
   });
 }

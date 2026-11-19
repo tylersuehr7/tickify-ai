@@ -51,10 +51,10 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
-  const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
+  const design = 'Pods/ORB/Projects/P-ORB-001/Library/Design.md';
 
   testWidgets('a document lists the notes that mention it, with the lines; a click opens one', (tester) async {
-    final (c: _, :nav) = await boot(tester, const DocTarget('Orbit/_Library/Vision.md'));
+    final (c: _, :nav) = await boot(tester, const DocTarget('Pods/ORB/Library/Vision.md'));
     expect(key('backlinks'), findsOneWidget);
     expect(find.descendant(of: key('backlinks'), matching: find.text('Linked from')), findsOneWidget);
     expect(key('backlink-$design'), findsOneWidget);

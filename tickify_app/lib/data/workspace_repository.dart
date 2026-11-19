@@ -130,6 +130,32 @@ class WorkspaceRepository extends ChangeNotifier {
     return null;
   }
 
+  /// What the last [convert] reported: what went to the trash, what was renamed, what to look at.
+  List<String> conversionReport = const [];
+
+  /// Converts the open workspace, which is in an older format (`WorkspaceInfo.canConvert`), to this one: into a
+  /// copy beside it (`<folder>-v2`, the first such name that is free), which is then opened. The original is left
+  /// exactly as it is. Says what happened; on failure the open workspace stays open.
+  Future<void> convert() async {
+    final r = root, ws = workspace;
+    if (r == null || ws == null || !ws.info.canConvert) return;
+    var to = '$r-v$formatVersion';
+    for (var k = 2; FileSystemEntity.typeSync(to) != FileSystemEntityType.notFound; k++) {
+      to = '$r-v$formatVersion $k';
+    }
+    try {
+      conversionReport = convertWorkspace(r, to: to, now: clock.now()).migration.report;
+    } on MigrationError catch (e) {
+      _say('Not converted: ${e.message}');
+      return;
+    } on FileSystemException catch (e) {
+      _say('Not converted: ${e.osError?.message ?? e.message}');
+      return;
+    }
+    await open(to);
+    _say('Converted into ${p.basename(to)}; the original is untouched');
+  }
+
   /// Closes the workspace: nothing is open and the next launch shows the Start view. Nothing of it is kept: no undo
   /// history, no problems, no pending conflict. The search index stays open, so reopening it is quick.
   void close() {
@@ -226,7 +252,7 @@ class WorkspaceRepository extends ChangeNotifier {
   static String? _issueId(Note n) => n.kind == NoteKind.issue ? n.fields['id']?.value?.toString() : null;
 
   /// Puts back [version] (an earlier text of the note at [path], from [noteHistory]): its body is written over the
-  /// current one, as one edit that undo takes back. The frontmatter stays as it is now (F-33).
+  /// current one, as one edit that undo takes back. The frontmatter stays as it is now (F-36).
   Future<ApplyResult> restoreVersion(String path, String version) async {
     final body = noteBodyText(parseNote(path, version));
     final r = await apply(WriteBody(path, body, baseHash: workspace?.notes[path]?.hash), announce: false);
@@ -386,7 +412,7 @@ class WorkspaceRepository extends ChangeNotifier {
     // The snapshot can lag the disk by one watcher batch: read what the undo touches first.
     var ws = workspace!;
     for (final path in _paths(s.inverse.changes)) {
-      // `.trash/` (where deletes go) is never part of the workspace (F-4, F-37).
+      // `.trash/` (where deletes go) is never part of the workspace (F-4, F-33).
       ws = ws.withText(path, isExcludedPath(path) ? null : await fs.read(path));
     }
     final planned = planUndo(ws, s.inverse, s.written, clock);

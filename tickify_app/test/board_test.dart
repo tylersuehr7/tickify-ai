@@ -25,7 +25,7 @@ void main() {
         cols.map((c) => '${c.status}${c.known ? '' : '?'}: ${c.issues.map((i) => i.id).join(' ')}').join(' | ');
     expect(
       render(boardColumns(w, const IssueQuery(project: 'P-ORB-001', milestone: 'M0'), now)),
-      'Backlog: ORB-008 | Todo: ORB-004 ORB-005 ORB-006 ORB-007 | In Progress: ORB-001 | In Review: ORB-003 | Done: ORB-002 | Canceled: ORB-009',
+      'Triage:  | Backlog: ORB-008 | Todo: ORB-004 ORB-005 ORB-006 ORB-007 | In Progress: ORB-001 | In Review: ORB-003 | Done: ORB-002 | Canceled: ORB-009',
     );
     final path = w.issue('ORB-007')!.path;
     w = w.withText(path, w.notes[path]!.text.replaceFirst('status: Todo', 'status: Doing'));
@@ -41,7 +41,10 @@ void main() {
     addTearDown(() => support.deleteSync(recursive: true));
     final c = WorkspaceRepository(supportDir: support.path);
     // ORB-008 gets a status outside Orbit's list, so the board shows an extra column.
-    final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('ORB-008 '));
+    final f = Directory(ws)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .firstWhere((f) => f.path.endsWith('/ORB-008.md'));
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));

@@ -7,6 +7,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
+import '../common/markdown/markdown_view.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -401,11 +402,20 @@ class _ShellState extends State<Shell> {
                               :final notWritableReason,
                             ))
                               ReadOnlyBanner(
-                                reason: notWritableReason ?? 'this folder is not writable',
+                                reason: repository.workspace!.info.canConvert
+                                    ? 'this workspace is in an older format: convert it to use it here'
+                                    : notWritableReason ?? 'this folder is not writable',
                                 onInit: repository.workspace!.info.canInitialize ? _vm.offerInit : null,
+                                onConvert: repository.workspace!.info.canConvert ? repository.convert : null,
                               ),
                             Expanded(
-                              child: KeyedSubtree(key: ValueKey(nav.current), child: widget.main(context, nav.current)),
+                              child: LinkTitles(
+                                titleOf: (target) => linkTitle(repository.workspace!, target),
+                                child: KeyedSubtree(
+                                  key: ValueKey(nav.current),
+                                  child: widget.main(context, nav.current),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -563,16 +573,19 @@ class _NoticeToastState extends State<NoticeToast> {
   }
 }
 
-/// The read-only banner (PRD WS-6, WS-7): this folder isn't a format v1 workspace, so TickifyAI won't write to it.
+/// The read-only banner (PRD WS-6, WS-7): this folder isn't a workspace in this format, so TickifyAI won't write to it.
 class ReadOnlyBanner extends StatelessWidget {
   /// Creates the banner.
-  const ReadOnlyBanner({super.key, required this.reason, this.onInit});
+  const ReadOnlyBanner({super.key, required this.reason, this.onInit, this.onConvert});
 
   /// Why (from `WorkspaceInfo.notWritableReason`).
   final String reason;
 
   /// Offers to make the folder a workspace, when it can be one.
   final VoidCallback? onInit;
+
+  /// Converts a copy of an older-format workspace and opens it, when it is one.
+  final VoidCallback? onConvert;
 
   @override
   Widget build(BuildContext context) {
@@ -596,6 +609,15 @@ class ReadOnlyBanner extends StatelessWidget {
               key: const ValueKey('banner-init'),
               kind: ButtonKind.primary,
               onPressed: onInit,
+            ),
+          ],
+          if (onConvert != null) ...[
+            const SizedBox(width: ThemeTokens.s4),
+            TButton(
+              'Convert a copy',
+              key: const ValueKey('banner-convert'),
+              kind: ButtonKind.primary,
+              onPressed: onConvert,
             ),
           ],
         ],

@@ -92,7 +92,7 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
     setState(() => _busy = false);
     switch (r) {
       case Applied():
-        final id = newIdFrom(r, RegExp(r'/Milestones/(M\d+) [^/]*\.md$'));
+        final id = newIdFrom(r, RegExp(r'/Milestones/P-[A-Z]+-\d+-(M\d+)\.md$'));
         widget.onClose();
         if (id.isNotEmpty) widget.nav.go(MilestoneTarget(widget.project, id));
         widget.repository.notice.value = Notice('Created $id $name');

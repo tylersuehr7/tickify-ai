@@ -31,7 +31,7 @@ void main() {
   });
 
   test('a file that can\'t be read during a load (moved, deleted, no permission) is skipped, not fatal', () async {
-    final f = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    final f = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
     Process.runSync('chmod', ['000', f.path]);
     addTearDown(() => Process.runSync('chmod', ['644', f.path]));
     final c = WorkspaceRepository(supportDir: support);
@@ -47,11 +47,11 @@ void main() {
     final c = WorkspaceRepository(supportDir: support);
     await c.open(ws);
     expect(c.error, isNull);
-    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (45, 0)); // 42 notes + 3 templates
+    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (43, 0)); // 42 notes + .templates/Issue.md
     expect(summary(c.workspace!), summary(direct));
     final c2 = WorkspaceRepository(supportDir: support);
     await c2.open(ws);
-    expect((c2.lastLoad!.parsed, c2.lastLoad!.cached), (0, 45));
+    expect((c2.lastLoad!.parsed, c2.lastLoad!.cached), (0, 43));
     expect(summary(c2.workspace!), summary(direct));
     expect(c2.recents.last(), c.root);
   });
@@ -59,12 +59,12 @@ void main() {
   test('a changed, an added and a removed file are re-read; the rest come from the cache', () async {
     final c = WorkspaceRepository(supportDir: support);
     await c.open(ws);
-    final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    final lint = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
     lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Progress'));
-    File('$ws/Orbit/_Library/New.md').writeAsStringSync('# New\n');
-    File('$ws/Orbit/_Library/Vision.md').deleteSync();
+    File('$ws/Pods/ORB/Library/New.md').writeAsStringSync('# New\n');
+    File('$ws/Pods/ORB/Library/Vision.md').deleteSync();
     await c.reload();
-    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (2, 43));
+    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (2, 41));
     expect(c.workspace!.issue('ORB-007')!.status, 'In Progress');
     expect(summary(c.workspace!), summary(await loadWorkspace(LocalFs(ws))));
   });

@@ -102,7 +102,7 @@ void main() {
 
     await tester.tap(find.text('Create pod'));
     await settle(tester, () => c.workspace!.pods.containsKey('NEB'));
-    expect(File('$ws/Nebula/README.md').existsSync(), isTrue);
+    expect(File('$ws/Pods/NEB/README.md').existsSync(), isTrue);
     expect(c.workspace!.pods['NEB']?.name, 'Nebula');
     expect(nav.current, const PodProjectsTarget('NEB'));
     expect(find.text('Nebula'), findsWidgets); // the sidebar header and the page subtitle
@@ -110,19 +110,34 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
-  testWidgets('a pod needs a name and a free key; the dialog says what is wrong', (tester) async {
+  testWidgets('a pod needs a name and a free key (a name may repeat); the dialog says what is wrong', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     await tester.tap(find.byKey(const ValueKey('sidebar-new-pod')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create pod'));
     await tester.pumpAndSettle();
     expect(find.text('A pod needs a name'), findsOneWidget);
+    // A taken key is refused; the dialog stays.
     await tester.enterText(field('pod-name'), 'Orbit');
-    await tester.enterText(field('pod-key'), 'ORX');
+    await tester.enterText(field('pod-key'), 'ORB');
+    await tester.pumpAndSettle();
+    expect(find.text('Orbit already uses ORB'), findsOneWidget);
     await tester.tap(find.text('Create pod'));
-    await settle(tester, () => find.textContaining('already exists').evaluate().isNotEmpty);
-    expect(find.textContaining('already exists'), findsWidgets); // the folder is taken: in the dialog and the toast
-    expect(Directory('$ws/Orbit 2').existsSync(), isFalse);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5)); // the toast goes
+    expect(c.workspace!.pods.keys, unorderedEquals(['ORB', 'HAR']));
+    expect(find.byKey(const ValueKey('new-pod')), findsOneWidget); // still open
+    // A name another pod has is fine: the key is what tells pods apart (the folder is Pods/<key>).
+    await tester.enterText(field('pod-key'), 'ORX');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create pod'));
+    await settle(tester, () => c.workspace!.pods.containsKey('ORX'));
+    expect(c.workspace!.pods['ORX']?.name, 'Orbit');
+    expect(File('$ws/Pods/ORX/README.md').existsSync(), isTrue);
+    await tester.pump(const Duration(seconds: 5)); // the toast goes
+    expect(find.byKey(const ValueKey('new-pod')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('sidebar-new-pod')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('new-pod')), findsOneWidget); // still open
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -173,7 +188,7 @@ void main() {
     expect(nav.current, isA<LibraryTarget>().having((t) => t.pod, 'pod', isNotNull));
   });
 
-  testWidgets('New project makes P-ORB-003 with its files and opens its Overview', (tester) async {
+  testWidgets('New project makes P-ORB-003 (a folder with its README) and opens its Overview', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const PodProjectsTarget('ORB'));
     await tester.pumpAndSettle();
@@ -183,10 +198,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create project'));
     await settle(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
-    final dir = '$ws/Orbit/Projects/P-ORB-003 Telemetry';
-    for (final f in ['README.md', 'Board.base', 'Templates/Issue.md']) {
-      expect(File('$dir/$f').existsSync(), isTrue, reason: f);
-    }
+    // Its folder is its ID and holds its README alone: no board file, no templates of its own.
+    final dir = Directory('$ws/Pods/ORB/Projects/P-ORB-003');
+    expect(dir.listSync(recursive: true).map((e) => e.path.substring(dir.path.length + 1)), ['README.md']);
+    expect(File('${dir.path}/README.md').readAsStringSync(), contains('Telemetry'));
     expect(nav.current, const ProjectTarget('P-ORB-003'));
     expect(nav.tabOf('P-ORB-003'), ProjectTab.overview);
     expect(find.text('Telemetry'), findsWidgets);
@@ -208,10 +223,10 @@ void main() {
     }
     await tester.tap(find.byKey(const ValueKey('tab-Library')));
     await tester.pumpAndSettle();
-    const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
+    const design = 'Pods/ORB/Projects/P-ORB-001/Library/Design.md';
     expect(find.byKey(const ValueKey('library-$design')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')),
+      find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')),
       findsNothing,
     ); // the pod's, not the project's
     await tester.tap(find.byKey(const ValueKey('library-$design')));
@@ -226,21 +241,21 @@ void main() {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const LibraryTarget('ORB'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')), findsOneWidget);
     expect(find.text('Orbit · 1 document'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('library-new-document')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
-        of: find.byKey(const ValueKey('library-draft-Orbit/_Library')),
+        of: find.byKey(const ValueKey('library-draft-Pods/ORB/Library')),
         matching: find.byType(EditableText),
       ),
       'Launch plan',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester, () => c.workspace!.notes.containsKey('Orbit/_Library/Launch plan.md'));
-    const path = 'Orbit/_Library/Launch plan.md';
+    await settle(tester, () => c.workspace!.notes.containsKey('Pods/ORB/Library/Launch plan.md'));
+    const path = 'Pods/ORB/Library/Launch plan.md';
     final today = Clock.system().today();
     final head =
         '---\nstatus: Draft\nversion: "1.0"\ncreated: $today\nupdated: $today\n---\n\n'; // dated, a Draft at 1.0
@@ -262,7 +277,7 @@ void main() {
 
   testWidgets('a document is shown rendered; clicking a block turns only that block into its source', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const DocTarget('Orbit/_Library/Vision.md'));
+    nav.go(const DocTarget('Pods/ORB/Library/Vision.md'));
     await tester.pumpAndSettle();
     expect(editor(), findsNothing); // reading first
     expect(find.byKey(const ValueKey('block-0')), findsOneWidget); // # Vision
@@ -297,7 +312,7 @@ void main() {
 
   testWidgets('the editor saves as you type: only that block, frontmatter and the rest untouched', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/_Library/Vision.md';
+    const path = 'Pods/ORB/Library/Vision.md';
     final before = File('$ws/$path').readAsStringSync();
     final head = before.substring(0, before.indexOf('\n# Vision'));
     nav.go(const DocTarget(path));
@@ -328,7 +343,7 @@ void main() {
 
   testWidgets('a blank line splits the block being edited; arrows and Backspace move between blocks', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/_Library/Vision.md';
+    const path = 'Pods/ORB/Library/Vision.md';
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('block-1')));
@@ -362,7 +377,7 @@ void main() {
 
   testWidgets('leaving the editor saves what is pending', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/_Library/Vision.md';
+    const path = 'Pods/ORB/Library/Vision.md';
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('block-1')));
@@ -379,7 +394,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/_Library/Vision.md';
+    const path = 'Pods/ORB/Library/Vision.md';
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
@@ -417,7 +432,7 @@ void main() {
 
   testWidgets('Load theirs drops the unsaved text for the file on disk', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const path = 'Orbit/_Library/Vision.md';
+    const path = 'Pods/ORB/Library/Vision.md';
     final file = File('$ws/$path');
     nav.go(const DocTarget(path));
     await tester.pumpAndSettle();
@@ -500,7 +515,7 @@ void main() {
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('tks_empty_').path;
-    File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 1\n---\n\n# Empty\n');
+    File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 2\n---\n\n# Empty\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
     c.userName = 'Tyler'; // nobody to say who you are yet: the first pod is yours
     expect(find.byKey(const ValueKey('welcome')), findsOneWidget);
@@ -540,7 +555,7 @@ void main() {
       await tester.pumpAndSettle();
       await golden(tester, 'pod_library_dark');
 
-      nav.go(const DocTarget('Orbit/_Library/Vision.md'));
+      nav.go(const DocTarget('Pods/ORB/Library/Vision.md'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('block-1')));
       await tester.pumpAndSettle();

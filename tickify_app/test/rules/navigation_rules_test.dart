@@ -29,25 +29,29 @@ void main() {
     expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
   });
 
-  test('an issue lives in its pod\'s Projects, or in Triage while it is in the Triage view, else in Issues', () {
-    expect(issueSection(ws, ws.issue('ORB-007')!), const PodProjectsTarget('ORB'));
-    final triage = ws.issues.values.firstWhere((i) => i.inTriage && i.podKey == 'ORB');
-    // Orbit has no Triage status, so a Triage-folder issue is in the Triage view while it is open.
-    expect(ws.pod('ORB')!.statuses, isNot(contains('Triage')));
-    expect(inTriageView(ws.pod('ORB')!, triage), !const {'Done', 'Canceled'}.contains(triage.status));
-    expect(
-      issueSection(ws, triage),
-      inTriageView(ws.pod('ORB')!, triage) ? const TriageTarget('ORB') : const PodIssuesTarget('ORB'),
-    );
-  });
+  test(
+    'an issue lives in its pod\'s Projects; with no project, in Triage while its status is Triage, else in Issues',
+    () {
+      expect(issueSection(ws, ws.issue('ORB-007')!), const PodProjectsTarget('ORB'));
+      // Every pod has the Triage status. ORB-018 (no project) is in it; ORB-019 (no project) is Todo.
+      expect(ws.pod('ORB')!.statuses, contains('Triage'));
+      final triage = ws.issue('ORB-018')!, loose = ws.issue('ORB-019')!;
+      expect((triage.projectId, triage.inTriage), (null, true));
+      expect((loose.projectId, loose.inTriage), (null, false));
+      expect(inTriageView(ws.pod('ORB')!, triage), isTrue);
+      expect(inTriageView(ws.pod('ORB')!, loose), isFalse);
+      expect(issueSection(ws, triage), const TriageTarget('ORB'));
+      expect(issueSection(ws, loose), const PodIssuesTarget('ORB'));
+    },
+  );
 
   test('which sidebar row a view belongs to', () {
     expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const PodProjectsTarget('ORB'));
     expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const PodProjectsTarget('ORB'));
     expect(sidebarSection(ws, const IssueTarget('ORB-007')), const PodProjectsTarget('ORB'));
-    expect(sidebarSection(ws, const DocTarget('Orbit/_Library/Vision.md')), const LibraryTarget('ORB'));
-    expect(sidebarSection(ws, const DocTarget('_Library/Notes.md')), const LibraryTarget());
-    expect(sidebarSection(ws, const DocTarget('Orbit/Templates/Issue.md')), const SettingsTarget());
+    expect(sidebarSection(ws, const DocTarget('Pods/ORB/Library/Vision.md')), const LibraryTarget('ORB'));
+    expect(sidebarSection(ws, const DocTarget('Library/Notes.md')), const LibraryTarget());
+    expect(sidebarSection(ws, const DocTarget('.templates/Issue.md')), const SettingsTarget());
     expect(sidebarSection(ws, const SettingsTarget()), const SettingsTarget());
     expect(sidebarSection(null, const ProblemsTarget()), const ProblemsTarget());
   });
@@ -57,7 +61,7 @@ void main() {
     final p = ws.project('P-ORB-001')!;
     expect(targetForPath(ws, p.readme.path), const ProjectTarget('P-ORB-001'));
     expect(targetForPath(ws, p.milestones['M1']!.note.path), const MilestoneTarget('P-ORB-001', 'M1'));
-    expect(targetForPath(ws, 'Orbit/_Library/Vision.md'), const DocTarget('Orbit/_Library/Vision.md'));
+    expect(targetForPath(ws, 'Pods/ORB/Library/Vision.md'), const DocTarget('Pods/ORB/Library/Vision.md'));
   });
 
   test('the project a view is in: a project, its milestone or one of its issues; nothing elsewhere', () {

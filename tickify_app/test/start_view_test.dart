@@ -103,7 +103,7 @@ void main() {
     await until(tester, () => key('new-pod').evaluate().isNotEmpty);
     expect(
       File('$dir/README.md').readAsStringSync(),
-      startsWith('---\ntype: workspace\ntitle: "Side Projects"\nformat: 1\n'),
+      startsWith('---\ntype: workspace\ntitle: "Side Projects"\nformat: 2\n'),
     );
     expect(c.workspace!.info.writable, isTrue);
     expect(key('start'), findsNothing);

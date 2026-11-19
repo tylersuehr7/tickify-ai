@@ -52,7 +52,7 @@ class _Properties extends StatelessWidget {
         ),
       ),
       if (project != null) ('Project', 'move', TText('${project.id} ${project.title}')),
-      if (i.inTriage) ('Triage', 'move', TText(ws.pod(i.podKey)?.name ?? i.podKey)),
+      if (project == null) ('Project', 'move', const TText('None', kind: TextKind.dim)),
       (
         'Milestone',
         'milestone',

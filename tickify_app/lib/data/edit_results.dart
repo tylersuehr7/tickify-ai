@@ -60,7 +60,7 @@ String describeEdit(Edit edit) => switch (edit) {
   RenameFolder(:final path, :final name) => '${path.split('/').last} renamed to $name',
   DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
   MoveToFolder(:final path, :final folder) =>
-    'Moved ${_stem(path)} to ${isLibraryRoot(folder) ? (folder == libraryFolder ? 'the Library' : '${folder.split('/').first}\'s Library') : folder.split('/').last}',
+    'Moved ${_stem(path)} to ${isLibraryRoot(folder) ? (folder == libraryFolder ? 'the Library' : '${folder.split('/')[folder.split('/').length - 2]}\'s Library') : folder.split('/').last}',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

@@ -136,15 +136,16 @@ Loaded loadWithCache(String root, String cachePath) {
 List<Problem> lintFromDisk(String root, String cachePath, DateTime now) =>
     lint(loadWithCache(root, cachePath).workspace, now: now);
 
-/// Every non-excluded file under [root] (format/v1.md F-4), with its `/`-separated relative path; the folders go in
-/// [folders] (a Library folder exists even when empty, F-37).
+/// Every non-excluded file under [root] (format/v2.md F-4), with its `/`-separated relative path; the folders go in
+/// [folders] (a Library folder exists even when empty, F-33).
 List<(String, File)> _walk(String root, Set<String> folders) {
   final out = <(String, File)>[];
   final prefix = root.length + 1;
   void walk(Directory d) {
     for (final e in d.listSync(followLinks: false)) {
       final name = p.basename(e.path);
-      if (name.startsWith('.')) continue;
+      // Names starting with `.` are skipped, except the workspace's `.templates/` (F-4).
+      if (name.startsWith('.') && isExcludedPath(p.posix.joinAll(p.split(e.path.substring(prefix))))) continue;
       if (e is Directory) {
         folders.add(e.path.substring(prefix));
         walk(e);

@@ -26,7 +26,7 @@ class DocPage extends StatelessWidget {
     if (repository.workspace?.notes[path]?.kind != NoteKind.template) return editor;
     // A template: say so, and what gets filled in.
     final t = TickifyTheme.of(context);
-    final project = path.endsWith('/Templates/Project.md');
+    final project = path == projectTemplatePath;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

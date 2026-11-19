@@ -6,12 +6,12 @@ import 'package:tickify_core/tickify_core.dart';
 void main() {
   final ws = buildWorkspace(
     {
-      'README.md': '---\ntype: workspace\nformat: 1\ntitle: T\n---\n',
-      '_Library/Index.md': '# Index\n',
-      '_Library/Notes/Plan.md': '# Plan\n',
-      '_Library/Notes/Deep/Old.md': '# Old\n',
+      'README.md': '---\ntype: workspace\nformat: 2\ntitle: T\n---\n',
+      'Library/Index.md': '# Index\n',
+      'Library/Notes/Plan.md': '# Plan\n',
+      'Library/Notes/Deep/Old.md': '# Old\n',
     },
-    folders: {'_Library/Empty'},
+    folders: {'Library/Empty'},
   );
   final tree = libraryTree(ws);
   List<String> show(Set<String> open, {LibraryDraft? draft}) => [
@@ -25,8 +25,8 @@ void main() {
 
   test('closed folders hide what is in them; open ones show it, a level in', () {
     expect(show({}), ['Empty >', 'Notes >', 'Index']);
-    expect(show({'_Library/Notes'}), ['Empty >', 'Notes v', '  Deep >', '  Plan', 'Index']);
-    expect(show({'_Library/Notes', '_Library/Notes/Deep'}), [
+    expect(show({'Library/Notes'}), ['Empty >', 'Notes v', '  Deep >', '  Plan', 'Index']);
+    expect(show({'Library/Notes', 'Library/Notes/Deep'}), [
       'Empty >',
       'Notes v',
       '  Deep v',
@@ -37,13 +37,13 @@ void main() {
   });
 
   test('a new document or folder is named first in its folder, which opens for it', () {
-    expect(show({}, draft: const LibraryDraft('_Library', folder: true)), [
+    expect(show({}, draft: const LibraryDraft('Library', folder: true)), [
       '[new folder]',
       'Empty >',
       'Notes >',
       'Index',
     ]);
-    expect(show({}, draft: const LibraryDraft('_Library/Notes', folder: false)), [
+    expect(show({}, draft: const LibraryDraft('Library/Notes', folder: false)), [
       'Empty >',
       'Notes v',
       '  [new document]',
@@ -56,19 +56,20 @@ void main() {
   test('counts and renames', () {
     expect(documentCount(tree), 3);
     expect(documentCount(tree.children[1]), 2); // Notes, Deep included
-    expect(
-      renamedOpen({'_Library/Notes', '_Library/Notes/Deep', '_Library/Empty'}, '_Library/Notes', '_Library/Plans'),
-      {'_Library/Plans', '_Library/Plans/Deep', '_Library/Empty'},
-    );
+    expect(renamedOpen({'Library/Notes', 'Library/Notes/Deep', 'Library/Empty'}, 'Library/Notes', 'Library/Plans'), {
+      'Library/Plans',
+      'Library/Plans/Deep',
+      'Library/Empty',
+    });
   });
 
   test('where a drop is allowed: anywhere new, never into itself or below itself', () {
-    expect(canMoveInto('_Library/Notes/Plan.md', '_Library'), isTrue);
-    expect(canMoveInto('_Library/Notes/Plan.md', '_Library/Notes'), isFalse); // already there
-    expect(canMoveInto('_Library/Notes', '_Library/Archive'), isTrue);
-    expect(canMoveInto('_Library/Notes', '_Library/Notes'), isFalse);
-    expect(canMoveInto('_Library/Notes', '_Library/Notes/Deep'), isFalse);
-    expect(canMoveInto('_Library/Notes', '_Library/Notes2'), isTrue); // a name that only starts the same
-    expect(canMoveInto('_Library/Index.md', '_Library'), isFalse);
+    expect(canMoveInto('Library/Notes/Plan.md', 'Library'), isTrue);
+    expect(canMoveInto('Library/Notes/Plan.md', 'Library/Notes'), isFalse); // already there
+    expect(canMoveInto('Library/Notes', 'Library/Archive'), isTrue);
+    expect(canMoveInto('Library/Notes', 'Library/Notes'), isFalse);
+    expect(canMoveInto('Library/Notes', 'Library/Notes/Deep'), isFalse);
+    expect(canMoveInto('Library/Notes', 'Library/Notes2'), isTrue); // a name that only starts the same
+    expect(canMoveInto('Library/Index.md', 'Library'), isFalse);
   });
 }

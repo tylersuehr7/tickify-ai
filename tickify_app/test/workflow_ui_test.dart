@@ -120,7 +120,7 @@ void main() {
       final f = Directory(ws)
           .listSync(recursive: true)
           .whereType<File>()
-          .firstWhere((f) => f.path.contains('/ORB-018 '));
+          .firstWhere((f) => f.path.endsWith('/ORB-018.md'));
       await tester.runAsync(() async {
         f.writeAsStringSync(f.readAsStringSync().replaceFirst(RegExp(r'priority: \d'), 'priority: 9'));
         await c.reload();
@@ -177,7 +177,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(field('add-template'), 'Design review');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      const tpl = 'Orbit/Templates/Documents/Design review.md';
+      const tpl = '.templates/Documents/Design review.md';
       await until(tester, () => nav.current == const DocTarget(tpl));
       expect(File('$ws/$tpl').existsSync(), isTrue);
       expect(find.byKey(const ValueKey('template-hint')), findsOneWidget);
@@ -193,7 +193,7 @@ void main() {
       // In the pod's Library, its menus start one from a template (the dialog, in that folder).
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), buttons: kSecondaryButton);
+      await tester.tap(find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('library-new-from-template-in')));
       await tester.pumpAndSettle();
@@ -206,9 +206,9 @@ void main() {
       expect(find.text('Template: Design review'), findsOneWidget);
       await tester.enterText(field('doc-title'), 'Cache layer');
       await tester.tap(find.text('Create document'));
-      await until(tester, () => c.workspace!.notes.containsKey('Orbit/_Library/Cache layer.md'));
+      await until(tester, () => c.workspace!.notes.containsKey('Pods/ORB/Library/Cache layer.md'));
       expect(
-        File('$ws/Orbit/_Library/Cache layer.md').readAsStringSync(),
+        File('$ws/Pods/ORB/Library/Cache layer.md').readAsStringSync(),
         endsWith('\n# Cache layer\n\n## Options\n\n## Decision\n'),
       );
       await tester.pump(const Duration(seconds: 5));
@@ -219,10 +219,10 @@ void main() {
         tester,
         size: const Size(1600, 3200),
       ); // tall: Settings' Templates are built
-      await tester.runAsync(() => c.apply(const CreateTemplate('HAR', 'document', name: 'RFC')));
+      await tester.runAsync(() => c.apply(const CreateTemplate('document', name: 'RFC')));
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      const tpl = 'Harbor/Templates/Documents/RFC.md';
+      const tpl = '.templates/Documents/RFC.md';
       expect(find.byKey(const ValueKey('template-$tpl')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('template-rename-$tpl')));
       await tester.pumpAndSettle();
@@ -231,7 +231,7 @@ void main() {
         'Proposal',
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      const renamed = 'Harbor/Templates/Documents/Proposal.md';
+      const renamed = '.templates/Documents/Proposal.md';
       await until(tester, () => c.workspace!.notes.containsKey(renamed));
       await tester.tap(find.byKey(const ValueKey('template-delete-$renamed')));
       await until(tester, () => !c.workspace!.notes.containsKey(renamed));
@@ -239,48 +239,44 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets(
-      'a pod\'s project overview template is customized in Settings and shapes new projects; Reset goes back',
-      (tester) async {
-        final (:c, :nav, :ws, :settings) = await boot(
-          tester,
-          size: const Size(1600, 3200),
-        ); // tall: Settings' Templates are built
-        nav.go(const SettingsTarget());
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings-pod')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('pick-ORB')));
-        await tester.pumpAndSettle();
-        expect(find.text('The built-in requirements outline'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('template-project-edit')));
-        const tpl = 'Orbit/Templates/Project.md';
-        await until(tester, () => nav.current == const DocTarget(tpl));
-        expect(File('$ws/$tpl').readAsStringSync(), contains('{{id}} {{title}}'));
-        unawaited(c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
-        await until(
-          tester,
-          () => c.workspace!.notes[tpl]!.text.contains('## Bet'),
-        ); // in the snapshot, not just on disk
-        unawaited(c.apply(const CreateProject('ORB', 'Search')));
-        await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
-        expect(
-          File('$ws/Orbit/Projects/P-ORB-003 Search/README.md').readAsStringSync(),
-          endsWith('# P-ORB-003 Search\n\n## Bet\n'),
-        );
+    testWidgets('the project overview template is customized in Settings and shapes new projects; Reset goes back', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws, :settings) = await boot(
+        tester,
+        size: const Size(1600, 3200),
+      ); // tall: Settings' Templates are built
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-ORB')));
+      await tester.pumpAndSettle();
+      expect(find.text('The built-in requirements outline'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('template-project-edit')));
+      const tpl = '.templates/Project.md';
+      await until(tester, () => nav.current == const DocTarget(tpl));
+      expect(File('$ws/$tpl').readAsStringSync(), contains('{{id}} {{title}}'));
+      unawaited(c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
+      await until(tester, () => c.workspace!.notes[tpl]!.text.contains('## Bet')); // in the snapshot, not just on disk
+      unawaited(c.apply(const CreateProject('ORB', 'Search')));
+      await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
+      expect(
+        File('$ws/Pods/ORB/Projects/P-ORB-003/README.md').readAsStringSync(),
+        endsWith('# P-ORB-003 Search\n\n## Bet\n'),
+      );
 
-        nav.go(const SettingsTarget());
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings-pod')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('pick-ORB')));
-        await tester.pumpAndSettle();
-        expect(find.text('Customized · Templates/Project.md'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('template-project-reset')));
-        await until(tester, () => !c.workspace!.notes.containsKey(tpl));
-        await tester.pump(const Duration(seconds: 5));
-      },
-    );
+      nav.go(const SettingsTarget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-ORB')));
+      await tester.pumpAndSettle();
+      expect(find.text('Customized · .templates/Project.md'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('template-project-reset')));
+      await until(tester, () => !c.workspace!.notes.containsKey(tpl));
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 
   group('triage', () {
@@ -294,7 +290,8 @@ void main() {
             .where((i) => i.podKey == 'ORB' && i.inTriage && !closedStatuses.contains(i.status))
             .length;
         expect(find.text('Triage'), findsWidgets);
-        expect(find.text('Orbit · $n issues'), findsOneWidget);
+        expect(n, 1); // ORB-018: Triage is a status now, and ORB-019 (no project, Todo) is not in it
+        expect(find.text('Orbit · 1 issue'), findsOneWidget);
         expect(find.text('Orbit · Triage'), findsNothing);
         final heads = find.byKey(const ValueKey('issue-columns'));
         for (final h in ['ID', 'Title', 'Milestone', 'Criteria', 'Created']) {
@@ -363,7 +360,8 @@ void main() {
     });
 
     testWidgets('the board still shows every column, Done included', (tester) async {
-      final (:c, :nav, :ws, :settings) = await boot(tester);
+      // Wide: the board builds the columns in view, and Done is the sixth of seven (Triage is the first).
+      final (:c, :nav, :ws, :settings) = await boot(tester, size: const Size(2600, 1100));
       nav.openProject('P-ORB-001', tab: ProjectTab.issues);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('segment-Board')));
@@ -425,7 +423,7 @@ void main() {
     nav.go(const ProjectTarget('P-ORB-001'));
     await tester.pumpAndSettle();
     await golden('project_header_dark');
-    await tester.runAsync(() => c.apply(const CreateTemplate('HAR', 'document', name: 'RFC')));
+    await tester.runAsync(() => c.apply(const CreateTemplate('document', name: 'RFC')));
     settings.background = backgroundPresets.firstWhere((b) => b.id == 'ocean');
     nav.go(const SettingsTarget());
     await tester.pumpAndSettle();

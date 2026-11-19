@@ -23,7 +23,7 @@ void main() {
 
   test('the ID of what an edit created comes from the path it wrote', () {
     final applied = Applied(
-      Plan([Create('Orbit/Projects/P-ORB-003 Billing/README.md', '')], const RestoreFiles([])),
+      Plan([Create('Pods/ORB/Projects/P-ORB-003 Billing/README.md', '')], const RestoreFiles([])),
       buildWorkspace(const {}),
     );
     expect(newIdFrom(applied, RegExp(r'/(P-[A-Z]+-\d+) [^/]*/README\.md$')), 'P-ORB-003');

@@ -34,11 +34,10 @@ class LibraryViewModel extends ChangeNotifier {
     return libraryFolder;
   }
 
-  /// Whether the pod (a project's: its pod) has document templates to start one from (its
-  /// `Templates/Documents/`); never for the workspace's Library.
+  /// Whether the workspace has document templates to start one from (`.templates/Documents/`, F-7).
   bool get hasTemplates {
-    final ws = repository.workspace, key = _project?.podKey ?? pod;
-    return ws != null && key != null && documentTemplates(ws, key).isNotEmpty;
+    final ws = repository.workspace;
+    return ws != null && documentTemplates(ws).isNotEmpty;
   }
 
   /// The new document or folder being named, if any.

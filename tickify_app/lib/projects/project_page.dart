@@ -21,7 +21,7 @@ import 'status_pickers.dart';
 
 /// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
 /// README as an editable Markdown document (the requirements), **Issues** the list and board, **Milestones** where
-/// they are made and managed, **Library** the project's documents in folders (as every Library, format/v1.md F-37).
+/// they are made and managed, **Library** the project's documents in folders (as every Library, format/v2.md F-33).
 class ProjectPage extends StatefulWidget {
   /// Creates the page.
   const ProjectPage({super.key, required this.repository, required this.nav, required this.project});

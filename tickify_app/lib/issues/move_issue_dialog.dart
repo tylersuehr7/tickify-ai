@@ -69,8 +69,8 @@ class _MoveDialogState extends State<MoveDialog> {
     items: () => [
       for (final p in _ws.projects.values.where((p) => p.podKey == _i.podKey && p.id != _i.projectId))
         PickerItem('p:${p.id}', '${p.id} ${p.title}', checked: _project == p.id),
-      if (!_i.inTriage)
-        PickerItem('triage', '${_ws.pod(_i.podKey)?.name ?? _i.podKey} · Triage', checked: _project == null),
+      if (_i.projectId != null)
+        PickerItem('triage', '${_ws.pod(_i.podKey)?.name ?? _i.podKey} · No project', checked: _project == null),
     ],
     choose: (it) => setState(() {
       _project = it.id == 'triage' ? null : it.id.substring(2);
@@ -100,7 +100,7 @@ class _MoveDialogState extends State<MoveDialog> {
 
   Future<void> _move() async {
     if (_busy) return;
-    if (_project == null && _i.inTriage) {
+    if (_project == null && _i.projectId == null) {
       setState(() => _error = 'Pick a project');
       return;
     }
@@ -153,7 +153,7 @@ class _MoveDialogState extends State<MoveDialog> {
       ),
     );
     final pod = _ws.pod(_i.podKey);
-    final where = _target != null ? '${_target!.id} ${_target!.title}' : '${pod?.name ?? _i.podKey} · Triage';
+    final where = _target != null ? '${_target!.id} ${_target!.title}' : '${pod?.name ?? _i.podKey} · No project';
     final parent = _parent == null ? null : _ws.issue(_parent!);
     return Stack(
       children: [
@@ -194,7 +194,7 @@ class _MoveDialogState extends State<MoveDialog> {
                       chip(
                         'milestone',
                         _target == null
-                            ? 'No milestone in Triage'
+                            ? 'No milestone outside a project'
                             : (_target!.milestones[_milestone]?.title ?? 'No milestone'),
                         _milestoneSpec,
                         enabled: _target != null,

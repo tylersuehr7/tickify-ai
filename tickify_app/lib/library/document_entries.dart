@@ -8,14 +8,14 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../common/dates.dart';
 
-/// A document in a list: its note, name, status and version (F-39, F-40), dates, and the path below its group's
+/// A document in a list: its note, name, status and version (F-34, F-35), dates, and the path below its group's
 /// folder.
 typedef DocEntry = ({
   Note note,
   String name,
   String? status,
-  bool isFinal, // its status is final: read-only (F-39)
-  String? version, // F-40
+  bool isFinal, // its status is final: read-only (F-34)
+  String? version, // F-35
   String? supersededBy, // the newer version's number, when one supersedes it
   String subfolder,
   DateTime? created,

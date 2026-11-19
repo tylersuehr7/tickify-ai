@@ -6,8 +6,8 @@ different rules.
 
 | Version | File | Status |
 | --- | --- | --- |
-| 1 | `v1.md` | Normative: what TickifyAI reads and writes today |
-| 2 | `v2.md` | Draft: not implemented |
+| 1 | `v1.md` | Superseded: opened read-only, with an offer to convert |
+| 2 | `v2.md` | Normative: what TickifyAI reads and writes |
 
 ---
 
@@ -63,8 +63,8 @@ F-11 to F-31 keep their numbers and subjects.
 
 ### Lint
 
-- Gone: `filename-mismatch`, `team-resources`, `project-resources`, `board-view-missing`, `board-folder-stale`,
-  `triage-milestone`.
+- Gone: `filename-mismatch`, `team-resources`, `project-resources`, `board-view-missing`, `board-folder-stale`.
+- Kept under its old name: `triage-milestone` (an issue outside a project that has a `milestone`).
 - New: `id-mismatch` (an `id` that differs from its file name), `file-misplaced`, `media-unused`, `media-outside`,
   `status-required-missing`.
 

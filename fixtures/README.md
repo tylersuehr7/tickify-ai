@@ -8,6 +8,9 @@
 - `obsidian-writes/` — files as Obsidian itself writes them (TAI-020; needs Tyler at the keyboard).
 - `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule (TAI-026).
 
+The table below is for `vault-v1` and version 1's rule numbers; `vault-v2` holds the same notes in the version 2
+layout (`format/CHANGELOG.md` maps the rule numbers).
+
 ## Where each format/v1.md rule appears in vault-v1
 
 | Rule | Fixture | Notes |

@@ -43,13 +43,13 @@ void main() {
 
   test('an external edit, a new file and a deletion show up; the selection is kept', () async {
     final nav = Nav()..selection.select('ORB-007');
-    final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    final lint = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
     final ms = await change(
       () => lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Progress')),
       () => c.workspace!.issue('ORB-007')!.status == 'In Progress',
     );
     expect(nav.selection.current, 'ORB-007');
-    final newIssue = File('$ws/Orbit/Triage/ORB-099 Watched.md');
+    final newIssue = File('$ws/Pods/ORB/Issues/ORB-099.md');
     final ms2 = await change(
       () => newIssue.writeAsStringSync(
         lint.readAsStringSync().replaceAll('ORB-007', 'ORB-099').replaceAll('Lint', 'Watched'),
@@ -65,8 +65,8 @@ void main() {
   });
 
   test('an atomic save (temp file renamed over the target, as tickify and Obsidian do) shows up', () async {
-    final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
-    final tmp = File('${lint.parent.path}/.tickify-tmp-ORB-007 Lint.md.1-0');
+    final lint = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
+    final tmp = File('${lint.parent.path}/.tickify-tmp-ORB-007.md.1-0');
     final ms = await change(() {
       tmp.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Review'));
       tmp.renameSync(lint.path);
@@ -78,7 +78,7 @@ void main() {
   test('rewriting a file with the same content changes nothing (our own writes are ignored)', () async {
     var notified = 0;
     c.addListener(() => notified++);
-    final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    final lint = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
     final changedCounts = <int>[];
     final sub = w.applied.stream.listen(changedCounts.add);
     lint.writeAsStringSync(lint.readAsStringSync());
@@ -96,7 +96,7 @@ void main() {
     final w2 = WorkspaceWatcher(c);
     w2.start(reconcileEvery: null);
     await w2.stop(); // stats recorded, no watching
-    final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');
+    final lint = File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md');
     lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('priority: 3', 'priority: 1'));
     expect(w2.reconcile(), 1);
     expect(c.workspace!.issue('ORB-007')!.priority, 1);
@@ -107,7 +107,7 @@ void main() {
     final reloads = <int>[];
     final sub = w.applied.stream.listen(reloads.add);
     for (var k = 0; k < 250; k++) {
-      File('$ws/Orbit/_Library/bulk-$k.md').writeAsStringSync('# $k\n');
+      File('$ws/Pods/ORB/Library/bulk-$k.md').writeAsStringSync('# $k\n');
     }
     await Future<void>.delayed(const Duration(seconds: 2));
     await sub.cancel();

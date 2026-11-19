@@ -56,7 +56,7 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
   final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
   final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw, i.podKey) ?? raw];
   final n = i.note;
-  final where = project == null ? '${pod?.name ?? i.podKey} Triage' : '${project.id} ${project.title}';
+  final where = project == null ? '${pod?.name ?? i.podKey} (no project)' : '${project.id} ${project.title}';
   final facts = [
     'Status: ${i.status}',
     'Priority: ${_priorities[i.priority.clamp(0, 4)]}',
@@ -258,7 +258,7 @@ String _draftRules(String? root) {
   final ws = root == null ? '' : ' --workspace "$root"';
   return '''
 ## Rules
-- Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, format/v1.md).
+- Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, format/v2.md).
 - Keep every heading; write under them. Keep text that is already good; improve the rest.
 - Be concrete and brief. Use the project's own words and terms; no filler, no marketing.
 - Don't start the work, and don't change status, priority, labels, dates or claims.
@@ -274,7 +274,7 @@ String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
   final milestone = project?.milestones[i.milestone];
   final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
   final n = i.note;
-  final where = project == null ? '${pod?.name ?? i.podKey} Triage' : '${project.id} ${project.title}';
+  final where = project == null ? '${pod?.name ?? i.podKey} (no project)' : '${project.id} ${project.title}';
   final wsArg = root == null ? '' : ' --workspace "$root"';
   final prose = [
     for (final s in n.sections)

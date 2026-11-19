@@ -33,22 +33,22 @@ void main() {
     temps.clear();
   });
 
-  const path = 'Orbit/_Library/Plan.md';
+  const path = 'Pods/ORB/Library/Plan.md';
   const body =
       'Intro with **bold** and [[Vision]].\n\n- [x] done\n- [ ] next\n\n![[pic.png]]\n\n'
-      '```mermaid\nflowchart TD\n  A --> B\n```\n\n![[Orbit/Projects/P-ORB-001 Engine/Board.base#M0]]\n\n<script>alert(1)</script>';
+      '```mermaid\nflowchart TD\n  A --> B\n```\n\n![[P-ORB-001-M0]]\n\n<script>alert(1)</script>';
 
   Future<({WorkspaceRepository c, String ws})> workspace(WidgetTester? tester, {String name = 'export'}) async {
     final ws = copyFixture(fixedName: 'tks_golden_$name');
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
-    Directory('$ws/Orbit/_Library').createSync(recursive: true);
-    File('$ws/Orbit/_Library/pic.png').writeAsBytesSync(pixel);
+    Directory('$ws/Media').createSync(recursive: true);
+    File('$ws/Media/pic.png').writeAsBytesSync(pixel);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     Future<void> open() async {
       await c.open(ws);
-      await c.apply(const CreateDocument('Orbit/_Library', 'Plan', body: body));
+      await c.apply(const CreateDocument('Pods/ORB/Library', 'Plan', body: body));
       await c.problemsReady;
       await c.searchSynced;
     }
@@ -75,7 +75,7 @@ void main() {
     expect(RegExp('data:image/png;base64,').allMatches(html).length, 2); // the picture and the diagram
     expect(html, contains('class="diagram"'));
     expect(html, contains('width="120"')); // its size in points, sharper than that
-    expect(html, contains('M0 Foundations · ')); // the board embed as a list of its issues
+    expect(html, contains('M0 Foundations · ')); // the embedded milestone as a list of its issues
     expect(html, isNot(contains('<script>alert'))); // typed HTML is shown as text, never run
     expect(html, contains('Shared from TickifyAI · 2026-11-12'));
     expect(mermaidSources(noteBodyText(c.workspace!.notes[path]!)), [code]);

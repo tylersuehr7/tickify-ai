@@ -9,6 +9,7 @@ final class WorkspaceInfo {
     required this.writable,
     this.notWritableReason,
     this.canInitialize = false,
+    this.canConvert = false,
     this.documentStatuses = defaultDocumentStatuses,
     this.documentFinalStatuses = defaultDocumentFinalStatuses,
   });
@@ -27,6 +28,10 @@ final class WorkspaceInfo {
 
   /// Whether `InitWorkspace` can make this folder a workspace: it has no workspace README, or one without a format.
   final bool canInitialize;
+
+  /// Whether this is an older format that `convertWorkspace` (`tickify migrate`) turns into the current one. Such
+  /// a workspace is read-only, and nothing in it is read as pods, projects or issues until it is converted.
+  final bool canConvert;
 
   /// The document statuses of the workspace's Library (`document_statuses` in the README, F-1, F-34).
   final List<String> documentStatuses;

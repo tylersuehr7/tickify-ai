@@ -23,27 +23,31 @@ void main() {
     vm.startNew(libraryFolder, folder: true);
     expect(vm.rows.single, isA<DraftRow>());
     expect(await vm.commit('Notes'), isTrue);
-    expect(Directory('$ws/_Library/Notes').existsSync(), isTrue);
+    expect(Directory('$ws/Library/Notes').existsSync(), isTrue);
     expect(vm.draft, isNull);
-    expect((vm.rows.single as EntryRow).entry.path, '_Library/Notes'); // empty, still listed
+    expect((vm.rows.single as EntryRow).entry.path, 'Library/Notes'); // empty, still listed
 
-    vm.startNew('_Library/Notes', folder: false);
+    vm.startNew('Library/Notes', folder: false);
     expect(await vm.commit('Plan'), isTrue);
-    expect(File('$ws/_Library/Notes/Plan.md').readAsStringSync(), contains('# Plan'));
-    expect(nav.current, const DocTarget('_Library/Notes/Plan.md')); // opened to write in
+    expect(File('$ws/Library/Notes/Plan.md').readAsStringSync(), contains('# Plan'));
+    expect(nav.current, const DocTarget('Library/Notes/Plan.md')); // opened to write in
     expect(vm.rows.map((r) => (r as EntryRow).entry.name), ['Notes', 'Plan']); // Notes is open
 
-    vm.startRename('_Library/Notes');
+    vm.startRename('Library/Notes');
     expect(await vm.commit('Planning'), isTrue);
-    expect(Directory('$ws/_Library/Planning').existsSync(), isTrue);
-    expect(vm.rows.map((r) => (r as EntryRow).entry.path), ['_Library/Planning', '_Library/Planning/Plan.md']);
+    expect(Directory('$ws/Library/Planning').existsSync(), isTrue);
+    expect(vm.rows.map((r) => (r as EntryRow).entry.path), ['Library/Planning', 'Library/Planning/Plan.md']);
 
-    await vm.delete('_Library/Planning/Plan.md');
-    expect(File('$ws/_Library/Planning/Plan.md').existsSync(), isFalse);
-    expect(Directory('$ws/.trash').listSync().single.path, endsWith('Plan.md'));
+    final trashed = Directory('$ws/.trash').listSync().map((e) => e.path).toSet(); // the fixture's own
+    await vm.delete('Library/Planning/Plan.md');
+    expect(File('$ws/Library/Planning/Plan.md').existsSync(), isFalse);
+    expect(
+      Directory('$ws/.trash').listSync().map((e) => e.path).where((p) => !trashed.contains(p)).single,
+      endsWith('Plan.md'),
+    );
     expect(repository.notice.value?.text, 'Moved Plan to the trash');
     await repository.undo();
-    expect(File('$ws/_Library/Planning/Plan.md').existsSync(), isTrue);
+    expect(File('$ws/Library/Planning/Plan.md').existsSync(), isTrue);
     expect(vm.rows.length, 2);
   });
 
@@ -59,7 +63,7 @@ void main() {
     expect(vm.error, contains('already'));
     expect(await vm.commit('  '), isTrue); // blank: leave it
     expect(vm.draft, isNull);
-    vm.startRename('_Library/Notes');
+    vm.startRename('Library/Notes');
     vm.cancel();
     expect(vm.renaming, isNull);
   });

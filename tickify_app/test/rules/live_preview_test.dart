@@ -40,8 +40,8 @@ void main() {
   });
 
   test('links: the text is a link, the syntax and URL dimmed; wikilinks too', () {
-    const t = 'see [docs](https://x.y) and [[ORB-007 Parser]]';
-    expect(marked(t, Mark.link), ['docs', 'ORB-007 Parser']);
+    const t = 'see [docs](https://x.y) and [[ORB-007]]';
+    expect(marked(t, Mark.link), ['docs', 'ORB-007']);
     expect(marked(t, Mark.url).join(), '](https://x.y)');
   });
 

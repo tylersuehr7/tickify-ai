@@ -65,19 +65,22 @@ void main() {
     expect(repository.workspace!.pods['ORB']!.labels, isNot(contains('platform')));
   });
 
-  test('templates: customizing makes the pod\'s copy and opens it; deleting it goes back to the built-in', () async {
-    final (:repository, :nav, :ws) = await opened.fixture();
-    final vm = SettingsViewModel(repository: repository, nav: nav)..selectPod('ORB');
-    await vm.customizeTemplate('issue', 'Orbit/Templates/Issue.md');
-    expect(repository.workspace!.notes.containsKey('Orbit/Templates/Issue.md'), isTrue);
-    expect(nav.current, const DocTarget('Orbit/Templates/Issue.md'));
-    await vm.addDocumentTemplate('Design review');
-    expect(nav.current, const DocTarget('Orbit/Templates/Documents/Design review.md'));
-    expect(await vm.renameTemplate('Orbit/Templates/Documents/Design review.md', 'Review'), applied());
-    expect(repository.workspace!.notes.containsKey('Orbit/Templates/Documents/Review.md'), isTrue);
-    expect(await vm.deleteTemplate('Orbit/Templates/Issue.md'), applied());
-    expect(repository.workspace!.notes.containsKey('Orbit/Templates/Issue.md'), isFalse);
-  });
+  test(
+    'templates: customizing makes the workspace\'s copy and opens it; deleting it goes back to the built-in',
+    () async {
+      final (:repository, :nav, :ws) = await opened.fixture();
+      final vm = SettingsViewModel(repository: repository, nav: nav)..selectPod('ORB');
+      await vm.customizeTemplate('project', '.templates/Project.md');
+      expect(repository.workspace!.notes.containsKey('.templates/Project.md'), isTrue);
+      expect(nav.current, const DocTarget('.templates/Project.md'));
+      await vm.addDocumentTemplate('Design review');
+      expect(nav.current, const DocTarget('.templates/Documents/Design review.md'));
+      expect(await vm.renameTemplate('.templates/Documents/Design review.md', 'Review'), applied());
+      expect(repository.workspace!.notes.containsKey('.templates/Documents/Review.md'), isTrue);
+      expect(await vm.deleteTemplate('.templates/Project.md'), applied());
+      expect(repository.workspace!.notes.containsKey('.templates/Project.md'), isFalse);
+    },
+  );
 
   test('moving an item', () {
     expect(moveItem(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c']);

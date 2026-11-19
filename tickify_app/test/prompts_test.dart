@@ -9,7 +9,7 @@ void main() {
   late Workspace ws;
   const root = '/vault';
   setUpAll(() async {
-    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v1');
+    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
     ws = buildWorkspace({for (final e in await fs.list()) e.path: (await fs.read(e.path))!});
   });
 

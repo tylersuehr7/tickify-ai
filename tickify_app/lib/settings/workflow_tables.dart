@@ -456,12 +456,11 @@ class _TagsPainter extends CustomPainter {
   bool shouldRepaint(_TagsPainter old) => old.t != t;
 }
 
-/// The pod's templates: the project overview and issue templates (built in until customized), and its document
-/// templates.
+/// The workspace's templates (format/v2.md F-7): the project overview and issue templates (built in until
+/// customized), and the document templates.
 class _Templates extends StatelessWidget {
-  const _Templates({required this.vm, required this.pod, required this.writable});
+  const _Templates({required this.vm, required this.writable});
   final SettingsViewModel vm;
-  final Pod pod;
   final bool writable;
 
   @override
@@ -485,13 +484,13 @@ class _Templates extends StatelessWidget {
       ],
     );
 
-    /// A pod-wide template (project overview, issue): customize it (from the built-in), edit it, or go back.
+    /// A template there is one of (project overview, issue): customize it (from the built-in), edit it, or go back.
     Widget builtIn({required String kind, required String name, required String path, required String fallback}) {
       final custom = ws.notes.containsKey(path);
       return _Row(
         key: ValueKey('template-$kind'),
         leading: DocGlyph(color: t.textFaint),
-        title: title(name, custom ? 'Customized · ${path.substring(pod.folder.length + 1)}' : fallback),
+        title: title(name, custom ? 'Customized · $path' : fallback),
         alwaysShowActions: true,
         actions: [
           if (writable || custom)
@@ -516,16 +515,16 @@ class _Templates extends StatelessWidget {
         builtIn(
           kind: 'project',
           name: 'Project overview',
-          path: projectTemplatePath(pod),
+          path: projectTemplatePath,
           fallback: 'The built-in requirements outline',
         ),
         builtIn(
           kind: 'issue',
           name: 'Issue',
-          path: '${pod.folder}/Templates/Issue.md',
+          path: issueTemplatePath,
           fallback: 'The built-in issue: Why, criteria, Log',
         ),
-        for (final n in documentTemplates(ws, pod.key))
+        for (final n in documentTemplates(ws))
           _Row(
             key: ValueKey('template-${n.path}'),
             leading: DocGlyph(color: t.textFaint),

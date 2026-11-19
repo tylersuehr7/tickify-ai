@@ -40,11 +40,8 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
 
   Workspace get _ws => widget.repository.workspace!;
 
-  /// The document templates of the pod the chosen folder belongs to.
-  List<Note> get _templates {
-    final pod = _ws.pods.values.where((t) => _folder.startsWith('${t.folder}/')).firstOrNull;
-    return pod == null ? const [] : documentTemplates(_ws, pod.key);
-  }
+  /// The workspace's document templates.
+  List<Note> get _templates => documentTemplates(_ws);
 
   /// Every place a document can go: (folder, label). Each pod's Library and its projects', with their folders; then
   /// the workspace's Library and its folders.

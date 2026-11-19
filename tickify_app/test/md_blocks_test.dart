@@ -15,7 +15,7 @@ void main() {
     '| a | b |\n| - | - |\n| 1 | 2 |\n\ntext',
     '  \n   \nblank lines with spaces\n  \n\nnext',
     'no trailing newline\n\nlast',
-    '![[Orbit/Projects/P/Board.base#M1]]\n\n## Summary\nWritten.\n',
+    '![[P-ORB-001-M1]]\n\n## Summary\nWritten.\n',
     '\n# Vision\n\n## Goals\nRead every vault without surprises.\n',
   ];
 

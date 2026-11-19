@@ -31,7 +31,7 @@ class SlashCommand {
 /// What a new diagram starts as: a two-step flowchart to change.
 const _diagramStarter = '```mermaid\nflowchart TD\n  A[Start] --> B[Finish]\n```';
 
-/// Every command; [boardPath] adds one that embeds that project board (when the document is in a project).
+/// Every command; [boardPath] (a project's README) adds one that embeds that project's issues (when the document is in a project).
 List<SlashCommand> slashCommands({String? boardPath}) => [
   const SlashCommand('text', 'Text', LinePrefix(''), keywords: 'paragraph plain'),
   const SlashCommand('h1', 'Heading 1', LinePrefix('# '), hint: '#', keywords: 'h1 title'),
@@ -68,7 +68,7 @@ List<SlashCommand> slashCommands({String? boardPath}) => [
   if (boardPath != null)
     SlashCommand(
       'board',
-      'Project board',
+      'Project issues',
       InsertBlock('![[$boardPath]]', boardPath.length + 5),
       keywords: 'embed issues',
     ),

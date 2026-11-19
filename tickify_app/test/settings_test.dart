@@ -237,7 +237,7 @@ void main() {
         final s = AppSettings(file: file)..mode = AppearanceMode.dark;
         final (:c, :nav, ws: _, settings: _) = await boot(tester, settings: s);
         await tester.runAsync(
-          () => c.apply(const CreateDocument('Orbit/_Library', 'Plan', body: 'A paragraph to read.\n\n## Goals')),
+          () => c.apply(const CreateDocument('Pods/ORB/Library', 'Plan', body: 'A paragraph to read.\n\n## Goals')),
         );
         await openSettings(tester);
         Finder key(String k) => find.byKey(ValueKey(k));
@@ -270,7 +270,7 @@ void main() {
         final saved = AppSettings(file: file).prose;
         expect((saved.body, saved.title, saved.lineHeight), (16.0, 25.0, 1.5));
         // A document is drawn with it.
-        nav.go(const DocTarget('Orbit/_Library/Plan.md'));
+        nav.go(const DocTarget('Pods/ORB/Library/Plan.md'));
         await tester.pumpAndSettle();
         expect(sizeIn(find.byKey(const ValueKey('doc')), 'A paragraph'), 16);
         expect(sizeIn(find.byKey(const ValueKey('doc')), 'Plan'), 25); // its title
@@ -291,9 +291,9 @@ void main() {
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(tester);
         await openSettings(tester);
-        final readme = File('$ws/Harbor/README.md'); // the first pod (by name) is shown
+        final readme = File('$ws/Pods/HAR/README.md'); // the first pod (by name) is shown
         expect(find.byKey(const ValueKey('status-In Progress')), findsOneWidget);
-        expect(find.text('Built in'), findsNWidgets(6));
+        expect(find.text('Built in'), findsNWidgets(7)); // Triage too: every pod has it
 
         await tester.enterText(
           find.descendant(of: find.byKey(const ValueKey('add-status')), matching: find.byType(EditableText)),
@@ -302,6 +302,7 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await until(tester, () => c.workspace!.pods['HAR']!.statuses.contains('QA'));
         expect(c.workspace!.pods['HAR']!.statuses, [
+          'Triage',
           'Backlog',
           'Todo',
           'In Progress',
@@ -321,7 +322,7 @@ void main() {
         expect(find.byKey(const ValueKey('remove-In Review')), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('up-QA')));
-        await until(tester, () => c.workspace!.pods['HAR']!.statuses.indexOf('QA') == 3);
+        await until(tester, () => c.workspace!.pods['HAR']!.statuses.indexOf('QA') == 4);
 
         await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
         await tester.pumpAndSettle();
@@ -335,7 +336,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('remove-Testing')));
         await until(tester, () => !c.workspace!.pods['HAR']!.statuses.contains('Testing'));
-        expect(c.workspace!.pods['HAR']!.statuses, ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled']);
+        expect(c.workspace!.pods['HAR']!.statuses, [
+          'Triage',
+          'Backlog',
+          'Todo',
+          'In Progress',
+          'In Review',
+          'Done',
+          'Canceled',
+        ]);
         await tester.pump(const Duration(seconds: 5));
       },
     );
@@ -345,6 +354,7 @@ void main() {
       await tester.runAsync(() async {
         await c.apply(
           const SetPodList('HAR', 'statuses', [
+            'Triage',
             'Backlog',
             'Todo',
             'In Progress',
@@ -413,6 +423,7 @@ void main() {
       await tester.runAsync(
         () => c.apply(
           const SetPodList('HAR', 'statuses', [
+            'Triage',
             'Backlog',
             'Todo',
             'In Progress',
@@ -481,7 +492,7 @@ void main() {
       expect(c.workspace!.info.writable, isTrue);
       expect(
         File('$dir/README.md').readAsStringSync(),
-        startsWith('---\ntype: workspace\ntitle: "Side projects"\nformat: 1\n'),
+        startsWith('---\ntype: workspace\ntitle: "Side projects"\nformat: 2\n'),
       );
       expect(File('$dir/Ideas.md').readAsStringSync(), '# Ideas\n'); // untouched
       expect(find.byKey(const ValueKey('banner-init')), findsNothing);

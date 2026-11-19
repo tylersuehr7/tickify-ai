@@ -34,9 +34,9 @@ void main() {
     temps.clear();
   });
 
-  const path = 'Orbit/_Library/Plan.md';
+  const path = 'Pods/ORB/Library/Plan.md';
   const body =
-      '## Goals\n\nShip the **parser** and *writer*, then `lint`. See [[ORB-007 Lint]] and [[Roadmap]].\n\n'
+      '## Goals\n\nShip the **parser** and *writer*, then `lint`. See [[ORB-007]] and [[Roadmap]].\n\n'
       '- [ ] Draft the spec\n- [x] Pick a name\n\n'
       '| Part | Owner |\n| --- | --- |\n| Parser | Tyler |\n\n'
       '## Later\n\nSomething for later.';
@@ -56,7 +56,7 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(CreateDocument('Orbit/_Library', 'Plan', body: text));
+      await c.apply(CreateDocument('Pods/ORB/Library', 'Plan', body: text));
       await c.problemsReady;
       await c.searchSynced;
     });
@@ -168,7 +168,7 @@ void main() {
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/link_menu_dark.png'));
     await tester.tap(key('link-item-0'));
     await tester.pumpAndSettle();
-    expect(editing(tester).text, matches(RegExp(r'^See \[\[ORB-\d+ [^\]]+\]\]$')));
+    expect(editing(tester).text, matches(RegExp(r'^See \[\[ORB-\d+\]\]$')));
   });
 
   testWidgets('Esc selects the block; ⇧↓ extends; ⌥⇧↓ moves them; Backspace deletes; ⌘Z brings them back', (
@@ -453,19 +453,19 @@ void main() {
   testWidgets('a link to a document that does not exist yet makes it when clicked', (tester) async {
     final (:c, :nav, ws: _) = await boot(tester);
     await tester.tap(key('create-link-Roadmap'));
-    await until(tester, () => nav.current == const DocTarget('Orbit/_Library/Roadmap.md'));
-    expect(c.workspace!.notes.containsKey('Orbit/_Library/Roadmap.md'), isTrue);
+    await until(tester, () => nav.current == const DocTarget('Pods/ORB/Library/Roadmap.md'));
+    expect(c.workspace!.notes.containsKey('Pods/ORB/Library/Roadmap.md'), isTrue);
     await tester.pump(const Duration(seconds: 1)); // lint's wait after the change
   });
 
-  testWidgets('a file dropped on the document is copied beside it and shown', (tester) async {
+  testWidgets('a file dropped on the document is copied into Media/ and shown', (tester) async {
     final (c: _, nav: _, :ws) = await boot(tester);
     final png = File('${Directory.systemTemp.createTempSync('tks_drop_').path}/diagram.png')
       ..writeAsBytesSync([137, 80, 78, 71]); // not a whole image: drawn as "can't show", which is fine here
     temps.add(png.parent.path);
     debugDropFiles([png.path], tester.getTopLeft(key('block-5')) + const Offset(60, 2));
     await until(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
-    expect(File('$ws/Orbit/_Library/attachments/diagram.png').existsSync(), isTrue);
+    expect(File('$ws/Media/diagram.png').existsSync(), isTrue);
   });
 
   testWidgets('the outline: a rail of dashes at the right; hovered, the headings; a click scrolls to one', (

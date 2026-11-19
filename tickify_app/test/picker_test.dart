@@ -174,10 +174,11 @@ void main() {
   });
 
   testWidgets('template properties are edited by kind: people, date, number, text, link', (tester) async {
-    const extra = 'reviewers: []\ndue: YYYY-MM-DD\npoints: 0\nnotes: ""\nspec: "[[ORB-001 Foundations]]"\n';
+    // The workspace's one issue template (it already has reviewers and estimate) gets four more properties.
+    const extra = 'due: YYYY-MM-DD\npoints: 0\nnotes: ""\nspec: "[[ORB-001]]"\n';
     String withSchema() {
       final dir = copyFixture();
-      final t = File('$dir/Orbit/Projects/P-ORB-001 Engine/Templates/Issue.md');
+      final t = File('$dir/.templates/Issue.md');
       t.writeAsStringSync(t.readAsStringSync().replaceFirst('created: YYYY-MM-DD\n', '${extra}created: YYYY-MM-DD\n'));
       return dir;
     }
@@ -214,7 +215,7 @@ void main() {
       'due of ORB-007 → 2026-12-01',
       'points of ORB-007 → 5',
       'notes of ORB-007 → hello there',
-      'spec of ORB-007 → [[ORB-002 Repo skeleton]]',
+      'spec of ORB-007 → [[ORB-002]]',
       'estimate of ORB-007 → 2',
     ]);
     await tester.runAsync(() async {
@@ -234,11 +235,11 @@ void main() {
           '2026-12-01',
           5,
           'hello there',
-          '[[ORB-002 Repo skeleton]]',
+          '[[ORB-002]]',
           2,
         ],
       );
-      expect(n.text, contains('spec: "[[ORB-002 Repo skeleton]]"'));
+      expect(n.text, contains('spec: "[[ORB-002]]"'));
       expect(
         lint(c.workspace!, now: DateTime.now()).where((p) => p.path == i.path && p.severity == Severity.error),
         isEmpty,

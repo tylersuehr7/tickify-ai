@@ -158,7 +158,7 @@ void main() {
       ids.addAll([cliId, appId]);
     }
     expect(ids, hasLength(10));
-    final files = Directory('$dir/Orbit/Projects/P-ORB-001 Engine/Issues')
+    final files = Directory('$dir/Pods/ORB/Projects/P-ORB-001/Issues')
         .listSync()
         .map((f) => f.path.split('/').last.split(' ').first);
     expect(files.toSet().length, files.length, reason: 'no two files share an ID');

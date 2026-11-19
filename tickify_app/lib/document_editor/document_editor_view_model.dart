@@ -72,7 +72,7 @@ typedef TableCellRef = ({int block, int row, int col});
 /// the `/` and `[[` menus, folded headings, a table cell being edited, undo and redo across the whole document, and
 /// saving as you type without ever overwriting someone else's change.
 ///
-/// Only the body is written, and blocks that were not touched stay byte for byte as they were (F-33).
+/// Only the body is written, and blocks that were not touched stay byte for byte as they were (F-36).
 class DocumentEditorViewModel extends ChangeNotifier {
   /// Opens the note at [path]. [clock] times typing for undo steps (fixed in tests).
   DocumentEditorViewModel({
@@ -183,19 +183,19 @@ class DocumentEditorViewModel extends ChangeNotifier {
   /// Whether the note exists in the open workspace.
   bool get exists => _note != null;
 
-  /// Whether this note can be edited: the workspace is writable, and it is not a document in a final status (F-39).
+  /// Whether this note can be edited: the workspace is writable, and it is not a document in a final status (F-34).
   bool get writable {
     final ws = repository.workspace;
     return ws != null && ws.info.writable && !isFinalDocument(ws, path);
   }
 
-  /// Sets this document's status (F-39), writing what is unsaved first: once final, it can't be written.
+  /// Sets this document's status (F-34), writing what is unsaved first: once final, it can't be written.
   Future<ApplyResult> setStatus(String status) async {
     await save();
     return repository.apply(SetDocumentStatus(path, status));
   }
 
-  /// Makes a new version of this document (F-40): it keeps this path, so the page stays on it (the version before
+  /// Makes a new version of this document (F-35): it keeps this path, so the page stays on it (the version before
   /// moves to `<name> <version>`).
   Future<ApplyResult> newVersion({required bool major}) async {
     final r = await repository.apply(NewDocumentVersion(path, major: major));
@@ -241,7 +241,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
     return titled && i == 1 && doc.blocks[1].text.startsWith('**Project:**');
   }
 
-  /// Whether block [i] is the note's title: a `#` heading as its first block (format/v1.md F-9), drawn at the title size.
+  /// Whether block [i] is the note's title: a `#` heading as its first block (format/v2.md F-8), drawn at the title size.
   bool isTitle(int i) => i == 0 && doc.blocks.isNotEmpty && RegExp(r'^# [^\n]*$').hasMatch(doc.blocks.first.text);
 
   /// The heading level of block [i] (from its first line), or null when it is not a heading.
@@ -459,8 +459,9 @@ class DocumentEditorViewModel extends ChangeNotifier {
 
   List<SlashCommand> get _commands {
     final ws = repository.workspace;
-    final board = ws?.projects.values.where((pr) => path.startsWith('${pr.folder}/')).firstOrNull?.boardPath;
-    return slashCommands(boardPath: board);
+    final project = ws?.projects.values.where((pr) => path.startsWith('${pr.folder}/')).firstOrNull;
+    // An embedded project README lists the project's issues (see embeds.dart).
+    return slashCommands(boardPath: project == null ? null : '${project.folder}/README|${project.id}');
   }
 
   /// How many rows the open menu has.

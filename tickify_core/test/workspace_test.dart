@@ -147,6 +147,11 @@ void main() {
         (false, 'not a TickifyAI workspace: no README.md with type: workspace'),
       );
     });
+    test('an older format is read-only and says to convert it', () {
+      final w = buildWorkspace({...files, 'README.md': files['README.md']!.replaceFirst('format: 2', 'format: 1')});
+      expect((w.info.writable, w.info.canConvert), (false, true));
+      expect(w.info.notWritableReason, 'this workspace is format 1: convert it to format 2 (tickify migrate)');
+    });
     test('a newer format', () {
       final w = buildWorkspace({...files, 'README.md': files['README.md']!.replaceFirst('format: 2', 'format: 3')});
       expect(w.info.writable, isFalse);

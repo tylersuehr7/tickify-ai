@@ -33,10 +33,10 @@ void main() {
 
   String support() => temp(() => Directory.systemTemp.createTempSync('tks_support_').path);
 
-  /// A vault-v1 copy where ORB-008 has a status Orbit doesn't define, so the board grows a "Doing" column.
+  /// A vault-v2 copy where ORB-008 has a status Orbit doesn't define, so the board grows a "Doing" column.
   String withDoing() {
     final dir = copyFixture();
-    final f = File('$dir/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-008 Docs pass.md');
+    final f = File('$dir/Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md');
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
     return dir;
   }
@@ -147,12 +147,12 @@ void main() {
     await pick('parent', 'ORB-014');
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/move_dark.png'));
     final toProject = await move();
-    // ORB-008 to Triage.
+    // ORB-008 out of its project (the pod's own issues).
     await tester.tap(find.byKey(const ValueKey('edit-move')));
     await tester.pumpAndSettle();
-    await pick('where', 'Triage');
+    await pick('where', 'No project');
     final toTriage = await move();
-    // ORB-018 out of Triage, from the palette.
+    // ORB-018 (no project) into a project, from the palette.
     nav.go(const IssueTarget('ORB-018'));
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);

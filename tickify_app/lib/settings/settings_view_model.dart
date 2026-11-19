@@ -90,14 +90,12 @@ class SettingsViewModel extends ChangeNotifier {
 
   // --- templates ----------------------------------------------------------------------------------------------
 
-  /// Makes the pod's own copy of the built-in [kind] template (`project`, `issue`) at [path] and opens it.
-  Future<void> customizeTemplate(String kind, String path) => _makeAndOpen(CreateTemplate(pod!.key, kind), path);
+  /// Makes the workspace's own copy of the built-in [kind] template (`project`, `issue`) at [path] and opens it.
+  Future<void> customizeTemplate(String kind, String path) => _makeAndOpen(CreateTemplate(kind), path);
 
   /// Makes a document template called [name] and opens it.
-  Future<void> addDocumentTemplate(String name) => _makeAndOpen(
-    CreateTemplate(pod!.key, 'document', name: name),
-    '${pod!.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
-  );
+  Future<void> addDocumentTemplate(String name) =>
+      _makeAndOpen(CreateTemplate('document', name: name), '$documentTemplatesFolder/${sanitizeTitle(name)}.md');
 
   /// Renames the template at [path].
   Future<ApplyResult> renameTemplate(String path, String name) => repository.apply(RenameTemplate(path, name));

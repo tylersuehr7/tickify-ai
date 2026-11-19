@@ -177,7 +177,7 @@ void main() {
       for (final target in const [
         IssueTarget('ORB-003'),
         MilestoneTarget('P-ORB-001', 'M1'),
-        DocTarget('Orbit/_Library/Vision.md'),
+        DocTarget('Pods/ORB/Library/Vision.md'),
         ProjectTarget('P-ORB-001'),
       ]) {
         nav.go(target);
@@ -275,8 +275,8 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-Orbit/Projects/P-ORB-001 Engine/_Library/Design.md')), findsNothing);
+      expect(find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-Pods/ORB/Projects/P-ORB-001/Library/Design.md')), findsNothing);
       final tree = find.byKey(const ValueKey('library-tree'));
       expect(find.descendant(of: tree, matching: find.text('P-ORB-001 Engine')), findsNothing);
     });
@@ -287,9 +287,9 @@ void main() {
         final (:c, :nav, :ws) = await boot(tester);
         nav.openProject('P-ORB-001', tab: ProjectTab.library);
         await tester.pumpAndSettle();
-        const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
+        const lib = 'Pods/ORB/Projects/P-ORB-001/Library';
         expect(find.byKey(const ValueKey('library-$lib/Design.md')), findsOneWidget);
-        expect(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), findsNothing); // the pod's
+        expect(find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')), findsNothing); // the pod's
         final tabs = tester.getRect(find.byKey(const ValueKey('tab-Library')));
         for (final b in ['library-new-folder', 'library-new-document']) {
           final button = tester.getRect(find.byKey(ValueKey(b)));
@@ -323,7 +323,7 @@ void main() {
       }
       await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Live')));
       await until(tester, () => c.workspace!.project('P-ORB-001')!.status == 'Live');
-      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(), contains('status: Live'));
+      expect(File('$ws/Pods/ORB/Projects/P-ORB-001/README.md').readAsStringSync(), contains('status: Live'));
       expect(
         find.descendant(of: find.byKey(const ValueKey('project-status')), matching: find.text('Live')),
         findsOneWidget,
@@ -365,7 +365,7 @@ void main() {
       await tester.enterText(field('project-title'), 'Telemetry');
       await tester.tap(find.text('Create project'));
       await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
-      expect(File('$ws/Orbit/Projects/P-ORB-003 Telemetry/README.md').readAsStringSync(), isNot(contains('lead')));
+      expect(File('$ws/Pods/ORB/Projects/P-ORB-003/README.md').readAsStringSync(), isNot(contains('lead')));
       expect(find.textContaining('Lead'), findsNothing);
       await tester.pump(const Duration(seconds: 5));
     });
@@ -411,7 +411,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Create milestone'));
       await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones.containsKey('M2'));
-      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M2 Telemetry.md').existsSync(), isTrue);
+      expect(File('$ws/Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M2.md').existsSync(), isTrue);
       expect(nav.current, const MilestoneTarget('P-ORB-001', 'M2'));
       expect(find.text('Target 2027-02-01'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
@@ -460,8 +460,12 @@ void main() {
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await until(tester, () => c.workspace!.project('P-ORB-001')!.milestones['M1']!.title == 'M1 Serializers');
-      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M1 Serializers.md').existsSync(), isTrue);
-      expect(File('$ws/Orbit/Projects/P-ORB-001 Engine/Milestones/M1 Writers.md').existsSync(), isFalse);
+      // A rename edits the one file: nothing moves (format/v2.md F-27).
+      expect(
+        File('$ws/Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md').readAsStringSync(),
+        contains('title: "Serializers"'),
+      );
+      expect(Directory('$ws/Pods/ORB/Projects/P-ORB-001/Milestones').listSync(), hasLength(2));
       expect(find.text('M1 Serializers'), findsWidgets);
       await tester.pump(const Duration(seconds: 5));
     });
@@ -497,7 +501,7 @@ void main() {
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
       expect(fill(12), isNot(unmarked));
-      nav.go(const IssueTarget('ORB-019')); // a Triage issue marks Triage
+      nav.go(const IssueTarget('ORB-018')); // a Triage issue marks Triage
       await tester.pumpAndSettle();
       expect(fill(10), isNot(unmarked));
       expect(fill(12), unmarked);
@@ -533,7 +537,7 @@ void main() {
       await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Billing is down'));
       final first = c.workspace!.issues.values.firstWhere((i) => i.title == 'Billing is down');
       expect((first.podKey, first.projectId, first.inTriage), ('HAR', null, true));
-      expect(File('$ws/Harbor/Triage/${first.id} Billing is down.md').existsSync(), isTrue);
+      expect(File('$ws/Pods/HAR/Issues/${first.id}.md').existsSync(), isTrue);
       expect(nav.selection.current, first.id);
       expect((tester.widget(input) as EditableText).controller.text, '');
       expect((tester.widget(input) as EditableText).focusNode.hasFocus, isTrue); // ready for the next

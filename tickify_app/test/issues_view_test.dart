@@ -112,10 +112,7 @@ void main() {
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
-      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
-      unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Triage')));
-      await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
+      expect(c.workspace!.issue('ORB-018')!.status, 'Triage'); // as the fixture has it
       // Orbit's rows: its header, Triage, Issues, Projects, Documents.
       final labels = [
         for (var k = 9; k <= 13; k++)
@@ -135,7 +132,7 @@ void main() {
       expect(nav.current, const PodIssuesTarget('ORB'));
       expect(find.text('Group: Status'), findsOneWidget);
       expect(find.byKey(const ValueKey('row-ORB-018')), findsNothing, reason: 'in the Triage status');
-      expect(find.byKey(const ValueKey('row-ORB-019')), findsOneWidget, reason: 'in the Triage folder, not status');
+      expect(find.byKey(const ValueKey('row-ORB-019')), findsOneWidget, reason: 'no project, and past Triage (Todo)');
       expect(find.byKey(const ValueKey('row-ORB-007')), findsOneWidget, reason: 'a project issue');
       expect(find.byKey(const ValueKey('row-HAR-001')), findsNothing, reason: 'another pod');
       await tester.pump(const Duration(seconds: 5));

@@ -37,7 +37,7 @@ void main() {
       c.problems!.map((p) => '${p.path}:${p.code}').toList()..sort(),
       expected.map((p) => '${p.path}:${p.code}').toList()..sort(),
     );
-    expect(c.problems, isEmpty); // vault-v1 lints clean
+    expect(c.problems, isEmpty); // vault-v2 lints clean
     // An agent writes an unknown status; the watcher calls replace().
     final w = c.workspace!;
     final path = w.issue('ORB-007')!.path;
@@ -70,13 +70,13 @@ void main() {
   testWidgets('the Problems view lists lint results by file; fixable problems have an enabled Fix button (TAI-058)', (
     tester,
   ) async {
-    // vault-v1 lints clean: break two files (an unknown status has no fix; a wrong H1 has one).
+    // vault-v2 lints clean: break two files (an unknown status has no fix; a wrong H1 has one).
     for (final (id, from, to) in [
       ('ORB-007', 'status: Todo', 'status: Doing'),
       ('ORB-007', '# ORB-007 ', '# ORB-007 Not '),
       ('HAR-002', '# HAR-002 ', '# HAR-002 Not '),
     ]) {
-      final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.contains('/$id '));
+      final f = Directory(ws).listSync(recursive: true).whereType<File>().firstWhere((f) => f.path.endsWith('/$id.md'));
       f.writeAsStringSync(f.readAsStringSync().replaceFirst(from, to));
     }
     final nav = await pumpShell(tester, const ProblemsTarget());
@@ -133,9 +133,20 @@ void main() {
 
   testWidgets('a newer format opens read-only and says to update', (tester) async {
     final readme = File('$ws/README.md');
-    readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 2'));
+    readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 3'));
     await pumpShell(tester, const WorkspaceTarget());
     expect(find.textContaining('update TickifyAI'), findsOneWidget);
+    expect(find.byKey(const ValueKey('banner-convert')), findsNothing);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/read_only_dark.png'));
+  });
+
+  testWidgets('an older format opens read-only and offers to convert a copy', (tester) async {
+    final readme = File('$ws/README.md');
+    readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 1'));
+    await pumpShell(tester, const WorkspaceTarget());
+    expect(c.workspace!.info.canConvert, isTrue);
+    expect(find.byKey(const ValueKey('read-only')), findsOneWidget);
+    expect(find.byKey(const ValueKey('banner-convert')), findsOneWidget);
+    expect(find.textContaining('update TickifyAI'), findsNothing);
   });
 }

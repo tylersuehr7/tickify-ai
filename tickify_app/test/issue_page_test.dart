@@ -32,7 +32,7 @@ void main() {
     final w = await loadWorkspace(LocalFs(ws));
     final body = noteBody(w.issue('ORB-010')!.note);
     expect(body, startsWith('## Goal\nDeliver writers.'));
-    expect(body, contains('## Issues\n1. [[ORB-011 Frontmatter writer]]'));
+    expect(body, contains('## Issues\n1. [[ORB-011]]'));
     for (final gone in ['id: ORB-010', '# ORB-010 Writers', '**Milestone:**', '## Log', 'created.']) {
       expect(body, isNot(contains(gone)), reason: gone);
     }
@@ -86,7 +86,7 @@ void main() {
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/issue_dark.png'));
 
     // A wikilink in the body opens the issue it resolves to.
-    await tester.tap(find.byKey(const ValueKey('link-ORB-012 Body writer- sections and criteria')));
+    await tester.tap(find.byKey(const ValueKey('link-ORB-012')));
     await tester.pumpAndSettle();
     expect(nav.current, const IssueTarget('ORB-012'));
 

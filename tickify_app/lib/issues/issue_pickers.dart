@@ -201,7 +201,7 @@ PickerSpec? _templateProperty(WorkspaceRepository c, Issue i, String key) {
           for (final o in ws.issues.values.where((o) => o.podKey == i.podKey && o.id != id))
             PickerItem(o.id, '${o.id} ${o.title}', leading: StatusIcon(o.status)),
         ],
-        choose: (it) => apply(it.id == 'none' ? null : issueLink(it.id, ws.issue(it.id)!.title)),
+        choose: (it) => apply(it.id == 'none' ? null : issueLink(it.id)),
       );
     case PropertyKind.number:
       return PickerSpec(

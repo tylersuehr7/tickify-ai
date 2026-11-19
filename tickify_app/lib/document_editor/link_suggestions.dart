@@ -1,5 +1,5 @@
 /// What the `[[` menu offers: issues, documents, projects and milestones whose names match what is typed, each with
-/// the link to insert (in the style format/v1.md F-31 uses for it).
+/// the link to insert (in the style format/v2.md F-31 uses for it).
 library;
 
 import 'package:path/path.dart' as p;
@@ -36,7 +36,7 @@ String documentLink(Workspace ws, String path) {
 /// that names nothing exactly, the last suggestion links to a new document of that name.
 List<LinkSuggestion> linkSuggestions(Workspace ws, String query, {String? fromPath, int limit = 8}) {
   final all = <LinkSuggestion>[
-    for (final i in ws.issues.values) LinkSuggestion('Issue', '${i.id} ${i.title}', i.status, issueLink(i.id, i.title)),
+    for (final i in ws.issues.values) LinkSuggestion('Issue', '${i.id} ${i.title}', i.status, issueLink(i.id)),
     for (final n in ws.notes.values)
       if (n.kind == NoteKind.document && n.path != fromPath)
         LinkSuggestion(
@@ -46,9 +46,9 @@ List<LinkSuggestion> linkSuggestions(Workspace ws, String query, {String? fromPa
           documentLink(ws, n.path),
         ),
     for (final pr in ws.projects.values) ...[
-      LinkSuggestion('Project', '${pr.id} ${pr.title}', pr.podKey, pathLink(pr.readme.path, '${pr.id} ${pr.title}')),
+      LinkSuggestion('Project', '${pr.id} ${pr.title}', pr.podKey, pathLink(pr.readme.path, pr.id)),
       for (final m in pr.milestones.values)
-        LinkSuggestion('Milestone', m.title, '${pr.id} ${pr.title}', pathLink(m.note.path, m.title)),
+        LinkSuggestion('Milestone', m.title, '${pr.id} ${pr.title}', '[[${p.basenameWithoutExtension(m.note.path)}]]'),
     ],
   ];
   final q = query.trim();

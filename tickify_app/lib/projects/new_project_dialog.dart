@@ -71,7 +71,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
     setState(() => _busy = false);
     switch (r) {
       case Applied():
-        final id = newIdFrom(r, RegExp(r'/(P-[A-Z]+-\d+) [^/]*/README\.md$'));
+        final id = newIdFrom(r, RegExp(r'/(P-[A-Z]+-\d+)/README\.md$'));
         widget.onClose();
         if (id.isNotEmpty) widget.nav.openProject(id);
         widget.repository.notice.value = Notice('Created $id $title');

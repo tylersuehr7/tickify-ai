@@ -14,8 +14,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// The Library pages: the workspace's own documents in folders, and each pod's (format/v1.md F-37), against real files;
-/// each document with its status (a button), version and dates (F-39, F-40).
+/// The Library pages: the workspace's own documents in folders, and each pod's (format/v2.md F-33), against real files;
+/// each document with its status (a button), version and dates (F-34, F-35).
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -88,15 +88,15 @@ void main() {
     await name(tester, 'Notes');
     await until(
       tester,
-      () => Directory('$ws/_Library/Notes').existsSync() && key('library-_Library/Notes').evaluate().isNotEmpty,
+      () => Directory('$ws/Library/Notes').existsSync() && key('library-Library/Notes').evaluate().isNotEmpty,
     );
 
     // A document in it, from its ⋯ (no + of its own: the menu has it): it opens to write in.
-    await tester.tap(key('library-more-_Library/Notes'));
+    await tester.tap(key('library-more-Library/Notes'));
     await tester.pumpAndSettle();
     await tester.tap(key('library-new-document-in'));
     await name(tester, 'Plan');
-    await until(tester, () => nav.current == const DocTarget('_Library/Notes/Plan.md'));
+    await until(tester, () => nav.current == const DocTarget('Library/Notes/Plan.md'));
     expect(find.text('Plan'), findsWidgets); // its title, in the editor
 
     // Back in the Library: a document at the top too.
@@ -104,20 +104,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(key('library-new-document'));
     await name(tester, 'Index');
-    await until(tester, () => nav.current == const DocTarget('_Library/Index.md'));
+    await until(tester, () => nav.current == const DocTarget('Library/Index.md'));
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
-    expect(key('library-_Library/Notes/Plan.md'), findsOneWidget); // Notes stayed open
+    expect(key('library-Library/Notes/Plan.md'), findsOneWidget); // Notes stayed open
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_dark.png'));
 
     // Rename the document from its ⋯.
-    await tester.tap(key('library-more-_Library/Notes/Plan.md'));
+    await tester.tap(key('library-more-Library/Notes/Plan.md'));
     await tester.pumpAndSettle();
     expect(key('library-menu'), findsOneWidget);
     await tester.tap(key('library-rename'));
     await name(tester, 'Roadmap');
-    await until(tester, () => key('library-_Library/Notes/Roadmap.md').evaluate().isNotEmpty);
-    expect(File('$ws/_Library/Notes/Roadmap.md').readAsStringSync(), contains('# Roadmap'));
+    await until(tester, () => key('library-Library/Notes/Roadmap.md').evaluate().isNotEmpty);
+    expect(File('$ws/Library/Notes/Roadmap.md').readAsStringSync(), contains('# Roadmap'));
 
     // A taken name is refused, saying why; Esc leaves the field.
     await tester.tap(key('library-new-document'));
@@ -128,17 +128,17 @@ void main() {
     expect(key('library-error'), findsNothing);
 
     // Trash the folder; ⌘Z brings it back with what was in it.
-    await tester.tap(key('library-more-_Library/Notes'));
+    await tester.tap(key('library-more-Library/Notes'));
     await tester.pumpAndSettle();
     await tester.tap(key('library-delete'));
-    await until(tester, () => key('library-_Library/Notes').evaluate().isEmpty);
-    expect(Directory('$ws/_Library/Notes').existsSync(), isFalse);
+    await until(tester, () => key('library-Library/Notes').evaluate().isEmpty);
+    expect(Directory('$ws/Library/Notes').existsSync(), isFalse);
     expect(c.notice.value?.text, 'Moved Notes to the trash');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => key('library-_Library/Notes').evaluate().isNotEmpty);
-    expect(File('$ws/_Library/Notes/Roadmap.md').existsSync(), isTrue);
+    await until(tester, () => key('library-Library/Notes').evaluate().isNotEmpty);
+    expect(File('$ws/Library/Notes/Roadmap.md').existsSync(), isTrue);
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
   });
 
@@ -148,8 +148,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
     await tester.pumpAndSettle();
     expect(nav.current, const LibraryTarget());
-    await tester.runAsync(() => c.apply(const CreateDocument('_Library', 'Ideas')));
-    nav.go(const DocTarget('_Library/Ideas.md'));
+    await tester.runAsync(() => c.apply(const CreateDocument('Library', 'Ideas')));
+    nav.go(const DocTarget('Library/Ideas.md'));
     await tester.pumpAndSettle();
     expect(find.text('Ideas'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
@@ -183,36 +183,36 @@ void main() {
     }
 
     // A document onto a folder: it goes in, and the folder opens to show it.
-    await drag('_Library/Plan.md', '_Library/Notes');
-    await until(tester, () => key('library-_Library/Notes/Plan.md').evaluate().isNotEmpty);
-    expect(File('$ws/_Library/Notes/Plan.md').existsSync(), isTrue);
+    await drag('Library/Plan.md', 'Library/Notes');
+    await until(tester, () => key('library-Library/Notes/Plan.md').evaluate().isNotEmpty);
+    expect(File('$ws/Library/Notes/Plan.md').existsSync(), isTrue);
     expect(c.notice.value?.text, 'Moved Plan to Notes');
 
     // A folder onto itself, or onto what is inside it: nothing happens.
-    await drag('_Library/Notes', '_Library/Notes/Plan.md');
-    expect(Directory('$ws/_Library/Notes').existsSync(), isTrue);
+    await drag('Library/Notes', 'Library/Notes/Plan.md');
+    expect(Directory('$ws/Library/Notes').existsSync(), isTrue);
 
     // A folder onto another (held there, the closed folder opens), with what is in it.
-    await drag('_Library/Notes', '_Library/Archive', hold: const Duration(milliseconds: 800));
-    await until(tester, () => key('library-_Library/Archive/Notes').evaluate().isNotEmpty);
-    expect(File('$ws/_Library/Archive/Notes/Plan.md').existsSync(), isTrue);
-    expect(key('library-_Library/Archive/Notes/Plan.md'), findsOneWidget); // still open, at its new place
+    await drag('Library/Notes', 'Library/Archive', hold: const Duration(milliseconds: 800));
+    await until(tester, () => key('library-Library/Archive/Notes').evaluate().isNotEmpty);
+    expect(File('$ws/Library/Archive/Notes/Plan.md').existsSync(), isTrue);
+    expect(key('library-Library/Archive/Notes/Plan.md'), findsOneWidget); // still open, at its new place
 
     // A document onto empty space: back to the top of the Library.
     final below = tester.getBottomLeft(key('library-tree')) + const Offset(200, -40);
-    await drag('_Library/Archive/Notes/Plan.md', below);
-    await until(tester, () => key('library-_Library/Plan.md').evaluate().isNotEmpty);
+    await drag('Library/Archive/Notes/Plan.md', below);
+    await until(tester, () => key('library-Library/Plan.md').evaluate().isNotEmpty);
 
     // ⌘Z takes the last move back.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => key('library-_Library/Archive/Notes/Plan.md').evaluate().isNotEmpty);
+    await until(tester, () => key('library-Library/Archive/Notes/Plan.md').evaluate().isNotEmpty);
 
     // A click still opens and closes a folder, and opens a document.
-    await tester.tap(key('library-_Library/Archive'));
+    await tester.tap(key('library-Library/Archive'));
     await tester.pumpAndSettle();
-    expect(key('library-_Library/Archive/Notes'), findsNothing);
+    expect(key('library-Library/Archive/Notes'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -222,9 +222,9 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       await tester.runAsync(() async {
         await c.apply(const CreateFolder(libraryFolder, 'Notes'));
-        await c.apply(const CreateDocument('_Library/Notes', 'Plan'));
+        await c.apply(const CreateDocument('Library/Notes', 'Plan'));
       });
-      nav.memory.openLibraryFolders.add('_Library/Notes');
+      nav.memory.openLibraryFolders.add('Library/Notes');
       nav.go(const LibraryTarget());
       await tester.pumpAndSettle();
       List<String?> menu() => [
@@ -233,7 +233,7 @@ void main() {
       ];
 
       // A document's menu: new things go beside it, in its folder.
-      await tester.tap(key('library-_Library/Notes/Plan.md'), buttons: kSecondaryButton);
+      await tester.tap(key('library-Library/Notes/Plan.md'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       expect(menu(), [
         'New document',
@@ -250,20 +250,20 @@ void main() {
       await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_menu_dark.png'));
       await tester.tap(key('library-new-document-in'));
       await name(tester, 'Beside');
-      await until(tester, () => nav.current == const DocTarget('_Library/Notes/Beside.md'));
+      await until(tester, () => nav.current == const DocTarget('Library/Notes/Beside.md'));
       nav.go(const LibraryTarget());
       await tester.pumpAndSettle();
 
       // Control-click is a right click.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.tap(key('library-_Library/Notes'));
+      await tester.tap(key('library-Library/Notes'));
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
       expect(key('library-menu'), findsOneWidget);
-      expect(key('library-_Library/Notes/Plan.md'), findsOneWidget); // the folder did not close
+      expect(key('library-Library/Notes/Plan.md'), findsOneWidget); // the folder did not close
       await tester.tap(key('library-new-folder-in'));
       await name(tester, 'Inner');
-      await until(tester, () => key('library-_Library/Notes/Inner').evaluate().isNotEmpty);
+      await until(tester, () => key('library-Library/Notes/Inner').evaluate().isNotEmpty);
 
       // Empty space: new things go at the top of the Library.
       await tester.tapAt(tester.getBottomLeft(key('library-tree')) + const Offset(300, -40), buttons: kSecondaryButton);
@@ -271,8 +271,8 @@ void main() {
       expect(menu(), ['New document', 'New folder']);
       await tester.tap(key('library-new-folder-in'));
       await name(tester, 'Top');
-      await until(tester, () => key('library-_Library/Top').evaluate().isNotEmpty);
-      expect(Directory('$ws/_Library/Top').existsSync(), isTrue);
+      await until(tester, () => key('library-Library/Top').evaluate().isNotEmpty);
+      expect(Directory('$ws/Library/Top').existsSync(), isTrue);
       await tester.pump(const Duration(seconds: 5));
     },
   );
@@ -281,7 +281,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const plan = '_Library/Plan.md', old = '_Library/Plan 1.0.md';
+    const plan = 'Library/Plan.md', old = 'Library/Plan 1.0.md';
     await tester.runAsync(() => c.apply(const CreateDocument(libraryFolder, 'Plan')));
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();

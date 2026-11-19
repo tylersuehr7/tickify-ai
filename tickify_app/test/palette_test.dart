@@ -139,7 +139,7 @@ void main() {
     expect(headers, ['Issues', 'Milestones']); // ORB-001 Foundations, then M0 Foundations
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/search_dark.png'));
     await type(tester, 'search', 'frontmatter writer');
-    expect(ids(tester), contains('hit-Orbit/Projects/P-ORB-001 Engine/Issues/ORB-011 Frontmatter writer.md'));
+    expect(ids(tester), contains('hit-Pods/ORB/Projects/P-ORB-001/Issues/ORB-011.md'));
     await type(tester, 'search', 'design');
     final doc = ids(tester).firstWhere((i) => i.endsWith('Design.md'));
     await tester.tap(find.byKey(ValueKey('palette-item-$doc')));

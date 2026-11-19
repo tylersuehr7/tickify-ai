@@ -139,7 +139,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ai-prompt')));
       await tester.pumpAndSettle();
       final text = (tester.widget(within('prompt-text', find.byType(Text))) as Text).data!;
-      expect(text, contains('milestone M1 Writers of P-ORB-001 Engine'));
+      expect(text, contains('milestone M1 Writers of P-ORB-001'));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('prompt')), findsNothing);
@@ -179,7 +179,7 @@ void main() {
       expect(find.byKey(const ValueKey('save-status')), findsNothing); // an issue's edits are written at once
       expect(find.text('Open in Obsidian'), findsNothing); // the app is where you work on it
 
-      await at(const DocTarget('Orbit/_Library/Vision.md'));
+      await at(const DocTarget('Pods/ORB/Library/Vision.md'));
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
       expect(within('path-bar', find.text('Saved')), findsOneWidget);
       final crumbs = crumbsText();
@@ -193,28 +193,17 @@ void main() {
   });
 
   group('triage', () {
-    testWidgets('with a Triage status, only issues in it are listed; the others are counted at the bottom', (
-      tester,
-    ) async {
+    testWidgets('only issues in the Triage status are listed, with or without a project', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
-      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
-      final inTriage = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage).toList();
-      unawaited(c.apply(SetProperty(inTriage.first.id, 'status', 'Triage')));
-      await until(tester, () => c.workspace!.issue(inTriage.first.id)!.status == 'Triage');
+      // ORB-018 (no project) is in Triage; ORB-019 (no project, Todo) is not; ORB-008 (in a project) is put in it.
+      unawaited(c.apply(const SetProperty('ORB-008', 'status', 'Triage')));
+      await until(tester, () => c.workspace!.issue('ORB-008')!.status == 'Triage');
       nav.go(const TriageTarget('ORB'));
       await tester.pumpAndSettle();
-      expect(find.byKey(ValueKey('row-${inTriage.first.id}')), findsOneWidget);
-      for (final i in inTriage.skip(1)) {
-        expect(find.byKey(ValueKey('row-${i.id}')), findsNothing, reason: i.id);
-      }
-      final footer = find.byKey(const ValueKey('closed-footer'));
-      expect(find.descendant(of: footer, matching: find.textContaining('not shown')), findsOneWidget);
-      await tester.tap(footer);
-      await tester.pumpAndSettle();
-      for (final i in inTriage) {
-        expect(find.byKey(ValueKey('row-${i.id}')), findsOneWidget, reason: i.id);
-      }
+      expect(find.byKey(const ValueKey('row-ORB-018')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-ORB-008')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-ORB-019')), findsNothing);
+      expect(find.textContaining('not shown'), findsNothing); // nothing is left out: Triage is the status
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -311,10 +300,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(within('project-labels', find.text('platform')), findsOneWidget);
-      expect(
-        File('$ws/Orbit/Projects/P-ORB-001 Engine/README.md').readAsStringSync(),
-        contains('labels:\n  - platform'),
-      );
+      expect(File('$ws/Pods/ORB/Projects/P-ORB-001/README.md').readAsStringSync(), contains('labels:\n  - platform'));
 
       await tester.tap(find.byKey(const ValueKey('project-status')));
       await tester.pumpAndSettle();
@@ -322,13 +308,23 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('the issue template is customized in Settings and opens for writing', (tester) async {
+    testWidgets('templates are customized in Settings and open for writing', (tester) async {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
       await openSettings(tester, nav);
-      expect(find.text('The built-in issue: Why, criteria, Log'), findsOneWidget);
+      // The project overview is still the built-in: Customize makes the workspace's copy and opens it.
+      expect(find.text('The built-in requirements outline'), findsOneWidget);
+      expect(File('$ws/.templates/Project.md').existsSync(), isFalse);
+      await tester.tap(find.byKey(const ValueKey('template-project-edit')));
+      await until(tester, () => nav.current == const DocTarget('.templates/Project.md'));
+      expect(File('$ws/.templates/Project.md').readAsStringSync(), contains('# {{id}} {{title}}'));
+      // The workspace already has its own issue template: Edit opens it.
+      nav.back();
+      await tester.pumpAndSettle();
+      expect(find.text('The built-in issue: Why, criteria, Log'), findsNothing);
+      expect(find.text('Customized · .templates/Issue.md'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('template-issue-edit')));
-      await until(tester, () => nav.current == const DocTarget('Orbit/Templates/Issue.md'));
-      expect(File('$ws/Orbit/Templates/Issue.md').readAsStringSync(), contains('## Acceptance criteria'));
+      await until(tester, () => nav.current == const DocTarget('.templates/Issue.md'));
+      expect(File('$ws/.templates/Issue.md').readAsStringSync(), contains('## Acceptance criteria'));
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -350,7 +346,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       nav.openProject('P-ORB-001', tab: ProjectTab.library);
       await tester.pumpAndSettle();
-      const doc = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
+      const doc = 'Pods/ORB/Projects/P-ORB-001/Library/Design.md';
       for (final (head, key) in [('Version', 'version'), ('Created', 'created'), ('Updated', 'updated')]) {
         expect(
           tester.getRect(find.text(head)).right,
@@ -378,7 +374,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      const doc = 'Orbit/_Library/Vision.md';
+      const doc = 'Pods/ORB/Library/Vision.md';
       for (final (head, key) in [('Version', 'version'), ('Created', 'created'), ('Updated', 'updated')]) {
         expect(
           tester.getRect(find.text(head)).right,

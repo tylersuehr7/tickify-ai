@@ -24,9 +24,9 @@ void main() {
     await idx.sync(w);
     List<String> hits(String q) => [for (final h in idx.search(q)) '${h.kind.name}:${h.path.split('/').last}'];
 
-    expect(hits('frontmatter writer'), contains('issue:ORB-011 Frontmatter writer.md'));
-    expect(hits('foundations milestone'), contains('milestone:M0 Foundations.md'));
-    expect(hits('writ'), contains('issue:ORB-011 Frontmatter writer.md')); // prefix
+    expect(hits('frontmatter writer'), contains('issue:ORB-011.md'));
+    expect(hits('foundations milestone'), contains('milestone:P-ORB-001-M0.md'));
+    expect(hits('writ'), contains('issue:ORB-011.md')); // prefix
     expect(hits('"; DROP TABLE'), isA<List<String>>()); // quotes are escaped, not syntax
     expect(idx.search('frontmatter writer').first.snippet, contains('\u0001'));
     final kinds = {for (final h in idx.search('Engine')) h.kind};
@@ -37,7 +37,7 @@ void main() {
     final path = w.issue('ORB-011')!.path;
     w = w.withText(path, w.notes[path]!.text.replaceFirst('# ORB-011', 'zanzibar\n\n# ORB-011'));
     await idx.sync(w);
-    expect(hits('zanzibar'), ['issue:ORB-011 Frontmatter writer.md']);
+    expect(hits('zanzibar'), ['issue:ORB-011.md']);
     w = w.withText(path, null);
     await idx.sync(w);
     expect(hits('zanzibar'), isEmpty);

@@ -1,4 +1,4 @@
-/// A document's status and version (format/v1.md F-39, F-40): the pickers that set them, and what shows above its
+/// A document's status and version (format/v2.md F-34, F-35): the pickers that set them, and what shows above its
 /// title.
 library;
 
@@ -43,7 +43,7 @@ PickerSpec documentStatusSpec(
   choose: (it) => (apply ?? (s) => c.apply(SetDocumentStatus(path, s)))(it.id),
 );
 
-/// The New version picker for the document at [path] (F-40): a minor or a major revision, each with the version it
+/// The New version picker for the document at [path] (F-35): a minor or a major revision, each with the version it
 /// makes. Choosing one runs [apply].
 PickerSpec documentVersionSpec(
   WorkspaceRepository c,

@@ -231,7 +231,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
       case GroupBy.project:
         final p = i.projectId == null ? null : ws.project(i.projectId!);
         put(
-          p == null ? '${ws.pod(i.podKey)?.name ?? i.podKey} · Triage' : '${p.id} ${p.title}',
+          p == null ? '${ws.pod(i.podKey)?.name ?? i.podKey} · No project' : '${p.id} ${p.title}',
           p == null ? 1 << 20 : 0,
           i,
         );

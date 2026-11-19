@@ -59,7 +59,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     if (r case Applied(:final plan)) {
       _text.clear();
       final created = plan.changes.whereType<Create>().firstOrNull;
-      if (created != null) widget.nav.selection.select(created.path.split('/').last.split(' ').first);
+      if (created != null) widget.nav.selection.select(created.path.split('/').last.replaceFirst('.md', ''));
     }
     // A refusal keeps the text; the repository's notice says why.
   }
@@ -70,7 +70,6 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     final ws = widget.repository.workspace;
     if (ws == null || !ws.info.writable) return const SizedBox.shrink();
     final focused = _focus.hasFocus;
-    final pod = ws.pod(widget.pod);
     final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _focus.requestFocus,
@@ -115,42 +114,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
         ),
       ),
     );
-    if (pod == null || pod.statuses.contains('Triage')) return row;
-    // A pod from before the Triage status: offer it once, here, rather than change its README behind its back.
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          key: const ValueKey('triage-status-offer'),
-          padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
-          decoration: BoxDecoration(
-            color: t.warning.withValues(alpha: .07),
-            border: Border(bottom: BorderSide(color: t.border)),
-          ),
-          child: Row(
-            children: [
-              const StatusIcon('Triage'),
-              const SizedBox(width: ThemeTokens.s4),
-              Expanded(
-                child: Text(
-                  '${pod.name} has no Triage status. With one, new issues here start in Triage until you accept '
-                  'them into a project.',
-                  style: t.dim,
-                ),
-              ),
-              const SizedBox(width: ThemeTokens.s4),
-              TButton(
-                'Add Triage status',
-                key: const ValueKey('add-triage-status'),
-                onPressed: () => widget.repository.apply(SetPodList(pod.key, 'statuses', ['Triage', ...pod.statuses])),
-              ),
-            ],
-          ),
-        ),
-        row,
-      ],
-    );
+    return row;
   }
 }
 

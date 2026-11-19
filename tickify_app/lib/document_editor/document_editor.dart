@@ -14,6 +14,7 @@ import '../data/workspace_repository.dart';
 import '../documents/document_status.dart';
 import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
+import '../shell/navigation_rules.dart';
 import '../shell/shell_scope.dart';
 import 'backlinks.dart';
 import 'document_editor_view_model.dart';
@@ -283,6 +284,8 @@ class _DocEditorState extends State<DocEditor> {
             // Where the file is, and whether it is saved: at the bottom, as on every page that shows a file.
             PathBar(
               path: widget.path,
+              // Pods and projects by their names: their folders are only IDs.
+              crumbs: [for (final c in pathCrumbs(widget.repository.workspace, widget.path)) (label: c, onTap: null)],
               onCopyPath: () => widget.repository.copyPath(widget.path),
               state: _vm.writable ? _vm.status : null,
               actions: [
@@ -362,7 +365,7 @@ class _DocEditorState extends State<DocEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // A pod document's status, above its title (F-39).
+        // A pod document's status, above its title (F-34).
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _gutter),
           child: DocumentFacts(

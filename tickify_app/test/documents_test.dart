@@ -19,7 +19,7 @@ import 'support/fixture.dart';
 
 /// A project's Library, against real files: each row is named by its file (the name; its heading follows), and its
 /// menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
-/// Documents have a status (F-39): a button in its column, set from the menu, the page or Settings' final ones.
+/// Documents have a status (F-34): a button in its column, set from the menu, the page or Settings' final ones.
 void main() {
   final temps = <String>[];
   final launcher0 = launcher, copyText0 = copyText;
@@ -47,13 +47,10 @@ void main() {
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);
-      await c.apply(const CreateDocument('Orbit/Projects/P-ORB-001 Engine/_Library', 'launch-notes', body: 'Steps.\n'));
+      await c.apply(const CreateDocument('Pods/ORB/Projects/P-ORB-001/Library', 'launch-notes', body: 'Steps.\n'));
       // Its heading says something else: the list shows the file's name.
       await c.apply(
-        const WriteBody(
-          'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes.md',
-          '# Launch notes, draft\n\nSteps.\n',
-        ),
+        const WriteBody('Pods/ORB/Projects/P-ORB-001/Library/launch-notes.md', '# Launch notes, draft\n\nSteps.\n'),
       );
       await c.problemsReady;
     });
@@ -83,7 +80,7 @@ void main() {
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
-  const notes = 'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes.md';
+  const notes = 'Pods/ORB/Projects/P-ORB-001/Library/launch-notes.md';
 
   testWidgets('rows are named by their files; the menu renames, copies a link, shows its folder, and trashes', (
     tester,
@@ -124,7 +121,7 @@ void main() {
     expect(key('library-rename-$notes'), findsOneWidget);
     await tester.enterText(find.descendant(of: key('library-tree'), matching: find.byType(EditableText)), 'Launch');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    const launch = 'Orbit/Projects/P-ORB-001 Engine/_Library/Launch.md';
+    const launch = 'Pods/ORB/Projects/P-ORB-001/Library/Launch.md';
     await until(tester, () => key('library-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$notes').existsSync(), isFalse);
     expect(find.descendant(of: key('library-$launch'), matching: find.text('Launch')), findsOneWidget);
@@ -164,7 +161,7 @@ void main() {
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 99'));
     await tester.runAsync(() => c.open(ws));
     await tester.pumpAndSettle();
-    await tester.tap(key('library-Orbit/Projects/P-ORB-001 Engine/_Library/Design.md'), buttons: kSecondaryButton);
+    await tester.tap(key('library-Pods/ORB/Projects/P-ORB-001/Library/Design.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(key('library-reveal'), findsOneWidget);
     expect(key('library-copy-link'), findsOneWidget);
@@ -190,7 +187,7 @@ void main() {
     final (:c, nav: _, :ws) = await boot(tester);
     // A new document starts in Draft; one without a status is in Draft too.
     expect(shown(tester, notes), 'Draft');
-    expect(shown(tester, 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md'), 'Draft');
+    expect(shown(tester, 'Pods/ORB/Projects/P-ORB-001/Library/Design.md'), 'Draft');
 
     // Set status… from the menu: the picker marks the final ones.
     await tester.tap(key('library-$notes'), buttons: kSecondaryButton);
@@ -280,7 +277,7 @@ void main() {
   testWidgets('a final document gets a new version: it keeps the name, the one before is renamed and struck through, '
       'Compare shows the change, and ⌘Z on its page takes it back', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    const old = 'Orbit/Projects/P-ORB-001 Engine/_Library/launch-notes 1.0.md';
+    const old = 'Pods/ORB/Projects/P-ORB-001/Library/launch-notes 1.0.md';
     await tester.runAsync(() => c.apply(const SetDocumentStatus(notes, 'Approved')));
     nav.go(const DocTarget(notes));
     await tester.pumpAndSettle();

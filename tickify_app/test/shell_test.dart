@@ -46,8 +46,8 @@ void main() {
         '  Projects (1)',
         '  Library (0)',
         'Orbit',
-        '  Triage (2)',
-        '  Issues (17)',
+        '  Triage (1)',
+        '  Issues (16)',
         '  Projects (2)',
         '  Library (1)',
       ]);

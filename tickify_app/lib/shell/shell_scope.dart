@@ -48,7 +48,7 @@ class ShellCommands extends InheritedWidget {
   /// Opens the earlier versions of the note at [path].
   final void Function(String path)? showHistory;
 
-  /// Compares two versions of a document (F-40): the one at [older] and the newer one at [newer].
+  /// Compares two versions of a document (F-35): the one at [older] and the newer one at [newer].
   final void Function(String older, String newer)? compare;
 
   /// Opens the Share menu (export as PDF or HTML) for the note at [path], below [anchor].

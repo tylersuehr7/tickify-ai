@@ -90,7 +90,7 @@ void main() {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const AgentsTarget());
     await tester.pumpAndSettle();
-    final file = File('$ws/Harbor/Projects/P-HAR-001 Portal/Issues/HAR-004 Document upload.md');
+    final file = File('$ws/Pods/HAR/Projects/P-HAR-001/Issues/HAR-004.md');
     await tester.ensureVisible(key('agents-release-HAR-004'));
     await tester.pumpAndSettle();
     await tester.tap(key('agents-release-HAR-004'));

@@ -6,7 +6,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 
-/// Two versions of a document side by side as one comparison (F-40): what the newer one ([newer]) changed since
+/// Two versions of a document side by side as one comparison (F-35): what the newer one ([newer]) changed since
 /// the one it supersedes ([older]), line by line. Frontmatter is left out: it differs by design (status, version).
 class CompareDialog extends StatelessWidget {
   /// Creates the dialog.

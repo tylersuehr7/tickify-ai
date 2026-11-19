@@ -18,6 +18,7 @@ class _WikiLinkSyntax extends md.InlineSyntax {
     final target = bar < 0 ? raw : raw.substring(0, bar);
     final shown = bar < 0 ? target.split('/').last : raw.substring(bar + 1);
     final e = md.Element.text('wikilink', shown)..attributes['target'] = target;
+    if (bar < 0) e.attributes['bare'] = '1'; // no alias: what it shows may be the name of what it leads to
     if (match[0]!.startsWith('!')) e.attributes['embed'] = '1';
     parser.addNode(e);
     return true;
@@ -45,11 +46,28 @@ List<md.Node> parseMarkdown(String text) {
 
 final _parsed = <String, List<md.Node>>{};
 
+/// What a wikilink without an alias shows, for everything rendered below it: links are written by ID
+/// (`[[ORB-007]]`, format/v2.md F-31), and read as the names of what they lead to (`ORB-007 Lint`).
+class LinkTitles extends InheritedWidget {
+  /// Shows [titleOf]'s answer for each bare link under [child]; a link it has no answer for shows its target.
+  const LinkTitles({super.key, required this.titleOf, required super.child});
+
+  /// The words for a link to [target], or null to show the target itself.
+  final String? Function(String target) titleOf;
+
+  /// The nearest one's [titleOf], if any.
+  static String? Function(String target)? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LinkTitles>()?.titleOf;
+
+  @override
+  bool updateShouldNotify(LinkTitles old) => true;
+}
+
 /// Read-only Markdown (PRD UX-5): headings, paragraphs, lists and task lists, quotes, code, tables, rules.
 /// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere, and shows [preview]'s card
 /// while hovered; one that leads nowhere calls [onCreate] when clicked, if given. An embed (`![[…]]`, or an image
-/// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (OB-6: board embeds as issue
-/// lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among the text's tasks.
+/// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (OB-6: embedded projects and
+/// milestones as issue lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among the text's tasks.
 class MarkdownView extends StatelessWidget {
   /// Renders [text].
   const MarkdownView(
@@ -97,6 +115,7 @@ class MarkdownView extends StatelessWidget {
     final t = TickifyTheme.of(context);
     final r = _Renderer(t, onLink, linkable, embed, preview, onCreate, onToggleTask, codeBlock)
       ..prose = ProseTheme.of(context)
+      ..titleOf = LinkTitles.maybeOf(context)
       ..title = title;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: r.blocks(parseMarkdown(text)));
   }
@@ -126,7 +145,7 @@ class MarkdownInline extends StatelessWidget {
       text,
       md.Document(extensionSet: md.ExtensionSet.gitHubFlavored, inlineSyntaxes: [_WikiLinkSyntax()], encodeHtml: false),
     ).parse();
-    final r = _Renderer(t, onLink, linkable);
+    final r = _Renderer(t, onLink, linkable)..titleOf = LinkTitles.maybeOf(context);
     return Text.rich(TextSpan(children: r.inlines(nodes, style ?? t.body)));
   }
 }
@@ -143,6 +162,9 @@ class _Renderer {
     this.codeBlock,
   ]);
   final ThemeTokens t;
+
+  /// What a bare wikilink shows ([LinkTitles]).
+  String? Function(String target)? titleOf;
   final ValueChanged<String>? onLink;
   final bool Function(String target)? linkable;
   final Widget? Function(String target)? embed;
@@ -417,6 +439,7 @@ class _Renderer {
           out.add(TextSpan(text: '\n', style: style));
         case 'wikilink':
           final target = n.attributes['target']!;
+          final label = n.attributes['bare'] == null ? n.textContent : titleOf?.call(target) ?? n.textContent;
           final linkStyle = style.copyWith(color: t.accent);
           if (onLink != null && (linkable?.call(target) ?? false)) {
             Widget link = GestureDetector(
@@ -424,7 +447,7 @@ class _Renderer {
               onTap: () => onLink!(target),
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
-                child: Text(n.textContent, style: linkStyle),
+                child: Text(label, style: linkStyle),
               ),
             );
             if (preview != null) link = HoverCard(card: () => preview!(target), child: link);
@@ -443,7 +466,7 @@ class _Renderer {
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: Text(
-                      n.textContent,
+                      label,
                       style: style.copyWith(
                         color: t.accent.withValues(alpha: .7),
                         decoration: TextDecoration.underline,
@@ -456,7 +479,7 @@ class _Renderer {
               ),
             );
           } else {
-            out.add(TextSpan(text: n.textContent, style: linkStyle));
+            out.add(TextSpan(text: label, style: linkStyle));
           }
         case 'input':
           break;

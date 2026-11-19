@@ -32,7 +32,7 @@ void main() {
         : Directory.systemTemp.createTempSync('tks_welcome_');
     if (fixed && dir.existsSync()) dir.deleteSync(recursive: true);
     dir.createSync();
-    File('${dir.path}/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Side Projects"\nformat: 1\n---\n');
+    File('${dir.path}/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Side Projects"\nformat: 2\n---\n');
     temps.add(dir.path);
     return dir.resolveSymbolicLinksSync();
   }
@@ -199,7 +199,7 @@ void main() {
     expect(crumb('Triage'), findsOneWidget);
     unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Backlog')));
     await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Backlog');
-    expect(crumb('Triage'), findsNothing, reason: 'the file is still in Triage/, but the issue is in Issues');
+    expect(crumb('Triage'), findsNothing, reason: 'past the Triage status, the issue is in Issues');
     expect(crumb('Issues'), findsOneWidget);
     await tester.tap(crumb('Issues'));
     await tester.pumpAndSettle();

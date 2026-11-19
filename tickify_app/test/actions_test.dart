@@ -21,7 +21,6 @@ final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: c
 
 /// The fixable rules and the lint fixture each fixes (as in core's fix_test).
 const fixable = {
-  'filename-mismatch': 'filename-mismatch',
   'h1-mismatch': 'h1-mismatch',
   'header-line-mismatch': 'header-line-mismatch',
   'header-line-missing': 'header-line-missing',
@@ -34,6 +33,7 @@ const fixable = {
   'blocker-canceled': 'blocker-canceled',
   'link-case': 'link-case',
   'link-unresolved': 'link-unresolved-renamed',
+  'status-required-missing': 'status-required-missing',
 };
 
 /// Writes the lint fixture for [source] (the _base tree plus the fail overlay) into a new folder.

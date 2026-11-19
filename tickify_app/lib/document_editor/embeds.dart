@@ -10,27 +10,25 @@ import '../data/workspace_repository.dart';
 import '../issues/issue_list.dart';
 import '../shell/nav.dart';
 
-/// The project and milestone a `Board.base#<view>` embed target points to (OB-6, TO-9), or null if it isn't one.
-/// The path may be full or a suffix (`Board.base#M1`); a suffix several projects match goes to the project the
-/// embedding note [fromPath] is in. A view that isn't a milestone ID means the whole project.
+/// The project and milestone an embed target lists the issues of (OB-6, TO-9), or null if it isn't one: an embedded
+/// milestone (`![[P-ORB-001-M1]]`) shows that milestone's issues, an embedded project README
+/// (`![[Pods/ORB/Projects/P-ORB-001/README|P-ORB-001]]`) the whole project's.
 ({Project project, String? milestone})? boardEmbedTarget(Workspace ws, String target, {String? fromPath}) {
-  final hash = target.indexOf('#');
-  final path = (hash < 0 ? target : target.substring(0, hash)).trim();
-  final view = hash < 0 ? null : target.substring(hash + 1).trim();
-  if (!path.endsWith('.base')) return null;
-  final matches = [
-    for (final p in ws.projects.values)
-      if (p.boardPath != null && (p.boardPath == path || p.boardPath!.endsWith('/$path'))) p,
-  ];
-  if (matches.isEmpty) return null;
-  final project = matches.length == 1
-      ? matches.single
-      : matches.where((p) => fromPath != null && fromPath.startsWith('${p.folder}/')).firstOrNull;
-  if (project == null) return null;
-  return (project: project, milestone: project.milestones.containsKey(view) ? view : null);
+  final name = target.split('|').first.split('#').first.trim();
+  if (name.isEmpty) return null;
+  final r = ws.resolver.resolve(name);
+  if (r is! Resolved) return null;
+  for (final project in ws.projects.values) {
+    if (project.readme.path == r.path) return (project: project, milestone: null);
+    for (final m in project.milestones.values) {
+      if (m.note.path == r.path) return (project: project, milestone: m.id);
+    }
+  }
+  return null;
 }
 
-/// A builder for [MarkdownView.embed] in the note at [fromPath]: board embeds become [EmbeddedIssueList]s, images
+/// A builder for [MarkdownView.embed] in the note at [fromPath]: embedded projects and milestones become
+/// [EmbeddedIssueList]s, images
 /// in the workspace are shown.
 Widget? Function(String target) noteEmbeds(WorkspaceRepository c, Nav nav, {required String fromPath}) {
   final boards = boardEmbeds(c, nav, fromPath: fromPath);
@@ -70,7 +68,7 @@ String? _resolved(Workspace ws, String name) {
   return r is Resolved ? r.path : null;
 }
 
-/// A builder for [MarkdownView.embed]: board embeds become [EmbeddedIssueList]s.
+/// A builder for [MarkdownView.embed]: embedded projects and milestones become [EmbeddedIssueList]s.
 Widget? Function(String target) boardEmbeds(WorkspaceRepository c, Nav nav, {String? fromPath}) => (target) {
   final ws = c.workspace;
   final to = ws == null ? null : boardEmbedTarget(ws, target, fromPath: fromPath);

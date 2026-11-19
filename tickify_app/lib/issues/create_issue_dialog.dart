@@ -12,7 +12,7 @@ import 'issue_rules.dart';
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
 /// The create dialog (PRD UX-7): a title, then project (or Triage), milestone, priority and labels as chips that
-/// open pickers. Only what is chosen (or defaulted from the view) is sent; the template fills in the rest (F-9).
+/// open pickers. Only what is chosen (or defaulted from the view) is sent; the template fills in the rest (F-8).
 /// Enter creates and selects the new issue; Esc closes.
 class CreateDialog extends StatefulWidget {
   /// Creates the dialog.
@@ -190,7 +190,7 @@ class _CreateDialogState extends State<CreateDialog> {
     switch (r) {
       case Applied(:final plan):
         final created = plan.changes.whereType<Create>().firstOrNull;
-        final id = created?.path.split('/').last.split(' ').first;
+        final id = created?.path.split('/').last.replaceFirst('.md', '');
         widget.onClose();
         if (id != null) {
           widget.nav.selection.select(id);

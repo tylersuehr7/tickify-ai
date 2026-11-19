@@ -84,7 +84,7 @@ class SearchIndex {
   static Future<int> _applyInIsolate(String cache, List<SearchRow> rows, List<String> removed, bool prune) =>
       Isolate.run(() => _apply(cache, rows, removed, prune: prune));
 
-  static bool _searchable(NoteKind k) => k != NoteKind.template && k != NoteKind.board;
+  static bool _searchable(NoteKind k) => k != NoteKind.template;
 
   /// The body without frontmatter, H1 and header line: they repeat the title and properties, and the header line's
   /// milestone link would make every issue match its milestone's name.

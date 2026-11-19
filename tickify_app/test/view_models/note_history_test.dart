@@ -11,7 +11,7 @@ import 'support.dart';
 void main() {
   final opened = Opened();
   tearDown(opened.dispose);
-  const path = 'Orbit/_Library/Vision.md';
+  const path = 'Pods/ORB/Library/Vision.md';
   final t0 = DateTime.parse('2026-11-12T09:00:00Z');
 
   test('this app\'s edits keep the text before each editing session; a change from outside is always kept', () async {
@@ -59,42 +59,45 @@ void main() {
     final (:repository, nav: _, ws: _) = await opened.fixture();
     repository.clock = Clock.fixed(t0);
     await repository.apply(const CreateFolder(libraryFolder, 'Notes'));
-    await repository.apply(const CreateDocument('_Library/Notes', 'Plan'));
-    const plan = '_Library/Notes/Plan.md';
+    await repository.apply(const CreateDocument('Library/Notes', 'Plan'));
+    const plan = 'Library/Notes/Plan.md';
     await repository.apply(WriteBody(plan, '\n# Plan\n\nEdited.\n', baseHash: repository.workspace!.notes[plan]!.hash));
     expect(repository.noteHistory!.versions(plan), hasLength(1));
     await repository.apply(const RenameDocument(plan, 'Roadmap'));
-    const roadmap = '_Library/Notes/Roadmap.md';
+    const roadmap = 'Library/Notes/Roadmap.md';
     expect(repository.noteHistory!.versions(plan), isEmpty);
     expect(repository.noteHistory!.versions(roadmap), hasLength(1)); // no extra version for the rename itself
-    await repository.apply(const RenameFolder('_Library/Notes', 'Plans'));
-    expect(repository.noteHistory!.versions('_Library/Plans/Roadmap.md'), hasLength(1));
+    await repository.apply(const RenameFolder('Library/Notes', 'Plans'));
+    expect(repository.noteHistory!.versions('Library/Plans/Roadmap.md'), hasLength(1));
     await repository.undo(); // the folder's name back: the history follows again
     expect(repository.noteHistory!.versions(roadmap), hasLength(1));
   });
 
-  test('renamed outside the app (the CLI, Obsidian, Finder), a note still keeps its history', () async {
+  test('moved or renamed outside the app (the CLI, Finder), a note still keeps its history', () async {
     final (:repository, nav: _, ws: _) = await opened.fixture();
     repository.clock = Clock.fixed(t0);
     final issue = repository.workspace!.issue('ORB-008')!;
     final from = issue.path;
     final before = repository.workspace!.notes[from]!.text;
 
-    // An agent edits it, then retitles it (`tickify set ORB-008 title …`): the file is renamed and its title lines
-    // change, in one batch from the watcher. Same issue ID: the same note.
+    // An agent edits it, then moves it to another project (`tickify move ORB-008 --project P-ORB-002`): the file
+    // moves and its milestone lines change, in one batch from the watcher. Same issue ID: the same note. (A new
+    // title moves nothing in format 2: it is one edit to the one file.)
     repository.replace(repository.workspace!.withText(from, '$before\nMore.\n'));
     expect(repository.noteHistory!.versions(from), hasLength(1));
-    final to = from.replaceFirst('ORB-008 Docs pass', 'ORB-008 Documentation pass');
-    final retitled = repository.workspace!.notes[from]!.text
-        .replaceAll('title: Docs pass', 'title: Documentation pass')
-        .replaceAll('# ORB-008 Docs pass', '# ORB-008 Documentation pass');
-    repository.replace(repository.workspace!.withText(from, null).withText(to, retitled));
+    final to = from.replaceFirst('P-ORB-001', 'P-ORB-002');
+    expect(to, isNot(from));
+    final movedText = repository.workspace!.notes[from]!.text
+        .replaceFirst(RegExp(r'^milestone: .*$', multiLine: true), 'milestone:')
+        .replaceFirst(RegExp(r'^updated: .*$', multiLine: true), 'updated: 2026-11-12');
+    expect(movedText, isNot(repository.workspace!.notes[from]!.text));
+    repository.replace(repository.workspace!.withText(from, null).withText(to, movedText));
     expect(repository.noteHistory!.versions(from), isEmpty);
     final versions = repository.noteHistory!.versions(to);
-    expect(versions.map((v) => v.text), ['$before\nMore.\n', before]); // the text before the rename, then before that
+    expect(versions.map((v) => v.text), ['$before\nMore.\n', before]); // the text before the move, then before that
 
     // Moved in Finder: the delete and the create come in separate batches, the text unchanged.
-    const doc = 'Orbit/_Library/Vision.md', moved = 'Orbit/_Library/Old/Vision.md';
+    const doc = 'Pods/ORB/Library/Vision.md', moved = 'Pods/ORB/Library/Old/Vision.md';
     final vision = repository.workspace!.notes[doc]!.text;
     repository.replace(repository.workspace!.withText(doc, '${vision}Edited.\n'));
     final edited = repository.workspace!.notes[doc]!.text;
@@ -105,12 +108,12 @@ void main() {
 
     // Moved to another pod (`tickify move`): a new ID, the old one in its aliases.
     final har = repository.workspace!.notes[to]!.text.replaceFirst('id: ORB-008', 'id: HAR-020\naliases:\n  - ORB-008');
-    const harPath = 'Harbor/Triage/HAR-020 Documentation pass.md';
+    const harPath = 'Pods/HAR/Issues/HAR-020.md';
     repository.replace(repository.workspace!.withText(to, null).withText(harPath, har));
     expect(repository.noteHistory!.versions(harPath), hasLength(3));
 
     // A note deleted and an unrelated one made are not a rename.
-    const gone = '_Library/Gone.md', other = '_Library/Other.md';
+    const gone = 'Library/Gone.md', other = 'Library/Other.md';
     repository.replace(repository.workspace!.withText(gone, '# Gone\n'));
     repository.replace(repository.workspace!.withText(gone, null).withText(other, '# Something else\n'));
     expect(repository.noteHistory!.versions(gone), hasLength(1)); // its last text, kept where it was

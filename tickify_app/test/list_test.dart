@@ -13,7 +13,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v1.md's NOW
+final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v2.md's NOW
 
 List<String> render(List<ListRow> rows) => [
   for (final r in rows)
@@ -59,12 +59,14 @@ void main() {
       ]);
     });
     test('priority groups: Urgent first, None last', () {
+      // Triage is a status: only ORB-018 is in it. ORB-019 (no project, Todo, no priority) is in the pod's list.
       expect(render(listRows(w, const IssueQuery(triagePod: 'ORB', groupBy: GroupBy.priority), now)), [
         '# Urgent (1)',
         'ORB-018',
-        '# None (1)',
-        'ORB-019',
       ]);
+      final pod = render(listRows(w, const IssueQuery(pod: 'ORB', groupBy: GroupBy.priority), now));
+      expect(pod.first, startsWith('# Urgent ('));
+      expect(pod.sublist(pod.lastIndexWhere((r) => r.startsWith('#'))), ['# None (1)', 'ORB-019']);
     });
     test('label groups list an issue under each of its labels', () {
       final rows = render(listRows(w, const IssueQuery(project: 'P-HAR-001', groupBy: GroupBy.label), now));
@@ -72,7 +74,7 @@ void main() {
       expect(rows.where((r) => r == 'HAR-003').length, 2); // frontend and backend
       expect(rows.last, isNot('# No label (0)'));
     });
-    test('filters at NOW match EXPECTED-vault-v1.md', () {
+    test('filters at NOW match EXPECTED-vault-v2.md', () {
       List<String> ids(IssueQuery q) => [
         for (final r in listRows(w, q, now))
           if (r is IssueRow) r.issue.id,
@@ -123,17 +125,14 @@ void main() {
 
   testWidgets('a reload from an external edit keeps the selection and the scroll position', (tester) async {
     // 120 extra issues so the list scrolls.
-    final dir = '$ws/Orbit/Projects/P-ORB-001 Engine/Issues';
-    final template = File('$dir/ORB-007 Lint.md').readAsStringSync();
+    final dir = '$ws/Pods/ORB/Projects/P-ORB-001/Issues';
+    final template = File('$dir/ORB-007.md').readAsStringSync();
     for (var n = 100; n < 220; n++) {
-      File('$dir/ORB-$n Extra $n.md').writeAsStringSync(
+      File('$dir/ORB-$n.md').writeAsStringSync(
         template
             .replaceAll('ORB-007', 'ORB-$n')
             .replaceAll('Lint', 'Extra $n')
-            .replaceFirst(
-              'blocked_by:\n  - "[[ORB-003 Parse frontmatter]]"\n  - "[[ORB-002 Repo skeleton]]"',
-              'blocked_by: []',
-            ),
+            .replaceFirst('blocked_by:\n  - "[[ORB-003]]"\n  - "[[ORB-002]]"', 'blocked_by: []'),
       );
     }
     final nav = await pumpShell(tester);
@@ -144,7 +143,7 @@ void main() {
     nav.selection.select('ORB-150');
     await tester.pump();
     // An agent changes another issue on disk; the snapshot is replaced.
-    final lint = File('$dir/ORB-007 Lint.md');
+    final lint = File('$dir/ORB-007.md');
     lint.writeAsStringSync(lint.readAsStringSync().replaceFirst('status: Todo', 'status: In Review'));
     final fresh = await tester.runAsync(() => loadWorkspace(LocalFs(ws)));
     c.replace(fresh!);

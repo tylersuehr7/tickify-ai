@@ -45,9 +45,8 @@ class SidebarEntry {
   bool get reachable => target != null || (header && pod != null);
 }
 
-/// Whether a Triage issue is in the Triage view: in the Triage status when [t] has one, else not closed.
-bool inTriageView(Pod t, Issue i) =>
-    t.statuses.contains('Triage') ? i.status == 'Triage' : !const {'Done', 'Canceled'}.contains(i.status);
+/// Whether [i] is in [t]'s Triage view: its status is `Triage` (format/v2.md F-10).
+bool inTriageView(Pod t, Issue i) => i.inTriage;
 
 /// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then
 /// each pod with its Triage, Issues, Projects and Library. Settings and Problems are in the sidebar's foot. Agents counts the claims live at [now].
@@ -137,11 +136,12 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
       return i == null ? at : issueSection(ws, i);
     case DocTarget(:final path) when libraryRootOf(path) == libraryFolder:
       return const LibraryTarget();
+    case DocTarget(:final path) when path.startsWith('$templatesFolder/'):
+      return const SettingsTarget(); // editing a template
     case DocTarget(:final path):
       final pod = podOfPath(path);
       if (pod == null) return at;
       final folder = ws.pod(pod)!.folder;
-      if (path.startsWith('$folder/Templates/')) return const SettingsTarget(); // editing a template
       return path.startsWith('$folder/$libraryFolder/') ? LibraryTarget(pod) : PodProjectsTarget(pod);
     default:
       return at;
@@ -175,3 +175,46 @@ Project? projectInView(Workspace ws, NavTarget at) => switch (at) {
   IssueTarget(:final issue) => ws.issue(issue)?.projectId == null ? null : ws.project(ws.issue(issue)!.projectId!),
   _ => null,
 };
+
+/// What a link to [target] that has no alias reads as (format/v2.md F-31: links are written by ID, never by name):
+/// an issue's ID and title, a milestone's `M<n> <name>`, a project's ID and title, a pod's name. Null for anything
+/// else (a document reads as its name already).
+String? linkTitle(Workspace ws, String target) {
+  final name = target.split('#').first.trim();
+  final issue = ws.issues[name];
+  if (issue != null) return '${issue.id} ${issue.title}';
+  final r = ws.resolver.resolve(name);
+  if (r is! Resolved) return null;
+  for (final pod in ws.pods.values) {
+    if (pod.readme.path == r.path) return pod.name;
+  }
+  for (final project in ws.projects.values) {
+    if (project.readme.path == r.path) return '${project.id} ${project.title}';
+    for (final m in project.milestones.values) {
+      if (m.note.path == r.path) return m.title;
+    }
+  }
+  return null;
+}
+
+/// The words for each folder of [path] and the file itself, for a breadcrumb: pods and projects by their names
+/// (their folders are IDs, F-3), the `Pods` and `Projects` folders left out.
+List<String> pathCrumbs(Workspace? ws, String path) {
+  final parts = path.split('/');
+  final out = <String>[];
+  for (var i = 0; i < parts.length; i++) {
+    final part = parts[i], last = i == parts.length - 1;
+    if (i == 0 && part == podsFolder && parts.length > 1) continue;
+    if (i == 1 && parts[0] == podsFolder && !last) {
+      out.add(ws?.pod(part)?.name ?? part);
+    } else if (i == 2 && parts[0] == podsFolder && part == 'Projects' && !last) {
+      continue;
+    } else if (i == 3 && parts[0] == podsFolder && parts[2] == 'Projects' && !last) {
+      final p = ws?.project(part);
+      out.add(p == null ? part : '${p.id} ${p.title}');
+    } else {
+      out.add(last && part.endsWith('.md') ? part.substring(0, part.length - 3) : part);
+    }
+  }
+  return out;
+}
