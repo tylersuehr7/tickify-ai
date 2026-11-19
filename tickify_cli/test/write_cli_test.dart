@@ -102,10 +102,10 @@ void main() {
     expect(data(m)['to'], 'Pods/ORB/Projects/P-ORB-002/Issues/ORB-008.md');
     expect(data(await tickify(['move', 'ORB-008', '--triage', '--json'], cwd: ws))['to'], 'Pods/ORB/Issues/ORB-008.md');
     final l = await tickify(['log', 'ORB-007', 'tests first; 3 of 5 green.', '--json'], cwd: ws, env: agent);
-    expect(data(l)['line'], '- 2026-11-12 (agent, session tai-m3-1): tests first; 3 of 5 green.');
+    expect(data(l)['line'], '- 2026-11-12 10:00 (agent, session tai-m3-1): tests first; 3 of 5 green.');
     expect(
       data(await tickify(['log', 'ORB-007', 'reviewed.', '--json', '--as', 'Sam'], cwd: ws))['line'],
-      '- 2026-11-12 (Sam): reviewed.',
+      '- 2026-11-12 10:00 (Human): reviewed.', // a person is Human, whoever it is (F-24),
     );
     expect(data(await tickify(['check', 'ORB-015', '2', '--json'], cwd: ws)), {
       'id': 'ORB-015',

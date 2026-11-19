@@ -40,6 +40,12 @@ final class Clock {
     return '${_date(l)}T${_pad(l.hour)}:${_pad(l.minute)}:${_pad(l.second)}$sign$h:$m';
   }
 
+  /// Now as a Log line has it (F-24): `YYYY-MM-DD HH:MM`, local time.
+  String minute() {
+    final l = _local;
+    return '${_date(l)} ${_pad(l.hour)}:${_pad(l.minute)}';
+  }
+
   static String _pad(int v) => v.toString().padLeft(2, '0');
   static String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${_pad(d.month)}-${_pad(d.day)}';
 }
@@ -123,8 +129,9 @@ final class AddCriterion extends Edit {
   final String text;
 }
 
-/// Replaces the prose of section `## [section]` of [issue] with [text] (F-22): Why, Scope, Out of scope, Notes… The
-/// rest of the file stays byte for byte. Criteria sections and the Log are refused (they have their own edits), as is
+/// Replaces the prose of section `## [section]` of [issue] with [text] (F-22): Description, Scope, Out of scope,
+/// Findings, Open questions, Notes… A known optional section the issue lacks is added in its place; emptied, it is
+/// removed again. The rest of the file stays byte for byte. Criteria sections and the Log are refused (they have their own edits), as is
 /// text holding a `#` or `##` heading (it would split the section).
 final class SetSection extends Edit {
   /// Creates the edit.
@@ -133,7 +140,7 @@ final class SetSection extends Edit {
   /// Issue ID.
   final String issue;
 
-  /// The section's name, e.g. `Why`.
+  /// The section's name, e.g. `Description`.
   final String section;
 
   /// The new Markdown, with `\n` line endings; surrounding blank lines are dropped.
@@ -889,7 +896,7 @@ class _Planner {
       case SetSection(:final issue, :final section, :final text):
         return _onIssue(issue, (i, n) => setSectionText(n, section, text));
       case AppendLog(:final issue, :final text):
-        return _onIssue(issue, (i, n) => appendLog(n, '- ${clock.today()}${_author(i)}: $text'));
+        return _onIssue(issue, (i, n) => appendLog(n, '- ${clock.minute()}${_author(i)}: $text'));
       case ClaimIssue(:final issue):
         return _onIssue(issue, (i, n) => _claim(i, n));
       case ReleaseIssue(:final issue):
@@ -1044,7 +1051,7 @@ class _Planner {
       _texts[i.path] = text;
       return null;
     }
-    final stamped = setField(parseNote(i.path, text), 'updated', clock.today(), order: _order(i));
+    final stamped = setField(parseNote(i.path, text), 'updated', clock.isoNow(), order: _order(i));
     if (stamped is TextRefused) return stamped.problem;
     text = (stamped as TextOk).text;
     final synced = _syncHeader(i, parseNote(i.path, text));
@@ -1232,14 +1239,14 @@ class _Planner {
         text = (removeField(parseNote(path, text), 'milestone') as TextOk).text;
       }
     }
-    set('created', clock.today());
-    set('updated', clock.today());
+    set('created', clock.isoNow());
+    set('updated', clock.isoNow());
     if (fail != null) return _problem('unsupported-yaml', fail!, path);
     final h1 = setH1(parseNote(path, text), '$id $t');
     if (h1 is TextRefused) return h1.problem;
     text = (h1 as TextOk).text;
     // The template's placeholder Log line becomes the creation line, attributed like any Log line.
-    final created = '- ${clock.today()}${_authorFor(pod)}: created.';
+    final created = '- ${clock.minute()}${_authorFor()}: created.';
     text = text.contains('- YYYY-MM-DD: created.')
         ? text.replaceFirst('- YYYY-MM-DD: created.', created)
         : (appendLog(parseNote(path, text), created) as TextOk).text;
@@ -1259,7 +1266,7 @@ class _Planner {
     final n = ws.notes[path];
     if (n == null) return _problem('not-found', 'no note $path', path);
     var text = _texts[path] ?? n.text;
-    for (final (k, v) in [(key, value), ('updated', clock.today())]) {
+    for (final (k, v) in [(key, value), ('updated', clock.isoNow())]) {
       final r = setField(parseNote(path, text), k, v, order: order);
       if (r is TextRefused) return r.problem;
       text = (r as TextOk).text;
@@ -1356,7 +1363,7 @@ class _Planner {
       'project: ${p.id}',
       'title: "${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
       'target_date:${target == null ? '' : ' $target'}',
-      'updated: ${clock.today()}',
+      'updated: ${clock.isoNow()}',
       '---',
       '',
       '# $title',
@@ -1494,7 +1501,7 @@ class _Planner {
         if (next.join('\n') != list.join('\n')) updates[key] = next;
       }
     }
-    updates['updated'] = clock.today();
+    updates['updated'] = clock.isoNow();
     for (final MapEntry(:key, :value) in updates.entries) {
       final r = set(key, value);
       if (r is TextRefused) return r.problem;
@@ -1618,7 +1625,7 @@ class _Planner {
             'type: workspace',
             'title: $quoted',
             'format: $formatVersion',
-            'updated: ${clock.today()}',
+            'updated: ${clock.isoNow()}',
             '---',
             '',
             '# $title',
@@ -1646,7 +1653,7 @@ class _Planner {
     if (n.frontmatterEnd == null) {
       // No frontmatter: put it on top, every line of the README kept below it.
       text =
-          '---\ntype: workspace\ntitle: $quoted\nformat: $formatVersion\nupdated: ${clock.today()}\n---\n\n${n.text}';
+          '---\ntype: workspace\ntitle: $quoted\nformat: $formatVersion\nupdated: ${clock.isoNow()}\n---\n\n${n.text}';
     } else {
       text = n.text;
       for (final (k, v) in [
@@ -1810,7 +1817,7 @@ class _Planner {
       if (r is TextOk) {
         var text = r.text;
         if (note.fields['updated'] != null) {
-          final dated = setField(parseNote(e.path, text), 'updated', clock.today());
+          final dated = setField(parseNote(e.path, text), 'updated', clock.isoNow());
           if (dated is TextOk) text = dated.text;
         }
         _originals.putIfAbsent(e.path, () => n.text);
@@ -1955,7 +1962,7 @@ class _Planner {
       ..._yamlList('document_final_statuses', defaultDocumentFinalStatuses),
       ..._yamlList('members', members),
       ..._yamlList('agents', e.agents),
-      'updated: ${clock.today()}',
+      'updated: ${clock.isoNow()}',
       '---',
       '',
       '# $name (${e.key})',
@@ -2004,7 +2011,7 @@ class _Planner {
       'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'repos: []',
-      'updated: ${clock.today()}',
+      'updated: ${clock.isoNow()}',
       '---',
       '',
     ].join('\n');
@@ -2096,7 +2103,7 @@ class _Planner {
       if (r is TextRefused) return r.problem;
       text = (r as TextOk).text;
     }
-    final today = clock.today();
+    final today = clock.isoNow();
     for (final (k, v) in [
       ('status', workflow.first),
       ('version', next),
@@ -2123,7 +2130,7 @@ class _Planner {
       text = '---$nl---$nl${text.startsWith(nl) || text.isEmpty ? '' : nl}$text';
       note = parseNote(path, text);
     }
-    for (final (k, v) in [(key, value), if (note.fields['updated'] != null) ('updated', clock.today())]) {
+    for (final (k, v) in [(key, value), if (note.fields['updated'] != null) ('updated', clock.isoNow())]) {
       final r = setField(parseNote(path, text), k, v, order: _documentOrder);
       if (r is TextRefused) return r.problem;
       text = (r as TextOk).text;
@@ -2172,7 +2179,8 @@ class _Planner {
     // A document starts in its workflow's first status, at version 1.0 (F-34, F-35).
     final workflow = documentWorkflowAt(ws, path);
     final status = workflow == null ? '' : 'status: ${yamlScalar(workflow.first)}\nversion: "1.0"\n';
-    _extra.add(Create(path, '---\n${status}created: $today\nupdated: $today\n---\n\n$text'));
+    final now = clock.isoNow();
+    _extra.add(Create(path, '---\n${status}created: $now\nupdated: $now\n---\n\n$text'));
     return null;
   }
 
@@ -2202,7 +2210,7 @@ class _Planner {
     var text = '$head$body';
     // A note that keeps `updated` gets today's date; nothing else in the frontmatter changes.
     if (n.fields['updated'] != null) {
-      final r = setField(parseNote(e.path, text), 'updated', clock.today());
+      final r = setField(parseNote(e.path, text), 'updated', clock.isoNow());
       if (r is TextOk) text = r.text;
     }
     _originals.putIfAbsent(e.path, () => n.text);
@@ -2251,9 +2259,7 @@ updated: YYYY-MM-DD
 
 **Priority:** Medium
 
-## Why
-
-## Acceptance criteria
+## Description
 
 ## Log
 - YYYY-MM-DD: created.
@@ -2280,10 +2286,10 @@ updated: YYYY-MM-DD
     );
   }
 
-  String _authorFor(Pod pod) {
+  /// Who a Log line is by (F-24): `agent` and its session, or `Human` for any person.
+  String _authorFor() {
     final a = actor;
-    if (a is Agent) return ' (agent, session ${a.session})';
-    return a is Human && a.member != pod.lead ? ' (${a.member})' : '';
+    return a is Agent ? ' (agent, session ${a.session})' : ' (Human)';
   }
 
   /// Records that [i] moves to [to] and rewrites every link that resolved to its old path (not via an alias).
@@ -2323,12 +2329,7 @@ updated: YYYY-MM-DD
     }
   }
 
-  String _author(Issue i) {
-    final a = actor;
-    if (a is Agent) return ' (agent, session ${a.session})';
-    final lead = ws.pod(i.podKey)?.lead;
-    return a is Human && a.member != lead ? ' (${a.member})' : '';
-  }
+  String _author(Issue i) => _authorFor();
 
   TextResult _setProperty(Issue i, Note n, String key, Object? value) {
     final pod = ws.pod(i.podKey)!;
@@ -2387,8 +2388,17 @@ updated: YYYY-MM-DD
       }
     } else if (add && key == 'labels' && !pod.labels.contains(item)) {
       return TextRefused(_problem('label-unknown', '"$item" is not one of ${pod.key}\'s labels', i.path));
-    } else if (add && key == 'waiting_on' && !pod.members.contains(item) && !pod.agents.contains(item)) {
-      return TextRefused(_problem('member-unknown', '"$item" is not a member or agent of ${pod.key}', i.path));
+    } else if (key == 'waiting_on') {
+      // An issue waits on a person or on nobody (F-13): `Human`, whoever it is. A member's name means the same.
+      if (item != waitingOnHuman && !pod.members.contains(item)) {
+        return TextRefused(
+          _problem('waiting-on-unknown', 'waiting_on is $waitingOnHuman or nothing, not "$item"', i.path),
+        );
+      }
+      // Whatever is written there (names from before) is replaced by the one value, or by none.
+      return n.list(key).length == (add ? 1 : 0) && (!add || n.list(key).single == waitingOnHuman)
+          ? TextOk(n.text)
+          : setField(n, key, add ? const [waitingOnHuman] : const <String>[], order: _order(i));
     }
     return add ? addListItem(n, key, value, order: _order(i)) : removeListItem(n, key, value);
   }

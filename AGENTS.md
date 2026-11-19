@@ -66,7 +66,7 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
    session.
 5. Finish: `tickify set <ID> status "In Review"` (refused while a criterion is open; removes your claim). Never `Done`:
    Tyler does that (refused for agents anyway).
-6. Blocked on a decision: `tickify log` the question, `tickify set <ID> waiting_on +Tyler`, take the smallest reversible
+6. Blocked on a decision: `tickify log` the question, `tickify set <ID> waiting_on +Human`, take the smallest reversible
    option if work can continue, and say so. Design decisions are Tyler's.
 7. Before ending the session: `tickify lint` must report no problems (fix with `tickify lint --fix` where offered).
 

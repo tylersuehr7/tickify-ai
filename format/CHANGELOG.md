@@ -45,6 +45,10 @@ Version 2 also drops customization that went unused: templates and issue propert
 | Templates | `<Team>/Templates/` and `<project>/Templates/` | one `.templates/` at the workspace root |
 | Issue properties | per project (its `Templates/Issue.md`) | one set for the workspace |
 | Media | any non-Markdown file, anywhere | only in `Media/`, one folder for the workspace |
+| Issue sections | Why, Scope, Out of scope, Acceptance criteria, Log | Description and Log; Scope, Out of scope, Docs, Acceptance criteria, Findings and Open questions are optional |
+| People | named: `waiting_on` lists members; a Log line by a member carries their name | `Human`, whoever it is: `waiting_on` is `Human` or empty; a Log line by a person is `(Human)` |
+| `created`, `updated` | dates | date-times with the local offset; a date alone still reads |
+| Log lines | `- YYYY-MM-DD (author): text` | `- YYYY-MM-DD HH:MM (author): text`; the time is optional when read |
 | Issue links | `[[<ID> <Title>]]` | `[[<ID>]]` |
 | Milestone links | `[[<project path>/Milestones/M<n> <Name>\|M<n> <Name>]]` | `[[<ProjectID>-M<n>\|M<n>]]` |
 | `Board.base` | one per project (Obsidian Bases) | removed |
@@ -96,6 +100,8 @@ One command (`tickify migrate`, and a button in the app), run on a copy first, u
    templates are merged by name, a clash keeping both with the pod's ID added; the `Project.md` and issue body
    of the first team (by ID) are kept, and the other teams' move to `.trash/` and are listed in the report.
 5. Every non-Markdown file a note shows moves to `Media/`, renamed where two share a name.
+   In issues and the issue template `## Why` becomes `## Description`; a `waiting_on` that names anyone becomes
+   `Human`; a Log line by a member becomes `(Human)`. Dates are left as they are: times start with the next edit.
 6. Every `Board.base` and every recurring template moves to `.trash/`; each milestone's `## Issues` section is
    removed when it holds only the board embed. `type: ticket` becomes `type: issue`, and `## Tickets`
    `## Issues`.

@@ -270,7 +270,8 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   final updated = n.string('updated');
   if (updated != null && n.log.isNotEmpty) {
     final newest = n.log.map((l) => l.date).reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
-    if (updated.compareTo(newest) < 0) {
+    // `updated` may carry a time (F-19); the Log's dates don't have to.
+    if ((updated.length > 10 ? updated.substring(0, 10) : updated).compareTo(newest) < 0) {
       add(
         'updated-stale',
         'updated $updated is older than the newest Log line ($newest)',
@@ -282,7 +283,12 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   }
 
   // Log authors (F-24): a member, an agent or the word `agent`. Any pod's, since issues move between pods.
-  final authors = {'agent', for (final t in ws.pods.values) ...t.members, for (final t in ws.pods.values) ...t.agents};
+  final authors = {
+    'agent',
+    waitingOnHuman,
+    for (final t in ws.pods.values) ...t.members,
+    for (final t in ws.pods.values) ...t.agents,
+  };
   for (final l in n.log) {
     if (l.author == null || authors.contains(l.author)) continue;
     add(

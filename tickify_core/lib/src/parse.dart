@@ -4,7 +4,7 @@ import 'io.dart';
 import 'note.dart';
 import 'problem.dart';
 
-final _logLine = RegExp(r'^- (\d{4}-\d{2}-\d{2})(?: \(([^,)]+)(?:, session ([^)]+))?\))?: (.*)$');
+final _logLine = RegExp(r'^- (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?(?: \(([^,)]+)(?:, session ([^)]+))?\))?: (.*)$');
 final _criterion = RegExp(r'^- \[([ xX])\] (.*)$');
 final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
 const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
@@ -155,7 +155,7 @@ Note parseNote(String path, String text, {bool withBody = true}) {
         if (m == null) {
           if (!quiet) problem('log-line-invalid', 'Log line does not match format/v2.md F-24', line: i);
         } else {
-          log.add(LogEntry(m[1]!, m[2]?.trim(), m[3]?.trim(), m[4]!, i));
+          log.add(LogEntry(m[1]!, m[3]?.trim(), m[4]?.trim(), m[5]!, i, time: m[2]));
         }
       } else if (section == 'Issues') {
         for (final m in _wikilink.allMatches(l)) {

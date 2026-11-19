@@ -27,7 +27,7 @@ members:
   - Sam
 agents:
   - claude
-updated: 2026-11-12
+updated: 2026-11-12T10:00:00-05:00
 ---
 
 # Orbit (ORB)

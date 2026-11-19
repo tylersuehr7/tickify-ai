@@ -6,7 +6,7 @@ pod: ORB
 status: Backlog
 target_date:
 repos: []
-updated: 2026-11-12
+updated: 2026-11-12T10:00:00-05:00
 ---
 
 # P-ORB-003 Telemetry

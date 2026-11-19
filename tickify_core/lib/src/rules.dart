@@ -126,6 +126,19 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
   return (done: done, total: total);
 }
 
+/// Who Log line [e] is by, as shown (F-24): `Human` for a person (a line with no author, `Human`, or a member's name
+/// from before version 2), else the agent it names (`agent`, or its name).
+String logAuthor(Workspace ws, LogEntry e) {
+  final a = e.author;
+  if (a == null || a == waitingOnHuman) return waitingOnHuman;
+  return ws.pods.values.any((p) => p.members.contains(a)) ? waitingOnHuman : a;
+}
+
+/// An issue's description (F-22): its `## Description`, or the `## Why` of a note written before version 2.
+Section? descriptionSection(Note n) =>
+    n.sections.where((s) => s.name == 'Description').firstOrNull ??
+    n.sections.where((s) => s.name == 'Why').firstOrNull;
+
 /// The status of [milestone] of [p] (F-27): never written, it follows from the milestone's issues, canceled ones
 /// left out. `Done` when every one is Done; `In Progress` when one has been started (it is In Progress, In Review or
 /// Done); `Planned` when none has, or the milestone has no issues; `Canceled` when it has issues and every one is

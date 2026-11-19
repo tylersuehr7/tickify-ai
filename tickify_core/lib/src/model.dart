@@ -43,6 +43,14 @@ final class WorkspaceInfo {
 /// The project statuses a pod has when its README names none (F-5 `project_statuses`).
 const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
 
+/// Who an issue waits on when it waits on a person (F-13 `waiting_on`), and who a Log line by a person is by (F-24):
+/// people are not told apart.
+const waitingOnHuman = 'Human';
+
+/// The prose sections an issue may have besides its Description, in the order they go (F-22). Each is optional:
+/// added when first written, removed when emptied.
+const optionalIssueSections = ['Scope', 'Out of scope', 'Docs', 'Acceptance criteria', 'Findings', 'Open questions'];
+
 /// What a milestone's status can be (F-27). It is never written: it follows from the milestone's issues
 /// (`milestoneStatus`).
 const milestoneStatuses = ['Planned', 'In Progress', 'Done', 'Canceled'];

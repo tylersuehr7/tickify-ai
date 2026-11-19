@@ -23,7 +23,7 @@ updated: YYYY-MM-DD
 
 **Milestone:** [[M1 Milestone Name]] · **Priority:** Medium · **Parent:** [[HAR-000 Epic title]]
 
-## Why
+## Description
 
 ## Scope
 

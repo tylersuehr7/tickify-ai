@@ -3,7 +3,7 @@ id: M1
 project: P-ORB-001
 title: "Serializers"
 target_date: 2026-12-01
-updated: 2026-11-12
+updated: 2026-11-12T10:00:00-05:00
 ---
 
 # M1 Serializers

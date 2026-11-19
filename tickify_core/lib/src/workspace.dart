@@ -295,7 +295,8 @@ final class Workspace {
         labels: n.list('labels'),
         blockedBy: n.list('blocked_by'),
         parent: n.string('parent'),
-        waitingOn: n.list('waiting_on'),
+        // A person, whoever it is (F-13): names written before version 2 read as Human.
+        waitingOn: n.list('waiting_on').isEmpty ? const [] : const [waitingOnHuman],
         claim: claimBy == null ? null : Claim(claimBy, claimAt ?? '', DateTime.tryParse(claimAt ?? '')),
         aliases: n.list('aliases'),
         note: n,

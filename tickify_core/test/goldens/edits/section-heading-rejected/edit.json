@@ -3,7 +3,7 @@
   "edit": {
     "type": "SetSection",
     "issue": "ORB-007",
-    "section": "Why",
+    "section": "Description",
     "text": "Because.\n\n## Smuggled"
   },
   "expect": "heading-in-section"

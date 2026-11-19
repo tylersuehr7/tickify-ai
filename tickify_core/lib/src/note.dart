@@ -110,12 +110,16 @@ final class Criterion {
 /// A Log line (F-24). [author] is null for the pod lead.
 final class LogEntry {
   /// Creates a Log entry.
-  const LogEntry(this.date, this.author, this.session, this.text, this.line);
+  const LogEntry(this.date, this.author, this.session, this.text, this.line, {this.time});
+
+  /// `HH:MM`, when the line has one (lines written before times were kept have only a date).
+  final String? time;
 
   /// `YYYY-MM-DD`.
   final String date;
 
-  /// A member, an agent, the word `agent`, or null (the lead).
+  /// `Human`, an agent's name, the word `agent`, or null (a person). Lines written before version 2 may name a
+  /// member: a person too (`logAuthor` in rules.dart says which).
   final String? author;
 
   /// The session ID, if given.
@@ -225,7 +229,7 @@ final class Note {
       for (final c in criteria) [c.checked, c.text, c.line, c.endLine, c.section],
     ],
     'log': [
-      for (final l in log) [l.date, l.author, l.session, l.text, l.line],
+      for (final l in log) [l.date, l.author, l.session, l.text, l.line, l.time],
     ],
     'listLinks': listLinks,
     'crlf': crlf,
@@ -270,7 +274,14 @@ final class Note {
       ],
       log: [
         for (final l in (j['log']! as List).cast<List<Object?>>())
-          LogEntry(l[0]! as String, l[1] as String?, l[2] as String?, l[3]! as String, l[4]! as int),
+          LogEntry(
+            l[0]! as String,
+            l[1] as String?,
+            l[2] as String?,
+            l[3]! as String,
+            l[4]! as int,
+            time: l.length > 5 ? l[5] as String? : null,
+          ),
       ],
       listLinks: (j['listLinks']! as List).cast<String>(),
       crlf: j['crlf']! as bool,

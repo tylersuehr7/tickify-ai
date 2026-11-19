@@ -149,7 +149,7 @@ void main() {
       await run(const CreateDocument('Pods/ORB/Library/Specs', 'Engine'));
       expect(
         ws.notes['Pods/ORB/Library/Specs/Engine.md']!.text,
-        '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Engine\n',
+        '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12T10:00:00-05:00\nupdated: 2026-11-12T10:00:00-05:00\n---\n\n# Engine\n',
       );
       expect(libraryTree(ws, root: 'Pods/ORB/Library').children.single.children.single.name, 'Engine');
       expect(libraryTree(ws).children, isEmpty); // the workspace's Library is another

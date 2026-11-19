@@ -231,7 +231,7 @@ class LogCommand extends TickifyCommand {
     return runEdit(c, ws, AppendLog(id, text), (after, plan) {
       final l = after.issue(id)!.note.log.last;
       final line =
-          '- ${l.date}${l.author == null ? '' : ' (${l.author}${l.session == null ? '' : ', session ${l.session}'})'}: ${l.text}';
+          '- ${l.date}${l.time == null ? '' : ' ${l.time}'}${l.author == null ? '' : ' (${l.author}${l.session == null ? '' : ', session ${l.session}'})'}: ${l.text}';
       return ({'id': id, 'line': line}, line);
     });
   }

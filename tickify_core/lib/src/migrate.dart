@@ -40,6 +40,7 @@ final class Migration {
 }
 
 final _podId = RegExp(r'^[A-Z]{2,6}$');
+final _why = RegExp(r'^## Why(\r?)$', multiLine: true);
 final _projectFolder = RegExp(r'^(P-[A-Z]{2,6}-\d{3,})(?: (.*))?$');
 final _issueFile = RegExp(r'^([A-Z]{2,6}-\d{3,})(?: .*)?\.md$');
 final _milestoneFile = RegExp(r'^M(\d+)(?: .*)?\.md$');
@@ -115,6 +116,7 @@ Migration migrateV1ToV2(
   // Pods: top-level folders whose README says `type: team`.
   final podOf = <String, String>{}; // folder → ID
   final hadTriage = <String>{}; // pods whose statuses had Triage
+  final members = <String>{}; // every team's: people, who are all `Human` in version 2
   for (final e in notes.entries) {
     final parts = e.key.split('/');
     if (parts.length != 2 || parts[1] != 'README.md') continue;
@@ -125,6 +127,7 @@ Migration migrateV1ToV2(
     if (podOf.containsValue(key)) throw MigrationError('two teams have the key $key');
     podOf[parts[0]] = key;
     if (f.list('statuses').contains('Triage')) hadTriage.add(key);
+    members.addAll(f.list('members'));
   }
 
   final moves = <String, String>{};
@@ -374,7 +377,7 @@ Migration migrateV1ToV2(
     if (to.startsWith('.trash/')) continue;
     var text = texts[to] ?? e.value;
     if (kind is _Template) {
-      text = text.replaceAll('{{team}}', '{{pod}}');
+      text = text.replaceAll('{{team}}', '{{pod}}').replaceAllMapped(_why, (m) => '## Description${m[1]}');
     } else {
       final lines = text.split('\n');
       for (final (i, l) in linksWithLines(text)) {
@@ -414,7 +417,15 @@ Migration migrateV1ToV2(
       case _Issue(:final id, :final triage):
         final f = _Front.of(text);
         if (f.string('type') == 'ticket') text = f.set('type', 'issue').text;
-        text = text.replaceAll(RegExp(r'^## Tickets(\r?)$', multiLine: true), r'## Issues$1');
+        // A person is `Human`, whoever it is (F-13, F-24): in waiting_on and as a Log line's author.
+        if (f.list('waiting_on').isNotEmpty) text = _Front.of(text).withList('waiting_on', const ['Human']).text;
+        text = text
+            .replaceAllMapped(RegExp(r'^## Tickets(\r?)$', multiLine: true), (m) => '## Issues${m[1]}')
+            .replaceAllMapped(_why, (m) => '## Description${m[1]}')
+            .replaceAllMapped(
+              RegExp(r'^(- \d{4}-\d{2}-\d{2}) \(([^,)]+)\):', multiLine: true),
+              (m) => members.contains(m[2]!.trim()) ? '${m[1]} (Human):' : m[0]!,
+            );
         if (triage && f.string('status') != 'Triage') {
           if (!hadTriage.contains(id.split('-').first) && f.string('status') == 'Backlog') {
             // Its team had no Triage status: Backlog in Triage/ was how an issue nobody had looked at was kept.
@@ -592,11 +603,15 @@ final class _Front {
     return _Front([..._lines.take(at), '$key: $value$cr', ..._lines.skip(at)], _end + 1);
   }
 
-  _Front withStatuses(List<String> statuses, {required bool changed}) {
-    final s = _span('statuses');
-    if (!changed || s == null) return this;
+  _Front withStatuses(List<String> statuses, {required bool changed}) =>
+      changed ? withList('statuses', statuses) : this;
+
+  /// [key] as the block list [items]; unchanged when it has no such key.
+  _Front withList(String key, List<String> items) {
+    final s = _span(key);
+    if (s == null) return this;
     final cr = _lines[0].endsWith('\r') ? '\r' : '';
-    final block = ['statuses:$cr', for (final x in statuses) '  - $x$cr'];
+    final block = ['$key:$cr', for (final x in items) '  - $x$cr'];
     return _Front([..._lines.take(s.$1), ...block, ..._lines.skip(s.$2)], _end + block.length - (s.$2 - s.$1));
   }
 

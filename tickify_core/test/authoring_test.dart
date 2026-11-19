@@ -346,7 +346,10 @@ void main() {
     test('a new document carries created and updated', () {
       final after = run(const CreateDocument('Pods/ORB/Library', 'Launch notes'));
       final n = parseNote('Pods/ORB/Library/Launch notes.md', after['Pods/ORB/Library/Launch notes.md']!);
-      expect((n.string('created'), n.string('updated')), ('2026-11-12', '2026-11-12'));
+      expect(
+        (n.string('created'), n.string('updated')),
+        ('2026-11-12T10:00:00-05:00', '2026-11-12T10:00:00-05:00'),
+      ); // date-times (F-19)
       expect(n.h1, 'Launch notes');
       expect(noteBodyText(n), '\n# Launch notes\n');
     });
@@ -355,7 +358,10 @@ void main() {
       const path = 'Pods/ORB/Library/Dated.md';
       files = {...files, path: '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-01-02\n---\n\n# D\n'};
       final after = run(const WriteBody(path, '\n# D\n\nMore.\n'));
-      expect(after[path], '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-11-12\n---\n\n# D\n\nMore.\n');
+      expect(
+        after[path],
+        '---\naliases: [x]\ncreated: 2026-01-01\nupdated: 2026-11-12T10:00:00-05:00\n---\n\n# D\n\nMore.\n',
+      );
     });
   });
 
@@ -386,7 +392,7 @@ void main() {
       current = apply(current, const CreateDocument('Pods/ORB/Library', 'Cache layer', template: tpl));
       expect(
         current['Pods/ORB/Library/Cache layer.md'],
-        '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12\nupdated: 2026-11-12\n---\n\n# Cache layer\n\nWritten 2026-11-12 for '
+        '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-12T10:00:00-05:00\nupdated: 2026-11-12T10:00:00-05:00\n---\n\n# Cache layer\n\nWritten 2026-11-12 for '
         'Orbit.\n\n## Decision\n',
       );
     });
@@ -529,7 +535,10 @@ void main() {
           plan(buildWorkspace(current), const CreateTemplate('issue'), const Human('Tyler'), clock),
           isA<Rejected>(),
         );
-        current = {...current, path: current[path]!.replaceFirst('## Why\n', '## Why\n\n## Steps to reproduce\n')};
+        current = {
+          ...current,
+          path: current[path]!.replaceFirst('## Description\n', '## Description\n\n## Steps to reproduce\n'),
+        };
         final ws = buildWorkspace(current);
         for (final edit in [
           const CreateIssue('ORB', 'Crash'),

@@ -1,3 +1,4 @@
+import 'model.dart';
 import 'note.dart';
 import 'problem.dart';
 
@@ -285,14 +286,21 @@ const _criteriaSectionNames = {'Acceptance criteria', 'Exit criteria'};
 
 /// Replaces the lines of section `## [section]` (up to the next `##` heading) with [text] (F-22). A blank line after
 /// the heading, and one before the next heading, are kept as the section had them. Criteria sections and `Log` are
-/// refused (`not-editable`), as is a missing section (`no-section`) or [text] with a `#`/`##` heading outside a fence
+/// refused (`not-editable`), as is a missing section that is not one of the optional ones (`no-section`: those are
+/// added in their place, and removed when emptied) or [text] with a `#`/`##` heading outside a fence
 /// (`heading-in-section`).
 TextResult setSectionText(Note note, String section, String text) {
   if (_criteriaSectionNames.contains(section) || section == 'Log') {
     return _refuse(note, 'not-editable', '## $section is changed with its own edits, not as prose');
   }
-  final k = note.sections.indexWhere((x) => x.name == section);
-  if (k < 0) return _refuse(note, 'no-section', 'the note has no ## $section');
+  var k = note.sections.indexWhere((x) => x.name == section);
+  // A note from before version 2 has its description under `## Why`: written, it is `## Description`.
+  final renames = k < 0 && section == 'Description' ? note.sections.indexWhere((x) => x.name == 'Why') : -1;
+  if (renames >= 0) k = renames;
+  final optional = optionalIssueSections.contains(section);
+  if (k < 0 && !optional && section != 'Description') {
+    return _refuse(note, 'no-section', 'the note has no ## $section');
+  }
   final fresh = text.replaceAll('\r\n', '\n').split('\n');
   while (fresh.isNotEmpty && fresh.first.trim().isEmpty) {
     fresh.removeAt(0);
@@ -312,6 +320,38 @@ TextResult setSectionText(Note note, String section, String text) {
     }
   }
   final l = Lines.of(note.text);
+  if (k < 0) {
+    // A section the note lacks goes in its place (F-22).
+    if (fresh.isEmpty) return TextOk(note.text);
+    const order = ['Description', 'Why', ...optionalIssueSections];
+    final after = order.indexOf(section);
+    // Right after the last section that goes before it; with none, before the first section there is.
+    final before = note.sections.lastIndexWhere((x) {
+      final at = order.indexOf(x.name);
+      return at >= 0 && at < after;
+    });
+    final next = before + 1 < note.sections.length ? note.sections[before + 1] : null;
+    if (next == null) {
+      while (l.lines.isNotEmpty && l.lines.last.trim().isEmpty) {
+        l.lines.removeLast();
+      }
+      l.lines.addAll(['', '## $section', ...fresh]);
+    } else {
+      l.lines.insertAll(next.line, ['## $section', ...fresh, '']);
+    }
+    return TextOk(l.text);
+  }
+  if (fresh.isEmpty && optional) {
+    // Emptied: an optional section goes, heading and all.
+    final from = note.sections[k].line;
+    final to = k + 1 < note.sections.length ? note.sections[k + 1].line : l.lines.length;
+    l.lines.removeRange(from, to);
+    while (to == l.lines.length + (to - from) && l.lines.isNotEmpty && l.lines.last.trim().isEmpty) {
+      l.lines.removeLast(); // it was the last section: no blank lines left hanging
+    }
+    return TextOk(l.text);
+  }
+  if (renames >= 0) l.lines[note.sections[k].line] = '## Description';
   final start = note.sections[k].line + 1;
   final end = k + 1 < note.sections.length ? note.sections[k + 1].line : l.lines.length;
   final old = l.lines.sublist(start, end);

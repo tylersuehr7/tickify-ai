@@ -3,7 +3,7 @@
   "edit": {
     "type": "SetSection",
     "issue": "ORB-007",
-    "section": "Why",
+    "section": "Description",
     "text": "Notes drift when Obsidian or an agent writes them.\n\nLint finds the drift before it breaks a reader.\n"
   }
 }
