@@ -22,7 +22,7 @@ class ViewMemory {
   var libraryShowsPods = true;
 
   /// Whether it shows the projects' libraries under their pods (a second toggle, beside that one).
-  var libraryShowsProjects = true;
+  var libraryShowsProjects = false;
 
   /// The sections of the combined Library shown folded (each library's folder).
   final collapsedLibrarySections = <String>{};
@@ -38,7 +38,7 @@ class ViewMemory {
     openLibraryFolders = {};
     collapsedLibrarySections.clear();
     libraryShowsPods = true;
-    libraryShowsProjects = true;
+    libraryShowsProjects = false;
     expandedPods = null;
   }
 

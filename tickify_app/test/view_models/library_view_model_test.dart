@@ -21,6 +21,7 @@ void main() {
 
   test('make a folder and a document in it (which opens); rename the folder (it stays open); trash; undo', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     repository.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
@@ -60,6 +61,7 @@ void main() {
 
   test('a name already taken is refused and the field stays, saying why; a blank name or Esc leaves it', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     vm.startNew(libraryFolder, folder: true);
@@ -90,6 +92,7 @@ void main() {
 
   test('the combined Library: every library with something in it a section; one pod\'s or one project\'s is its rows alone', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     expect(vm.combined, isTrue);
@@ -116,6 +119,7 @@ void main() {
 
   test('new things go to the section the cursor is in, the workspace\'s at first; a folded one opens for it', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     expect(vm.newTarget, libraryFolder);
@@ -139,6 +143,7 @@ void main() {
 
   test('a move across sections moves the file to that library; undo brings it back; a folded target opens', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     vm.toggle(libraryFolder); // folded
@@ -163,6 +168,7 @@ void main() {
 
   test('a pod\'s section comes with its first document and goes with its last', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     bool harbor() => vm.sections.any((s) => s.root == har);
@@ -190,7 +196,10 @@ void main() {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
-    expect((vm.hasPodSections, vm.showPods), (true, true));
+    expect((vm.hasPodSections, vm.showPods, vm.showProjects), (true, true, false)); // projects' are off at first
+    expect(vm.sections.map((s) => s.owner), isNot(contains(LibraryOwner.project)));
+    expect(vm.hasProjectSections, isTrue); // there to turn on
+    vm.setShowProjects(true);
     expect(vm.sections.map((s) => s.owner).toSet(), contains(LibraryOwner.pod));
     vm.cursor = '$orb/Vision.md';
     vm.setShowPods(false);
@@ -221,6 +230,7 @@ void main() {
 
   test('folded sections are remembered for the session; a folded pod hides its projects\'', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
+    nav.memory.libraryShowsProjects = true; // off until asked for
     final vm = LibraryViewModel(repository: repository, nav: nav);
     vm.toggle(orb);
     expect(show(vm).skip(2), ['[Orbit] >']);
@@ -238,6 +248,7 @@ void main() {
     'the keyboard: down and up through headings and rows; ← folds or goes to the parent; → unfolds; Enter',
     () async {
       final (:repository, :nav, ws: _) = await opened.fixture();
+      nav.memory.libraryShowsProjects = true; // off until asked for
       final vm = LibraryViewModel(repository: repository, nav: nav);
       addTearDown(vm.dispose);
       vm.moveCursor(1);

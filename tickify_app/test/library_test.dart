@@ -170,6 +170,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
+    nav.memory.libraryShowsProjects = true; // off until asked for
     await tester.runAsync(() async {
       await c.apply(const CreateFolder(libraryFolder, 'Notes'));
       await c.apply(const CreateFolder(libraryFolder, 'Archive'));
@@ -234,6 +235,8 @@ void main() {
     'right click (or Control-click) a row: new document or folder there, rename, trash; empty space: at the top',
     (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
+      nav.memory.libraryShowsProjects = true; // off until asked for
+      nav.memory.libraryShowsProjects = true; // off until asked for
       await tester.runAsync(() async {
         await c.apply(const CreateFolder(libraryFolder, 'Notes'));
         await c.apply(const CreateDocument('Library/Notes', 'Plan'));
@@ -295,6 +298,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
+    nav.memory.libraryShowsProjects = true; // off until asked for
     const plan = 'Library/Plan.md', old = 'Library/Plan 1.0.md';
     await tester.runAsync(() => c.apply(const CreateDocument(libraryFolder, 'Plan')));
     nav.go(const LibraryTarget());
@@ -339,6 +343,8 @@ void main() {
     (tester) async {
       const orb = 'Pods/ORB/Library', har = 'Pods/HAR/Library', engine = 'Pods/ORB/Projects/P-ORB-001/Library';
       final (:c, :nav, :ws) = await boot(tester);
+      nav.memory.libraryShowsProjects = true; // off until asked for
+      nav.memory.libraryShowsProjects = true; // off until asked for
       await tester.runAsync(() async {
         await c.apply(const CreateFolder(libraryFolder, 'Notes'));
         await c.apply(const CreateDocument('Library/Notes', 'Plan'));
@@ -491,9 +497,13 @@ void main() {
     c.notice.value = null;
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
+    // At first the pods' own libraries show and their projects' don't.
     expect(key(orb), findsOneWidget);
+    expect(key(engine), findsNothing);
+    await tester.tap(key('library-show-projects'));
+    await tester.pumpAndSettle();
     expect(key(engine), findsOneWidget);
-    // Projects off: the pods' own libraries stay.
+    expect(find.text('3 documents'), findsOneWidget);
     await tester.tap(key('library-show-projects'));
     await tester.pumpAndSettle();
     expect(key(orb), findsOneWidget);
