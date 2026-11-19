@@ -192,40 +192,25 @@ void main() {
     expect(show(vm).take(4), ['[Workspace]', '  (nothing)', '[Harbor]', '  Tides']);
   });
 
-  test('pods can be hidden: the workspace\'s library alone, new things go there; remembered; shown again', () async {
+  test('what it shows follows the preferences: the pods\' libraries, and under them the projects\'', () async {
+    const engine = 'Pods/ORB/Projects/P-ORB-001/Library';
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
-    expect((vm.hasPodSections, vm.showPods, vm.showProjects), (true, true, false)); // projects' are off at first
-    expect(vm.sections.map((s) => s.owner), isNot(contains(LibraryOwner.project)));
-    expect(vm.hasProjectSections, isTrue); // there to turn on
-    vm.setShowProjects(true);
-    expect(vm.sections.map((s) => s.owner).toSet(), contains(LibraryOwner.pod));
-    vm.cursor = '$orb/Vision.md';
-    vm.setShowPods(false);
-    expect(vm.sections.map((s) => s.root), [libraryFolder]);
-    expect(vm.hasPodSections, isTrue); // still there to show again
-    expect((vm.cursor, vm.newTarget), (null, libraryFolder)); // the cursor was in a library now hidden
-    expect(show(vm), ['[Workspace]', '  (nothing)']);
-    // Another visit this session finds it as it was left.
-    final again = LibraryViewModel(repository: repository, nav: nav);
-    addTearDown(again.dispose);
-    expect(again.showPods, isFalse);
-    again.setShowPods(true);
-    expect(again.sections.length, greaterThan(1));
-    // Projects' libraries alone can be hidden; a pod with nothing of its own then has no section.
-    const engine = 'Pods/ORB/Projects/P-ORB-001/Library';
-    expect(again.sections.map((s) => s.root), contains(engine));
-    again.cursor = '$engine/Design.md';
-    again.setShowProjects(false);
-    expect(again.sections.map((s) => s.root), [libraryFolder, orb]);
-    expect((again.cursor, again.hasProjectSections), (null, true));
-    again.setShowProjects(true);
-    // One pod's own Library is not affected.
+    // As the app starts: the pods', not the projects'.
+    expect((vm.showPods, vm.showProjects), (true, false));
+    expect(vm.sections.map((s) => s.root), [libraryFolder, orb]);
+    nav.memory.libraryShowsProjects = true;
+    expect(vm.sections.map((s) => s.root), [libraryFolder, orb, engine]);
+    // Without the pods', the workspace's alone (the projects' are under their pods'); new things go there.
     nav.memory.libraryShowsPods = false;
+    expect(vm.sections.map((s) => s.root), [libraryFolder]);
+    expect(vm.newTarget, libraryFolder);
+    expect(show(vm), ['[Workspace]', '  (nothing)']);
+    // One pod's own Library is not affected.
     final pod = LibraryViewModel(repository: repository, nav: nav, pod: 'ORB');
     addTearDown(pod.dispose);
-    expect((pod.hasPodSections, pod.sections.single.root), (false, orb));
+    expect(pod.sections.single.root, orb);
   });
 
   test('folded sections are remembered for the session; a folded pod hides its projects\'', () async {

@@ -9,7 +9,6 @@ import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
-import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -491,59 +490,28 @@ void main() {
     },
   );
 
-  testWidgets('the header\'s Pods and Projects toggles hide those libraries and show them again', (tester) async {
+  testWidgets('the Library shows the pods\' libraries, and the projects\' once asked for; no toggles of its own', (
+    tester,
+  ) async {
     const orb = 'library-section-Pods/ORB/Library', engine = 'library-section-Pods/ORB/Projects/P-ORB-001/Library';
     final (:c, :nav, :ws) = await boot(tester);
     await tester.runAsync(() => c.apply(const CreateDocument(libraryFolder, 'Index')));
     c.notice.value = null;
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
-    // At first the pods' own libraries show and their projects' don't.
-    expect(key(orb), findsOneWidget);
-    expect(key(engine), findsNothing);
-    int inSidebar() => sidebarEntries(
-      c.workspace!,
-      libraryPods: nav.memory.libraryShowsPods,
-      libraryProjects: nav.memory.libraryShowsProjects,
-    ).firstWhere((e) => e.label == 'Library' && e.pod == null).count!;
-    expect(inSidebar(), 2);
-    await tester.tap(key('library-show-projects'));
-    await tester.pumpAndSettle();
-    expect(key(engine), findsOneWidget);
-    expect(find.text('3 documents'), findsOneWidget);
-    expect(inSidebar(), 3); // the sidebar's row counts what is shown
-    await tester.tap(key('library-show-projects'));
-    await tester.pumpAndSettle();
+    // As the app starts: the pods' own libraries show and their projects' don't.
     expect(key(orb), findsOneWidget);
     expect(key(engine), findsNothing);
     expect(find.text('2 documents'), findsOneWidget); // the header counts what is shown
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_no_projects_dark.png'));
-    // Pods off: the workspace's alone; the Projects toggle goes with them.
-    await tester.tap(key('library-show-pods'));
+    // With the pods' hidden (Settings › Library), the workspace's alone.
+    nav.memory.libraryShowsPods = false;
+    nav.memoryChanged();
     await tester.pumpAndSettle();
     expect(key(orb), findsNothing);
-    expect(key(engine), findsNothing);
-    expect(key('library-show-projects'), findsNothing);
     expect(key('library-Library/Index.md'), findsOneWidget);
     expect(find.text('1 document'), findsOneWidget);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_workspace_only_dark.png'));
-    // Remembered while the app is open.
-    nav.go(const WorkspaceTarget());
-    await tester.pumpAndSettle();
-    nav.go(const LibraryTarget());
-    await tester.pumpAndSettle();
-    expect(key(orb), findsNothing);
-    await tester.tap(key('library-show-pods'));
-    await tester.pumpAndSettle();
-    expect(key(orb), findsOneWidget); // projects are still off
-    expect(key(engine), findsNothing);
-    await tester.tap(key('library-show-projects'));
-    await tester.pumpAndSettle();
-    expect(key(engine), findsOneWidget);
-    // One pod's own Library has no toggles.
-    nav.go(const LibraryTarget('ORB'));
-    await tester.pumpAndSettle();
-    expect(key('library-show-pods'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 }

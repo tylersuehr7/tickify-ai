@@ -141,6 +141,52 @@ class _SettingsPageState extends State<SettingsPage> {
                           children: [_EditorText(settings: settings)],
                         ),
                       ),
+                      const SizedBox(height: ThemeTokens.s6),
+                      _Section(
+                        title: 'Library',
+                        subtitle:
+                            'What the Library shows below the workspace\'s own documents. Each pod and project '
+                            'always has its own Library page.',
+                        children: [
+                          _Field(
+                            label: 'Pod libraries',
+                            hint: 'Each pod\'s documents, in a section of its own.',
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TSegmented(
+                                key: const ValueKey('settings-library-pods'),
+                                options: const ['Show', 'Hide'],
+                                selected: settings.libraryShowsPods ? 0 : 1,
+                                onSelect: (k) {
+                                  settings.libraryShowsPods = k == 0;
+                                  widget.nav.memory.libraryShowsPods = k == 0;
+                                  widget.nav.memoryChanged();
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: ThemeTokens.s5),
+                          _Field(
+                            label: 'Project libraries',
+                            hint: settings.libraryShowsPods
+                                ? 'Each project\'s documents, under its pod\'s.'
+                                : 'Each project\'s documents, under its pod\'s: shown only with pod libraries.',
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TSegmented(
+                                key: const ValueKey('settings-library-projects'),
+                                options: const ['Show', 'Hide'],
+                                selected: settings.libraryShowsProjects ? 0 : 1,
+                                onSelect: (k) {
+                                  settings.libraryShowsProjects = k == 0;
+                                  widget.nav.memory.libraryShowsProjects = k == 0;
+                                  widget.nav.memoryChanged();
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                     if (ws != null && pod != null) ...[
                       const SizedBox(height: ThemeTokens.s6),

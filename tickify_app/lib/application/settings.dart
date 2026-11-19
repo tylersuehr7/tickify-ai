@@ -84,8 +84,8 @@ const backgroundPresets = [
   BackgroundPreset('sand', 'Sand', Color(0xFFB08A4E)),
 ];
 
-/// The app's own preferences (not the workspace's): appearance, accent, background, a finish once found, and the
-/// editor's text, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
+/// The app's own preferences (not the workspace's): appearance, accent, background, a finish once found, the
+/// editor's text and what the Library shows, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
   AppSettings({this.file}) {
@@ -101,6 +101,26 @@ class AppSettings extends ChangeNotifier {
   var _prose = ProseStyle.standard;
   var _finishesUnlocked = false;
   Finish? _finish;
+  var _libraryShowsPods = true;
+  var _libraryShowsProjects = false;
+
+  /// Whether the Library shows each pod's library below the workspace's (Settings › Library).
+  bool get libraryShowsPods => _libraryShowsPods;
+
+  set libraryShowsPods(bool show) {
+    if (show == _libraryShowsPods) return;
+    _libraryShowsPods = show;
+    _changed();
+  }
+
+  /// Whether the Library shows each project's library under its pod's (Settings › Library).
+  bool get libraryShowsProjects => _libraryShowsProjects;
+
+  set libraryShowsProjects(bool show) {
+    if (show == _libraryShowsProjects) return;
+    _libraryShowsProjects = show;
+    _changed();
+  }
 
   /// Whether the finishes have been found (and Settings shows them).
   bool get finishesUnlocked => _finishesUnlocked;
@@ -176,6 +196,8 @@ class AppSettings extends ChangeNotifier {
             if (_prose != ProseStyle.standard) 'editor': _prose.toJson(),
             if (_finishesUnlocked) 'finishes': true,
             if (_finish != null) 'finish': _finish!.id,
+            if (!_libraryShowsPods) 'library_pods': false,
+            if (_libraryShowsProjects) 'library_projects': true,
           }),
         );
     } on Object {
@@ -194,6 +216,8 @@ class AppSettings extends ChangeNotifier {
       _prose = ProseStyle.fromJson(j['editor']);
       _finishesUnlocked = j['finishes'] == true;
       _finish = _finishesUnlocked ? finishes.where((f) => f.id == j['finish']).firstOrNull : null;
+      _libraryShowsPods = j['library_pods'] != false;
+      _libraryShowsProjects = j['library_projects'] == true;
     } on Object {
       // A damaged file means defaults.
     }

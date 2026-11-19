@@ -92,9 +92,14 @@ Future<void> main() async {
   }
 
   final nav = Nav();
+  final settings = AppSettings(file: '${repository.supportDir}/appearance.json');
+  // What the Library shows is a preference: the views read it from the session's memory.
+  nav.memory
+    ..libraryShowsPods = settings.libraryShowsPods
+    ..libraryShowsProjects = settings.libraryShowsProjects;
   runApp(
     TickifyApp(
-      settings: AppSettings(file: '${repository.supportDir}/appearance.json'),
+      settings: settings,
       home: Shell(
         repository: repository,
         nav: nav,

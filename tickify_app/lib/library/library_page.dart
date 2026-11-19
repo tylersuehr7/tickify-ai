@@ -211,25 +211,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   '$documents ${documents == 1 ? 'document' : 'documents'}',
                   if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
                 ].join(' · '),
-                actions: [
-                  // Whose libraries show below the workspace's: the pods', and under them their projects'.
-                  if (combined && vm.hasPodSections)
-                    TFilterChip(
-                      key: const ValueKey('library-show-pods'),
-                      label: 'Pods',
-                      active: vm.showPods,
-                      onTap: () => vm.setShowPods(!vm.showPods),
-                    ),
-                  if (combined && vm.hasProjectSections && vm.showPods)
-                    TFilterChip(
-                      key: const ValueKey('library-show-projects'),
-                      label: 'Projects',
-                      active: vm.showProjects,
-                      onTap: () => vm.setShowProjects(!vm.showProjects),
-                    ),
-                  newFolder('library-new-folder'),
-                  newDoc('library-new-document'),
-                ],
+                actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
               ),
               const TDivider(),
             ],

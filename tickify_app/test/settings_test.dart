@@ -16,6 +16,7 @@ import 'package:tickify_app/easter_eggs/finishes.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -108,6 +109,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(nav.current, const SettingsTarget());
     });
+  });
+
+  testWidgets('Library: which libraries it shows is chosen here, applies at once, and is saved', (tester) async {
+    final file = '${temp()}/appearance.json';
+    final s = AppSettings(file: file);
+    expect((s.libraryShowsPods, s.libraryShowsProjects), (true, false)); // as the app first starts
+    final (:c, :nav, :ws, settings: _) = await boot(tester, settings: s);
+    await openSettings(tester);
+    int inSidebar() => sidebarEntries(
+      c.workspace!,
+      libraryPods: nav.memory.libraryShowsPods,
+      libraryProjects: nav.memory.libraryShowsProjects,
+    ).firstWhere((e) => e.label == 'Library' && e.pod == null).count!;
+    expect(inSidebar(), 1); // Orbit's Vision
+    final projects = find.byKey(const ValueKey('settings-library-projects'));
+    await tester.ensureVisible(projects);
+    await tester.tap(find.descendant(of: projects, matching: find.byKey(const ValueKey('segment-Show'))));
+    await tester.pumpAndSettle();
+    expect((s.libraryShowsProjects, nav.memory.libraryShowsProjects), (true, true));
+    expect(inSidebar(), 2); // and the Engine project's Design
+    final pods = find.byKey(const ValueKey('settings-library-pods'));
+    await tester.tap(find.descendant(of: pods, matching: find.byKey(const ValueKey('segment-Hide'))));
+    await tester.pumpAndSettle();
+    expect((s.libraryShowsPods, nav.memory.libraryShowsPods), (false, false));
+    expect(inSidebar(), 0); // the workspace's own alone
+    // Read back by the next run.
+    final next = AppSettings(file: file);
+    expect((next.libraryShowsPods, next.libraryShowsProjects), (false, true));
+    // The Library page follows.
+    nav.go(const LibraryTarget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-section-Pods/ORB/Library')), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   group('appearance', () {

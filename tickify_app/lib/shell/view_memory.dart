@@ -17,11 +17,11 @@ class ViewMemory {
   /// The Library folders shown open.
   var openLibraryFolders = <String>{};
 
-  /// Whether the combined Library shows the pods' and projects' libraries below the workspace's (a toggle in its
-  /// header).
+  /// Whether the combined Library shows the pods' libraries below the workspace's: a preference (Settings ›
+  /// Library, kept in `AppSettings`), mirrored here for the views that have no settings to ask.
   var libraryShowsPods = true;
 
-  /// Whether it shows the projects' libraries under their pods (a second toggle, beside that one).
+  /// Whether it shows the projects' libraries under their pods; a preference too.
   var libraryShowsProjects = false;
 
   /// The sections of the combined Library shown folded (each library's folder).
@@ -30,15 +30,13 @@ class ViewMemory {
   /// The pods shown open in the sidebar (their keys); null until the sidebar first decides.
   Set<String>? expandedPods;
 
-  /// Forgets everything.
+  /// Forgets everything a view remembered (not the preferences mirrored here).
   void clear() {
     queries.clear();
     scrollOffsets.clear();
     pageTabs.clear();
     openLibraryFolders = {};
     collapsedLibrarySections.clear();
-    libraryShowsPods = true;
-    libraryShowsProjects = false;
     expandedPods = null;
   }
 
