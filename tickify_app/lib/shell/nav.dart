@@ -44,6 +44,26 @@ final class PodIssuesTarget extends NavTarget {
   int get hashCode => Object.hash('issues', pod);
 }
 
+/// Triage across every pod: the issues in the Triage status, whichever pod they are in.
+final class AllTriageTarget extends NavTarget {
+  /// The single value.
+  const AllTriageTarget();
+  @override
+  bool operator ==(Object other) => other is AllTriageTarget;
+  @override
+  int get hashCode => 6;
+}
+
+/// Issues across every pod: what each pod's Issues lists, together.
+final class AllIssuesTarget extends NavTarget {
+  /// The single value.
+  const AllIssuesTarget();
+  @override
+  bool operator ==(Object other) => other is AllIssuesTarget;
+  @override
+  int get hashCode => 7;
+}
+
 /// A project.
 final class ProjectTarget extends NavTarget {
   /// Creates the target.
@@ -152,8 +172,8 @@ final class AgentsTarget extends NavTarget {
   int get hashCode => 5;
 }
 
-/// A Library (format/v2.md F-33): the workspace's own documents, in folders (`_Library/`), or with [pod] that pod's
-/// (`<Pod>/_Library/`).
+/// A Library (format/v2.md F-33). With no [pod]: every library together, in sections (the workspace's, each pod's,
+/// each project's). With [pod]: that pod's own (`Pods/<ID>/Library/`).
 final class LibraryTarget extends NavTarget {
   /// The workspace's Library, or [pod]'s.
   const LibraryTarget([this.pod]);

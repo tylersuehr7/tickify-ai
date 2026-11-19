@@ -30,6 +30,10 @@ import '../shell/nav.dart';
   }
 }
 
+/// Whether a new issue made from [at] starts with no pod chosen: a view over every pod implies none, so the dialog
+/// asks.
+bool createAsksForPod(NavTarget at) => at is AllTriageTarget || at is AllIssuesTarget;
+
 /// How a template property is edited (PRD ED-1, WS-5): format v1 infers text, number and list from the template;
 /// dates and links are text that looks like one, and list pickers suggest people.
 enum PropertyKind {

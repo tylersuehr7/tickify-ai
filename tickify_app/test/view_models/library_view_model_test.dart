@@ -13,30 +13,37 @@ void main() {
   final opened = Opened();
   tearDown(() => opened.dispose());
 
+  /// The workspace's own rows (its section's folders and documents).
+  List<EntryRow> own(LibraryViewModel vm) => [
+    for (final r in vm.rows)
+      if (r is EntryRow && r.entry.path.startsWith('Library/')) r,
+  ];
+
   test('make a folder and a document in it (which opens); rename the folder (it stays open); trash; undo', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     repository.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
-    expect(vm.rows, isEmpty);
+    expect(own(vm), isEmpty);
+    expect(vm.rows[1], isA<EmptyRow>()); // under the Workspace heading: nothing here yet
 
     vm.startNew(libraryFolder, folder: true);
-    expect(vm.rows.single, isA<DraftRow>());
+    expect(vm.rows[1], isA<DraftRow>()); // in its place
     expect(await vm.commit('Notes'), isTrue);
     expect(Directory('$ws/Library/Notes').existsSync(), isTrue);
     expect(vm.draft, isNull);
-    expect((vm.rows.single as EntryRow).entry.path, 'Library/Notes'); // empty, still listed
+    expect(own(vm).single.entry.path, 'Library/Notes'); // empty, still listed
 
     vm.startNew('Library/Notes', folder: false);
     expect(await vm.commit('Plan'), isTrue);
     expect(File('$ws/Library/Notes/Plan.md').readAsStringSync(), contains('# Plan'));
     expect(nav.current, const DocTarget('Library/Notes/Plan.md')); // opened to write in
-    expect(vm.rows.map((r) => (r as EntryRow).entry.name), ['Notes', 'Plan']); // Notes is open
+    expect(own(vm).map((r) => r.entry.name), ['Notes', 'Plan']); // Notes is open
 
     vm.startRename('Library/Notes');
     expect(await vm.commit('Planning'), isTrue);
     expect(Directory('$ws/Library/Planning').existsSync(), isTrue);
-    expect(vm.rows.map((r) => (r as EntryRow).entry.path), ['Library/Planning', 'Library/Planning/Plan.md']);
+    expect(own(vm).map((r) => r.entry.path), ['Library/Planning', 'Library/Planning/Plan.md']);
 
     final trashed = Directory('$ws/.trash').listSync().map((e) => e.path).toSet(); // the fixture's own
     await vm.delete('Library/Planning/Plan.md');
@@ -48,7 +55,7 @@ void main() {
     expect(repository.notice.value?.text, 'Moved Plan to the trash');
     await repository.undo();
     expect(File('$ws/Library/Planning/Plan.md').existsSync(), isTrue);
-    expect(vm.rows.length, 2);
+    expect(own(vm).length, 2);
   });
 
   test('a name already taken is refused and the field stays, saying why; a blank name or Esc leaves it', () async {
@@ -67,4 +74,140 @@ void main() {
     vm.cancel();
     expect(vm.renaming, isNull);
   });
+
+  const orb = 'Pods/ORB/Library', har = 'Pods/HAR/Library', engine = 'Pods/ORB/Projects/P-ORB-001/Library';
+
+  /// The rows, a line each: headings in brackets, a level per two spaces.
+  List<String> show(LibraryViewModel vm) => [
+    for (final r in vm.rows)
+      '${'  ' * r.depth}${switch (r) {
+        SectionRow(:final section, :final open) => '[${section.project ?? section.title}]${open ? '' : ' >'}',
+        EntryRow(:final entry) => entry.name,
+        EmptyRow() => '(nothing)',
+        DraftRow() => '[new]',
+      }}',
+  ];
+
+  test('the combined Library: every library a section; one pod\'s or one project\'s is its rows alone', () async {
+    final (:repository, :nav, ws: _) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(vm.dispose);
+    expect(vm.combined, isTrue);
+    expect(show(vm), [
+      '[Workspace]',
+      '  (nothing)',
+      '[Harbor]',
+      '  (nothing)',
+      '[Orbit]',
+      '  Vision',
+      '  [P-ORB-001]',
+      '    Design',
+    ]);
+    expect(vm.isEmpty, isFalse);
+
+    final pod = LibraryViewModel(repository: repository, nav: nav, pod: 'ORB');
+    addTearDown(pod.dispose);
+    expect((pod.combined, pod.root), (false, orb));
+    expect(show(pod), ['Vision']);
+    final project = LibraryViewModel(repository: repository, nav: nav, project: 'P-ORB-001');
+    addTearDown(project.dispose);
+    expect(project.root, engine);
+    expect(show(project), ['Design']);
+    expect(LibraryViewModel(repository: repository, nav: nav, pod: 'HAR').isEmpty, isTrue);
+  });
+
+  test('new things go to the section the cursor is in, the workspace\'s at first; a folded one opens for it', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(vm.dispose);
+    expect(vm.newTarget, libraryFolder);
+    expect(vm.newTargetSection?.title, 'Workspace');
+
+    vm.toggle(har); // fold Harbor: the cursor is on its heading
+    expect(vm.newTarget, har);
+    vm.startNew(vm.newTarget, folder: false);
+    expect(show(vm).sublist(2, 4), ['[Harbor]', '  [new]']); // open again, the field in it
+    expect(await vm.commit('Tides'), isTrue);
+    expect(File('$ws/Pods/HAR/Library/Tides.md').existsSync(), isTrue);
+    expect(nav.current, const DocTarget('Pods/HAR/Library/Tides.md'));
+
+    // On a document in a project's library: beside nothing in particular, at the top of that library.
+    vm.cursor = '$engine/Design.md';
+    vm.startNew(vm.newTarget, folder: true);
+    expect(await vm.commit('Specs'), isTrue);
+    expect(Directory('$ws/$engine/Specs').existsSync(), isTrue);
+  });
+
+  test('a move across sections moves the file to that library; undo brings it back; a folded target opens', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(vm.dispose);
+    vm.toggle(libraryFolder); // folded
+    await vm.move('$orb/Vision.md', libraryFolder);
+    expect(File('$ws/Library/Vision.md').existsSync(), isTrue);
+    expect(File('$ws/$orb/Vision.md').existsSync(), isFalse);
+    expect(show(vm).take(4), ['[Workspace]', '  Vision', '[Harbor]', '  (nothing)']);
+    expect(vm.cursor, 'Library/Vision.md');
+    await repository.undo();
+    expect(File('$ws/$orb/Vision.md').existsSync(), isTrue);
+    expect(show(vm).take(2), ['[Workspace]', '  (nothing)']);
+
+    // A folder, with what is in it, into a project's library.
+    await repository.apply(const CreateFolder(libraryFolder, 'Notes'));
+    await repository.apply(const CreateDocument('Library/Notes', 'Plan'));
+    await vm.move('Library/Notes', engine);
+    expect(File('$ws/$engine/Notes/Plan.md').existsSync(), isTrue);
+    await vm.move('$engine/Notes', '$engine/Notes'); // into itself: nothing
+    expect(Directory('$ws/$engine/Notes').existsSync(), isTrue);
+  });
+
+  test('folded sections are remembered for the session; a folded pod hides its projects\'', () async {
+    final (:repository, :nav, ws: _) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    vm.toggle(orb);
+    expect(show(vm).skip(4), ['[Orbit] >']);
+    vm.dispose();
+    final again = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(again.dispose);
+    expect(show(again).skip(4), ['[Orbit] >']);
+    again.toggle(orb);
+    expect(show(again).skip(4), ['[Orbit]', '  Vision', '  [P-ORB-001]', '    Design']);
+    nav.reset();
+    expect(nav.memory.collapsedLibrarySections, isEmpty);
+  });
+
+  test(
+    'the keyboard: down and up through headings and rows; ← folds or goes to the parent; → unfolds; Enter',
+    () async {
+      final (:repository, :nav, ws: _) = await opened.fixture();
+      final vm = LibraryViewModel(repository: repository, nav: nav);
+      addTearDown(vm.dispose);
+      vm.moveCursor(1);
+      expect(vm.cursor, libraryFolder);
+      vm.moveCursor(1);
+      expect(vm.cursor, har); // past the empty line
+      vm.moveCursor(1);
+      vm.moveCursor(1);
+      vm.moveCursor(1);
+      vm.moveCursor(1);
+      vm.moveCursor(1); // the end: stays
+      expect(vm.cursor, '$engine/Design.md');
+      vm.fold(); // a document: to its section's heading
+      expect(vm.cursor, engine);
+      vm.fold(); // open: folds
+      expect(show(vm).last, '  [P-ORB-001] >');
+      vm.fold(); // folded: to the pod's
+      expect(vm.cursor, orb);
+      vm.unfold(); // open already: on to the next row
+      expect(vm.cursor, '$orb/Vision.md');
+      vm.moveCursor(1);
+      vm.unfold(); // folded: opens
+      expect(show(vm).last, '    Design');
+      vm.activate(); // a heading: folds
+      expect(show(vm).last, '  [P-ORB-001] >');
+      vm.cursor = '$orb/Vision.md';
+      vm.activate(); // a document: opens
+      expect(nav.current, const DocTarget('$orb/Vision.md'));
+    },
+  );
 }

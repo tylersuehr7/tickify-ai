@@ -82,7 +82,7 @@ class Sidebar extends StatelessWidget {
   /// Opens Problems.
   final VoidCallback? onProblems;
 
-  /// The workspace's rows, then "Pods" and each pod: its header (click: open or fold), and while open its rows on a
+  /// The workspace's rows, then "All Pods" and its rows (when there are several pods), then "Pods" and each pod: its header (click: open or fold), and while open its rows on a
   /// guide line, growing and shrinking as it opens and folds.
   List<Widget> _rows(BuildContext context) {
     Widget row(int k, {bool inPod = false}) {
@@ -99,7 +99,11 @@ class Sidebar extends StatelessWidget {
 
     final out = <Widget>[];
     var k = 0;
-    while (k < entries.length && entries[k].pod == null) {
+    while (k < entries.length && entries[k].pod == null && !entries[k].allPods) {
+      out.add(row(k++));
+    }
+    if (k < entries.length && entries[k].allPods) out.add(const _SectionLabel('All Pods'));
+    while (k < entries.length && entries[k].allPods) {
       out.add(row(k++));
     }
     if (k < entries.length) {

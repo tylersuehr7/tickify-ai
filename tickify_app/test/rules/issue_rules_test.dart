@@ -28,6 +28,14 @@ void main() {
     expect(createDefaults(ws, const SettingsTarget()), (pod: first.podKey, project: first.id, milestone: null));
   });
 
+  test('a new issue from a view over every pod asks for its pod; from anywhere else a pod is implied', () {
+    expect(createAsksForPod(const AllTriageTarget()), isTrue);
+    expect(createAsksForPod(const AllIssuesTarget()), isTrue);
+    for (final at in [const TriageTarget('ORB'), const PodIssuesTarget('ORB'), const WorkspaceTarget()]) {
+      expect(createAsksForPod(at), isFalse, reason: '$at');
+    }
+  });
+
   test('a template property is edited by its kind, read from its value or the template\'s', () {
     final i = ws.issue('ORB-007')!;
     expect(propertyKind(ws, i, 'estimate'), isNot(PropertyKind.list)); // a scalar in the template

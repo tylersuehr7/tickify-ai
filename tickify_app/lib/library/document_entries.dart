@@ -26,12 +26,38 @@ typedef DocEntry = ({
 /// follows it: renaming one renames the other). Dates come from the frontmatter (`created`, `updated`) when it has
 /// them, else from the file in [root]: modified, and created (the file's birth time), never later than [now] (a
 /// clock a little behind the file system's, or a fixed one in tests).
-List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime? now}) {
-  DateTime? atMost(DateTime? d) => d == null || now == null || !d.isAfter(now) ? d : now;
-  final notes = [
+List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime? now}) => _entries(
+  ws,
+  [
     for (final n in ws.notes.values)
       if (n.kind == NoteKind.document && n.path.startsWith('$folder/')) n,
-  ];
+  ],
+  (_) => folder,
+  root: root,
+  now: now,
+);
+
+/// The documents of every library (the workspace's, each pod's, each project's), as [documentsIn] gives one's: each
+/// one's folder is the path below its own library.
+List<DocEntry> libraryDocuments(Workspace ws, {String? root, DateTime? now}) => _entries(
+  ws,
+  [
+    for (final n in ws.notes.values)
+      if (n.kind == NoteKind.document && isLibraryPath(n.path)) n,
+  ],
+  (n) => libraryRootOf(n.path)!,
+  root: root,
+  now: now,
+);
+
+List<DocEntry> _entries(
+  Workspace ws,
+  List<Note> notes,
+  String Function(Note) folderOf, {
+  required String? root,
+  required DateTime? now,
+}) {
+  DateTime? atMost(DateTime? d) => d == null || now == null || !d.isAfter(now) ? d : now;
   final births = root == null
       ? const <String, DateTime>{}
       : fileBirthTimes([
@@ -41,7 +67,7 @@ List<DocEntry> documentsIn(Workspace ws, String folder, {String? root, DateTime?
   final out = <DocEntry>[];
   final superseded = supersededDocuments(ws);
   for (final n in notes) {
-    final below = p.posix.dirname(n.path.substring(folder.length + 1));
+    final below = p.posix.dirname(n.path.substring(folderOf(n).length + 1));
     final abs = root == null ? null : p.join(root, n.path);
     DateTime? modified;
     if (abs != null && n.string('updated') == null) {

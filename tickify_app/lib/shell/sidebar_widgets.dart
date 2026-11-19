@@ -658,7 +658,7 @@ class _GlyphPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final w = size.width, c = size.center(Offset.zero);
     switch (target) {
-      case TriageTarget():
+      case TriageTarget() || AllTriageTarget():
         // The Triage status's mark (a circle with opposing arrows), in the sidebar's colour.
         canvas.drawCircle(c, w / 2 - 1, stroke);
         final arrow = Paint()
@@ -684,7 +684,7 @@ class _GlyphPainter extends CustomPainter {
             ..lineTo(left + head, bottom + head),
           arrow,
         );
-      case PodIssuesTarget():
+      case PodIssuesTarget() || AllIssuesTarget():
         // An issue: a ring with a filled half, like a status in progress.
         canvas.drawCircle(c, w / 2 - 1.2, stroke);
         canvas.drawPath(

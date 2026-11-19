@@ -30,7 +30,7 @@ void main() {
   });
 
   test(
-    'sidebar rows: the workspace rows, then Triage, Issues, Projects and Library for each pod, with counts',
+    'sidebar rows: the workspace rows, All Pods, then Triage, Issues, Projects and Library for each pod, with counts',
     () async {
       await c.open(ws);
       final rows = sidebarEntries(c.workspace!)
@@ -39,7 +39,9 @@ void main() {
         '  Home',
         '  Needs attention (3)',
         '  Agents',
-        '  Library (0)',
+        '  Library (2)',
+        '  Triage (1)',
+        '  Issues (24)',
         'Harbor',
         '  Triage (0)',
         '  Issues (8)',
@@ -129,9 +131,9 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Orbit'), findsOneWidget);
-    // Row 0 is the workspace; J → Needs attention, Agents, Library, Harbor (its header: Enter would fold it), Triage,
-    // Issues, Projects.
-    for (var k = 0; k < 7; k++) {
+    // Row 0 is the workspace; J → Needs attention, Agents, Library, All Pods' Triage and Issues, Harbor (its header:
+    // Enter would fold it), Triage, Issues, Projects.
+    for (var k = 0; k < 9; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -148,8 +150,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();
     expect(nav.current, const TriageTarget('HAR'));
-    // Up past Harbor's header, Library, Agents and Needs attention to Home.
-    for (var k = 0; k < 5; k++) {
+    // Up past Harbor's header, All Pods' rows, Library, Agents and Needs attention to Home.
+    for (var k = 0; k < 7; k++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

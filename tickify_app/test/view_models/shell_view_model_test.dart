@@ -117,8 +117,9 @@ void main() {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
-    // Row 0 is Home; J → Needs attention, Agents, Library, Harbor (its header), its Triage.
-    for (var k = 0; k < 5; k++) {
+    // Row 0 is Home; J → Needs attention, Agents, Library, All Pods' Triage and Issues, Harbor (its header), its
+    // Triage.
+    for (var k = 0; k < 7; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.keyboardHighlight, isTrue);
@@ -131,7 +132,7 @@ void main() {
     press(vm, LogicalKeyboardKey.keyK);
     expect(vm.entries[vm.highlight].label, 'Harbor'); // its header
     press(vm, LogicalKeyboardKey.keyK);
-    expect(vm.entries[vm.highlight].label, 'Library');
+    expect(vm.entries[vm.highlight].target, const AllIssuesTarget());
     vm.dispose();
   });
 
@@ -140,7 +141,7 @@ void main() {
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.expandedPods, {'HAR', 'ORB'}); // a few pods: all open at first
     int header(String pod) => vm.entries.indexWhere((e) => e.header && e.pod == pod);
-    for (var k = 0; k < 4; k++) {
+    for (var k = 0; k < 6; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.highlight, header('HAR'));
@@ -184,6 +185,7 @@ void main() {
   test('G then T, I, P, D, R go to the current pod\'s views', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
+    vm.highlight = vm.entries.indexWhere((e) => e.header && e.pod == 'HAR'); // a row of Harbor's: it is current
     for (final (key, target) in [
       (LogicalKeyboardKey.keyT, const TriageTarget('HAR')),
       (LogicalKeyboardKey.keyI, const PodIssuesTarget('HAR')),
@@ -194,6 +196,40 @@ void main() {
       expect(press(vm, key), KeyEventResult.handled);
       expect(nav.current, target);
     }
+    vm.dispose();
+  });
+
+  test('G then T and G then I with no pod under the highlight go to the views over all pods', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    // On Home: no pod is current.
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyT);
+    expect(nav.current, const AllTriageTarget());
+    expect(vm.entries[vm.highlight].target, const AllTriageTarget());
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyI);
+    expect(nav.current, const AllIssuesTarget());
+    // P and D have no view over all pods: the first pod's, as before.
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyP);
+    expect(nav.current, const PodProjectsTarget('HAR'));
+    // From a pod's row, T is that pod's Triage again.
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyT);
+    expect(nav.current, const TriageTarget('HAR'));
+    vm.dispose();
+  });
+
+  test('with one pod there is no All Pods section, and G then T goes to that pod\'s Triage', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    Directory('$ws/Pods/HAR').deleteSync(recursive: true);
+    await repository.open(ws);
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    expect(vm.entries.where((e) => e.allPods), isEmpty);
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyT);
+    expect(nav.current, const TriageTarget('ORB'));
     vm.dispose();
   });
 

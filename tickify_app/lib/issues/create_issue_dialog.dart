@@ -59,9 +59,11 @@ class _CreateDialogState extends State<CreateDialog> {
   void initState() {
     super.initState();
     final d = createDefaults(_ws, widget.at);
-    _pod = widget.pod ?? d.pod;
-    _project = widget.pod == null ? d.project : null;
-    _milestone = widget.pod == null ? d.milestone : null;
+    // From a view over every pod, no pod is implied: it starts on "Any pod", to be chosen.
+    final ask = widget.pod == null && createAsksForPod(widget.at);
+    _pod = ask ? null : widget.pod ?? d.pod;
+    _project = widget.pod == null && !ask ? d.project : null;
+    _milestone = widget.pod == null && !ask ? d.milestone : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });

@@ -423,6 +423,10 @@ List<PaletteItem> Function(String) paletteCommands(
     ),
   ];
   final places = <PaletteItem>[
+    if (ws.pods.length >= 2) ...[
+      PaletteItem('Pods', 'All pods · Triage', () => nav.go(const AllTriageTarget()), id: 'triage-all'),
+      PaletteItem('Pods', 'All pods · Issues', () => nav.go(const AllIssuesTarget()), id: 'issues-all'),
+    ],
     for (final pod in ws.pods.values)
       PaletteItem('Pods', '${pod.name} · Triage', () => nav.go(TriageTarget(pod.key)), id: 'triage-${pod.key}'),
     for (final pod in ws.pods.values)

@@ -315,7 +315,7 @@ void main() {
       for (final g in GroupBy.values) {
         expect(
           find.descendant(of: menu, matching: find.text(groupLabel(g))),
-          findsOneWidget,
+          g == GroupBy.pod ? findsNothing : findsOneWidget, // Pod is for the lists over all pods
           reason: '$g',
         );
       }

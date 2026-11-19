@@ -18,6 +18,7 @@ class SidebarEntry {
     this.header = false,
     this.pod,
     this.collapsed = false,
+    this.allPods = false,
   });
 
   /// The text.
@@ -41,6 +42,9 @@ class SidebarEntry {
   /// A pod's header whose rows are folded away.
   final bool collapsed;
 
+  /// Whether it is in the "All Pods" section: a view over every pod together.
+  final bool allPods;
+
   /// Whether the keyboard stops on it: a row that goes somewhere, or a pod's header (Enter folds it).
   bool get reachable => target != null || (header && pod != null);
 }
@@ -48,7 +52,11 @@ class SidebarEntry {
 /// Whether [i] is in [t]'s Triage view: its status is `Triage` (format/v2.md F-10).
 bool inTriageView(Pod t, Issue i) => i.inTriage;
 
-/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then
+/// Whether [i] is in an Issues view (a pod's, or the one over all pods) as it opens: past Triage, not closed.
+bool inOpenIssues(Issue i) => i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status);
+
+/// The sidebar's rows for [ws] (PRD UX-1): Home and the workspace's views (Agents and the Library among them), then,
+/// with two pods or more, "All Pods" (Triage and Issues over every pod; with one pod they would repeat its rows), then
 /// each pod with its Triage, Issues, Projects and Library. Settings and Problems are in the sidebar's foot. Agents counts the claims live at [now].
 /// Projects and milestones are not rows: they are reached from Projects (and the palette). With [expanded], only those
 /// pods show their rows.
@@ -67,8 +75,25 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? exp
       'Library',
       const LibraryTarget(),
       depth: 1,
-      count: ws.notes.keys.where((p) => p.startsWith('$libraryFolder/')).length,
+      // Every library's documents: the row opens them all (the workspace's, each pod's, each project's).
+      count: ws.notes.values.where((n) => n.kind == NoteKind.document).length,
     ),
+    if (ws.pods.length >= 2) ...[
+      SidebarEntry(
+        'Triage',
+        const AllTriageTarget(),
+        depth: 1,
+        count: ws.issues.values.where((i) => i.inTriage).length,
+        allPods: true,
+      ),
+      SidebarEntry(
+        'Issues',
+        const AllIssuesTarget(),
+        depth: 1,
+        count: ws.issues.values.where(inOpenIssues).length,
+        allPods: true,
+      ),
+    ],
   ];
   for (final t in ws.pods.values.toList()..sort((a, b) => a.name.compareTo(b.name))) {
     final triage = ws.issues.values.where((i) => i.podKey == t.key && i.inTriage && inTriageView(t, i)).length;
@@ -94,9 +119,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? exp
         PodIssuesTarget(t.key),
         depth: 1,
         // As the Issues view opens: not in Triage, not closed.
-        count: ws.issues.values
-            .where((i) => i.podKey == t.key && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status))
-            .length,
+        count: ws.issues.values.where((i) => i.podKey == t.key && inOpenIssues(i)).length,
         pod: t.key,
       ),
     );

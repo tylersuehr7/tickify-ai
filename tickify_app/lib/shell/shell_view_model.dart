@@ -259,6 +259,12 @@ class ShellViewModel extends ChangeNotifier {
     return e[highlight.clamp(0, e.length - 1)].pod ?? e.where((x) => x.pod != null).firstOrNull?.pod;
   }
 
+  /// The pod the highlighted row belongs to; null on a row that is in no pod.
+  String? get _highlightRowPod {
+    final e = entries;
+    return e.isEmpty ? null : e[highlight.clamp(0, e.length - 1)].pod;
+  }
+
   /// The pod of the highlighted row, while the keyboard is on the sidebar.
   String? get _highlightedPod {
     final e = entries;
@@ -590,6 +596,18 @@ class ShellViewModel extends ChangeNotifier {
         LogicalKeyboardKey.keyD => (String pod) => LibraryTarget(pod),
         _ => null,
       };
+      // No pod under the highlight (Home, an "All Pods" row): T and I go to the views over every pod, when the
+      // sidebar has them.
+      final all = switch (k) {
+        LogicalKeyboardKey.keyT => const AllTriageTarget(),
+        LogicalKeyboardKey.keyI => const AllIssuesTarget(),
+        _ => null,
+      };
+      final allRow = all == null || _highlightRowPod != null ? -1 : entries.indexWhere((x) => x.target == all);
+      if (allRow >= 0) {
+        openEntry(allRow);
+        return KeyEventResult.handled;
+      }
       if (go != null) {
         final pod = currentPod;
         if (pod != null) {

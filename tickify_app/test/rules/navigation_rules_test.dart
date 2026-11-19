@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/navigation_rules.dart';
@@ -10,10 +12,12 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('the sidebar: Home and the workspace rows, then each pod (by name) with Triage, Issues, Projects, Library', () {
+  test('the sidebar: Home and the workspace rows, All Pods, then each pod (by name) with Triage, Issues, Projects, '
+      'Library', () {
     final rows = sidebarEntries(ws).map((e) => e.label).toList();
     expect(rows.take(4), ['Home', 'Needs attention', 'Agents', 'Library']); // Settings and Problems are at the foot
-    expect(rows.skip(4), [
+    expect(rows.skip(4).take(2), ['Triage', 'Issues']); // All Pods
+    expect(rows.skip(6), [
       'Harbor',
       'Triage',
       'Issues',
@@ -27,6 +31,41 @@ void main() {
     ]);
     final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
     expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
+  });
+
+  test('All Pods: Triage and Issues over every pod, counted as the pods\' own rows are, together', () {
+    final all = sidebarEntries(ws).where((e) => e.allPods).toList();
+    expect(all.map((e) => (e.label, e.target, e.pod, e.depth)), [
+      ('Triage', const AllTriageTarget(), null, 1),
+      ('Issues', const AllIssuesTarget(), null, 1),
+    ]);
+    int sum(String label) =>
+        sidebarEntries(ws).where((e) => e.pod != null && e.label == label).fold(0, (n, e) => n + e.count!);
+    expect(all[0].count, sum('Triage'));
+    expect(all[0].count, ws.issues.values.where((i) => i.status == 'Triage').length);
+    expect(all[1].count, sum('Issues'));
+    expect(all[1].count, greaterThan(0));
+    // The keyboard stops on them, and they are their own rows in the sidebar.
+    expect(all.every((e) => e.reachable), isTrue);
+    expect(sidebarSection(ws, const AllTriageTarget()), const AllTriageTarget());
+    expect(sidebarSection(ws, const AllIssuesTarget()), const AllIssuesTarget());
+    // An issue belongs to its pod, however it was reached.
+    expect(sidebarSection(ws, const IssueTarget('ORB-018')), const TriageTarget('ORB'));
+  });
+
+  test('All Pods is left out with fewer than two pods: it would repeat the pod\'s own rows', () async {
+    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
+    final one = buildWorkspace({
+      for (final e in await fs.list())
+        if (!e.path.startsWith('Pods/HAR/')) e.path: (await fs.read(e.path))!,
+    });
+    expect(one.pods.keys, ['ORB']);
+    final rows = sidebarEntries(one);
+    expect(rows.where((e) => e.allPods), isEmpty);
+    expect(rows.map((e) => e.label), [
+      'Home', 'Needs attention', 'Agents', 'Library', //
+      'Orbit', 'Triage', 'Issues', 'Projects', 'Library',
+    ]);
   });
 
   test(

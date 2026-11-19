@@ -10,6 +10,8 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
     WorkspaceTarget() => 'Workspace',
     TriageTarget(:final pod) => '$pod · Triage',
     PodIssuesTarget(:final pod) => '$pod · Issues',
+    AllTriageTarget() => 'All pods · Triage',
+    AllIssuesTarget() => 'All pods · Issues',
     PodProjectsTarget(:final pod) => '$pod · Projects',
     LibraryTarget(pod: final pod?) => '$pod · Library',
     LibraryTarget() => 'Library',

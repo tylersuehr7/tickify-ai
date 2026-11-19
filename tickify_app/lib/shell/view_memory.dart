@@ -17,6 +17,9 @@ class ViewMemory {
   /// The Library folders shown open.
   var openLibraryFolders = <String>{};
 
+  /// The sections of the combined Library shown folded (each library's folder).
+  final collapsedLibrarySections = <String>{};
+
   /// The pods shown open in the sidebar (their keys); null until the sidebar first decides.
   Set<String>? expandedPods;
 
@@ -26,6 +29,7 @@ class ViewMemory {
     scrollOffsets.clear();
     pageTabs.clear();
     openLibraryFolders = {};
+    collapsedLibrarySections.clear();
     expandedPods = null;
   }
 

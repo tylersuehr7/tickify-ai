@@ -20,6 +20,9 @@ enum GroupBy {
   /// By project (a pod's Triage counts as one).
   project,
 
+  /// By pod (lists over several pods).
+  pod,
+
   /// One flat list.
   none,
 }
@@ -132,6 +135,7 @@ String groupLabel(GroupBy g) => switch (g) {
   GroupBy.label => 'Label',
   GroupBy.parent => 'Parent epic',
   GroupBy.project => 'Project',
+  GroupBy.pod => 'Pod',
   GroupBy.none => 'None',
 };
 
@@ -143,7 +147,7 @@ sealed class ListRow {
 /// A group header with its issue count.
 final class GroupRow extends ListRow {
   /// Creates a header.
-  const GroupRow(this.label, this.count, {this.status});
+  const GroupRow(this.label, this.count, {this.status, this.pod});
 
   /// The group's name.
   final String label;
@@ -153,6 +157,9 @@ final class GroupRow extends ListRow {
 
   /// The status, when grouped by status (for the icon).
   final String? status;
+
+  /// The pod's key, when grouped by pod (for its mark).
+  final String? pod;
 }
 
 /// An issue.
@@ -201,10 +208,12 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
   final groups = <String, List<Issue>>{};
   final order = <String, int>{};
   final statusOf = <String, String>{};
-  void put(String key, int rank, Issue i, {String? status}) {
+  final podOf = <String, String>{};
+  void put(String key, int rank, Issue i, {String? status, String? pod}) {
     (groups[key] ??= []).add(i);
     order[key] = rank;
     if (status != null) statusOf[key] = status;
+    if (pod != null) podOf[key] = pod;
   }
 
   for (final i in issues) {
@@ -235,6 +244,9 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           p == null ? 1 << 20 : 0,
           i,
         );
+      case GroupBy.pod:
+        // By name, as the sidebar lists pods.
+        put(ws.pod(i.podKey)?.name ?? i.podKey, 0, i, pod: i.podKey);
       case GroupBy.none:
         break;
     }
@@ -243,7 +255,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
     ..sort((a, b) => order[a] != order[b] ? order[a]!.compareTo(order[b]!) : a.compareTo(b));
   return [
     for (final k in keys) ...[
-      GroupRow(k, groups[k]!.length, status: statusOf[k]),
+      GroupRow(k, groups[k]!.length, status: statusOf[k], pod: podOf[k]),
       for (final i in groups[k]!) IssueRow(i),
     ],
   ];
@@ -264,14 +276,17 @@ class BoardColumn {
   final bool known;
 }
 
-/// Board columns for [q] (PRD UX-3): one per pod status in workflow order, then any unknown statuses (TDP §5).
+/// Board columns for [q] (PRD UX-3): one per pod status in workflow order (every pod's, for a list over all pods), then any unknown statuses (TDP §5).
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
     for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false, triageStatusOnly: false), now))
       if (r is IssueRow) r.issue,
   ];
   final podKey = q.project != null ? ws.project(q.project!)?.podKey : (q.triagePod ?? q.pod);
-  final statuses = ws.pod(podKey ?? '')?.statuses ?? const <String>[];
+  // Over every pod: each pod's statuses, in workflow order, once.
+  final statuses = podKey == null
+      ? {for (final t in ws.pods.values.toList()..sort((a, b) => a.name.compareTo(b.name))) ...t.statuses}.toList()
+      : ws.pod(podKey)?.statuses ?? const <String>[];
   final unknown = {
     for (final i in issues)
       if (!statuses.contains(i.status)) i.status,

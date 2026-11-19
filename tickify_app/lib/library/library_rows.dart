@@ -23,27 +23,7 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
   /// Where something new goes from this row: into a folder, beside a document.
   String get _here => _entry.folder ? _entry.path : parentFolder(_entry.path);
 
-  List<MenuEntry> get _newEntries => [
-    MenuItem(
-      'library-new-document-in',
-      'New document',
-      closingRowMenu(() => widget.vm.startNew(_here, folder: false)),
-      leading: const MenuGlyph(MenuGlyphKind.newDocument),
-    ),
-    if (ShellCommands.of(context) case final commands? when widget.vm.hasTemplates)
-      MenuItem(
-        'library-new-from-template-in',
-        'New from template…',
-        closingRowMenu(() => commands.newDocument(folder: _here)),
-        leading: const MenuGlyph(MenuGlyphKind.newDocument),
-      ),
-    MenuItem(
-      'library-new-folder-in',
-      'New folder',
-      closingRowMenu(() => widget.vm.startNew(_here, folder: true)),
-      leading: const MenuGlyph(MenuGlyphKind.newFolder),
-    ),
-  ];
+  List<MenuEntry> get _newEntries => _newEntriesIn(context, widget.vm, _here, (then) => closingRowMenu(then)());
 
   /// Whether a right click opens a menu: always in a writable workspace; in a read-only one, a document's.
   bool get _hasMenu => widget.vm.writable || widget.doc != null;
@@ -173,10 +153,14 @@ class _EntryTileState extends State<_EntryTile> with RowMenuHost {
         onSecondaryTapUp: _hasMenu ? (d) => showRowMenu(rowMenuAt(d.globalPosition), _menuEntries) : null,
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
-          height: 36,
+          height: _rowHeight,
           padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4),
           decoration: BoxDecoration(
-            color: target ? t.accent.withValues(alpha: .12) : (actions ? t.hover : const Color(0x00000000)),
+            color: target
+                ? t.accent.withValues(alpha: .12)
+                : vm.cursor == e.path
+                ? t.selected
+                : (actions ? t.hover : const Color(0x00000000)),
             border: Border.all(color: target ? t.accent.withValues(alpha: .55) : const Color(0x00000000)),
             borderRadius: BorderRadius.circular(ThemeTokens.radius),
           ),
