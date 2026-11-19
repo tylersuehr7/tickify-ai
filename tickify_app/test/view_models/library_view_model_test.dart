@@ -88,17 +88,15 @@ void main() {
       }}',
   ];
 
-  test('the combined Library: every library a section; one pod\'s or one project\'s is its rows alone', () async {
+  test('the combined Library: every library with something in it a section; one pod\'s or one project\'s is its rows alone', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
     final vm = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(vm.dispose);
     expect(vm.combined, isTrue);
     expect(show(vm), [
-      '[Workspace]',
+      '[Workspace]', // always, to make or drop things there
       '  (nothing)',
-      '[Harbor]',
-      '  (nothing)',
-      '[Orbit]',
+      '[Orbit]', // Harbor has nothing in its library: no section
       '  Vision',
       '  [P-ORB-001]',
       '    Design',
@@ -123,6 +121,7 @@ void main() {
     expect(vm.newTarget, libraryFolder);
     expect(vm.newTargetSection?.title, 'Workspace');
 
+    await repository.apply(const CreateDocument(har, 'Charts')); // Harbor has a section once it has something
     vm.toggle(har); // fold Harbor: the cursor is on its heading
     expect(vm.newTarget, har);
     vm.startNew(vm.newTarget, folder: false);
@@ -146,7 +145,8 @@ void main() {
     await vm.move('$orb/Vision.md', libraryFolder);
     expect(File('$ws/Library/Vision.md').existsSync(), isTrue);
     expect(File('$ws/$orb/Vision.md').existsSync(), isFalse);
-    expect(show(vm).take(4), ['[Workspace]', '  Vision', '[Harbor]', '  (nothing)']);
+    // Orbit's own library is empty now, but a project of its has a document: its heading stays, over the project's.
+    expect(show(vm), ['[Workspace]', '  Vision', '[Orbit]', '  [P-ORB-001]', '    Design']);
     expect(vm.cursor, 'Library/Vision.md');
     await repository.undo();
     expect(File('$ws/$orb/Vision.md').existsSync(), isTrue);
@@ -161,17 +161,75 @@ void main() {
     expect(Directory('$ws/$engine/Notes').existsSync(), isTrue);
   });
 
+  test('a pod\'s section comes with its first document and goes with its last', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(vm.dispose);
+    bool harbor() => vm.sections.any((s) => s.root == har);
+    expect(harbor(), isFalse);
+    await repository.apply(const CreateDocument(har, 'Tides')); // from Harbor's own Library
+    expect(show(vm).sublist(2, 4), ['[Harbor]', '  Tides']);
+
+    // Shown, it takes what is dropped on its heading or its rows.
+    await vm.move('$orb/Vision.md', har);
+    expect(File('$ws/$har/Vision.md').existsSync(), isTrue);
+    expect(show(vm).sublist(2, 5), ['[Harbor]', '  Tides', '  Vision']);
+
+    // Its last documents moved out: the section goes; the cursor follows what moved.
+    await vm.move('$har/Vision.md', orb);
+    await vm.move('$har/Tides.md', libraryFolder);
+    expect(harbor(), isFalse);
+    expect(show(vm).take(3), ['[Workspace]', '  Tides', '[Orbit]']);
+    expect(vm.cursor, 'Library/Tides.md');
+    expect(vm.newTarget, libraryFolder);
+    await repository.undo(); // back, and so is the section
+    expect(show(vm).take(4), ['[Workspace]', '  (nothing)', '[Harbor]', '  Tides']);
+  });
+
+  test('pods can be hidden: the workspace\'s library alone, new things go there; remembered; shown again', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(vm.dispose);
+    expect((vm.hasPodSections, vm.showPods), (true, true));
+    expect(vm.sections.map((s) => s.owner).toSet(), contains(LibraryOwner.pod));
+    vm.cursor = '$orb/Vision.md';
+    vm.setShowPods(false);
+    expect(vm.sections.map((s) => s.root), [libraryFolder]);
+    expect(vm.hasPodSections, isTrue); // still there to show again
+    expect((vm.cursor, vm.newTarget), (null, libraryFolder)); // the cursor was in a library now hidden
+    expect(show(vm), ['[Workspace]', '  (nothing)']);
+    // Another visit this session finds it as it was left.
+    final again = LibraryViewModel(repository: repository, nav: nav);
+    addTearDown(again.dispose);
+    expect(again.showPods, isFalse);
+    again.setShowPods(true);
+    expect(again.sections.length, greaterThan(1));
+    // Projects' libraries alone can be hidden; a pod with nothing of its own then has no section.
+    const engine = 'Pods/ORB/Projects/P-ORB-001/Library';
+    expect(again.sections.map((s) => s.root), contains(engine));
+    again.cursor = '$engine/Design.md';
+    again.setShowProjects(false);
+    expect(again.sections.map((s) => s.root), [libraryFolder, orb]);
+    expect((again.cursor, again.hasProjectSections), (null, true));
+    again.setShowProjects(true);
+    // One pod's own Library is not affected.
+    nav.memory.libraryShowsPods = false;
+    final pod = LibraryViewModel(repository: repository, nav: nav, pod: 'ORB');
+    addTearDown(pod.dispose);
+    expect((pod.hasPodSections, pod.sections.single.root), (false, orb));
+  });
+
   test('folded sections are remembered for the session; a folded pod hides its projects\'', () async {
     final (:repository, :nav, ws: _) = await opened.fixture();
     final vm = LibraryViewModel(repository: repository, nav: nav);
     vm.toggle(orb);
-    expect(show(vm).skip(4), ['[Orbit] >']);
+    expect(show(vm).skip(2), ['[Orbit] >']);
     vm.dispose();
     final again = LibraryViewModel(repository: repository, nav: nav);
     addTearDown(again.dispose);
-    expect(show(again).skip(4), ['[Orbit] >']);
+    expect(show(again).skip(2), ['[Orbit] >']);
     again.toggle(orb);
-    expect(show(again).skip(4), ['[Orbit]', '  Vision', '  [P-ORB-001]', '    Design']);
+    expect(show(again).skip(2), ['[Orbit]', '  Vision', '  [P-ORB-001]', '    Design']);
     nav.reset();
     expect(nav.memory.collapsedLibrarySections, isEmpty);
   });
@@ -185,7 +243,7 @@ void main() {
       vm.moveCursor(1);
       expect(vm.cursor, libraryFolder);
       vm.moveCursor(1);
-      expect(vm.cursor, har); // past the empty line
+      expect(vm.cursor, orb); // past the empty line
       vm.moveCursor(1);
       vm.moveCursor(1);
       vm.moveCursor(1);

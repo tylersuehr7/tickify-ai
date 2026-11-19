@@ -26,8 +26,9 @@ part 'library_sections.dart';
 
 /// A Library (format/v2.md F-33). Without a pod it is the combined one: every library in the workspace, each a section
 /// under its owner's heading (Workspace, then each pod with its projects' below it), so everything written down is
-/// in one place and a change is made in the library its row is in. With a pod, or a project's view model, it is that
-/// one library alone. A tree with each document's status (a button that changes it), version and dates: click a
+/// in one place and a change is made in the library its row is in. A pod's or a project's with nothing in it has no
+/// section (its first document is made in its own Library). With a pod, or a project's view model, it is that one
+/// library alone. A tree with each document's status (a button that changes it), version and dates: click a
 /// folder or a heading to open it, a document to write in it; New document and New folder make one in the section
 /// the cursor is in (the workspace's at first) or, from a row's menu or a heading's +, right there; ⋯ (or a right
 /// click) sets the status, makes a new version, renames or moves to the trash, which ⌘Z takes back. A drag moves a
@@ -210,7 +211,25 @@ class _LibraryPageState extends State<LibraryPage> {
                   '$documents ${documents == 1 ? 'document' : 'documents'}',
                   if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
                 ].join(' · '),
-                actions: [newFolder('library-new-folder'), newDoc('library-new-document')],
+                actions: [
+                  // Whose libraries show below the workspace's: the pods', and under them their projects'.
+                  if (combined && vm.hasPodSections)
+                    TFilterChip(
+                      key: const ValueKey('library-show-pods'),
+                      label: 'Pods',
+                      active: vm.showPods,
+                      onTap: () => vm.setShowPods(!vm.showPods),
+                    ),
+                  if (combined && vm.hasProjectSections && vm.showPods)
+                    TFilterChip(
+                      key: const ValueKey('library-show-projects'),
+                      label: 'Projects',
+                      active: vm.showProjects,
+                      onTap: () => vm.setShowProjects(!vm.showProjects),
+                    ),
+                  newFolder('library-new-folder'),
+                  newDoc('library-new-document'),
+                ],
               ),
               const TDivider(),
             ],

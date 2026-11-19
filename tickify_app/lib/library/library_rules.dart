@@ -77,7 +77,7 @@ final class SectionRow extends LibraryRow {
   String get id => section.root;
 }
 
-/// The one quiet line of a section with nothing in it.
+/// The one quiet line of a section with nothing in it: the workspace's (an empty pod's or project's has no section).
 final class EmptyRow extends LibraryRow {
   /// Creates the row.
   const EmptyRow(this.section, super.depth);
@@ -137,26 +137,25 @@ final class LibrarySection {
 }
 
 /// Every library of [ws] as the combined Library's sections: the workspace's first, then each pod's (pods by name),
-/// each followed by its projects' (by ID). A project's library with nothing in it is left out (a project gets one
-/// from its own Library tab); the workspace's and the pods' always show, to make or drop things there.
-List<LibrarySection> librarySections(Workspace ws) {
-  final pods = ws.pods.values.toList()
+/// each followed by its projects' (by ID). A library with nothing in it is left out: a project's (its first document
+/// is made in its own Library tab) and a pod's (in the pod's own Library), unless one of the pod's projects has
+/// something, which then shows under the pod's heading. The workspace's always shows, to make or drop things there.
+List<LibrarySection> librarySections(Workspace ws, {bool pods = true, bool projects = true}) {
+  final sorted = ws.pods.values.toList()
     ..sort((a, b) {
       final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
       return c != 0 ? c : a.key.compareTo(b.key);
     });
-  final projects = ws.projects.values.toList()..sort((a, b) => a.id.compareTo(b.id));
-  return [
+  final all = ws.projects.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+  // Projects' libraries are under their pods': without the pods', neither shows.
+  final showProjects = pods && projects;
+  final out = [
     LibrarySection(root: libraryFolder, owner: LibraryOwner.workspace, title: 'Workspace', tree: libraryTree(ws)),
-    for (final pod in pods) ...[
-      LibrarySection(
-        root: podLibrary(pod),
-        owner: LibraryOwner.pod,
-        title: pod.name,
-        pod: pod.key,
-        tree: libraryTree(ws, root: podLibrary(pod)),
-      ),
-      for (final p in projects)
+  ];
+  for (final pod in pods ? sorted : const <Pod>[]) {
+    final own = libraryTree(ws, root: podLibrary(pod));
+    final ofProjects = [
+      for (final p in showProjects ? all : const <Project>[])
         if (p.podKey == pod.key)
           if (libraryTree(ws, root: projectLibrary(p)) case final tree when tree.children.isNotEmpty)
             LibrarySection(
@@ -168,14 +167,20 @@ List<LibrarySection> librarySections(Workspace ws) {
               projectStatus: projectStatus(p),
               tree: tree,
             ),
-    ],
-  ];
+    ];
+    // A pod with nothing in its library, and none of whose projects has anything, has no section.
+    if (own.children.isEmpty && ofProjects.isEmpty) continue;
+    out
+      ..add(LibrarySection(root: podLibrary(pod), owner: LibraryOwner.pod, title: pod.name, pod: pod.key, tree: own))
+      ..addAll(ofProjects);
+  }
+  return out;
 }
 
 /// The combined Library's rows: each of [sections] under its heading (a project's a level in, under its pod), its
-/// rows below unless it is in [collapsed] (its library folder). A folded pod hides its projects' too. A section with
-/// nothing in it says so in one line, unless projects' sections follow it. A [draft] shows where it will go, opening
-/// the sections above it.
+/// rows below unless it is in [collapsed] (its library folder). A folded pod hides its projects' too. The workspace's
+/// with nothing in it says so in one line; a pod's heading shown only for its projects' has just those under it. A
+/// [draft] shows where it will go, opening the sections above it.
 List<LibraryRow> combinedLibraryRows(
   List<LibrarySection> sections,
   Set<String> open,

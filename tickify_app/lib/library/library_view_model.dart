@@ -25,7 +25,7 @@ class LibraryViewModel extends ChangeNotifier {
   /// The project whose Library this is (its ID); null for the combined one or a pod's.
   final String? project;
 
-  /// Whether this is the combined Library: every library, each a section under its heading.
+  /// Whether this is the combined Library: every library with something in it, each a section under its heading.
   bool get combined => pod == null && project == null;
 
   Project? get _project => project == null ? null : repository.workspace?.project(project!);
@@ -47,8 +47,11 @@ class LibraryViewModel extends ChangeNotifier {
     if (ws == null) return const [];
     if (!identical(ws, _sectionsOf) || (!combined && _sections.firstOrNull?.root != root)) {
       _sectionsOf = ws;
+      final all = combined ? librarySections(ws) : const <LibrarySection>[];
+      _hasPodSections = all.length > 1;
+      _hasProjectSections = all.any((s) => s.owner == LibraryOwner.project);
       _sections = combined
-          ? librarySections(ws)
+          ? librarySections(ws, pods: showPods, projects: showProjects)
           : [
               LibrarySection(
                 root: root,
@@ -61,6 +64,52 @@ class LibraryViewModel extends ChangeNotifier {
             ];
     }
     return _sections;
+  }
+
+  var _hasPodSections = false;
+
+  /// Whether the combined Library has a pod's or a project's library to show or hide (one with something in it).
+  bool get hasPodSections {
+    sections; // makes sure it is current
+    return _hasPodSections;
+  }
+
+  var _hasProjectSections = false;
+
+  /// Whether a project's library has something in it, to show or hide.
+  bool get hasProjectSections {
+    sections;
+    return _hasProjectSections;
+  }
+
+  /// Whether the combined Library shows the pods' libraries below the workspace's (and, under them, the
+  /// projects': [showProjects]).
+  bool get showPods => nav.memory.libraryShowsPods;
+
+  /// Whether it shows the projects' libraries under their pods. Without the pods', neither shows.
+  bool get showProjects => nav.memory.libraryShowsProjects;
+
+  /// Shows or hides the pods' libraries (the projects' go with them); remembered for the session. Hiding them
+  /// leaves the workspace's alone, and New document and New folder go there.
+  void setShowPods(bool show) {
+    if (show == showPods) return;
+    nav.memory.libraryShowsPods = show;
+    _shownChanged();
+  }
+
+  /// Shows or hides the projects' libraries; remembered for the session.
+  void setShowProjects(bool show) {
+    if (show == showProjects) return;
+    nav.memory.libraryShowsProjects = show;
+    _shownChanged();
+  }
+
+  void _shownChanged() {
+    _sectionsOf = null;
+    // A cursor in a library no longer shown goes; new things then go to the workspace's.
+    final at = cursor == null ? null : libraryRootOf(cursor!);
+    if (at != null && !sections.any((s) => s.root == at)) cursor = null;
+    notifyListeners();
   }
 
   /// The row the keyboard is on (its [LibraryRow.id]: a path), if any. New things from the page's buttons go to

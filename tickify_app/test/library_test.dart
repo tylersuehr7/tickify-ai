@@ -334,132 +334,198 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('the combined Library: every library a section; a change lands in the library its row is in', (
-    tester,
-  ) async {
-    const orb = 'Pods/ORB/Library', har = 'Pods/HAR/Library', engine = 'Pods/ORB/Projects/P-ORB-001/Library';
-    final (:c, :nav, :ws) = await boot(tester);
-    await tester.runAsync(() async {
-      await c.apply(const CreateFolder(libraryFolder, 'Notes'));
-      await c.apply(const CreateDocument('Library/Notes', 'Plan'));
-      await c.apply(const CreateDocument(libraryFolder, 'Index'));
-      await c.apply(const CreateFolder(orb, 'Research'));
-      await c.apply(const CreateDocument('$orb/Research', 'Interviews'));
-    });
-    c.notice.value = null; // of the last of those
-    nav.memory.openLibraryFolders.add('Library/Notes');
-    nav.go(const LibraryTarget());
-    await tester.pumpAndSettle();
-
-    // The workspace's, then each pod's by name, a project's under its pod; Harbor has nothing yet, and says so.
-    for (final section in [libraryFolder, har, orb, engine]) {
-      expect(key('library-section-$section'), findsOneWidget);
-    }
-    for (final path in ['Library/Notes/Plan.md', 'Library/Index.md', '$orb/Vision.md', '$engine/Design.md']) {
-      expect(key('library-$path'), findsOneWidget);
-    }
-    expect(key('library-nothing-$har'), findsOneWidget);
-    expect(find.text('5 documents · 2 folders'), findsOneWidget);
-    double top(String k) => tester.getTopLeft(key('library-$k')).dy;
-    expect(top('section-Library') < top('section-$har') && top('section-$har') < top('section-$orb'), isTrue);
-    expect(top('section-$orb') < top('$orb/Vision.md') && top('$orb/Vision.md') < top('section-$engine'), isTrue);
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_combined_dark.png'));
-
-    // A pod's document's status: its file changes.
-    await tester.tap(key('library-status-$orb/Vision.md'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: key('picker'), matching: find.text('Approved')));
-    await until(tester, () => c.workspace!.notes['$orb/Vision.md']?.string('status') == 'Approved');
-    expect(File('$ws/$orb/Vision.md').readAsStringSync(), contains('status: Approved'));
-
-    // A heading's + makes something in its library.
-    await tester.tap(key('library-section-add-$har'));
-    await tester.pumpAndSettle();
-    await tester.tap(key('library-new-folder-in'));
-    await name(tester, 'Charts');
-    await until(tester, () => key('library-$har/Charts').evaluate().isNotEmpty);
-    expect(Directory('$ws/$har/Charts').existsSync(), isTrue);
-    expect(key('library-nothing-$har'), findsNothing);
-
-    // The page's New document goes where the cursor is: on Harbor's folder (clicked), so Harbor's library.
-    await tester.tap(key('library-$har/Charts'));
-    await tester.pumpAndSettle();
-    await tester.tap(key('library-new-document'));
-    await tester.pumpAndSettle();
-    expect(key('library-draft-$har'), findsOneWidget); // the field shows where
-    await name(tester, 'Tides');
-    await until(tester, () => nav.current == const DocTarget('$har/Tides.md'));
-    expect(File('$ws/$har/Tides.md').existsSync(), isTrue);
-    nav.go(const LibraryTarget());
-    await tester.pumpAndSettle();
-
-    Future<void> drag(String what, String to) async {
-      final g = await tester.startGesture(tester.getCenter(key('library-$what')), kind: PointerDeviceKind.mouse);
-      await g.moveBy(const Offset(0, 12));
-      await tester.pump();
-      final at = tester.getCenter(key('library-$to'));
-      await g.moveTo(at);
-      await tester.pump();
-      await g.moveTo(at + const Offset(1, 0));
-      await tester.pump();
-      await g.up();
+  testWidgets(
+    'the combined Library: every library with something in it a section; a change lands in the library its row is in',
+    (tester) async {
+      const orb = 'Pods/ORB/Library', har = 'Pods/HAR/Library', engine = 'Pods/ORB/Projects/P-ORB-001/Library';
+      final (:c, :nav, :ws) = await boot(tester);
+      await tester.runAsync(() async {
+        await c.apply(const CreateFolder(libraryFolder, 'Notes'));
+        await c.apply(const CreateDocument('Library/Notes', 'Plan'));
+        await c.apply(const CreateDocument(libraryFolder, 'Index'));
+        await c.apply(const CreateFolder(orb, 'Research'));
+        await c.apply(const CreateDocument('$orb/Research', 'Interviews'));
+      });
+      c.notice.value = null; // of the last of those
+      nav.memory.openLibraryFolders.add('Library/Notes');
+      nav.go(const LibraryTarget());
       await tester.pumpAndSettle();
-    }
 
-    Future<void> undo() async {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    }
+      // The workspace's, then each pod's by name, a project's under its pod. Harbor has nothing in its library: no
+      // section (its own Library, in the sidebar, is where its first document is made).
+      expect(key('library-section-$har'), findsNothing);
+      for (final section in [libraryFolder, orb, engine]) {
+        expect(key('library-section-$section'), findsOneWidget);
+      }
+      for (final path in ['Library/Notes/Plan.md', 'Library/Index.md', '$orb/Vision.md', '$engine/Design.md']) {
+        expect(key('library-$path'), findsOneWidget);
+      }
+      expect(find.text('Nothing here yet'), findsNothing);
+      expect(find.text('5 documents · 2 folders'), findsOneWidget);
+      double top(String k) => tester.getTopLeft(key('library-$k')).dy;
+      expect(top('section-Library') < top('section-$orb'), isTrue);
+      expect(top('section-$orb') < top('$orb/Vision.md') && top('$orb/Vision.md') < top('section-$engine'), isTrue);
+      await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_combined_dark.png'));
 
-    // A drag onto another section's heading moves the file to that library; ⌘Z brings it back.
-    await drag('Library/Index.md', 'section-$orb');
-    await until(tester, () => key('library-$orb/Index.md').evaluate().isNotEmpty);
-    expect(File('$ws/$orb/Index.md').existsSync(), isTrue);
-    expect(File('$ws/Library/Index.md').existsSync(), isFalse);
-    await undo();
-    await until(tester, () => key('library-Library/Index.md').evaluate().isNotEmpty);
-    expect(File('$ws/Library/Index.md').existsSync(), isTrue);
+      // A pod's document's status: its file changes.
+      await tester.tap(key('library-status-$orb/Vision.md'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: key('picker'), matching: find.text('Approved')));
+      await until(tester, () => c.workspace!.notes['$orb/Vision.md']?.string('status') == 'Approved');
+      expect(File('$ws/$orb/Vision.md').readAsStringSync(), contains('status: Approved'));
 
-    // Onto a folder in another library, a folder and all: into it.
-    await drag('Library/Notes', '$orb/Research');
-    await until(tester, () => key('library-$orb/Research/Notes').evaluate().isNotEmpty);
-    expect(File('$ws/$orb/Research/Notes/Plan.md').existsSync(), isTrue);
-    await undo();
-    await until(tester, () => key('library-Library/Notes').evaluate().isNotEmpty);
+      // Harbor's first document (made in its own Library): its section shows, between the workspace's and Orbit's.
+      await tester.runAsync(() => c.apply(const CreateDocument(har, 'Berths')));
+      c.notice.value = null;
+      await tester.pumpAndSettle();
+      expect(top('section-Library') < top('section-$har') && top('section-$har') < top('section-$orb'), isTrue);
+      expect(key('library-$har/Berths.md'), findsOneWidget);
 
-    // A heading folds its section (a pod's: its projects' too), remembered while the workspace is open.
-    await tester.tap(key('library-section-$orb'));
+      // A heading's + makes something in its library.
+      await tester.tap(key('library-section-add-$har'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('library-new-folder-in'));
+      await name(tester, 'Charts');
+      await until(tester, () => key('library-$har/Charts').evaluate().isNotEmpty);
+      expect(Directory('$ws/$har/Charts').existsSync(), isTrue);
+
+      // The page's New document goes where the cursor is: on Harbor's folder (clicked), so Harbor's library.
+      await tester.tap(key('library-$har/Charts'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('library-new-document'));
+      await tester.pumpAndSettle();
+      expect(key('library-draft-$har'), findsOneWidget); // the field shows where
+      await name(tester, 'Tides');
+      await until(tester, () => nav.current == const DocTarget('$har/Tides.md'));
+      expect(File('$ws/$har/Tides.md').existsSync(), isTrue);
+      nav.go(const LibraryTarget());
+      await tester.pumpAndSettle();
+
+      Future<void> drag(String what, String to) async {
+        final g = await tester.startGesture(tester.getCenter(key('library-$what')), kind: PointerDeviceKind.mouse);
+        await g.moveBy(const Offset(0, 12));
+        await tester.pump();
+        final at = tester.getCenter(key('library-$to'));
+        await g.moveTo(at);
+        await tester.pump();
+        await g.moveTo(at + const Offset(1, 0));
+        await tester.pump();
+        await g.up();
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> undo() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      }
+
+      // A drag onto another section's heading moves the file to that library; ⌘Z brings it back.
+      await drag('Library/Index.md', 'section-$orb');
+      await until(tester, () => key('library-$orb/Index.md').evaluate().isNotEmpty);
+      expect(File('$ws/$orb/Index.md').existsSync(), isTrue);
+      expect(File('$ws/Library/Index.md').existsSync(), isFalse);
+      await undo();
+      await until(tester, () => key('library-Library/Index.md').evaluate().isNotEmpty);
+      expect(File('$ws/Library/Index.md').existsSync(), isTrue);
+
+      // Onto a folder in another library, a folder and all: into it.
+      await drag('Library/Notes', '$orb/Research');
+      await until(tester, () => key('library-$orb/Research/Notes').evaluate().isNotEmpty);
+      expect(File('$ws/$orb/Research/Notes/Plan.md').existsSync(), isTrue);
+      await undo();
+      await until(tester, () => key('library-Library/Notes').evaluate().isNotEmpty);
+
+      // The last things dragged out of a pod's library: its section goes; ⌘Z brings back what left last, and it.
+      for (final what in ['Berths.md', 'Tides.md', 'Charts']) {
+        expect(key('library-section-$har'), findsOneWidget);
+        await drag('$har/$what', 'section-Library');
+        await until(tester, () => key('library-Library/$what').evaluate().isNotEmpty);
+      }
+      expect(File('$ws/Library/Tides.md').existsSync(), isTrue);
+      expect(key('library-section-$har'), findsNothing);
+      await undo();
+      await until(tester, () => key('library-$har/Charts').evaluate().isNotEmpty);
+      expect(key('library-section-$har'), findsOneWidget);
+
+      // A heading folds its section (a pod's: its projects' too), remembered while the workspace is open.
+      await tester.tap(key('library-section-$orb'));
+      await tester.pumpAndSettle();
+      expect(key('library-$orb/Vision.md'), findsNothing);
+      expect(key('library-section-$engine'), findsNothing);
+      nav.go(const WorkspaceTarget());
+      await tester.pumpAndSettle();
+      nav.go(const LibraryTarget());
+      await tester.pumpAndSettle();
+      expect(key('library-section-$orb'), findsOneWidget);
+      expect(key('library-$orb/Vision.md'), findsNothing);
+      c.notice.value = null; // the undo's
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_combined_folded_dark.png'));
+
+      // The keyboard: J and K walk headings and rows, → unfolds, ← folds, Enter opens.
+      for (var k = 0; k < 20; k++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); // on Orbit, the last row: unfolds
+      await tester.pumpAndSettle();
+      expect(key('library-$orb/Vision.md'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(key('library-$orb/Vision.md'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Research (open since the drop into it)
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Interviews
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Vision
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(nav.current, const DocTarget('$orb/Vision.md'));
+      await tester.pump(const Duration(seconds: 5));
+    },
+  );
+
+  testWidgets('the header\'s Pods and Projects toggles hide those libraries and show them again', (tester) async {
+    const orb = 'library-section-Pods/ORB/Library', engine = 'library-section-Pods/ORB/Projects/P-ORB-001/Library';
+    final (:c, :nav, :ws) = await boot(tester);
+    await tester.runAsync(() => c.apply(const CreateDocument(libraryFolder, 'Index')));
+    c.notice.value = null;
+    nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
-    expect(key('library-$orb/Vision.md'), findsNothing);
-    expect(key('library-section-$engine'), findsNothing);
+    expect(key(orb), findsOneWidget);
+    expect(key(engine), findsOneWidget);
+    // Projects off: the pods' own libraries stay.
+    await tester.tap(key('library-show-projects'));
+    await tester.pumpAndSettle();
+    expect(key(orb), findsOneWidget);
+    expect(key(engine), findsNothing);
+    expect(find.text('2 documents'), findsOneWidget); // the header counts what is shown
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_no_projects_dark.png'));
+    // Pods off: the workspace's alone; the Projects toggle goes with them.
+    await tester.tap(key('library-show-pods'));
+    await tester.pumpAndSettle();
+    expect(key(orb), findsNothing);
+    expect(key(engine), findsNothing);
+    expect(key('library-show-projects'), findsNothing);
+    expect(key('library-Library/Index.md'), findsOneWidget);
+    expect(find.text('1 document'), findsOneWidget);
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_workspace_only_dark.png'));
+    // Remembered while the app is open.
     nav.go(const WorkspaceTarget());
     await tester.pumpAndSettle();
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
-    expect(key('library-section-$orb'), findsOneWidget);
-    expect(key('library-$orb/Vision.md'), findsNothing);
-    c.notice.value = null; // the undo's
+    expect(key(orb), findsNothing);
+    await tester.tap(key('library-show-pods'));
     await tester.pumpAndSettle();
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/library_combined_folded_dark.png'));
-
-    // The keyboard: J and K walk headings and rows, → unfolds, ← folds, Enter opens.
-    for (var k = 0; k < 20; k++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); // on Orbit, the last row: unfolds
+    expect(key(orb), findsOneWidget); // projects are still off
+    expect(key(engine), findsNothing);
+    await tester.tap(key('library-show-projects'));
     await tester.pumpAndSettle();
-    expect(key('library-$orb/Vision.md'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(key(engine), findsOneWidget);
+    // One pod's own Library has no toggles.
+    nav.go(const LibraryTarget('ORB'));
     await tester.pumpAndSettle();
-    expect(key('library-$orb/Vision.md'), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Research (open since the drop into it)
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Interviews
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ); // Vision
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(nav.current, const DocTarget('$orb/Vision.md'));
+    expect(key('library-show-pods'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 }

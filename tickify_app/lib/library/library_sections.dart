@@ -80,18 +80,27 @@ class _SectionTileState extends State<_SectionTile> with RowMenuHost {
               const SizedBox(width: ThemeTokens.s2),
               _mark(t),
               const SizedBox(width: ThemeTokens.s3),
-              if (s.project case final id?) ...[TText(id, kind: TextKind.mono), const SizedBox(width: ThemeTokens.s3)],
-              Flexible(
-                child: Text(
-                  s.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: nested ? t.body : t.body.copyWith(fontWeight: FontWeight.w600),
+              // The name takes the free space, so + sits where a row's ⋯ does, before the columns.
+              Expanded(
+                child: Row(
+                  children: [
+                    if (s.project case final id?) ...[
+                      TText(id, kind: TextKind.mono),
+                      const SizedBox(width: ThemeTokens.s3),
+                    ],
+                    Flexible(
+                      child: Text(
+                        s.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: nested ? t.body : t.body.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: ThemeTokens.s3),
+                    Text('${row.documents}', style: t.small.copyWith(color: t.textFaint)),
+                  ],
                 ),
               ),
-              const SizedBox(width: ThemeTokens.s3),
-              Text('${row.documents}', style: t.small.copyWith(color: t.textFaint)),
-              const Spacer(),
               if (writable)
                 AnimatedOpacity(
                   duration: ThemeTokens.quick,
@@ -105,6 +114,7 @@ class _SectionTileState extends State<_SectionTile> with RowMenuHost {
                     ),
                   ),
                 ),
+              const SizedBox(width: documentStatusWidth + documentVersionWidth + 2 * documentDateWidth),
             ],
           ),
         ),
@@ -134,7 +144,8 @@ class _SectionTileState extends State<_SectionTile> with RowMenuHost {
   }
 }
 
-/// A section with nothing in it, in one quiet line. A document or folder dropped on it goes to that library.
+/// A section with nothing in it, in one quiet line: the workspace's (a pod's or a project's with nothing has no
+/// section). A document or folder dropped on it goes to that library.
 class _EmptyTile extends StatelessWidget {
   const _EmptyTile({super.key, required this.vm, required this.row});
   final LibraryViewModel vm;
