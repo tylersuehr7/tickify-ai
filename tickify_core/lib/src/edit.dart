@@ -1,4 +1,3 @@
-import 'board.dart';
 import 'format.dart';
 import 'io.dart';
 import 'links.dart';
@@ -6,7 +5,6 @@ import 'model.dart';
 import 'note.dart';
 import 'parse.dart';
 import 'problem.dart';
-import 'recurrence.dart';
 import 'rules.dart';
 import 'text.dart';
 import 'workspace.dart';
@@ -223,36 +221,6 @@ final class CreateIssue extends Edit {
 
   /// Frontmatter values.
   final Map<String, Object?> fields;
-}
-
-/// Makes the issue the recurring template at [path] (F-38) is due to make for [day]: titled `<title> <day>`, with the
-/// template's properties and body, in its project or its team's Triage; the template's `last_created` becomes [day]
-/// in the same write. Refused when an issue for [day] (or later) was made already.
-final class CreateRecurringIssue extends Edit {
-  /// Creates the edit.
-  const CreateRecurringIssue(this.path, this.day);
-
-  /// The recurring template, workspace-relative.
-  final String path;
-
-  /// The day it is for, `YYYY-MM-DD`.
-  final String day;
-}
-
-/// Sets [key] of the recurring template at [path] (F-38): `recurs` (a schedule that reads), `project` (a project of
-/// the team, or null for its Triage) or `starts` (`YYYY-MM-DD`, or null).
-final class SetRecurring extends Edit {
-  /// Creates the edit.
-  const SetRecurring(this.path, this.key, this.value);
-
-  /// The recurring template, workspace-relative.
-  final String path;
-
-  /// `recurs`, `project` or `starts`.
-  final String key;
-
-  /// The new value.
-  final String? value;
 }
 
 /// The workflow a new team starts with (F-5). Triage comes first: issues filed in a team's Triage start in it until
@@ -536,7 +504,7 @@ final class CreateTemplate extends Edit {
   /// Team key.
   final String team;
 
-  /// `document`, `project`, `issue` or `recurring` (F-38).
+  /// `document`, `project` or `issue`.
   final String kind;
 
   /// The document template's name.
@@ -651,28 +619,6 @@ final class MoveToFolder extends Edit {
 
   /// Where it goes.
   final String folder;
-}
-
-/// Moves everything in a team's or project's `Resources/` (where their documents were kept before they had a
-/// Library) into its Library, `<Team>/_Library` or `<project>/_Library` (F-37), folders and all. Links to them follow
-/// (F-31). When the Library has something of the same name, nothing moves (`exists`).
-final class MoveResourcesToLibrary extends Edit {
-  /// Creates the edit for [owner]: a team's key (`ORB`) or a project's ID (`P-ORB-001`).
-  const MoveResourcesToLibrary(this.owner);
-
-  /// A team's key or a project's ID.
-  final String owner;
-}
-
-/// Brings [project]'s `Board.base` up to date (F-32): a view for each milestone that has none, and its own filter
-/// pointed at the project's `Issues/` folder again when it names a folder outside the project (after the project
-/// folder was renamed by hand). The fix for `board-view-missing` and `board-folder-stale`.
-final class RepairBoard extends Edit {
-  /// Creates the edit.
-  const RepairBoard(this.project);
-
-  /// Project ID.
-  final String project;
 }
 
 /// Moves the library folder at [path], with everything in it, to `.trash/` (F-37).
@@ -956,10 +902,6 @@ class _Planner {
         return _move(issue, toProject, milestone, parent);
       case CreateIssue(:final team, :final project, :final title, :final fields):
         return _create(team, project, title, fields);
-      case CreateRecurringIssue():
-        return _createRecurring(edit);
-      case SetRecurring():
-        return _setRecurring(edit);
       case CreateTemplate():
         return _createTemplate(edit);
       case DeleteTemplate():
@@ -980,10 +922,6 @@ class _Planner {
         return _renameFolder(edit);
       case DeleteFolder():
         return _deleteFolder(edit);
-      case MoveResourcesToLibrary():
-        return _moveResourcesToLibrary(edit);
-      case RepairBoard():
-        return _repairBoard(edit);
       case MoveToFolder():
         return _moveToFolder(edit);
       case SetTeamList():
@@ -1211,66 +1149,7 @@ class _Planner {
     return _relocate(i, to);
   }
 
-  Problem? _createRecurring(CreateRecurringIssue e) {
-    final blocked = _requireWritable();
-    if (blocked != null) return blocked;
-    final r = recurringIssues(ws).where((x) => x.path == e.path).firstOrNull;
-    if (r == null) return _problem('not-found', 'no recurring template ${e.path}', e.path);
-    if (r.cadence == null) return _problem('recurs-invalid', '"${r.recurs}" is not a schedule (F-38)', e.path);
-    final day = DateTime.tryParse(e.day);
-    if (day == null || !_isoDate.hasMatch(e.day)) return _problem('date-invalid', 'a day is YYYY-MM-DD', e.path);
-    if (r.lastCreated != null && !day.isAfter(r.lastCreated!)) {
-      return _problem('already-created', '${r.name} already made its issue for ${isoDay(r.lastCreated!)}', e.path);
-    }
-    final lines = r.note.text.replaceAll('\r\n', '\n').split('\n');
-    final body = r.note.frontmatterEnd == null ? r.note.text : lines.skip(r.note.frontmatterEnd! + 1).join('\n');
-    final made = _create(r.teamKey, r.project, '${r.title} ${e.day}', r.fields, body: body);
-    if (made != null) return made;
-    return _setNoteField(e.path, 'last_created', e.day, const []);
-  }
-
-  static const _recurringOrder = ['recurs', 'project', 'title', 'starts'];
-
-  Problem? _setRecurring(SetRecurring e) {
-    final blocked = _requireWritable();
-    if (blocked != null) return blocked;
-    final r = recurringIssues(ws).where((x) => x.path == e.path).firstOrNull;
-    if (r == null) return _problem('not-found', 'no recurring template ${e.path}', e.path);
-    final v = e.value?.trim();
-    switch (e.key) {
-      case 'recurs':
-        if (v == null || parseCadence(v) == null) {
-          return _problem(
-            'recurs-invalid',
-            '"${v ?? ''}" is not a schedule (daily, weekly on Mon, monthly on the 1st…)',
-            e.path,
-          );
-        }
-      case 'project':
-        final p = v == null || v.isEmpty ? null : ws.project(v);
-        if (v != null && v.isNotEmpty && (p == null || p.teamKey != r.teamKey)) {
-          return _problem('not-found', '$v is not a project of ${r.teamKey}', e.path);
-        }
-      case 'starts':
-        if (v != null && v.isNotEmpty && !_isoDate.hasMatch(v)) {
-          return _problem('date-invalid', 'a day is YYYY-MM-DD', e.path);
-        }
-      default:
-        return _problem('not-settable', '${e.key} of a recurring template is not changed by this edit', e.path);
-    }
-    if (v == null || v.isEmpty) {
-      final n = ws.notes[e.path]!;
-      final text = _texts[e.path] ?? n.text;
-      final removed = removeField(parseNote(e.path, text), e.key);
-      if (removed is TextRefused) return removed.problem;
-      _originals.putIfAbsent(e.path, () => n.text);
-      _texts[e.path] = (removed as TextOk).text;
-      return null;
-    }
-    return _setNoteField(e.path, e.key, v, _recurringOrder);
-  }
-
-  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields, {String? body}) {
+  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields) {
     final team = ws.team(teamKey);
     if (team == null) return _problem('not-found', 'no team $teamKey', '');
     final project = projectId == null ? null : ws.project(projectId);
@@ -1286,16 +1165,6 @@ class _Planner {
     // A project's issues start from its template; Triage issues from the team's, else the built-in one.
     final template = project?.template ?? (project == null ? team.issueTemplate : null);
     var text = template == null ? _triageTemplate(teamKey) : _fromTemplate(template);
-    if (body != null) {
-      // A recurring template's own body (F-38), criteria and all, under the frontmatter; its H1 becomes the issue's.
-      final lines = text.split('\n');
-      final end = parseNote(path, text).frontmatterEnd;
-      final head = end == null ? '' : '${lines.take(end + 1).join('\n')}\n';
-      var b = body.trimLeft();
-      if (!b.startsWith('# ')) b = '# $id\n\n$b';
-      text = '$head\n$b';
-      if (!text.endsWith('\n')) text = '$text\n';
-    }
     String? fail;
     void set(String key, Object? value) {
       if (fail != null) return;
@@ -1518,37 +1387,6 @@ class _Planner {
       '',
     ].join('\n');
     _extra.add(Create(path, text));
-    _editBoard(p, (board) => boardViewNames(board).contains(id) ? board : addBoardView(board, id));
-    return null;
-  }
-
-  /// Changes [p]'s `Board.base` (as this plan has it so far) with [change]. A project without one, or whose board
-  /// wasn't read, is left alone.
-  void _editBoard(Project p, String Function(String board) change) {
-    final path = p.boardPath;
-    final current = path == null ? null : _texts[path] ?? ws.boards[path];
-    if (path == null || current == null) return;
-    _originals.putIfAbsent(path, () => ws.boards[path]!);
-    _texts[path] = change(current);
-  }
-
-  Problem? _repairBoard(RepairBoard e) {
-    final blocked = _requireWritable();
-    if (blocked != null) return blocked;
-    final p = ws.project(e.project);
-    if (p == null) return _problem('not-found', 'no project ${e.project}', '');
-    if (p.boardPath == null || ws.boards[p.boardPath] == null) {
-      return _problem('not-found', '${p.id} has no Board.base', p.folder);
-    }
-    _editBoard(p, (board) {
-      var out = board;
-      final folder = boardIssuesFolder(out)?.folder;
-      if (folder != null && boardFolderIsStale(p, folder)) out = setBoardIssuesFolder(out, '${p.folder}/Issues');
-      for (final m in p.milestones.keys) {
-        if (!boardViewNames(out).contains(m)) out = addBoardView(out, m);
-      }
-      return out;
-    });
     return null;
   }
 
@@ -1911,22 +1749,8 @@ class _Planner {
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
         path = '${team.folder}/Templates/Documents/$name.md';
         text = defaultDocumentTemplate;
-      case 'recurring':
-        // A weekly issue from today on (F-38): no day before it is made.
-        final title = (e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
-        final name = sanitizeTitle(title);
-        if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a recurring issue needs a name', '');
-        path = '${team.folder}/$recurringFolder/$name.md';
-        final today = clock.today();
-        text =
-            '---\nrecurs: weekly on Mon\npriority: 3\nlabels: []\ncreated: $today\nupdated: $today\n---\n\n# $title\n\n'
-            '## Why\n\n## Acceptance criteria\n\n';
       default:
-        return _problem(
-          'not-settable',
-          'a template is a document, project, issue or recurring template, not "${e.kind}"',
-          '',
-        );
+        return _problem('not-settable', 'a template is a document, project or issue template, not "${e.kind}"', '');
     }
     if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
     _extra.add(Create(path, text));
@@ -1946,15 +1770,13 @@ class _Planner {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
     final team = _teamOfTemplate(e.path);
-    // Document templates and recurring ones (F-38) are named by their files.
-    final folder = team == null
-        ? null
-        : [
-            '${team.folder}/Templates/Documents',
-            '${team.folder}/$recurringFolder',
-          ].where((f) => e.path.startsWith('$f/') && !e.path.substring(f.length + 1).contains('/')).firstOrNull;
+    // Document templates are named by their files.
+    final docs = team == null ? null : '${team.folder}/Templates/Documents';
+    final folder = docs != null && e.path.startsWith('$docs/') && !e.path.substring(docs.length + 1).contains('/')
+        ? docs
+        : null;
     if (team == null || folder == null) {
-      return _problem('not-template', '${e.path} is not one of a team\'s document or recurring templates', e.path);
+      return _problem('not-template', '${e.path} is not one of a team\'s document templates', e.path);
     }
     final name = sanitizeTitle(e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
     if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', e.path);
@@ -2131,50 +1953,6 @@ class _Planner {
     if (blocked != null) return blocked;
     if (!_isLibraryFolder(e.path)) return _problem('not-library-folder', '${e.path} is not a library folder', e.path);
     _folderMoves.add((e.path, _trashPath(e.path.split('/').last)));
-    return null;
-  }
-
-  Problem? _moveResourcesToLibrary(MoveResourcesToLibrary e) {
-    final blocked = _requireWritable();
-    if (blocked != null) return blocked;
-    final project = ws.project(e.owner), team = ws.team(e.owner);
-    if (project == null && team == null) return _problem('not-found', 'no team or project ${e.owner}', '');
-    final folder = project?.folder ?? team!.folder;
-    final from = '$folder/Resources', to = project != null ? projectLibrary(project) : teamLibrary(team!);
-    final inside = '$from/';
-    final paths = [
-      for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed])
-        if (path.startsWith(inside)) path,
-    ];
-    final folders = [
-      for (final f in ws.folders)
-        if (f.startsWith(inside)) f,
-    ];
-    if (paths.isEmpty && folders.isEmpty) return _problem('nothing-to-move', '$from has nothing in it', from);
-    final movedTo = {for (final path in paths) path: '$to/${path.substring(inside.length)}'};
-    if (!_folderExists(to) && !_pathTaken(to)) {
-      // No Library yet: the folder becomes it.
-      _rewriteLinksTo(movedTo);
-      _folderMoves.add((from, to));
-      return null;
-    }
-    // Into the Library there is: each thing at the top of Resources/ goes in by name.
-    final top = <String>{
-      for (final path in [...paths, ...folders]) path.substring(inside.length).split('/').first,
-    };
-    for (final name in top) {
-      if (_pathTaken('$to/$name') || _folderExists('$to/$name')) {
-        return _problem('exists', 'there is already "$name" in $to: rename one of them first', '$to/$name');
-      }
-    }
-    _rewriteLinksTo(movedTo);
-    for (final name in top.toList()..sort()) {
-      if (paths.contains('$from/$name')) {
-        _moves['$from/$name'] = '$to/$name';
-      } else {
-        _folderMoves.add(('$from/$name', '$to/$name'));
-      }
-    }
     return null;
   }
 

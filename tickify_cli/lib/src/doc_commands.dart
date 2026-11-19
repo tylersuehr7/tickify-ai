@@ -4,7 +4,7 @@ import 'cli.dart';
 import 'write_commands.dart';
 
 /// `tickify doc …`: documents with a status and versions (format/v1.md F-39, F-40): those in a library (the workspace's,
-/// a team's or a project's; teams' and projects' old Resources/ too). A document is named by its path (`.md` may be
+/// a team's or a project's). A document is named by its path (`.md` may be
 /// left off) or its name: `tickify doc status "Security Standards" "In Review"`,
 /// `tickify doc new-version Orbit/_Library/Spec --major`. Agents draft; only a person sets a final status.
 class DocCommand extends TickifyCommand {

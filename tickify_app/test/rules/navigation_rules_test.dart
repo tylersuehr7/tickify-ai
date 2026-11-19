@@ -46,7 +46,6 @@ void main() {
     expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const IssueTarget('ORB-007')), const TeamProjectsTarget('ORB'));
     expect(sidebarSection(ws, const DocTarget('Orbit/_Library/Vision.md')), const LibraryTarget('ORB'));
-    expect(sidebarSection(ws, const DocTarget('Orbit/Resources/Old.md')), const LibraryTarget('ORB'));
     expect(sidebarSection(ws, const DocTarget('_Library/Notes.md')), const LibraryTarget());
     expect(sidebarSection(ws, const DocTarget('Orbit/Templates/Issue.md')), const SettingsTarget());
     expect(sidebarSection(ws, const SettingsTarget()), const SettingsTarget());

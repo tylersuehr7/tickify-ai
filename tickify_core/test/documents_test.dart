@@ -40,7 +40,6 @@ void main() {
       'Orbit/_Library/Plan.md': '# Plan\n',
       'Orbit/_Library/Spec.md': '---\nstatus: Approved\n---\n\n# Spec\n',
       'Orbit/_Library/Odd.md': '---\nstatus: Shipped\n---\n\n# Odd\n',
-      'Orbit/Resources/Old.md': '# Old\n', // kept there before teams had a Library: still the team's
       '_Library/Notes.md': '---\nstatus: Kept\n---\n\n# Notes\n',
       '_Library/Loose.md': '---\nstatus: Approved\n---\n\n# Loose\n',
       'Stray.md': '# Stray\n',
@@ -58,9 +57,8 @@ void main() {
       'Orbit/_Library/Plan.md',
       'Orbit/_Library/Spec.md',
       'Orbit/_Library/Odd.md',
-      'Orbit/Resources/Old.md',
     });
-    expect(statusUseCounts(ws, t, StatusKind.document), {'Draft': 2, 'Approved': 1, 'Shipped': 1});
+    expect(statusUseCounts(ws, t, StatusKind.document), {'Draft': 1, 'Approved': 1, 'Shipped': 1});
     // A status the workflow doesn't have is a problem.
     final problems = lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'document-status-unknown');
     expect(problems.map((p) => p.path), ['Orbit/_Library/Odd.md', '_Library/Loose.md']);
@@ -73,20 +71,6 @@ void main() {
     expect(ws.info.documentStatuses, defaultDocumentStatuses);
     expect(ws.info.documentFinalStatuses, ['Rejected', 'Approved']);
     expect(documentStatus(documentWorkflow(ws, ws.notes['_Library/A.md']!)!, ws.notes['_Library/A.md']!), 'Draft');
-  });
-
-  test('a team\'s documents still in Resources/ are a warning whose fix moves them into its Library', () {
-    final ws = buildWorkspace({
-      'README.md': readme,
-      'Orbit/README.md': team(),
-      'Orbit/Resources/A.md': '# A\n',
-      'Orbit/Resources/Specs/B.md': '# B\n',
-    });
-    final p = lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'team-resources').single;
-    expect(p.path, 'Orbit/Resources');
-    expect(p.severity, Severity.warning);
-    expect(p.message, startsWith('2 documents are in Orbit/Resources'));
-    expect(p.fix, isA<MoveResourcesToLibrary>().having((e) => e.owner, 'owner', 'ORB'));
   });
 
   test('versions: X.Y, minor or major; a missing one is 1.0', () {

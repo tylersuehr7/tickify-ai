@@ -171,12 +171,6 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
     await tester.pumpAndSettle();
     expect(nav.current, isA<LibraryTarget>().having((t) => t.team, 'team', isNotNull));
-    nav.go(const TriageTarget('ORB'));
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
-    await tester.pumpAndSettle();
-    expect(nav.current, isA<LibraryTarget>().having((t) => t.team, 'team', isNotNull));
   });
 
   testWidgets('New project makes P-ORB-003 with its files and opens its Overview', (tester) async {

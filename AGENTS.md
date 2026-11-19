@@ -73,9 +73,7 @@ Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --pa
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
 `tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--team <KEY> | --project <P-ID>]` (the workspace's
 Library, `_Library/`, a team's, `<Team>/_Library/`, or a project's, `<project>/_Library/`; trash goes to `.trash/`),
-`tickify library move-resources --team <KEY> | --project <P-ID>` (an old `Resources/` into the Library),
 `tickify doc list|new|status|new-version` (documents in a library: a status and versions, format/v1.md F-39/F-40;
 `doc new --team|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
-status such as Approved: Tyler does), `tickify recur [--list]`
-(makes the issues recurring templates are due to make, format/v1.md F-38; safe to run every session).
+status such as Approved: Tyler does).
 Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`format/v1.md`).

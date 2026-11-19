@@ -16,7 +16,6 @@ class LibraryCommand extends TickifyCommand {
     addSubcommand(_MoveEntry());
     addSubcommand(_RenameEntry());
     addSubcommand(_TrashEntry());
-    addSubcommand(_MoveResources());
   }
 
   @override
@@ -261,38 +260,6 @@ class _TrashEntry extends _LibraryCommand {
     return runEdit(c, ws, edit, (after, plan) {
       final to = _madePath(plan);
       return ({'path': e.path, 'trash': to}, '${e.path} → $to');
-    });
-  }
-}
-
-class _MoveResources extends TickifyCommand {
-  _MoveResources() {
-    argParser
-      ..addOption('team', help: 'The team (its key).')
-      ..addOption('project', help: 'The project (its ID).');
-  }
-
-  @override
-  final name = 'move-resources';
-  @override
-  final description =
-      'Move everything in a team\'s or project\'s old Resources/ into its Library (folders and all); links follow. '
-      'Nothing moves when the Library has something of the same name.';
-  @override
-  final invocation = 'tickify library move-resources (--team <KEY> | --project <P-ID>)';
-
-  @override
-  Future<int> run() async {
-    final c = await ctx();
-    final ws = await c.load();
-    _rest(this, 0, 'move-resources takes only --team or --project');
-    final to = _ownerLibrary(this, ws) ?? usageException('give --team <KEY> or --project <P-ID>');
-    final teamKey = argResults!['team'] as String?, projectId = argResults!['project'] as String?;
-    final owner = projectId ?? teamKey!;
-    final from = '${to.substring(0, to.length - libraryFolder.length)}Resources';
-    return runEdit(c, ws, MoveResourcesToLibrary(owner), (after, plan) {
-      final moved = plan.changes.whereType<Move>().length + plan.changes.whereType<MoveFolder>().length;
-      return ({'from': from, 'to': to, 'moved': moved}, '$from → $to');
     });
   }
 }

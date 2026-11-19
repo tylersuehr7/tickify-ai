@@ -1,10 +1,8 @@
-import 'board.dart';
 import 'edit.dart';
 import 'links.dart';
 import 'model.dart';
 import 'note.dart';
 import 'problem.dart';
-import 'recurrence.dart';
 import 'rules.dart';
 import 'workspace.dart';
 
@@ -57,30 +55,6 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
   }
   _lintCycles(ws, add);
 
-  // Recurring templates (F-38): a schedule that reads, a project of the team.
-  for (final r in recurringIssues(ws)) {
-    final line = r.note.fields['recurs']?.startLine;
-    if (r.recurs.trim().isEmpty) {
-      add('recurs-missing', 'a recurring template needs recurs: (e.g. weekly on Mon)', r.path);
-    } else if (r.cadence == null) {
-      add(
-        'recurs-invalid',
-        '"${r.recurs}" is not a schedule: daily, weekdays, every N days, weekly on Mon, monthly on the 1st…',
-        r.path,
-        line: line,
-      );
-    }
-    final project = r.project == null ? null : ws.project(r.project!);
-    if (r.project != null && (project == null || project.teamKey != r.teamKey)) {
-      add(
-        'project-unknown',
-        '${r.project} is not a project of ${r.teamKey}',
-        r.path,
-        line: r.note.fields['project']?.startLine,
-      );
-    }
-  }
-
   // Documents with a status (F-39): a status their workflow has, a version that reads, one newer version at most.
   final superseding = <String, String>{};
   for (final n in reviewableDocuments(ws)) {
@@ -108,61 +82,6 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       n.path,
       line: n.fields['status']?.startLine,
     );
-  }
-
-  // A team's documents are kept in its Library now (F-37); what is still in its Resources/ can move there.
-  for (final team in ws.teams.values) {
-    final inside = '${team.folder}/Resources/';
-    final n = ws.notes.keys.where((p) => p.startsWith(inside)).length;
-    if (n == 0) continue;
-    add(
-      'team-resources',
-      '$n ${n == 1 ? 'document is' : 'documents are'} in ${team.folder}/Resources: a team\'s documents are kept in its '
-          'Library (${teamLibrary(team)})',
-      '${team.folder}/Resources',
-      severity: Severity.warning,
-    );
-  }
-  // A project's, likewise, in its Library.
-  for (final project in ws.projects.values) {
-    final inside = '${project.folder}/Resources/';
-    final n = ws.notes.keys.where((p) => p.startsWith(inside)).length;
-    if (n == 0) continue;
-    add(
-      'project-resources',
-      '$n ${n == 1 ? 'document is' : 'documents are'} in ${project.id}\'s Resources: a project\'s documents are kept in '
-          'its Library (${projectLibrary(project)})',
-      '${project.folder}/Resources',
-      severity: Severity.warning,
-    );
-  }
-
-  // Boards (F-32): a view for every milestone, and issues from the project's own folder.
-  for (final project in ws.projects.values) {
-    final board = project.boardPath == null ? null : ws.boards[project.boardPath];
-    if (board == null) continue;
-    final from = boardIssuesFolder(board);
-    if (from != null && boardFolderIsStale(project, from.folder)) {
-      add(
-        'board-folder-stale',
-        'Board.base shows issues from "${from.folder}", which is outside ${project.folder} (was the project renamed?)',
-        project.boardPath!,
-        line: from.line,
-        severity: Severity.warning,
-      );
-    }
-    final views = boardViewNames(board);
-    for (final m in project.milestones.values) {
-      if (views.contains(m.id)) continue;
-      final embed = m.note.text.split('\n').indexWhere((l) => l.contains('Board.base#${m.id}]]'));
-      add(
-        'board-view-missing',
-        'Board.base has no view "${m.id}", so ${m.title}\'s issue list shows nothing',
-        m.note.path,
-        line: embed < 0 ? null : embed,
-        severity: Severity.warning,
-      );
-    }
   }
 
   for (var k = 0; k < out.length; k++) {
@@ -416,17 +335,6 @@ Edit? _fixFor(Workspace ws, Problem p) {
       return MoveIssue(issue.id);
     case 'blocker-canceled' when issue != null:
       return RemoveFromList(issue.id, 'blocked_by', p.message.split(' ').first);
-    case 'team-resources':
-      final team = ws.teams.values.where((t) => '${t.folder}/Resources' == p.path).firstOrNull;
-      return team == null ? null : MoveResourcesToLibrary(team.key);
-    case 'board-view-missing' || 'board-folder-stale':
-      final project = ws.projects.values
-          .where((x) => x.boardPath == p.path || p.path.startsWith('${x.folder}/Milestones/'))
-          .firstOrNull;
-      return project == null ? null : RepairBoard(project.id);
-    case 'project-resources':
-      final project = ws.projects.values.where((x) => '${x.folder}/Resources' == p.path).firstOrNull;
-      return project == null ? null : MoveResourcesToLibrary(project.id);
     case 'link-case':
       final l = WikiLink.parse(rawLink() ?? '');
       final r = l == null ? null : ws.resolver.resolve(l.target);

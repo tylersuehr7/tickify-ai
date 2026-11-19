@@ -25,7 +25,7 @@ part 'library_rows.dart';
 /// project's in `<project>/_Library/` (its Library tab), in folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
 /// a folder to open it, a document to write in it; New document and New folder make one at the top or, from a
 /// folder's +, inside it; ⋯ (or a right click) sets the status, makes a new version, renames or moves to the trash,
-/// which ⌘Z takes back. A team's or project's documents still in its old `Resources/` are offered a move in.
+/// which ⌘Z takes back.
 class LibraryPage extends StatefulWidget {
   /// Creates the page: the workspace's Library, or with [team] that team's. With [viewModel] it shows that Library
   /// (a project's) under its page's tabs, without a header of its own: the tab bar has its buttons.
@@ -97,7 +97,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final writable = _vm.writable;
         final teamName = widget.team == null ? null : ws?.team(widget.team!)?.name;
         final project = _vm.project == null ? null : ws?.project(_vm.project!);
-        final owner = teamName ?? project?.title; // whose documents still in Resources/ are offered a move in
+        final owner = teamName ?? project?.title;
         final embedded = widget.viewModel != null;
         // Each document's status, version and dates.
         final facts = ws == null
@@ -119,7 +119,6 @@ class _LibraryPageState extends State<LibraryPage> {
           onPressed: writable ? () => _vm.startNew(root, folder: false) : null,
         );
         final folders = _folderCount(tree);
-        final inResources = _vm.documentsInResources;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -135,14 +134,6 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const TDivider(),
             ],
-            if (inResources > 0 && owner != null)
-              _ResourcesNotice(
-                key: const ValueKey('library-resources'),
-                count: inResources,
-                team: owner,
-                error: _vm.resourcesError,
-                onMove: writable ? _vm.moveResourcesIn : null,
-              ),
             if (rows.isNotEmpty) const DocumentColumnHeads(name: 'Name', nameStart: _nameStart),
             Expanded(
               child: rows.isEmpty
@@ -248,62 +239,6 @@ const _indent = 20.0;
 
 /// Where a row's name starts, past its padding, chevron and glyph.
 const _nameStart = ThemeTokens.s4 + 16 + ThemeTokens.s2 + 16 + ThemeTokens.s3;
-
-/// A team's documents still in its `Resources/`, where they were kept before it had a Library: how many, and a
-/// button that moves them all in (links follow; ⌘Z undoes).
-class _ResourcesNotice extends StatelessWidget {
-  const _ResourcesNotice({super.key, required this.count, required this.team, required this.onMove, this.error});
-  final int count;
-  final String team;
-  final Future<void> Function()? onMove;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s4, ThemeTokens.s6, 0),
-      padding: const EdgeInsets.fromLTRB(ThemeTokens.s4, ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s3),
-      decoration: BoxDecoration(
-        color: t.accent.withValues(alpha: .06),
-        border: Border.all(color: t.accent.withValues(alpha: .28)),
-        borderRadius: BorderRadius.circular(ThemeTokens.radius + 2),
-      ),
-      child: Row(
-        children: [
-          FolderGlyph(color: t.accent),
-          const SizedBox(width: ThemeTokens.s3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$count ${count == 1 ? 'document is' : 'documents are'} still in Resources',
-                  style: t.body.copyWith(fontWeight: FontWeight.w500),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  error ??
-                      'Where $team kept documents before it had a Library. Move them in, folders and all; links '
-                          'follow.',
-                  key: error == null ? null : const ValueKey('library-resources-error'),
-                  style: t.small.copyWith(color: error == null ? t.textDim : t.warning),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: ThemeTokens.s4),
-          TButton(
-            'Move into Library',
-            key: const ValueKey('library-resources-move'),
-            onPressed: onMove == null ? null : () => unawaited(onMove!()),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// A folder: a tab and a body, drawn open when its contents show.
 class FolderGlyph extends StatelessWidget {

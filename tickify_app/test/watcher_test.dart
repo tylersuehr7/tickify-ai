@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/data/workspace_watcher.dart';
 import 'package:tickify_app/shell/nav.dart';
-import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
@@ -64,22 +63,6 @@ void main() {
     );
     expect(ms, lessThan(1000));
   });
-
-  test(
-    'boards: opened with their text, an outside edit shows up, a new milestone\'s view is in the snapshot',
-    () async {
-      const path = 'Orbit/Projects/P-ORB-001 Engine/Board.base';
-      final board = File('$ws/$path');
-      expect(c.workspace!.boards[path], board.readAsStringSync());
-      await change(
-        () => board.writeAsStringSync('${board.readAsStringSync()}  - type: table\n    name: Mine\n'),
-        () => c.workspace!.boards[path]?.contains('name: Mine') ?? false,
-      );
-      await c.apply(const CreateMilestone('P-ORB-001', 'Telemetry'));
-      expect(board.readAsStringSync(), contains('    name: M2\n'));
-      expect(c.workspace!.boards[path], board.readAsStringSync());
-    },
-  );
 
   test('an atomic save (temp file renamed over the target, as tickify and Obsidian do) shows up', () async {
     final lint = File('$ws/Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md');

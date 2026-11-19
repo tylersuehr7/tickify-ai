@@ -34,7 +34,6 @@ String describeEdit(Edit edit) => switch (edit) {
   AddCriterion(:final issue) => 'Criterion added to $issue',
   AppendLog(:final issue) => 'Log line added to $issue',
   CreateIssue(:final team, :final title) => 'Created "$title" in $team',
-  CreateRecurringIssue(:final day) => 'Created the recurring issue for $day',
   CreateTeam(:final name) => 'Created team $name',
   CreateProject(:final title) => 'Created project $title',
   CreateDocument(:final title) => 'Created document $title',
@@ -62,8 +61,6 @@ String describeEdit(Edit edit) => switch (edit) {
   DeleteFolder(:final path) => 'Moved ${path.split('/').last} to the trash',
   MoveToFolder(:final path, :final folder) =>
     'Moved ${_stem(path)} to ${isLibraryRoot(folder) ? (folder == libraryFolder ? 'the Library' : '${folder.split('/').first}\'s Library') : folder.split('/').last}',
-  MoveResourcesToLibrary(:final owner) => 'Moved $owner\'s Resources into its Library',
-  RepairBoard(:final project) => 'Updated $project\'s board',
   MoveIssue(:final issue) => '$issue moved',
   ClaimIssue(:final issue) => '$issue claimed',
   ReleaseIssue(:final issue) => '$issue released',

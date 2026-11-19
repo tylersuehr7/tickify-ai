@@ -167,55 +167,7 @@ void main() {
       }
     });
 
-    test('a team\'s Resources/ moves into its Library: whole when there is none, by name into one, undone', () async {
-      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
-      void write(String path, String text) => File('${dir.path}/$path')
-        ..createSync(recursive: true)
-        ..writeAsStringSync(text);
-      write('Orbit/README.md', team);
-      write('Orbit/Resources/Vision.md', '# Vision\n');
-      write('Orbit/Resources/Specs/Engine.md', '# Engine\n');
-      write('Orbit/Resources/Specs/pic.png', 'PNG');
-      write(
-        '_Library/Index.md',
-        '# Index\n\n[[Orbit/Resources/Specs/Engine]] and [[Vision]], ![[Orbit/Resources/Specs/pic.png]]\n',
-      );
-      var ws = await loadWorkspace(fs);
-      final whole = (await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock)) as Applied;
-      ws = whole.workspace;
-      expect(ws.notes.keys, containsAll(['Orbit/_Library/Vision.md', 'Orbit/_Library/Specs/Engine.md']));
-      expect(File('${dir.path}/Orbit/_Library/Specs/pic.png').existsSync(), isTrue);
-      expect(Directory('${dir.path}/Orbit/Resources').existsSync(), isFalse);
-      expect(
-        ws.notes['_Library/Index.md']!.text,
-        contains('[[Orbit/_Library/Specs/Engine]] and [[Vision]], ![[Orbit/_Library/Specs/pic.png]]'),
-      );
-      expect(lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'team-resources'), isEmpty);
-      ws = ((await apply(fs, ws, whole.plan.inverse, me, clock: clock)) as Applied).workspace;
-      expect(ws.notes.keys, contains('Orbit/Resources/Specs/Engine.md'));
-      expect(ws.notes['_Library/Index.md']!.text, contains('[[Orbit/Resources/Specs/Engine]]'));
-      // Into a Library that is there: by name, and nothing moves when a name is taken.
-      write('Orbit/_Library/Specs/Other.md', '# Other\n');
-      ws = await loadWorkspace(fs);
-      final taken = await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock);
-      expect((taken as Rejected).problem.code, 'exists');
-      File('${dir.path}/Orbit/_Library/Specs/Other.md').deleteSync();
-      Directory('${dir.path}/Orbit/_Library/Specs').deleteSync();
-      write('Orbit/_Library/Kept.md', '# Kept\n');
-      ws = await loadWorkspace(fs);
-      final merged = (await apply(fs, ws, const MoveResourcesToLibrary('ORB'), me, clock: clock)) as Applied;
-      ws = merged.workspace;
-      expect(ws.notes.keys.where((p) => p.startsWith('Orbit/')).toSet(), {
-        'Orbit/README.md',
-        'Orbit/_Library/Kept.md',
-        'Orbit/_Library/Vision.md',
-        'Orbit/_Library/Specs/Engine.md',
-      });
-      ws = ((await apply(fs, ws, merged.plan.inverse, me, clock: clock)) as Applied).workspace;
-      expect(ws.notes.keys, containsAll(['Orbit/Resources/Vision.md', 'Orbit/_Library/Kept.md']));
-    });
-
-    test('a project has its own Library too: documents with a status, folders; its old Resources/ moves in', () async {
+    test('a project has its own Library too: documents with a status, folders', () async {
       const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
       const project = '---\ntype: project\nid: P-ORB-001\ntitle: Engine\nteam: ORB\n---\n\n# P-ORB-001 Engine\n';
       void write(String path, String text) => File('${dir.path}/$path')
@@ -223,17 +175,10 @@ void main() {
         ..writeAsStringSync(text);
       write('Orbit/README.md', team);
       write('Orbit/Projects/P-ORB-001 Engine/README.md', project);
-      write('Orbit/Projects/P-ORB-001 Engine/Resources/Design.md', '# Design\n');
       var ws = await loadWorkspace(fs);
       const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
       expect(projectLibrary(ws.project('P-ORB-001')!), lib);
-      final warned = lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'project-resources').single;
-      expect(warned.path, 'Orbit/Projects/P-ORB-001 Engine/Resources');
-      expect(warned.fix, isA<MoveResourcesToLibrary>().having((e) => e.owner, 'owner', 'P-ORB-001'));
-      ws = ((await apply(fs, ws, warned.fix!, me, clock: clock)) as Applied).workspace;
-      expect(ws.notes.keys, contains('$lib/Design.md'));
-      expect(lint(ws, now: DateTime(2026, 11, 12)).where((p) => p.code == 'project-resources'), isEmpty);
-      // New documents and folders go in its Library (its old Resources/ takes none).
+      // New documents and folders go in its Library (a Resources/ folder takes none).
       ws = ((await apply(fs, ws, const CreateFolder(lib, 'Specs'), me, clock: clock)) as Applied).workspace;
       ws = ((await apply(fs, ws, const CreateDocument('$lib/Specs', 'API'), me, clock: clock)) as Applied).workspace;
       expect(ws.notes['$lib/Specs/API.md']!.string('status'), 'Draft'); // the team's first document status

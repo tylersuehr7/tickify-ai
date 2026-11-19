@@ -34,35 +34,11 @@ class LibraryViewModel extends ChangeNotifier {
     return libraryFolder;
   }
 
-  /// How many of the team's or project's documents are still in its `Resources/`, where they were kept before it had
-  /// a Library (format/v1.md F-37): shown so they can be moved in.
-  int get documentsInResources {
-    final ws = repository.workspace, folder = _project?.folder ?? _team?.folder;
-    if (ws == null || folder == null) return 0;
-    return ws.notes.keys.where((p) => p.startsWith('$folder/Resources/')).length;
-  }
-
   /// Whether the team (a project's: its team) has document templates to start one from (its
   /// `Templates/Documents/`); never for the workspace's Library.
   bool get hasTemplates {
     final ws = repository.workspace, key = _project?.teamKey ?? team;
     return ws != null && key != null && documentTemplates(ws, key).isNotEmpty;
-  }
-
-  /// Why moving them in was refused, if it was.
-  String? resourcesError;
-
-  /// Moves everything in the team's or project's `Resources/` into its Library (⌘Z undoes).
-  Future<void> moveResourcesIn() async {
-    final owner = project ?? team;
-    if (owner == null) return;
-    final r = await repository.apply(MoveResourcesToLibrary(owner));
-    resourcesError = switch (r) {
-      Applied() => null,
-      Rejected(:final problem) => problem.message,
-      _ => 'The files changed meanwhile; try again',
-    };
-    notifyListeners();
   }
 
   /// The new document or folder being named, if any.

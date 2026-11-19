@@ -385,8 +385,8 @@ DocumentWorkflow? documentWorkflow(Workspace ws, Note n) =>
 Iterable<Note> reviewableDocuments(Workspace ws) =>
     ws.notes.values.where((n) => n.kind == NoteKind.document && documentWorkflowAt(ws, n.path) != null);
 
-/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its Library or a project's
-/// `Resources/`. Null for the workspace Library's documents and for anything that is not a document.
+/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its Library or a
+/// project's. Null for the workspace Library's documents and for anything that is not a document.
 Team? documentTeam(Workspace ws, Note n) => documentWorkflow(ws, n)?.team;
 
 /// [team]'s documents: those [documentTeam] gives it.

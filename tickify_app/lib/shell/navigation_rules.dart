@@ -107,10 +107,7 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? exp
         'Library',
         LibraryTarget(t.key),
         depth: 1,
-        // Its Library's documents, and any still in its Resources/ (shown there, to move in).
-        count: ws.notes.keys
-            .where((p) => p.startsWith('${teamLibrary(t)}/') || p.startsWith('${t.folder}/Resources/'))
-            .length,
+        count: ws.notes.keys.where((p) => p.startsWith('${teamLibrary(t)}/')).length,
         team: t.key,
       ),
     );
@@ -145,10 +142,7 @@ NavTarget sidebarSection(Workspace? ws, NavTarget at) {
       if (team == null) return at;
       final folder = ws.team(team)!.folder;
       if (path.startsWith('$folder/Templates/')) return const SettingsTarget(); // editing a template
-      // Its Library's, or one still in its Resources/ (the Library shows those, to move in).
-      return path.startsWith('$folder/$libraryFolder/') || path.startsWith('$folder/Resources/')
-          ? LibraryTarget(team)
-          : TeamProjectsTarget(team);
+      return path.startsWith('$folder/$libraryFolder/') ? LibraryTarget(team) : TeamProjectsTarget(team);
     default:
       return at;
   }

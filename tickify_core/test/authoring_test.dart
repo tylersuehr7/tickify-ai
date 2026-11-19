@@ -99,20 +99,9 @@ void main() {
     expect((m.title, m.status), ('M2 Telemetry', 'Planned'));
     expect(m.note.string('target_date'), '2027-02-01');
     expect(problemKeys(after).difference(before), isEmpty);
-    // Its Issues embed shows something: the board has its view (F-32), added after the others.
-    final board = after['Orbit/Projects/P-ORB-001 Engine/Board.base']!;
-    expect(board, startsWith(files['Orbit/Projects/P-ORB-001 Engine/Board.base']!));
-    expect(board, contains('    name: M2\n'));
-    expect(board, contains('        - milestone == "M2"\n'));
     // Issues can be put in it straight away.
     final p = plan(ws, const SetProperty('ORB-003', 'milestone', 'M2'), const Human('Tyler'), clock);
     expect(p, isA<Planned>(), reason: p is Rejected ? '${p.problem}' : null);
-  });
-
-  test('two milestones made in one batch each get a board view', () {
-    final after = run(const Batch([CreateMilestone('P-ORB-001', 'A'), CreateMilestone('P-ORB-001', 'B')]));
-    final board = after['Orbit/Projects/P-ORB-001 Engine/Board.base']!;
-    expect(RegExp(r'name: M(\d)\n').allMatches(board).map((m) => m[1]), ['0', '1', '2', '3']);
   });
 
   test('renaming a milestone moves its file, retitles it and keeps every issue header and link pointing at it', () {

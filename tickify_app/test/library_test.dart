@@ -319,44 +319,4 @@ void main() {
     expect(nav.current, const DocTarget(old));
     await tester.pump(const Duration(seconds: 5));
   });
-
-  testWidgets('a team\'s Library: its own documents; what is still in its Resources moves in with one click, ⌘Z back', (
-    tester,
-  ) async {
-    final (:c, :nav, :ws) = await boot(tester);
-    await tester.runAsync(() async {
-      for (final (path, text) in [
-        ('Orbit/Resources/Brief.md', '# Brief\n'),
-        ('Orbit/Resources/Specs/Engine.md', '# Engine\n'),
-      ]) {
-        File('$ws/$path')
-          ..createSync(recursive: true)
-          ..writeAsStringSync(text);
-      }
-      await c.reload();
-    });
-    nav.go(const LibraryTarget('ORB'));
-    await tester.pumpAndSettle();
-    expect(find.text('Orbit · 1 document'), findsOneWidget);
-    expect(key('library-Orbit/_Library/Vision.md'), findsOneWidget);
-    expect(key('library-_Library/Vision.md'), findsNothing);
-    expect(key('library-resources'), findsOneWidget);
-    expect(find.text('2 documents are still in Resources'), findsOneWidget);
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/team_library_resources_dark.png'));
-
-    await tester.tap(key('library-resources-move'));
-    await until(tester, () => key('library-resources').evaluate().isEmpty);
-    expect(File('$ws/Orbit/_Library/Specs/Engine.md').existsSync(), isTrue);
-    expect(File('$ws/Orbit/Resources/Brief.md').existsSync(), isFalse);
-    expect(key('library-Orbit/_Library/Brief.md'), findsOneWidget);
-    expect(c.notice.value?.text, "Moved ORB's Resources into its Library");
-
-    // ⌘Z: back where they were, and offered again.
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => c.workspace!.notes.containsKey('Orbit/Resources/Brief.md'));
-    expect(key('library-resources'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-  });
 }

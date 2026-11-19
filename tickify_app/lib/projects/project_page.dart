@@ -75,13 +75,8 @@ class _ProjectPageState extends State<ProjectPage> {
         final tab = nav.tabOf(project);
         final progress = projectProgress(ws, p);
         final issues = ws.issues.values.where((i) => i.projectId == p.id).length;
-        // Its Library's documents (and any still in its old Resources/, which the Library offers to move in).
         final docs = ws.notes.values
-            .where(
-              (n) =>
-                  n.kind == NoteKind.document &&
-                  (n.path.startsWith('${projectLibrary(p)}/') || n.path.startsWith('${p.folder}/Resources/')),
-            )
+            .where((n) => n.kind == NoteKind.document && n.path.startsWith('${projectLibrary(p)}/'))
             .length;
         final commands = ShellCommands.of(context);
         final writable = ws.info.writable;

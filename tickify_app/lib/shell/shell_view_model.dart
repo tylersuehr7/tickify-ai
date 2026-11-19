@@ -586,8 +586,8 @@ class ShellViewModel extends ChangeNotifier {
         LogicalKeyboardKey.keyT => TriageTarget.new,
         LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
         LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
-        // D: its documents (its Library); R: their old name, Resources.
-        LogicalKeyboardKey.keyD || LogicalKeyboardKey.keyR => (String team) => LibraryTarget(team),
+        // D: its documents (its Library).
+        LogicalKeyboardKey.keyD => (String team) => LibraryTarget(team),
         _ => null,
       };
       if (go != null) {

@@ -42,8 +42,6 @@ const fixable = {
   'blocker-canceled': 'blocker-canceled',
   'link-case': 'link-case',
   'link-unresolved': 'link-unresolved-renamed',
-  'board-view-missing': 'board-view-missing',
-  'board-folder-stale': 'board-folder-stale',
 };
 
 void main() {
@@ -129,19 +127,5 @@ void main() {
     final r = plan(buildWorkspace(files), const Touch('LNT-001'), const Human('Tyler'), clock);
     final after = applyInMemory(files, (r as Planned).plan.changes);
     expect(after[path], contains('\n**Priority:** Medium · **Epic**\n'));
-  });
-
-  test('a fix for one milestone\'s missing view adds every missing one, once, in a batch', () {
-    final files = overlay('$fixtures/lint/board-view-missing/fail');
-    files['Lint/Projects/P-LNT-001 Main/Milestones/M3 Three.md'] =
-        files['Lint/Projects/P-LNT-001 Main/Milestones/M2 Two.md']!.replaceAll('M2', 'M3').replaceAll('Two', 'Three');
-    final ws = buildWorkspace(files);
-    final fixes = [for (final p in lint(ws, now: now)) p.fix!];
-    expect(fixes, hasLength(2));
-    final after = applyInMemory(files, (plan(ws, Batch(fixes), const Human('Tyler'), clock) as Planned).plan.changes);
-    final board = after['Lint/Projects/P-LNT-001 Main/Board.base']!;
-    expect(RegExp(r'name: M2\n').allMatches(board), hasLength(1));
-    expect(RegExp(r'name: M3\n').allMatches(board), hasLength(1));
-    expect(lint(buildWorkspace(after), now: now).map((p) => '$p'), isEmpty);
   });
 }

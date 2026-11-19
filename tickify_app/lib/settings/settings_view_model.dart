@@ -99,10 +99,6 @@ class SettingsViewModel extends ChangeNotifier {
     '${team!.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
   );
 
-  /// Makes a recurring issue called [name]: weekly on Monday, into Triage, until its row's Schedule and Where say
-  /// otherwise (Settings stays, so they can be set at once).
-  Future<ApplyResult> addRecurring(String name) => repository.apply(CreateTemplate(team!.key, 'recurring', name: name));
-
   /// Renames the template at [path].
   Future<ApplyResult> renameTemplate(String path, String name) => repository.apply(RenameTemplate(path, name));
 

@@ -82,19 +82,11 @@ Loaded loadWithCache(String root, String cachePath) {
     final others = <String>[];
     final fresh = <(String, int, int, Note)>[];
     final folders = <String>{};
-    final boards = <String, String>{};
     var files = 0, parsed = 0, fromCache = 0;
     for (final (rel, file) in _walk(root, folders)) {
       files++;
       if (!rel.endsWith('.md')) {
         others.add(rel);
-        if (isBoardPath(rel)) {
-          try {
-            boards[rel] = file.readAsStringSync(); // small, and not cached: a board isn't a note
-          } on FileSystemException {
-            // moved or deleted since the listing; the watcher will catch up
-          }
-        }
         continue;
       }
       final st = file.statSync();
@@ -132,7 +124,7 @@ Loaded loadWithCache(String root, String cachePath) {
       db.execute('COMMIT');
     }
     others.sort();
-    final ws = Workspace.fromNotes(notes, others, folders: folders, boards: boards);
+    final ws = Workspace.fromNotes(notes, others, folders: folders);
     return Loaded(ws, LoadStats(ms: sw.elapsedMicroseconds / 1000, parsed: parsed, cached: fromCache, files: files));
   } finally {
     db.close();

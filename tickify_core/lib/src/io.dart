@@ -102,10 +102,7 @@ final class Missing extends WriteOutcome {
 bool isExcludedPath(String path) => path.split('/').any((s) => s.startsWith('.'));
 
 /// Whether [path] is read as a note or board (`.md` or `Board.base`); anything else listed is an attachment (F-4).
-bool isNoteOrBoard(String path) => path.endsWith('.md') || isBoardPath(path);
-
-/// Whether [path] is a project's `Board.base` (F-32), whose text the workspace keeps.
-bool isBoardPath(String path) => path.endsWith('/Board.base') || path == 'Board.base';
+bool isNoteOrBoard(String path) => path.endsWith('.md') || path.endsWith('/Board.base') || path == 'Board.base';
 
 /// SHA-256 of [text]'s UTF-8 bytes, as lowercase hex.
 String hashText(String text) => sha256.convert(utf8.encode(text)).toString();

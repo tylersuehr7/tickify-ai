@@ -97,7 +97,6 @@ class WorkspaceRepository extends ChangeNotifier {
       problems = null;
       _lint.schedule(r, now: clock.now, immediately: true);
       recents.remember(r, isWorkspace: loaded.workspace.info.format != null);
-      unawaited(Future.microtask(createDueRecurring)); // after the open is announced
     } on Object catch (e) {
       error = e;
     } finally {
@@ -342,29 +341,6 @@ class WorkspaceRepository extends ChangeNotifier {
     return null;
   }
 
-  /// Makes the issues recurring templates are due to make (F-38), one per template, and says what it made. Not on
-  /// the undo stack: ⌘Z takes back what you did, not what the schedule did. Nothing in a read-only workspace; a
-  /// template another tool ran meanwhile is skipped. Returns the new issues' IDs.
-  Future<List<String>> createDueRecurring() async {
-    final ws = workspace;
-    if (ws == null || root == null || !ws.info.writable || me == null) return const [];
-    final made = <String>[];
-    for (final (:recurring, :day) in dueRecurring(ws, clock.now())) {
-      final r = await apply(CreateRecurringIssue(recurring.path, isoDay(day)), history: false, announce: false);
-      if (r is Applied) {
-        final path = r.plan.changes.whereType<Create>().first.path;
-        made.add(r.workspace.notes[path]?.string('id') ?? path);
-      }
-    }
-    if (made.length == 1) {
-      final i = workspace?.issue(made.single);
-      _say('Recurring: made ${made.single}${i == null ? '' : ' ${i.title}'}');
-    } else if (made.isNotEmpty) {
-      _say('Recurring: made ${made.length} issues (${made.join(', ')})');
-    }
-    return made;
-  }
-
   /// Whether the next [undo] (or [redo]) is about the note at [path] and leaves a note there: its status, a new
   /// version of it, or any change to it alone. On that note's own page, ⌘Z may take it back.
   bool stepIsAbout(String path, {bool redo = false}) {
@@ -448,9 +424,7 @@ class WorkspaceRepository extends ChangeNotifier {
       }
     }
     for (final path in paths) {
-      final text = path.endsWith('.md')
-          ? after.notes[path]?.text
-          : (after.otherPaths.contains(path) ? after.boards[path] ?? '' : null);
+      final text = path.endsWith('.md') ? after.notes[path]?.text : (after.otherPaths.contains(path) ? '' : null);
       ws = ws.withText(path, text);
     }
     if (result.plan.changes.any((c) => c is MakeFolder || c is RemoveFolder || c is MoveFolder)) {

@@ -189,7 +189,6 @@ void main() {
       (LogicalKeyboardKey.keyI, const TeamIssuesTarget('HAR')),
       (LogicalKeyboardKey.keyP, const TeamProjectsTarget('HAR')),
       (LogicalKeyboardKey.keyD, const LibraryTarget('HAR')),
-      (LogicalKeyboardKey.keyR, const LibraryTarget('HAR')),
     ]) {
       expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
       expect(press(vm, key), KeyEventResult.handled);

@@ -48,7 +48,6 @@ void main() {
       expect(kindForPath('T/Projects/P-T-001 X/Milestones/M1 A.md'), NoteKind.milestone);
       expect(kindForPath('T/Projects/P-T-001 X/Templates/Issue.md'), NoteKind.template);
       expect(kindForPath('T/Projects/P-T-001 X/Board.base'), NoteKind.board);
-      expect(kindForPath('T/Resources/Vision.md'), NoteKind.document);
       expect(kindForPath('T/Projects/P-T-001 X/_Library/PRD.md'), NoteKind.document);
       expect(kindForPath('T/Projects/P-T-001 X/Notes.md'), NoteKind.document);
     });

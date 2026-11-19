@@ -4,7 +4,6 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../application/settings.dart';
 import '../application/version.dart';
-import '../common/dates.dart';
 import '../common/flat_svg.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/markdown/prose_style.dart';
@@ -24,7 +23,6 @@ part 'appearance_section.dart';
 part 'editor_section.dart';
 part 'workflow_tables.dart';
 part 'about_section.dart';
-part 'recurring_table.dart';
 
 /// Settings: **Appearance** (theme and accent, for this computer), **Editor** (how notes' text is set, for this
 /// computer too), **Team** (each team's statuses and labels, kept in
@@ -149,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       _Section(
                         title: 'Team',
                         subtitle: ws.info.writable
-                            ? 'Each team\'s workflow: its statuses, labels, templates and recurring issues.'
+                            ? 'Each team\'s workflow: its statuses, labels and templates.'
                             : 'This folder is read-only, so its statuses and labels can be seen but not changed.',
                         // One team at a time, chosen from a list that searches (any number of teams fits).
                         trailing: ValueButton(
@@ -234,14 +232,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                 'Markdown files in the team\'s Templates folder. {{title}}, {{date}} and {{team}} (and {{id}} '
                                 'for projects) are filled in; the first heading becomes the title.',
                             child: _Templates(vm: _vm, team: team, writable: ws.info.writable),
-                          ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
-                            label: 'Recurring issues',
-                            hint:
-                                'Each makes an issue on its schedule, from Templates/Recurring: its properties and body, '
-                                'checklist included. Made when the app opens or wakes, or by tickify recur.',
-                            child: _Recurring(vm: _vm, team: team, writable: ws.info.writable),
                           ),
                         ],
                       ),

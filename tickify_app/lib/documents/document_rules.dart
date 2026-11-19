@@ -19,11 +19,6 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
     case ProjectTarget(:final project) || MilestoneTarget(:final project):
       final p = ws.project(project);
       if (p != null) return projectLibrary(p);
-    case DocTarget(:final path) when path.contains('/Resources/'):
-      // One still in an old Resources/: its project's Library, else its team's.
-      final p = ws.projects.values.where((p) => path.startsWith('${p.folder}/Resources/')).firstOrNull;
-      if (p != null) return projectLibrary(p);
-      team = ws.teams.values.where((t) => path.startsWith('${t.folder}/')).firstOrNull;
     case TeamProjectsTarget(team: final k) || TriageTarget(team: final k) || TeamIssuesTarget(team: final k):
       team = ws.team(k);
     case IssueTarget(:final issue):

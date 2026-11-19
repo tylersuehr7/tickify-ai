@@ -45,7 +45,6 @@ NoteKind kindForPath(String path) {
   if (parts.length > 4 && parts[1] == 'Projects' && parts[3] == libraryFolder) return NoteKind.document;
   if (name == 'Board.base') return NoteKind.board;
   if (parts.contains('Templates')) return NoteKind.template;
-  if (parts.contains('Resources')) return NoteKind.document;
   if (parts.length == 1 && name == 'README.md') return NoteKind.workspaceReadme;
   if (parts.length == 2 && name == 'README.md' && !isReservedTopLevel(parts.first)) return NoteKind.teamReadme;
   if (parts.length == 3 && parts[1] == 'Triage') return NoteKind.issue;
