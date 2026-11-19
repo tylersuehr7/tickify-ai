@@ -22,7 +22,7 @@ class CreateDialog extends StatefulWidget {
     required this.nav,
     required this.at,
     required this.onClose,
-    this.team,
+    this.pod,
   });
 
   /// Navigation (the new issue is selected).
@@ -37,8 +37,8 @@ class CreateDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
-  /// A team to start in, instead of the view's (a team's "+"): the issue starts in its Triage.
-  final String? team;
+  /// A pod to start in, instead of the view's (a pod's "+"): the issue starts in its Triage.
+  final String? pod;
 
   @override
   State<CreateDialog> createState() => _CreateDialogState();
@@ -47,7 +47,7 @@ class CreateDialog extends StatefulWidget {
 class _CreateDialogState extends State<CreateDialog> {
   final _title = TextEditingController();
   final _focus = FocusNode(debugLabel: 'create-title');
-  String? _team, _project, _milestone, _error;
+  String? _pod, _project, _milestone, _error;
   int? _priority;
   final _labels = <String>[];
   PickerSpec? _picker;
@@ -59,9 +59,9 @@ class _CreateDialogState extends State<CreateDialog> {
   void initState() {
     super.initState();
     final d = createDefaults(_ws, widget.at);
-    _team = widget.team ?? d.team;
-    _project = widget.team == null ? d.project : null;
-    _milestone = widget.team == null ? d.milestone : null;
+    _pod = widget.pod ?? d.pod;
+    _project = widget.pod == null ? d.project : null;
+    _milestone = widget.pod == null ? d.milestone : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -76,9 +76,9 @@ class _CreateDialogState extends State<CreateDialog> {
 
   Project? get _proj => _project == null ? null : _ws.project(_project!);
 
-  /// Opened on a team's Triage: the issue is that team's Triage issue, so there is no team, project or milestone to
+  /// Opened on a pod's Triage: the issue is that pod's Triage issue, so there is no pod, project or milestone to
   /// choose.
-  bool get _triage => widget.at is TriageTarget && widget.team == null;
+  bool get _triage => widget.at is TriageTarget && widget.pod == null;
 
   void _pick(PickerSpec spec) => setState(() => _picker = spec);
 
@@ -87,35 +87,35 @@ class _CreateDialogState extends State<CreateDialog> {
     _focus.requestFocus();
   }
 
-  /// Teams, or "Any team" to see every project. Another team than the project's clears the project.
-  PickerSpec _teamSpec() => PickerSpec(
-    title: 'Team',
+  /// Pods, or "Any pod" to see every project. Another pod than the project's clears the project.
+  PickerSpec _podSpec() => PickerSpec(
+    title: 'Pod',
     items: () => [
-      PickerItem('*', 'Any team', checked: _team == null),
-      for (final t in _ws.teams.values) PickerItem(t.key, t.name, checked: _team == t.key),
+      PickerItem('*', 'Any pod', checked: _pod == null),
+      for (final t in _ws.pods.values) PickerItem(t.key, t.name, checked: _pod == t.key),
     ],
     choose: (it) => setState(() {
-      final team = it.id == '*' ? null : it.id;
-      if (team != _team) {
+      final pod = it.id == '*' ? null : it.id;
+      if (pod != _pod) {
         _project = null;
         _milestone = null;
-        _labels.clear(); // labels belong to a team
+        _labels.clear(); // labels belong to a pod
       }
-      _team = team;
+      _pod = pod;
     }),
   );
 
-  /// The chosen team's projects (every project when no team is chosen), or none: the team's Triage.
+  /// The chosen pod's projects (every project when no pod is chosen), or none: the pod's Triage.
   PickerSpec _projectSpec() => PickerSpec(
     title: 'Project',
     items: () => [
       PickerItem('none', 'No project (Triage)', checked: _project == null),
       for (final p in _ws.projects.values)
-        if (_team == null || p.teamKey == _team)
+        if (_pod == null || p.podKey == _pod)
           PickerItem(
             'p:${p.id}',
             '${p.id} ${p.title}',
-            detail: _team == null ? _ws.team(p.teamKey)?.name : null,
+            detail: _pod == null ? _ws.pod(p.podKey)?.name : null,
             checked: _project == p.id,
           ),
     ],
@@ -124,9 +124,9 @@ class _CreateDialogState extends State<CreateDialog> {
       if (project != _project) _milestone = null;
       _project = project;
       if (project != null) {
-        final team = _ws.project(project)!.teamKey;
-        if (team != _team) _labels.clear();
-        _team = team;
+        final pod = _ws.project(project)!.podKey;
+        if (pod != _pod) _labels.clear();
+        _pod = pod;
       }
     }),
   );
@@ -154,7 +154,7 @@ class _CreateDialogState extends State<CreateDialog> {
     title: 'Labels',
     multi: true,
     items: () => [
-      for (final l in (_team == null ? null : _ws.team(_team!))?.labels ?? const <String>[])
+      for (final l in (_pod == null ? null : _ws.pod(_pod!))?.labels ?? const <String>[])
         PickerItem(l, l, checked: _labels.contains(l)),
     ],
     choose: (it) => setState(() => it.checked ? _labels.remove(it.id) : _labels.add(it.id)),
@@ -166,16 +166,16 @@ class _CreateDialogState extends State<CreateDialog> {
       setState(() => _error = 'A title is needed');
       return;
     }
-    final team = _team;
-    if (team == null) {
-      setState(() => _error = 'Choose a team, or a project (which belongs to one)');
+    final pod = _pod;
+    if (pod == null) {
+      setState(() => _error = 'Choose a pod, or a project (which belongs to one)');
       return;
     }
     if (_busy) return;
     setState(() => _busy = true);
     final r = await widget.repository.apply(
       CreateIssue(
-        team,
+        pod,
         title,
         project: _project,
         fields: {
@@ -239,7 +239,7 @@ class _CreateDialogState extends State<CreateDialog> {
       ),
     );
 
-    final teamLabel = _team == null ? 'Any team' : _ws.team(_team!)?.name ?? _team!;
+    final podLabel = _pod == null ? 'Any pod' : _ws.pod(_pod!)?.name ?? _pod!;
     final projectLabel = _proj != null ? '${_proj!.id} ${_proj!.title}' : 'No project (Triage)';
     final milestone = _milestone == null
         ? 'Milestone${_proj == null ? ': none in Triage' : ': default${dflt('milestone')}'}'
@@ -273,7 +273,7 @@ class _CreateDialogState extends State<CreateDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TText(_triage ? 'New issue · $teamLabel Triage' : 'New issue', kind: TextKind.small),
+                  TText(_triage ? 'New issue · $podLabel Triage' : 'New issue', kind: TextKind.small),
                   const SizedBox(height: ThemeTokens.s3),
                   TInput(
                     key: const ValueKey('create-title'),
@@ -291,10 +291,7 @@ class _CreateDialogState extends State<CreateDialog> {
                     spacing: ThemeTokens.s2,
                     runSpacing: ThemeTokens.s2,
                     children: [
-                      if (!_triage) ...[
-                        chip('team', teamLabel, _teamSpec),
-                        chip('project', projectLabel, _projectSpec),
-                      ],
+                      if (!_triage) ...[chip('pod', podLabel, _podSpec), chip('project', projectLabel, _projectSpec)],
                       if (!_triage) chip('milestone', milestone, _milestoneSpec, enabled: _proj != null),
                       chip('priority', priority, _prioritySpec),
                       chip('labels', _labels.isEmpty ? 'Labels' : _labels.join(', '), _labelsSpec),

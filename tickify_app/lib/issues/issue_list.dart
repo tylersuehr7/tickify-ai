@@ -143,7 +143,7 @@ class _IssueListState extends State<IssueList> {
             _FilterBar(
               query: q,
               filters: widget.filters,
-              me: ws.teams.values.firstOrNull?.lead,
+              me: ws.pods.values.firstOrNull?.lead,
               onChanged: _vm.setQuery,
               shown: _vm.shown,
               selected: selection.marked.length,
@@ -483,7 +483,7 @@ class _HiddenFooter extends StatelessWidget {
     // What the hiding filters leave out: the list as if nothing were hidden, less the list with them on.
     final hiding = query.hideClosed || query.triageStatusOnly;
     final everything = query.copyWith(hideClosed: false, triageStatusOnly: false, groupBy: GroupBy.none);
-    final hidden = hiding ? query : query.copyWith(hideClosed: true, triageStatusOnly: query.triageTeam != null);
+    final hidden = hiding ? query : query.copyWith(hideClosed: true, triageStatusOnly: query.triagePod != null);
     final kept = {
       for (final r in listRows(ws, hidden.copyWith(groupBy: GroupBy.none), DateTime.now()))
         if (r is IssueRow) r.issue.id,
@@ -493,8 +493,8 @@ class _HiddenFooter extends StatelessWidget {
       if (r is IssueRow && !kept.contains(r.issue.id)) counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
     }
     if (counts.isEmpty) return const SizedBox.shrink();
-    final teamKey = query.triageTeam ?? ws.project(query.project ?? '')?.teamKey;
-    final order = {...?ws.team(teamKey ?? '')?.statuses, ...counts.keys};
+    final podKey = query.triagePod ?? ws.project(query.project ?? '')?.podKey;
+    final order = {...?ws.pod(podKey ?? '')?.statuses, ...counts.keys};
     final what = [
       for (final s in order)
         if (counts[s] case final n?) '$n $s',

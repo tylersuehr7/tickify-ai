@@ -7,7 +7,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 
 /// "Make TickifyAI workspace": says exactly what it will write (type and format in `README.md`, created if there is
-/// none; nothing else), takes a title, and then the folder is writable. The next step, making a team, follows.
+/// none; nothing else), takes a title, and then the folder is writable. The next step, making a pod, follows.
 class InitWorkspaceDialog extends StatefulWidget {
   /// Creates the dialog.
   const InitWorkspaceDialog({super.key, required this.repository, required this.onClose});
@@ -56,7 +56,7 @@ class _InitWorkspaceDialogState extends State<InitWorkspaceDialog> {
       await widget.repository.reload(); // read the folder again as a workspace
       if (!mounted) return;
       widget.onClose(done: true);
-      widget.repository.notice.value = Notice('$title is a TickifyAI workspace. Make its first team.');
+      widget.repository.notice.value = Notice('$title is a TickifyAI workspace. Make its first pod.');
       return;
     }
     setState(() {
@@ -85,7 +85,7 @@ class _InitWorkspaceDialogState extends State<InitWorkspaceDialog> {
             style: t.dim,
           ),
           const SizedBox(height: ThemeTokens.s2),
-          Text('Then you make a team: issues, projects and documents belong to one.', style: t.small),
+          Text('Then you make a pod: issues, projects and documents belong to one.', style: t.small),
           const SizedBox(height: ThemeTokens.s5),
           DialogField(
             label: 'Title',

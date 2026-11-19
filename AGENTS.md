@@ -71,9 +71,9 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 
 Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
-`tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--team <KEY> | --project <P-ID>]` (the workspace's
+`tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--pod <KEY> | --project <P-ID>]` (the workspace's
 Library, `_Library/`, a team's, `<Team>/_Library/`, or a project's, `<project>/_Library/`; trash goes to `.trash/`),
 `tickify doc list|new|status|new-version` (documents in a library: a status and versions, format/v1.md F-39/F-40;
-`doc new --team|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
+`doc new --pod|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
 status such as Approved: Tyler does).
 Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`format/v1.md`).

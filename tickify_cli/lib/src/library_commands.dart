@@ -3,8 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify library …`: the workspace's own documents, in folders (format/v1.md F-37), with `--team <KEY>` that team's
-/// (`<Team>/_Library`), or with `--project <P-ID>` that project's (`<project>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
+/// `tickify library …`: the workspace's own documents, in folders (format/v1.md F-37), with `--pod <KEY>` that pod's
+/// (`<Pod>/_Library`), or with `--project <P-ID>` that project's (`<project>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
 /// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`_Library/…`, `Orbit/_Library/…`)
 /// names another library, so `mv` moves between them.
 class LibraryCommand extends TickifyCommand {
@@ -22,38 +22,38 @@ class LibraryCommand extends TickifyCommand {
   final name = 'library';
   @override
   final description =
-      'Libraries: the workspace\'s own documents in folders (_Library/), a team\'s with --team (<Team>/_Library/), '
+      'Libraries: the workspace\'s own documents in folders (_Library/), a pod\'s with --pod (<Pod>/_Library/), '
       'or a project\'s with --project (<project>/_Library/). List, make, move, rename, trash.';
 }
 
-/// A `tickify library` subcommand: it works on the workspace's Library, with `--team` on that team's, or with
+/// A `tickify library` subcommand: it works on the workspace's Library, with `--pod` on that pod's, or with
 /// `--project` on that project's.
 abstract class _LibraryCommand extends TickifyCommand {
   _LibraryCommand() {
     argParser
-      ..addOption('team', help: 'Work in this team\'s Library (<Team>/_Library) instead (its key).')
+      ..addOption('pod', help: 'Work in this pod\'s Library (<Pod>/_Library) instead (its key).')
       ..addOption('project', help: 'Work in this project\'s Library (<project>/_Library) instead (its ID).');
   }
 
-  /// The library this command works in: `_Library`, the team's, or the project's.
+  /// The library this command works in: `_Library`, the pod's, or the project's.
   String root(Workspace ws) => _ownerLibrary(this, ws) ?? libraryFolder;
 }
 
-/// The Library of the `--team` or `--project` [cmd] names (never both), or null for neither.
+/// The Library of the `--pod` or `--project` [cmd] names (never both), or null for neither.
 String? _ownerLibrary(TickifyCommand cmd, Workspace ws) {
-  final teamKey = cmd.argResults!['team'] as String?, projectId = cmd.argResults!['project'] as String?;
-  if (teamKey != null && projectId != null) cmd.usageException('give --team or --project, not both');
+  final podKey = cmd.argResults!['pod'] as String?, projectId = cmd.argResults!['project'] as String?;
+  if (podKey != null && projectId != null) cmd.usageException('give --pod or --project, not both');
   if (projectId != null) {
     final project = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
     return projectLibrary(project);
   }
-  if (teamKey == null) return null;
-  final team = ws.team(teamKey) ?? (throw CliError('NOT_FOUND', 'no team $teamKey', Exit.notFound));
-  return teamLibrary(team);
+  if (podKey == null) return null;
+  final pod = ws.pod(podKey) ?? (throw CliError('NOT_FOUND', 'no pod $podKey', Exit.notFound));
+  return podLibrary(pod);
 }
 
 /// The workspace path for [arg], a path inside the library [root] (default the workspace's): [root] itself for `""`,
-/// `.` or `/`. A full path into any library (`_Library/…`, `<Team>/_Library/…`, `<project>/_Library/…`) stays as it
+/// `.` or `/`. A full path into any library (`_Library/…`, `<Pod>/_Library/…`, `<project>/_Library/…`) stays as it
 /// is.
 String libraryPathOf(String arg, {String root = libraryFolder}) {
   var a = arg.trim().replaceAll('\\', '/');
@@ -105,7 +105,7 @@ class _ListLibrary extends _LibraryCommand {
   @override
   final description = 'Show the library\'s tree (or one folder\'s): folders first, then documents.';
   @override
-  final invocation = 'tickify library list [folder] [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library list [folder] [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -154,7 +154,7 @@ class _NewDocument extends _LibraryCommand {
   @override
   final description = 'Make a document: `# <title>` in <title>.md, a Draft at version 1.0.';
   @override
-  final invocation = 'tickify library new "<title>" [--in <folder>] [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library new "<title>" [--in <folder>] [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -179,7 +179,7 @@ class _NewFolder extends _LibraryCommand {
   @override
   final description = 'Make a folder (it stays, even empty).';
   @override
-  final invocation = 'tickify library mkdir <name> [--in <folder>] [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library mkdir <name> [--in <folder>] [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -202,7 +202,7 @@ class _MoveEntry extends _LibraryCommand {
       'Move a document or folder into another folder (`.` for the top, a full path for another library); links to '
       'it follow.';
   @override
-  final invocation = 'tickify library mv <path> <folder> [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library mv <path> <folder> [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -224,7 +224,7 @@ class _RenameEntry extends _LibraryCommand {
   @override
   final description = 'Rename a document (its # title too) or a folder; links to it follow.';
   @override
-  final invocation = 'tickify library rename <path> <new name> [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library rename <path> <new name> [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {
@@ -247,7 +247,7 @@ class _TrashEntry extends _LibraryCommand {
   @override
   final description = 'Move a document or folder (with everything in it) to .trash/, where it can be put back.';
   @override
-  final invocation = 'tickify library rm <path> [--team <KEY> | --project <P-ID>]';
+  final invocation = 'tickify library rm <path> [--pod <KEY> | --project <P-ID>]';
 
   @override
   Future<int> run() async {

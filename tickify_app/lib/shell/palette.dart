@@ -215,7 +215,7 @@ class _PaletteState extends State<Palette> {
                       focusNode: _input,
                       placeholder: widget.mode == PaletteMode.search
                           ? 'Search issues, milestones and docs'
-                          : 'Type a command or go to a team, project, milestone or issue',
+                          : 'Type a command or go to a pod, project, milestone or issue',
                       onChanged: _query,
                     ),
                   ),
@@ -310,7 +310,7 @@ class _Snippet extends StatelessWidget {
   }
 }
 
-/// The Cmd+K rows (UX-8): commands on the selected issue and app commands, then teams, projects, milestones, issues and
+/// The Cmd+K rows (UX-8): commands on the selected issue and app commands, then pods, projects, milestones, issues and
 /// docs, fuzzy-ranked against the query. An empty query lists the commands and the projects and milestones.
 List<PaletteItem> Function(String) paletteCommands(
   WorkspaceRepository c,
@@ -372,7 +372,7 @@ List<PaletteItem> Function(String) paletteCommands(
       PaletteItem('Create', 'New project…', () => create(NewKind.project), id: 'new-project'),
       PaletteItem('Create', 'New document…', () => create(NewKind.document), id: 'new-document'),
       if (hasProject) PaletteItem('Create', 'New milestone…', () => create(NewKind.milestone), id: 'new-milestone'),
-      PaletteItem('Create', 'New team…', () => create(NewKind.team), id: 'new-team'),
+      PaletteItem('Create', 'New pod…', () => create(NewKind.pod), id: 'new-pod'),
     ],
     PaletteItem('Commands', 'Search…', openSearch, detail: '/', id: 'search'),
     if (shortcuts != null) PaletteItem('Commands', 'Keyboard shortcuts', shortcuts, detail: '?', id: 'shortcuts'),
@@ -423,18 +423,18 @@ List<PaletteItem> Function(String) paletteCommands(
     ),
   ];
   final places = <PaletteItem>[
-    for (final team in ws.teams.values)
-      PaletteItem('Teams', '${team.name} · Triage', () => nav.go(TriageTarget(team.key)), id: 'triage-${team.key}'),
-    for (final team in ws.teams.values)
-      PaletteItem('Teams', '${team.name} · Issues', () => nav.go(TeamIssuesTarget(team.key)), id: 'issues-${team.key}'),
-    for (final team in ws.teams.values) ...[
+    for (final pod in ws.pods.values)
+      PaletteItem('Pods', '${pod.name} · Triage', () => nav.go(TriageTarget(pod.key)), id: 'triage-${pod.key}'),
+    for (final pod in ws.pods.values)
+      PaletteItem('Pods', '${pod.name} · Issues', () => nav.go(PodIssuesTarget(pod.key)), id: 'issues-${pod.key}'),
+    for (final pod in ws.pods.values) ...[
       PaletteItem(
-        'Teams',
-        '${team.name} · Projects',
-        () => nav.go(TeamProjectsTarget(team.key)),
-        id: 'projects-${team.key}',
+        'Pods',
+        '${pod.name} · Projects',
+        () => nav.go(PodProjectsTarget(pod.key)),
+        id: 'projects-${pod.key}',
       ),
-      PaletteItem('Teams', '${team.name} · Library', () => nav.go(LibraryTarget(team.key)), id: 'library-${team.key}'),
+      PaletteItem('Pods', '${pod.name} · Library', () => nav.go(LibraryTarget(pod.key)), id: 'library-${pod.key}'),
     ],
     for (final pr in ws.projects.values) ...[
       PaletteItem('Projects', '${pr.id} ${pr.title}', () => nav.go(ProjectTarget(pr.id)), id: 'project-${pr.id}'),
@@ -474,7 +474,7 @@ List<PaletteItem> Function(String) paletteCommands(
     final id = RegExp(r'^\s*([A-Za-z]+)-0*(\d+)\s*$').firstMatch(query);
     if (id != null) {
       final want = ws.issues.values
-          .where((i) => i.teamKey.toLowerCase() == id[1]!.toLowerCase() && i.number == int.parse(id[2]!))
+          .where((i) => i.podKey.toLowerCase() == id[1]!.toLowerCase() && i.number == int.parse(id[2]!))
           .firstOrNull;
       for (final (k, s) in scored.indexed) {
         if (s.$3.id == 'issue-${want?.id}') scored[k] = (1 << 20, s.$2, s.$3);

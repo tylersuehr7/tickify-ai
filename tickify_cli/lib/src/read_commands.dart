@@ -23,13 +23,13 @@ Map<String, Object?> issueSummary(Workspace ws, Issue i, DateTime now) => {
   'path': i.path,
 };
 
-/// Issues in board order: team, then project (Triage last), then milestone number, then ID.
+/// Issues in board order: pod, then project (Triage last), then milestone number, then ID.
 List<Issue> boardOrder(Workspace ws, Iterable<Issue> issues) {
   int milestone(Issue i) =>
       i.projectId == null ? 1 << 20 : (ws.project(i.projectId!)?.milestones[i.milestone]?.number ?? 1 << 19);
   return issues.toList()..sort((a, b) {
     for (final c in [
-      a.teamKey.compareTo(b.teamKey),
+      a.podKey.compareTo(b.podKey),
       (a.projectId ?? '~').compareTo(b.projectId ?? '~'),
       milestone(a).compareTo(milestone(b)),
       a.number.compareTo(b.number),
@@ -45,7 +45,7 @@ class ListCommand extends TickifyCommand {
   /// Creates the command.
   ListCommand() {
     argParser
-      ..addOption('team', help: 'Team key.')
+      ..addOption('pod', help: 'Pod key.')
       ..addOption('project', help: 'Project ID (P-KEY-###).')
       ..addOption('milestone', help: 'Milestone (M<n>) within --project.')
       ..addMultiOption('status', help: 'Only these statuses (repeatable).')
@@ -62,23 +62,23 @@ class ListCommand extends TickifyCommand {
   Future<int> run() async {
     final c = await ctx();
     final a = argResults!;
-    final project = a['project'] as String?, team = a['team'] as String?, milestone = a['milestone'] as String?;
+    final project = a['project'] as String?, pod = a['pod'] as String?, milestone = a['milestone'] as String?;
     final ws = project != null
         ? await c.loadFor(projects: {project}, bodies: false)
-        : team != null
-        ? await c.loadFor(teams: {team}, bodies: false)
+        : pod != null
+        ? await c.loadFor(pods: {pod}, bodies: false)
         : await c.load();
     if (project != null && ws.project(project) == null) {
       throw CliError('NOT_FOUND', 'no project $project', Exit.notFound);
     }
-    if (team != null && ws.team(team) == null) throw CliError('NOT_FOUND', 'no team $team', Exit.notFound);
+    if (pod != null && ws.pod(pod) == null) throw CliError('NOT_FOUND', 'no pod $pod', Exit.notFound);
     final statuses = (a['status'] as List<String>).toSet(), labels = a['label'] as List<String>;
     final now = c.clock.now();
     final issues = boardOrder(
       ws,
       ws.issues.values.where(
         (i) =>
-            (team == null || i.teamKey == team) &&
+            (pod == null || i.podKey == pod) &&
             (project == null || i.projectId == project) &&
             (milestone == null || i.milestone == milestone) &&
             (statuses.isEmpty || statuses.contains(i.status)) &&
@@ -112,8 +112,8 @@ class ShowCommand extends TickifyCommand {
     final c = await ctx();
     if (argResults!.rest.length != 1) usageException('show takes one issue ID');
     final id = argResults!.rest.single;
-    // The whole team: `blocks` and `children` are reverse lookups.
-    final ws = await c.loadFor(teams: {id.split('-').first}, issues: {id});
+    // The whole pod: `blocks` and `children` are reverse lookups.
+    final ws = await c.loadFor(pods: {id.split('-').first}, issues: {id});
     final i = ws.issue(id) ?? (throw CliError('NOT_FOUND', 'no issue $id', Exit.notFound));
     final now = c.clock.now();
     final blockers = [
@@ -122,7 +122,7 @@ class ShowCommand extends TickifyCommand {
     ];
     final data = {
       ...issueSummary(ws, i, now),
-      'parent': i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey)?.id,
+      'parent': i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id,
       'claimed_at': i.claim?.atRaw,
       'blockers': blockers,
       'blocks': ws.index.blocks(i.id),

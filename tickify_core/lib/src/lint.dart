@@ -103,7 +103,7 @@ typedef _Add = void Function(String code, String message, String path, {int? lin
 
 void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   final n = i.note;
-  final team = ws.teams[i.teamKey]!;
+  final pod = ws.pods[i.podKey]!;
   final project = i.projectId == null ? null : ws.projects[i.projectId];
   int? lineOf(String key) => n.fields[key]?.startLine;
   int? itemLine(String key, int index) {
@@ -123,12 +123,12 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   if (priority != null && (priority is! int || priority < 0 || priority > 4)) {
     add('priority-invalid', 'priority must be 0–4', i.path, line: lineOf('priority'));
   }
-  if (i.status.isNotEmpty && !team.statuses.contains(i.status)) {
-    add('status-unknown', '"${i.status}" is not one of ${team.key}\'s statuses', i.path, line: lineOf('status'));
+  if (i.status.isNotEmpty && !pod.statuses.contains(i.status)) {
+    add('status-unknown', '"${i.status}" is not one of ${pod.key}\'s statuses', i.path, line: lineOf('status'));
   }
   for (final (k, label) in i.labels.indexed) {
-    if (!team.labels.contains(label)) {
-      add('label-unknown', '"$label" is not one of ${team.key}\'s labels', i.path, line: itemLine('labels', k));
+    if (!pod.labels.contains(label)) {
+      add('label-unknown', '"$label" is not one of ${pod.key}\'s labels', i.path, line: itemLine('labels', k));
     }
   }
 
@@ -161,8 +161,8 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     final expectedMilestone = project?.milestones[i.milestone]?.note.path;
     if (milestonePath != expectedMilestone) wrong.add('milestone');
     if (h.epic != (i.type == IssueType.epic)) wrong.add('epic');
-    final parentFromHeader = h.parent == null ? null : ws.index.resolveIssue(h.parent!, i.teamKey)?.id;
-    final parentFromField = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey)?.id;
+    final parentFromHeader = h.parent == null ? null : ws.index.resolveIssue(h.parent!, i.podKey)?.id;
+    final parentFromField = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id;
     if (parentFromHeader != parentFromField) wrong.add('parent');
     if (wrong.isNotEmpty) {
       add(
@@ -176,7 +176,7 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
 
   // Parent (F-15, F-16).
   if (i.parent != null) {
-    final p = ws.index.resolveIssue(i.parent!, i.teamKey);
+    final p = ws.index.resolveIssue(i.parent!, i.podKey);
     if (p != null && p.type != IssueType.epic) {
       add('parent-not-epic', '${p.id} is not an epic', i.path, line: lineOf('parent'));
     }
@@ -184,7 +184,7 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
 
   // Blockers.
   for (final (k, raw) in i.blockedBy.indexed) {
-    final b = ws.index.resolveIssue(raw, i.teamKey);
+    final b = ws.index.resolveIssue(raw, i.podKey);
     if (b != null && b.status == 'Canceled') {
       add(
         'blocker-canceled',
@@ -227,12 +227,8 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     }
   }
 
-  // Log authors (F-24): a member, an agent or the word `agent`. Any team's, since issues move between teams.
-  final authors = {
-    'agent',
-    for (final t in ws.teams.values) ...t.members,
-    for (final t in ws.teams.values) ...t.agents,
-  };
+  // Log authors (F-24): a member, an agent or the word `agent`. Any pod's, since issues move between pods.
+  final authors = {'agent', for (final t in ws.pods.values) ...t.members, for (final t in ws.pods.values) ...t.agents};
   for (final l in n.log) {
     if (l.author == null || authors.contains(l.author)) continue;
     add(
@@ -259,7 +255,7 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     } else if (!isClaimLive(ws, i, now)) {
       add(
         'claim-stale',
-        'claim by $by is older than ${team.claimTtlHours} h',
+        'claim by $by is older than ${pod.claimTtlHours} h',
         i.path,
         line: lineOf('claimed_at'),
         severity: Severity.warning,

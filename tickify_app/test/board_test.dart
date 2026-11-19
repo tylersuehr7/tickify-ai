@@ -19,7 +19,7 @@ void main() {
   tearDown(() => Directory(ws).deleteSync(recursive: true));
   final now = DateTime.parse('2026-11-10T12:00:00-05:00');
 
-  test('columns follow the team statuses; an unknown status gets its own column', () async {
+  test('columns follow the pod statuses; an unknown status gets its own column', () async {
     var w = await loadWorkspace(LocalFs(ws));
     String render(List<BoardColumn> cols) =>
         cols.map((c) => '${c.status}${c.known ? '' : '?'}: ${c.issues.map((i) => i.id).join(' ')}').join(' | ');

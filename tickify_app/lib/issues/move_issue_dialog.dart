@@ -7,7 +7,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 
-/// Moves an issue to another project of its team, or to the team's Triage (PRD FI-4): destination, then the
+/// Moves an issue to another project of its pod, or to the pod's Triage (PRD FI-4): destination, then the
 /// milestone and parent epic there. The ID stays; links are rewritten by core. Enter moves, Esc closes.
 class MoveDialog extends StatefulWidget {
   /// Creates the dialog for [issue].
@@ -39,8 +39,8 @@ class _MoveDialogState extends State<MoveDialog> {
   @override
   void initState() {
     super.initState();
-    // Default: the first other project of the team (or Triage), keeping the milestone if it exists there.
-    final others = _ws.projects.values.where((p) => p.teamKey == _i.teamKey && p.id != _i.projectId).toList();
+    // Default: the first other project of the pod (or Triage), keeping the milestone if it exists there.
+    final others = _ws.projects.values.where((p) => p.podKey == _i.podKey && p.id != _i.projectId).toList();
     _project = others.firstOrNull?.id;
     _keepMilestone();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -67,10 +67,10 @@ class _MoveDialogState extends State<MoveDialog> {
   PickerSpec _whereSpec() => PickerSpec(
     title: 'Move ${widget.issue} to',
     items: () => [
-      for (final p in _ws.projects.values.where((p) => p.teamKey == _i.teamKey && p.id != _i.projectId))
+      for (final p in _ws.projects.values.where((p) => p.podKey == _i.podKey && p.id != _i.projectId))
         PickerItem('p:${p.id}', '${p.id} ${p.title}', checked: _project == p.id),
       if (!_i.inTriage)
-        PickerItem('triage', '${_ws.team(_i.teamKey)?.name ?? _i.teamKey} · Triage', checked: _project == null),
+        PickerItem('triage', '${_ws.pod(_i.podKey)?.name ?? _i.podKey} · Triage', checked: _project == null),
     ],
     choose: (it) => setState(() {
       _project = it.id == 'triage' ? null : it.id.substring(2);
@@ -152,8 +152,8 @@ class _MoveDialogState extends State<MoveDialog> {
         child: TText(label, color: enabled ? null : t.textFaint),
       ),
     );
-    final team = _ws.team(_i.teamKey);
-    final where = _target != null ? '${_target!.id} ${_target!.title}' : '${team?.name ?? _i.teamKey} · Triage';
+    final pod = _ws.pod(_i.podKey);
+    final where = _target != null ? '${_target!.id} ${_target!.title}' : '${pod?.name ?? _i.podKey} · Triage';
     final parent = _parent == null ? null : _ws.issue(_parent!);
     return Stack(
       children: [

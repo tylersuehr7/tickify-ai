@@ -24,12 +24,12 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     parent: j['parent'] as String?,
   ),
   'CreateIssue' => CreateIssue(
-    j['team']! as String,
+    j['pod']! as String,
     j['title']! as String,
     project: j['project'] as String?,
     fields: (j['fields'] as Map<String, Object?>?) ?? const {},
   ),
-  'CreateTeam' => CreateTeam(
+  'CreatePod' => CreatePod(
     j['key']! as String,
     j['name']! as String,
     members: ((j['members'] as List?) ?? const []).cast<String>(),
@@ -37,7 +37,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     labels: ((j['labels'] as List?) ?? const []).cast<String>(),
   ),
   'CreateProject' => CreateProject(
-    j['team']! as String,
+    j['pod']! as String,
     j['title']! as String,
     status: j['status'] as String?,
     targetDate: j['targetDate'] as String?,
@@ -48,7 +48,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     body: j['body'] as String?,
     template: j['template'] as String?,
   ),
-  'CreateTemplate' => CreateTemplate(j['team']! as String, j['kind']! as String, name: j['name'] as String?),
+  'CreateTemplate' => CreateTemplate(j['pod']! as String, j['kind']! as String, name: j['name'] as String?),
   'DeleteTemplate' => DeleteTemplate(j['path']! as String),
   'RenameTemplate' => RenameTemplate(j['path']! as String, j['name']! as String),
   'WriteBody' => WriteBody(j['path']! as String, j['body']! as String, baseHash: j['baseHash'] as String?),
@@ -66,8 +66,8 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     targetDate: j['targetDate'] as String?,
   ),
   'RenameMilestone' => RenameMilestone(j['project']! as String, j['milestone']! as String, j['name']! as String),
-  'SetTeamList' => SetTeamList(
-    j['team']! as String,
+  'SetPodList' => SetPodList(
+    j['pod']! as String,
     j['key']! as String,
     (j['values']! as List).cast<String>(),
     renames: ((j['renames'] as Map?) ?? const {}).cast<String, String>(),

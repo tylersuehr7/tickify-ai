@@ -26,7 +26,7 @@ void main() {
     }
   });
 
-  test('list and next: scoped equals full for every project, team and milestone', () async {
+  test('list and next: scoped equals full for every project, pod and milestone', () async {
     for (final p in full.projects.values) {
       await same(['list', '--project', p.id]);
       await same(['next', '--project', p.id]);
@@ -36,9 +36,9 @@ void main() {
         await same(['list', '--project', p.id, '--milestone', m, '--ready']);
       }
     }
-    for (final t in full.teams.keys) {
-      await same(['list', '--team', t]);
-      await same(['list', '--team', t, '--ready']);
+    for (final t in full.pods.keys) {
+      await same(['list', '--pod', t]);
+      await same(['list', '--pod', t, '--ready']);
     }
   });
 }

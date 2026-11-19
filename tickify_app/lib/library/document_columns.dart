@@ -1,4 +1,4 @@
-/// The columns at the right of a Library's documents (the workspace's, a team's, a project's): Status (a
+/// The columns at the right of a Library's documents (the workspace's, a pod's, a project's): Status (a
 /// button that changes it), Version, Created, Updated, and their headings.
 library;
 

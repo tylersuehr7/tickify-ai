@@ -29,7 +29,7 @@ class ShellCommands extends InheritedWidget {
     required this.newIssue,
     required this.newProject,
     required this.newDocument,
-    required this.newTeam,
+    required this.newPod,
     required this.newMilestone,
     required this.pick,
     this.initWorkspace,
@@ -57,14 +57,14 @@ class ShellCommands extends InheritedWidget {
   /// Opens the new-issue dialog (for the current view).
   final VoidCallback newIssue;
 
-  /// Opens the new-project dialog, for [team] when given.
-  final void Function({String? team}) newProject;
+  /// Opens the new-project dialog, for [pod] when given.
+  final void Function({String? pod}) newProject;
 
   /// Opens the new-document dialog, in [folder] (a library or a folder in one) when given.
   final void Function({String? folder}) newDocument;
 
-  /// Opens the new-team dialog.
-  final VoidCallback newTeam;
+  /// Opens the new-pod dialog.
+  final VoidCallback newPod;
 
   /// Opens the new-milestone dialog, in [project] when given (else the one on screen).
   final void Function({String? project}) newMilestone;

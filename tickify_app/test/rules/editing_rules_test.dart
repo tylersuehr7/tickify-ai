@@ -144,7 +144,7 @@ void main() {
       '# Launch plan',
       'Intro.',
       '## Goals',
-      '### The **beta** for `ten` teams',
+      '### The **beta** for `ten` pods',
       '- not a heading',
       '## [[Risks|What could go wrong]] ##',
       '```\n# not a heading either\n```',
@@ -154,7 +154,7 @@ void main() {
     final all = List.generate(blocks.length, (i) => i);
     expect(outlineOf(blocks, all, titleBlock: 0), [
       (block: 2, level: 2, text: 'Goals'),
-      (block: 3, level: 3, text: 'The beta for ten teams'),
+      (block: 3, level: 3, text: 'The beta for ten pods'),
       (block: 5, level: 2, text: 'What could go wrong'),
       (block: 7, level: 4, text: 'See the spec'),
     ]);

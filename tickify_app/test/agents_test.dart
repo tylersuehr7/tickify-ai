@@ -32,7 +32,7 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
-    // Noon in New York on Nov 10: ORB-015 and ORB-004 are live; ORB-011 and HAR-004 have run past their teams' TTLs.
+    // Noon in New York on Nov 10: ORB-015 and ORB-004 are live; ORB-011 and HAR-004 have run past their pods' TTLs.
     c.clock = Clock.fixed(DateTime.parse('2026-11-10T17:00:00Z'));
     await tester.runAsync(() async {
       await c.open(ws);

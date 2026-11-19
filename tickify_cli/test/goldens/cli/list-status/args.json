@@ -1,1 +1,1 @@
-["list", "--status", "Todo", "--status", "In Review", "--team", "HAR"]
+["list", "--status", "Todo", "--status", "In Review", "--pod", "HAR"]

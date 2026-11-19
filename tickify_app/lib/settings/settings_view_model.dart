@@ -5,8 +5,8 @@ import '../common/lists.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 
-/// What Settings' Workflow section does: pick a team, and edit its status lists, labels and templates. Every change
-/// is one edit to the team's README (or a template file) through the repository, which refuses what the format
+/// What Settings' Workflow section does: pick a pod, and edit its status lists, labels and templates. Every change
+/// is one edit to the pod's README (or a template file) through the repository, which refuses what the format
 /// forbids and says why.
 class SettingsViewModel extends ChangeNotifier {
   /// Creates the model.
@@ -18,26 +18,26 @@ class SettingsViewModel extends ChangeNotifier {
   /// Navigation (opening a template to edit).
   final Nav nav;
 
-  String? _teamKey;
+  String? _podKey;
 
-  /// The teams, by name (as in the sidebar).
-  List<Team> get teams => (repository.workspace?.teams.values.toList() ?? [])..sort((a, b) => a.name.compareTo(b.name));
+  /// The pods, by name (as in the sidebar).
+  List<Pod> get pods => (repository.workspace?.pods.values.toList() ?? [])..sort((a, b) => a.name.compareTo(b.name));
 
-  /// The team being edited: the one picked, else the first.
-  Team? get team => teams.where((t) => t.key == _teamKey).firstOrNull ?? teams.firstOrNull;
+  /// The pod being edited: the one picked, else the first.
+  Pod? get pod => pods.where((t) => t.key == _podKey).firstOrNull ?? pods.firstOrNull;
 
-  /// Picks the team to edit.
-  void selectTeam(String key) {
-    _teamKey = key;
+  /// Picks the pod to edit.
+  void selectPod(String key) {
+    _podKey = key;
     notifyListeners();
   }
 
   Future<ApplyResult> _setList(String key, List<String> values, {Map<String, String> renames = const {}}) =>
-      repository.apply(SetTeamList(team!.key, key, values, renames: renames));
+      repository.apply(SetPodList(pod!.key, key, values, renames: renames));
 
   // --- statuses -----------------------------------------------------------------------------------------------
 
-  List<String> _statuses(StatusKind kind) => statusesOf(team!, kind);
+  List<String> _statuses(StatusKind kind) => statusesOf(pod!, kind);
 
   /// Adds [name] before the closing statuses.
   Future<ApplyResult> addStatus(StatusKind kind, String name) {
@@ -61,7 +61,7 @@ class SettingsViewModel extends ChangeNotifier {
 
   /// Makes document status [status] final (read-only) or not.
   Future<ApplyResult> setFinal(String status, bool isFinal) => _setList('document_final_statuses', [
-    for (final s in team!.documentFinalStatuses)
+    for (final s in pod!.documentFinalStatuses)
       if (s != status) s,
     if (isFinal) status,
   ]);
@@ -69,7 +69,7 @@ class SettingsViewModel extends ChangeNotifier {
   // --- labels -------------------------------------------------------------------------------------------------
 
   String _labelsKey(bool forProjects) => forProjects ? 'project_labels' : 'labels';
-  List<String> _labels(bool forProjects) => forProjects ? team!.projectLabels : team!.labels;
+  List<String> _labels(bool forProjects) => forProjects ? pod!.projectLabels : pod!.labels;
 
   /// Adds [label] at the end.
   Future<ApplyResult> addLabel(String label, {required bool forProjects}) =>
@@ -90,13 +90,13 @@ class SettingsViewModel extends ChangeNotifier {
 
   // --- templates ----------------------------------------------------------------------------------------------
 
-  /// Makes the team's own copy of the built-in [kind] template (`project`, `issue`) at [path] and opens it.
-  Future<void> customizeTemplate(String kind, String path) => _makeAndOpen(CreateTemplate(team!.key, kind), path);
+  /// Makes the pod's own copy of the built-in [kind] template (`project`, `issue`) at [path] and opens it.
+  Future<void> customizeTemplate(String kind, String path) => _makeAndOpen(CreateTemplate(pod!.key, kind), path);
 
   /// Makes a document template called [name] and opens it.
   Future<void> addDocumentTemplate(String name) => _makeAndOpen(
-    CreateTemplate(team!.key, 'document', name: name),
-    '${team!.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
+    CreateTemplate(pod!.key, 'document', name: name),
+    '${pod!.folder}/Templates/Documents/${sanitizeTitle(name)}.md',
   );
 
   /// Renames the template at [path].

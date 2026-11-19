@@ -6,9 +6,9 @@ import 'package:tickify_core/tickify_core.dart';
 /// A canonical description of everything the model derives, for comparing two workspaces.
 String summary(Workspace ws) {
   final b = StringBuffer()..writeln('info ${ws.info.format} ${ws.info.writable} ${ws.info.notWritableReason}');
-  for (final t in ws.teams.values.toList()..sort((a, b) => a.key.compareTo(b.key))) {
+  for (final t in ws.pods.values.toList()..sort((a, b) => a.key.compareTo(b.key))) {
     b.writeln(
-      'team ${t.key} ${t.folder} ${t.statuses} ${t.resolvesBlockers} ${t.agentForbiddenStatuses} '
+      'pod ${t.key} ${t.folder} ${t.statuses} ${t.resolvesBlockers} ${t.agentForbiddenStatuses} '
       '${t.claimTtlHours} ${t.members} ${t.agents}',
     );
   }
@@ -44,7 +44,7 @@ void main() {
   group('vault-v1 matches EXPECTED-vault-v1.md', () {
     test('counts', () {
       expect(ws.info.writable, isTrue);
-      expect(ws.teams.keys.toSet(), {'ORB', 'HAR'});
+      expect(ws.pods.keys.toSet(), {'ORB', 'HAR'});
       expect(ws.projects.keys.toSet(), {'P-ORB-001', 'P-ORB-002', 'P-HAR-001'});
       expect(ws.issues.length, 29);
       expect(ws.issuesWhere(project: 'P-ORB-001').length, 13);
@@ -90,8 +90,8 @@ void main() {
       expect(ws.index.children('HAR-006'), ['HAR-007', 'HAR-008', 'HAR-010']);
       expect(ws.issue('HAR-009')!.parent, isNull);
     });
-    test('teams, templates, claims, aliases', () {
-      final har = ws.team('HAR')!;
+    test('pods, templates, claims, aliases', () {
+      final har = ws.pod('HAR')!;
       expect(
         '${(har.resolvesBlockers, har.agentForbiddenStatuses, har.claimTtlHours, har.lead)}',
         '([In Review, Done, Canceled], [Done], 4, Tyler)',
@@ -150,7 +150,7 @@ void main() {
       final w = buildWorkspace({...files, 'README.md': files['README.md']!.replaceFirst('format: 1', 'format: 2')});
       expect(w.info.writable, isFalse);
       expect(w.info.notWritableReason, 'format 2 is newer than this TickifyAI supports (1): update TickifyAI');
-      expect(w.problems.map((p) => p.code).toSet(), {'team-format-mismatch'});
+      expect(w.problems.map((p) => p.code).toSet(), {'pod-format-mismatch'});
     });
   });
 }

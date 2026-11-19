@@ -6,34 +6,34 @@ import 'package:tickify_core/tickify_core.dart';
 import '../shell/nav.dart';
 
 /// The folder a new document goes to by default from [at]: the Library shown (or the library folder of the document
-/// shown), the project's Library, else the team's.
+/// shown), the project's Library, else the pod's.
 String? defaultDocumentFolder(Workspace ws, NavTarget at) {
-  Team? team;
+  Pod? pod;
   switch (at) {
-    case LibraryTarget(team: null):
+    case LibraryTarget(pod: null):
       return libraryFolder;
-    case LibraryTarget(team: final k?):
-      team = ws.team(k);
+    case LibraryTarget(pod: final k?):
+      pod = ws.pod(k);
     case DocTarget(:final path) when isLibraryPath(path):
       return path.substring(0, path.lastIndexOf('/'));
     case ProjectTarget(:final project) || MilestoneTarget(:final project):
       final p = ws.project(project);
       if (p != null) return projectLibrary(p);
-    case TeamProjectsTarget(team: final k) || TriageTarget(team: final k) || TeamIssuesTarget(team: final k):
-      team = ws.team(k);
+    case PodProjectsTarget(pod: final k) || TriageTarget(pod: final k) || PodIssuesTarget(pod: final k):
+      pod = ws.pod(k);
     case IssueTarget(:final issue):
       final i = ws.issue(issue);
       final p = i?.projectId == null ? null : ws.project(i!.projectId!);
       if (p != null) return projectLibrary(p);
-      team = i == null ? null : ws.team(i.teamKey);
+      pod = i == null ? null : ws.pod(i.podKey);
     default:
   }
-  team ??= ws.teams.values.firstOrNull;
-  return team == null ? libraryFolder : teamLibrary(team);
+  pod ??= ws.pods.values.firstOrNull;
+  return pod == null ? libraryFolder : podLibrary(pod);
 }
 
 /// The [StatusIcon] glyph (an issue status) that stands for a document status (F-39): a Draft is open, Approved done,
-/// Rejected canceled; a team's own statuses keep their name (In Review has its own; others get the accent ring).
+/// Rejected canceled; a pod's own statuses keep their name (In Review has its own; others get the accent ring).
 String documentGlyphFor(String status) => switch (status) {
   'Draft' => 'Todo',
   'Approved' => 'Done',

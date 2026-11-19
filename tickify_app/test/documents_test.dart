@@ -254,7 +254,7 @@ void main() {
     final (:c, :nav, ws: _) = await boot(tester, size: const Size(1600, 4400));
     nav.go(const SettingsTarget());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('settings-team')));
+    await tester.tap(find.byKey(const ValueKey('settings-pod')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pick-ORB')));
     await tester.pumpAndSettle();
@@ -268,11 +268,11 @@ void main() {
     // Draft is where documents start: never final.
     await tester.tap(key('final-d-Draft'));
     await tester.pumpAndSettle();
-    expect(c.workspace!.team('ORB')!.documentFinalStatuses, ['Rejected', 'Approved']);
+    expect(c.workspace!.pod('ORB')!.documentFinalStatuses, ['Rejected', 'Approved']);
     // Rejected stops being final.
     await tester.tap(key('final-d-Rejected'));
-    await until(tester, () => c.workspace!.team('ORB')!.documentFinalStatuses.length == 1);
-    expect(c.workspace!.team('ORB')!.documentFinalStatuses, ['Approved']);
+    await until(tester, () => c.workspace!.pod('ORB')!.documentFinalStatuses.length == 1);
+    expect(c.workspace!.pod('ORB')!.documentFinalStatuses, ['Approved']);
     expect(key('final-chip-Rejected'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });

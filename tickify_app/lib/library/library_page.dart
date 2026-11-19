@@ -21,15 +21,15 @@ import 'library_view_model.dart';
 
 part 'library_rows.dart';
 
-/// A Library (format/v1.md F-37): the workspace's own documents in `_Library/`, a team's in `<Team>/_Library/`, or a
+/// A Library (format/v1.md F-37): the workspace's own documents in `_Library/`, a pod's in `<Pod>/_Library/`, or a
 /// project's in `<project>/_Library/` (its Library tab), in folders the owner makes. A tree with each document's status (a button that changes it), version and dates: click
 /// a folder to open it, a document to write in it; New document and New folder make one at the top or, from a
 /// folder's +, inside it; ⋯ (or a right click) sets the status, makes a new version, renames or moves to the trash,
 /// which ⌘Z takes back.
 class LibraryPage extends StatefulWidget {
-  /// Creates the page: the workspace's Library, or with [team] that team's. With [viewModel] it shows that Library
+  /// Creates the page: the workspace's Library, or with [pod] that pod's. With [viewModel] it shows that Library
   /// (a project's) under its page's tabs, without a header of its own: the tab bar has its buttons.
-  const LibraryPage({super.key, required this.repository, required this.nav, this.team, this.viewModel});
+  const LibraryPage({super.key, required this.repository, required this.nav, this.pod, this.viewModel});
 
   /// The Library shown under a page's tabs (a project's), made and kept by that page.
   final LibraryViewModel? viewModel;
@@ -40,8 +40,8 @@ class LibraryPage extends StatefulWidget {
   /// Navigation.
   final Nav nav;
 
-  /// The team whose Library it is (its key); null for the workspace's.
-  final String? team;
+  /// The pod whose Library it is (its key); null for the workspace's.
+  final String? pod;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -51,7 +51,7 @@ class _LibraryPageState extends State<LibraryPage> {
   LibraryViewModel? _own; // made here when no page passes one
   LibraryViewModel get _vm => widget.viewModel ?? (_own ??= _make());
 
-  LibraryViewModel _make() => LibraryViewModel(repository: widget.repository, nav: widget.nav, team: widget.team);
+  LibraryViewModel _make() => LibraryViewModel(repository: widget.repository, nav: widget.nav, pod: widget.pod);
   final _menu = OverlayPortalController(); // right click on empty space: make something at the top
   var _menuAt = Rect.zero;
   FocusNode? _returnFocus;
@@ -72,7 +72,7 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void didUpdateWidget(LibraryPage old) {
     super.didUpdateWidget(old);
-    if (old.repository != widget.repository || old.nav != widget.nav || old.team != widget.team) {
+    if (old.repository != widget.repository || old.nav != widget.nav || old.pod != widget.pod) {
       _own?.dispose();
       _own = null;
     }
@@ -95,9 +95,9 @@ class _LibraryPageState extends State<LibraryPage> {
         final docs = documentCount(tree);
         final rows = _vm.rows;
         final writable = _vm.writable;
-        final teamName = widget.team == null ? null : ws?.team(widget.team!)?.name;
+        final podName = widget.pod == null ? null : ws?.pod(widget.pod!)?.name;
         final project = _vm.project == null ? null : ws?.project(_vm.project!);
-        final owner = teamName ?? project?.title;
+        final owner = podName ?? project?.title;
         final embedded = widget.viewModel != null;
         // Each document's status, version and dates.
         final facts = ws == null
@@ -126,7 +126,7 @@ class _LibraryPageState extends State<LibraryPage> {
               PageHeader(
                 title: 'Library',
                 subtitle: [
-                  ?teamName,
+                  ?podName,
                   '$docs ${docs == 1 ? 'document' : 'documents'}',
                   if (folders > 0) '$folders ${folders == 1 ? 'folder' : 'folders'}',
                 ].join(' · '),
@@ -143,9 +143,9 @@ class _LibraryPageState extends State<LibraryPage> {
                       title: owner == null ? 'Your library is empty' : '$owner\'s library is empty',
                       message: project != null
                           ? 'Specs, decisions, research, notes: the project\'s documents.'
-                          : teamName == null
-                          ? 'Notes, references, anything that is not one team\'s.'
-                          : 'Specs, decisions, research, notes: the team\'s documents.',
+                          : podName == null
+                          ? 'Notes, references, anything that is not one pod\'s.'
+                          : 'Specs, decisions, research, notes: the pod\'s documents.',
                       footer: writable
                           ? Row(
                               mainAxisSize: MainAxisSize.min,

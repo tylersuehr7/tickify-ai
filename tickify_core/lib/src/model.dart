@@ -35,24 +35,24 @@ final class WorkspaceInfo {
   final List<String> documentFinalStatuses;
 }
 
-/// The project statuses a team has when its README names none (F-5 `project_statuses`).
+/// The project statuses a pod has when its README names none (F-5 `project_statuses`).
 const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
 
-/// The milestone statuses a team has when its README names none (F-5 `milestone_statuses`, F-27).
+/// The milestone statuses a pod has when its README names none (F-5 `milestone_statuses`, F-27).
 const defaultMilestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
 
-/// The document statuses a team has when its README names none (F-5 `document_statuses`, F-39). The first is where a
+/// The document statuses a pod has when its README names none (F-5 `document_statuses`, F-39). The first is where a
 /// document starts, and what one without a `status` is in.
 const defaultDocumentStatuses = ['Draft', 'Rejected', 'Approved'];
 
 /// The document statuses that are final when the README names none (F-5 `document_final_statuses`, F-39): of
-/// these, the ones that are in the team's `document_statuses`.
+/// these, the ones that are in the pod's `document_statuses`.
 const defaultDocumentFinalStatuses = ['Rejected', 'Approved'];
 
-/// A team (F-5): a top-level folder whose README has `type: team`.
-final class Team {
-  /// Creates a team.
-  const Team({
+/// A pod (F-5): a top-level folder whose README has `type: team`.
+final class Pod {
+  /// Creates a pod.
+  const Pod({
     required this.key,
     required this.name,
     required this.folder,
@@ -106,7 +106,7 @@ final class Team {
   /// Agents.
   final List<String> agents;
 
-  /// The team README.
+  /// The pod README.
   final Note readme;
 
   /// The lead (first member), who authors bare Log lines (F-24).
@@ -201,7 +201,7 @@ final class Milestone {
   /// `M<n> Name`.
   final String title;
 
-  /// One of the team's milestone statuses (`Planned`, `In Progress`, `In Review`, `Done` by default).
+  /// One of the pod's milestone statuses (`Planned`, `In Progress`, `In Review`, `Done` by default).
   final String? status;
 
   /// The note.
@@ -215,7 +215,7 @@ final class Project {
     required this.id,
     required this.title,
     required this.folder,
-    required this.teamKey,
+    required this.podKey,
     required this.status,
     required this.targetDate,
     required this.repos,
@@ -235,13 +235,13 @@ final class Project {
   /// Workspace-relative folder.
   final String folder;
 
-  /// The owning team's key.
-  final String teamKey;
+  /// The owning pod's key.
+  final String podKey;
 
-  /// One of its team's project statuses.
+  /// One of its pod's project statuses.
   final String? status;
 
-  /// Project labels (`labels`), from its team's project labels.
+  /// Project labels (`labels`), from its pod's project labels.
   final List<String> labels;
 
   /// `target_date`.
@@ -293,7 +293,7 @@ final class Issue {
   const Issue({
     required this.id,
     required this.number,
-    required this.teamKey,
+    required this.podKey,
     required this.projectId,
     required this.title,
     required this.type,
@@ -315,8 +315,8 @@ final class Issue {
   /// The number after the key.
   final int number;
 
-  /// The owning team's key.
-  final String teamKey;
+  /// The owning pod's key.
+  final String podKey;
 
   /// The project's ID, or null for a Triage issue.
   final String? projectId;
@@ -351,7 +351,7 @@ final class Issue {
   /// The claim, or null.
   final Claim? claim;
 
-  /// `aliases` (old IDs after a cross-team move, F-12).
+  /// `aliases` (old IDs after a cross-pod move, F-12).
   final List<String> aliases;
 
   /// The parsed note.

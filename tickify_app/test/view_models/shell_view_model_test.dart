@@ -113,7 +113,7 @@ void main() {
     },
   );
 
-  test('J/K move the highlight over rows and team headers; Enter opens the row; Esc goes back', () async {
+  test('J/K move the highlight over rows and pod headers; Enter opens the row; Esc goes back', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
@@ -123,7 +123,7 @@ void main() {
     }
     expect(vm.keyboardHighlight, isTrue);
     expect(vm.entries[vm.highlight].label, 'Triage');
-    expect(vm.currentTeam, 'HAR');
+    expect(vm.currentPod, 'HAR');
     press(vm, LogicalKeyboardKey.enter);
     expect(nav.current, const TriageTarget('HAR'));
     press(vm, LogicalKeyboardKey.escape);
@@ -135,41 +135,41 @@ void main() {
     vm.dispose();
   });
 
-  test('a team folds and opens: Enter on its header, ← and →; folded, it shows no counts; G then T opens it', () async {
+  test('a pod folds and opens: Enter on its header, ← and →; folded, it shows no counts; G then T opens it', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
-    expect(vm.expandedTeams, {'HAR', 'ORB'}); // a few teams: all open at first
-    int header(String team) => vm.entries.indexWhere((e) => e.header && e.team == team);
+    expect(vm.expandedPods, {'HAR', 'ORB'}); // a few pods: all open at first
+    int header(String pod) => vm.entries.indexWhere((e) => e.header && e.pod == pod);
     for (var k = 0; k < 4; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.highlight, header('HAR'));
     press(vm, LogicalKeyboardKey.enter); // folds it
-    expect(vm.entries.where((e) => e.team == 'HAR').single.collapsed, isTrue);
+    expect(vm.entries.where((e) => e.pod == 'HAR').single.collapsed, isTrue);
     expect(vm.highlight, header('HAR'));
     press(vm, LogicalKeyboardKey.arrowRight);
-    expect(vm.entries.where((e) => e.team == 'HAR'), hasLength(5));
-    press(vm, LogicalKeyboardKey.keyJ); // onto its Triage; ← folds the team from there
+    expect(vm.entries.where((e) => e.pod == 'HAR'), hasLength(5));
+    press(vm, LogicalKeyboardKey.keyJ); // onto its Triage; ← folds the pod from there
     press(vm, LogicalKeyboardKey.arrowLeft);
-    final folded = vm.entries.where((e) => e.team == 'HAR').single;
+    final folded = vm.entries.where((e) => e.pod == 'HAR').single;
     expect(folded.collapsed, isTrue);
-    expect(folded.count, isNull); // what waits in it matters once you look at the team
+    expect(folded.count, isNull); // what waits in it matters once you look at the pod
     // Going somewhere in it opens it.
     expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
     expect(press(vm, LogicalKeyboardKey.keyT), KeyEventResult.handled);
     expect(nav.current, const TriageTarget('HAR'));
-    expect(vm.entries.where((e) => e.team == 'HAR'), hasLength(5));
+    expect(vm.entries.where((e) => e.pod == 'HAR'), hasLength(5));
     vm.dispose();
   });
 
-  test('with many teams, only the one on screen starts open; navigating into another opens it', () async {
+  test('with many pods, only the one on screen starts open; navigating into another opens it', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     for (final (key, name) in [('AAA', 'Alpha'), ('BBB', 'Beta')]) {
-      await repository.apply(CreateTeam(key, name));
+      await repository.apply(CreatePod(key, name));
     }
-    nav.go(const TeamProjectsTarget('ORB'));
+    nav.go(const PodProjectsTarget('ORB'));
     final vm = ShellViewModel(repository: repository, nav: nav);
-    expect(vm.expandedTeams, {'ORB'});
+    expect(vm.expandedPods, {'ORB'});
     expect(vm.entries.where((e) => e.header).map((e) => (e.label, e.collapsed)), [
       ('Alpha', true),
       ('Beta', true),
@@ -177,17 +177,17 @@ void main() {
       ('Orbit', false),
     ]);
     nav.go(const LibraryTarget('BBB'));
-    expect(vm.expandedTeams, {'ORB', 'BBB'});
+    expect(vm.expandedPods, {'ORB', 'BBB'});
     vm.dispose();
   });
 
-  test('G then T, I, P, D, R go to the current team\'s views', () async {
+  test('G then T, I, P, D, R go to the current pod\'s views', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     for (final (key, target) in [
       (LogicalKeyboardKey.keyT, const TriageTarget('HAR')),
-      (LogicalKeyboardKey.keyI, const TeamIssuesTarget('HAR')),
-      (LogicalKeyboardKey.keyP, const TeamProjectsTarget('HAR')),
+      (LogicalKeyboardKey.keyI, const PodIssuesTarget('HAR')),
+      (LogicalKeyboardKey.keyP, const PodProjectsTarget('HAR')),
       (LogicalKeyboardKey.keyD, const LibraryTarget('HAR')),
     ]) {
       expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
@@ -263,7 +263,7 @@ void main() {
     vm.dispose();
   });
 
-  test('making things needs a writable workspace with a team; a new milestone needs a project in view', () async {
+  test('making things needs a writable workspace with a pod; a new milestone needs a project in view', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     vm.startNew(NewKind.milestone);

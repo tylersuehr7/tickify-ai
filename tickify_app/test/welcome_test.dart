@@ -74,24 +74,22 @@ void main() {
       tester.widget<GestureDetector>(find.descendant(of: key(k), matching: find.byType(GestureDetector)).first).onTap !=
       null;
 
-  testWidgets('a new workspace welcomes: team, then project, then the first issue; then the usual Home', (
-    tester,
-  ) async {
+  testWidgets('a new workspace welcomes: pod, then project, then the first issue; then the usual Home', (tester) async {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace());
     expect(key('welcome'), findsOneWidget);
     expect(find.text('Welcome to Side Projects'), findsOneWidget);
-    expect(key('welcome-team'), findsOneWidget);
-    expect(enabled(tester, 'welcome-project'), isFalse, reason: 'a project needs a team');
+    expect(key('welcome-pod'), findsOneWidget);
+    expect(enabled(tester, 'welcome-project'), isFalse, reason: 'a project needs a pod');
     expect(enabled(tester, 'welcome-issue'), isFalse);
-    await tester.tap(key('welcome-team'));
+    await tester.tap(key('welcome-pod'));
     await tester.pumpAndSettle();
-    expect(key('new-team'), findsOneWidget);
+    expect(key('new-pod'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    unawaited(c.apply(const CreateTeam('SID', 'Side')));
-    await until(tester, () => c.workspace!.teams.isNotEmpty);
-    expect(key('welcome-team'), findsNothing, reason: 'done');
+    unawaited(c.apply(const CreatePod('SID', 'Side')));
+    await until(tester, () => c.workspace!.pods.isNotEmpty);
+    expect(key('welcome-pod'), findsNothing, reason: 'done');
     expect(find.descendant(of: key('welcome-step-1'), matching: find.text('Done')), findsOneWidget);
     expect(enabled(tester, 'welcome-project'), isTrue);
     await tester.tap(key('welcome-project'));
@@ -112,8 +110,8 @@ void main() {
 
   testWidgets('an empty Triage and an empty Needs attention are scenes, not a bare line', (tester) async {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace());
-    unawaited(c.apply(const CreateTeam('SID', 'Side')));
-    await until(tester, () => c.workspace!.teams.isNotEmpty);
+    unawaited(c.apply(const CreatePod('SID', 'Side')));
+    await until(tester, () => c.workspace!.pods.isNotEmpty);
     nav.go(const TriageTarget('SID'));
     await tester.pumpAndSettle();
     expect(key('triage-empty'), findsOneWidget);
@@ -145,14 +143,14 @@ void main() {
     tester,
   ) async {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace());
-    unawaited(c.apply(const CreateTeam('SID', 'Side')));
-    await until(tester, () => c.workspace!.teams.isNotEmpty);
-    nav.go(const TeamIssuesTarget('SID'));
+    unawaited(c.apply(const CreatePod('SID', 'Side')));
+    await until(tester, () => c.workspace!.pods.isNotEmpty);
+    nav.go(const PodIssuesTarget('SID'));
     await tester.pumpAndSettle();
     expect(key('issues-empty'), findsOneWidget);
     expect(find.text('No issues here'), findsOneWidget);
     expect(key('filter-Ready'), findsNothing); // nothing to filter yet
-    nav.go(const TeamProjectsTarget('SID'));
+    nav.go(const PodProjectsTarget('SID'));
     await tester.pumpAndSettle();
     expect(key('projects-empty'), findsOneWidget);
     nav.go(const LibraryTarget('SID'));
@@ -189,8 +187,8 @@ void main() {
     final ws = copyFixture();
     temps.add(ws);
     final (:c, :nav) = await boot(tester, open: ws);
-    unawaited(c.apply(const SetTeamList('ORB', 'statuses', defaultTeamStatuses)));
-    await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('Triage'));
+    unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
+    await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
     unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Triage')));
     await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
     Finder crumb(String label) => find.descendant(of: key('path-crumbs'), matching: key('crumb-$label'));
@@ -205,7 +203,7 @@ void main() {
     expect(crumb('Issues'), findsOneWidget);
     await tester.tap(crumb('Issues'));
     await tester.pumpAndSettle();
-    expect(nav.current, const TeamIssuesTarget('ORB'));
+    expect(nav.current, const PodIssuesTarget('ORB'));
 
     await tester.pump(const Duration(seconds: 5)); // the toast, which sits over the bar, goes
     nav.go(const IssueTarget('ORB-007'));
@@ -236,8 +234,8 @@ void main() {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace(fixed: true));
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
     await golden('welcome_dark');
-    unawaited(c.apply(const CreateTeam('SID', 'Side')));
-    await until(tester, () => c.workspace!.teams.isNotEmpty);
+    unawaited(c.apply(const CreatePod('SID', 'Side')));
+    await until(tester, () => c.workspace!.pods.isNotEmpty);
     await tester.pump(const Duration(seconds: 5));
     await golden('welcome_step2_dark');
     nav.go(const TriageTarget('SID'));
@@ -246,11 +244,11 @@ void main() {
     nav.go(const NeedsAttentionTarget());
     await tester.pumpAndSettle();
     await golden('attention_empty_dark');
-    nav.go(const TeamIssuesTarget('SID'));
+    nav.go(const PodIssuesTarget('SID'));
     await tester.pumpAndSettle();
     await golden('issues_empty_dark');
     nav.go(const LibraryTarget('SID'));
     await tester.pumpAndSettle();
-    await golden('team_library_empty_dark');
+    await golden('pod_library_empty_dark');
   });
 }

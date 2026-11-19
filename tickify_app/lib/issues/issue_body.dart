@@ -13,7 +13,7 @@ class _Activity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final team = ws.team(issue.teamKey);
+    final pod = ws.pod(issue.podKey);
     final log = issue.note.log;
     return Column(
       key: const ValueKey('activity'),
@@ -33,7 +33,7 @@ class _Activity extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     TText(e.date, kind: TextKind.small),
-                    _author(t, team, e.author),
+                    _author(t, pod, e.author),
                     if (e.session != null) TChip('session ${e.session}'),
                   ],
                 ),
@@ -48,9 +48,9 @@ class _Activity extends StatelessWidget {
     );
   }
 
-  Widget _author(ThemeTokens t, Team? team, String? author) {
-    final who = author ?? team?.lead ?? 'lead';
-    final agent = author == 'agent' || (team?.agents.contains(author) ?? false);
+  Widget _author(ThemeTokens t, Pod? pod, String? author) {
+    final who = author ?? pod?.lead ?? 'lead';
+    final agent = author == 'agent' || (pod?.agents.contains(author) ?? false);
     return TChip(agent ? '⚙ $who' : who, color: agent ? t.info : null);
   }
 }

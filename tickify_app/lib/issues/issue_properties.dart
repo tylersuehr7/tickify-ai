@@ -14,7 +14,7 @@ class _Properties extends StatelessWidget {
     final i = issue;
     final n = i.note;
     final project = i.projectId == null ? null : ws.project(i.projectId!);
-    final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey, fromPath: i.path);
+    final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey, fromPath: i.path);
     final live = isClaimLive(ws, i, DateTime.now());
     String show(Object? v) => switch (v) {
       final List<Object?> l => l.join(', '),
@@ -52,7 +52,7 @@ class _Properties extends StatelessWidget {
         ),
       ),
       if (project != null) ('Project', 'move', TText('${project.id} ${project.title}')),
-      if (i.inTriage) ('Triage', 'move', TText(ws.team(i.teamKey)?.name ?? i.teamKey)),
+      if (i.inTriage) ('Triage', 'move', TText(ws.pod(i.podKey)?.name ?? i.podKey)),
       (
         'Milestone',
         'milestone',
@@ -152,7 +152,7 @@ class _Relations extends StatelessWidget {
     final blockers = ws.index.blockers(i);
     final unresolved = [
       for (final raw in i.blockedBy)
-        if (ws.index.resolveIssue(raw, i.teamKey, fromPath: i.path) == null) raw,
+        if (ws.index.resolveIssue(raw, i.podKey, fromPath: i.path) == null) raw,
     ];
     final blocks = [for (final id in ws.index.blocks(i.id)) ?ws.issue(id)];
     Widget group(String title, List<Widget> rows, {String? note}) => Padding(

@@ -22,13 +22,8 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
     (context, target) => switch (target) {
       WorkspaceTarget() => home(),
       ProjectTarget(:final project) => ProjectPage(repository: c, nav: nav, project: project),
-      TeamProjectsTarget(:final team) => ProjectsPage(repository: c, nav: nav, team: team),
-      LibraryTarget(:final team) => LibraryPage(
-        key: ValueKey('library-page-$team'),
-        repository: c,
-        nav: nav,
-        team: team,
-      ),
+      PodProjectsTarget(:final pod) => ProjectsPage(repository: c, nav: nav, pod: pod),
+      LibraryTarget(:final pod) => LibraryPage(key: ValueKey('library-page-$pod'), repository: c, nav: nav, pod: pod),
       AgentsTarget() => AgentsPage(repository: c, nav: nav),
       MilestoneTarget(:final project, :final milestone) => MilestonePage(
         repository: c,
@@ -36,12 +31,12 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
         project: project,
         milestone: milestone,
       ),
-      TriageTarget(:final team) => IssueList(
+      TriageTarget(:final pod) => IssueList(
         repository: c,
         nav: nav,
-        viewKey: 'triage:$team',
+        viewKey: 'triage:$pod',
         title: 'Triage',
-        subtitle: (n) => '${c.workspace?.team(team)?.name ?? team} · $n ${n == 1 ? 'issue' : 'issues'}',
+        subtitle: (n) => '${c.workspace?.pod(pod)?.name ?? pod} · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [
           Builder(
             builder: (context) => TButton(
@@ -52,8 +47,8 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
             ),
           ),
         ],
-        query: IssueQuery(triageTeam: team, groupBy: GroupBy.none, triageStatusOnly: true),
-        header: TriageQuickAdd(key: ValueKey('quick-add-$team'), repository: c, nav: nav, team: team),
+        query: IssueQuery(triagePod: pod, groupBy: GroupBy.none, triageStatusOnly: true),
+        header: TriageQuickAdd(key: ValueKey('quick-add-$pod'), repository: c, nav: nav, pod: pod),
         showCreated: true,
         filters: false,
         empty: const EmptyScene(
@@ -63,12 +58,12 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
           message: 'New issues land here first. Add one above, or press C, then sort it into a project.',
         ),
       ),
-      TeamIssuesTarget(:final team) => IssueList(
+      PodIssuesTarget(:final pod) => IssueList(
         repository: c,
         nav: nav,
-        viewKey: 'issues:$team',
+        viewKey: 'issues:$pod',
         title: 'Issues',
-        subtitle: (n) => '${c.workspace?.team(team)?.name ?? team} · $n ${n == 1 ? 'issue' : 'issues'}',
+        subtitle: (n) => '${c.workspace?.pod(pod)?.name ?? pod} · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [
           Builder(
             builder: (context) => TButton(
@@ -79,7 +74,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
             ),
           ),
         ],
-        query: IssueQuery(team: team, excludeStatuses: const {'Triage'}),
+        query: IssueQuery(pod: pod, excludeStatuses: const {'Triage'}),
       ),
       IssueTarget(:final issue) => IssuePage(repository: c, nav: nav, id: issue),
       DocTarget(:final path) => DocPage(repository: c, nav: nav, path: path),

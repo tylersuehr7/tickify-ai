@@ -10,7 +10,7 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('the sidebar: Home and the workspace rows, then each team (by name) with Triage, Issues, Projects, Library', () {
+  test('the sidebar: Home and the workspace rows, then each pod (by name) with Triage, Issues, Projects, Library', () {
     final rows = sidebarEntries(ws).map((e) => e.label).toList();
     expect(rows.take(4), ['Home', 'Needs attention', 'Agents', 'Library']); // Settings and Problems are at the foot
     expect(rows.skip(4), [
@@ -29,22 +29,22 @@ void main() {
     expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
   });
 
-  test('an issue lives in its team\'s Projects, or in Triage while it is in the Triage view, else in Issues', () {
-    expect(issueSection(ws, ws.issue('ORB-007')!), const TeamProjectsTarget('ORB'));
-    final triage = ws.issues.values.firstWhere((i) => i.inTriage && i.teamKey == 'ORB');
+  test('an issue lives in its pod\'s Projects, or in Triage while it is in the Triage view, else in Issues', () {
+    expect(issueSection(ws, ws.issue('ORB-007')!), const PodProjectsTarget('ORB'));
+    final triage = ws.issues.values.firstWhere((i) => i.inTriage && i.podKey == 'ORB');
     // Orbit has no Triage status, so a Triage-folder issue is in the Triage view while it is open.
-    expect(ws.team('ORB')!.statuses, isNot(contains('Triage')));
-    expect(inTriageView(ws.team('ORB')!, triage), !const {'Done', 'Canceled'}.contains(triage.status));
+    expect(ws.pod('ORB')!.statuses, isNot(contains('Triage')));
+    expect(inTriageView(ws.pod('ORB')!, triage), !const {'Done', 'Canceled'}.contains(triage.status));
     expect(
       issueSection(ws, triage),
-      inTriageView(ws.team('ORB')!, triage) ? const TriageTarget('ORB') : const TeamIssuesTarget('ORB'),
+      inTriageView(ws.pod('ORB')!, triage) ? const TriageTarget('ORB') : const PodIssuesTarget('ORB'),
     );
   });
 
   test('which sidebar row a view belongs to', () {
-    expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const TeamProjectsTarget('ORB'));
-    expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const TeamProjectsTarget('ORB'));
-    expect(sidebarSection(ws, const IssueTarget('ORB-007')), const TeamProjectsTarget('ORB'));
+    expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const PodProjectsTarget('ORB'));
+    expect(sidebarSection(ws, const MilestoneTarget('P-ORB-001', 'M1')), const PodProjectsTarget('ORB'));
+    expect(sidebarSection(ws, const IssueTarget('ORB-007')), const PodProjectsTarget('ORB'));
     expect(sidebarSection(ws, const DocTarget('Orbit/_Library/Vision.md')), const LibraryTarget('ORB'));
     expect(sidebarSection(ws, const DocTarget('_Library/Notes.md')), const LibraryTarget());
     expect(sidebarSection(ws, const DocTarget('Orbit/Templates/Issue.md')), const SettingsTarget());

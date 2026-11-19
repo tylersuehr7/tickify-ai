@@ -17,8 +17,8 @@ class ViewMemory {
   /// The Library folders shown open.
   var openLibraryFolders = <String>{};
 
-  /// The teams shown open in the sidebar (their keys); null until the sidebar first decides.
-  Set<String>? expandedTeams;
+  /// The pods shown open in the sidebar (their keys); null until the sidebar first decides.
+  Set<String>? expandedPods;
 
   /// Forgets everything.
   void clear() {
@@ -26,7 +26,7 @@ class ViewMemory {
     scrollOffsets.clear();
     pageTabs.clear();
     openLibraryFolders = {};
-    expandedTeams = null;
+    expandedPods = null;
   }
 
   /// The scroll controller of the list on screen (for the scroll benchmark only).

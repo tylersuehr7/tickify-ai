@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "CreateIssue",
-    "team": "HAR",
+    "pod": "HAR",
     "project": "P-HAR-001",
     "title": "Payouts",
     "fields": {

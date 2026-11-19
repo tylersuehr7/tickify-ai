@@ -61,7 +61,7 @@ const covered = {
 
 /// Goldens the app's UI doesn't produce, and why.
 const excluded = {
-  // Agents' workflow: the app acts as the team lead (TDP §4.2.2); agents use tickify.
+  // Agents' workflow: the app acts as the pod lead (TDP §4.2.2); agents use tickify.
   'edits/claim-free': 'agent workflow (tickify claim)', 'edits/claim-expired-taken-over': 'agent workflow',
   'edits/claim-live-rejected': 'agent workflow',
   'edits/release': 'agent workflow (leaving In Progress releases, covered)',
@@ -71,7 +71,7 @@ const excluded = {
   'edits/status-agent-in-review-open-rejected': 'agent rule (AG-4)',
   'creates/create-by-agent': 'agent actor', 'edits/log-member-named': 'another member as actor; the app is the lead',
   // Refusals the UI can't reach: pickers and dialogs only offer valid values.
-  'edits/label-unknown-rejected': 'pickers offer team labels only',
+  'edits/label-unknown-rejected': 'pickers offer pod labels only',
   'edits/milestone-unknown-rejected': 'picker offers project milestones only',
   'edits/parent-not-epic-rejected': 'picker offers epics only',
   'edits/section-set-scope-emptied': 'same writer as section-set-why; clearing the field sends the empty text',
@@ -79,13 +79,13 @@ const excluded = {
   'edits/section-log-rejected': 'the Log is the Activity composer, never prose to edit',
   'edits/section-heading-rejected': 'the core refuses it; the field shows the refusal like any rejected edit',
   'edits/section-missing-rejected': 'the page only offers sections the issue has',
-  'moves/move-cross-team-rejected': 'move dialog offers the team only',
+  'moves/move-cross-pod-rejected': 'move dialog offers the pod only',
   'moves/move-parent-not-epic-rejected': 'move dialog offers epics only',
   'moves/move-unknown-milestone-rejected': 'move dialog offers target milestones only',
   'moves/rename-empty-rejected': 'an empty title is ignored by the editor',
   'creates/create-empty-title-rejected': 'the dialog asks for a title first',
   'creates/create-parent-not-epic-rejected': 'the dialog has no parent field',
-  'creates/create-unknown-label-rejected': 'the dialog offers team labels only',
+  'creates/create-unknown-label-rejected': 'the dialog offers pod labels only',
   'creates/create-unknown-milestone-rejected': 'the dialog offers project milestones only',
   // Fields the create dialog doesn't have (UX-7: title, project, milestone, priority, labels); set them after
   // creating, with the pickers.

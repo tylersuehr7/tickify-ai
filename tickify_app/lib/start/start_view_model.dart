@@ -13,7 +13,7 @@ import 'workspace_switching.dart';
 /// The view draws from here and from the repository; this holds what is only the Start view's (the error shown,
 /// whether Settings is open).
 class StartViewModel extends ChangeNotifier {
-  /// Creates the model; [onCreated] runs once a new workspace is made (the shell asks for its first team).
+  /// Creates the model; [onCreated] runs once a new workspace is made (the shell asks for its first pod).
   StartViewModel({required this.repository, required this.nav, required this.onCreated});
 
   /// The workspace.
@@ -68,7 +68,7 @@ class StartViewModel extends ChangeNotifier {
     if (dir != null) await open(dir);
   }
 
-  /// Asks where a new workspace goes, makes it, and moves on to its first team.
+  /// Asks where a new workspace goes, makes it, and moves on to its first pod.
   Future<void> pickAndCreate() async {
     final dir = await pickNewFolder();
     if (dir == null) return;

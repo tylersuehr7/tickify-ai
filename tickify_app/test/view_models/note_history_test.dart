@@ -103,7 +103,7 @@ void main() {
     expect(repository.noteHistory!.versions(doc), isEmpty);
     expect(repository.noteHistory!.versions(moved).map((v) => v.text), [edited, vision]);
 
-    // Moved to another team (`tickify move`): a new ID, the old one in its aliases.
+    // Moved to another pod (`tickify move`): a new ID, the old one in its aliases.
     final har = repository.workspace!.notes[to]!.text.replaceFirst('id: ORB-008', 'id: HAR-020\naliases:\n  - ORB-008');
     const harPath = 'Harbor/Triage/HAR-020 Documentation pass.md';
     repository.replace(repository.workspace!.withText(to, null).withText(harPath, har));

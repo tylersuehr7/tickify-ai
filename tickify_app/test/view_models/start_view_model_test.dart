@@ -57,7 +57,7 @@ void main() {
     expect(created, 1);
     expect(File('$dir/README.md').readAsStringSync(), contains('type: workspace'));
     expect(vm.repository.workspace!.info.writable, isTrue);
-    expect(vm.repository.notice.value?.text, 'Side is ready. Make its first team.');
+    expect(vm.repository.notice.value?.text, 'Side is ready. Make its first pod.');
     final file = File(p.join(Directory.systemTemp.path, 'tks_a_file'))..writeAsStringSync('');
     opened.temp(file.path);
     pickNewFolder = () async => file.path;

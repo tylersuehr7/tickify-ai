@@ -8,10 +8,10 @@ import 'package:tickify_app/shell/nav.dart';
 Widget placeholderMain(BuildContext context, NavTarget target) {
   final label = switch (target) {
     WorkspaceTarget() => 'Workspace',
-    TriageTarget(:final team) => '$team · Triage',
-    TeamIssuesTarget(:final team) => '$team · Issues',
-    TeamProjectsTarget(:final team) => '$team · Projects',
-    LibraryTarget(team: final team?) => '$team · Library',
+    TriageTarget(:final pod) => '$pod · Triage',
+    PodIssuesTarget(:final pod) => '$pod · Issues',
+    PodProjectsTarget(:final pod) => '$pod · Projects',
+    LibraryTarget(pod: final pod?) => '$pod · Library',
     LibraryTarget() => 'Library',
     AgentsTarget() => 'Agents',
     ProjectTarget(:final project) => project,

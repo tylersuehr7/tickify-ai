@@ -58,7 +58,7 @@ void main() {
   });
 
   test('moving any issue (to Triage, or to another project) keeps every link pointing at the same issue', () {
-    for (final i in ws.issues.values.where((i) => i.teamKey == 'ORB' && i.type != IssueType.epic)) {
+    for (final i in ws.issues.values.where((i) => i.podKey == 'ORB' && i.type != IssueType.epic)) {
       expectLinksKept(MoveIssue(i.id), 'triage ${i.id}', exceptMoved: true);
       final other = i.projectId == 'P-ORB-002' ? 'P-ORB-001' : 'P-ORB-002';
       expectLinksKept(MoveIssue(i.id, toProject: other, milestone: 'M1'), 'move ${i.id} to $other', exceptMoved: true);

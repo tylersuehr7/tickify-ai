@@ -14,7 +14,7 @@ import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'document_rules.dart';
 
-/// The status picker for the document at [path]: its workflow's statuses (its team's, or the workspace's), the final
+/// The status picker for the document at [path]: its workflow's statuses (its pod's, or the workspace's), the final
 /// ones marked. Choosing one
 /// runs [apply] (by default, the edit itself; the editor writes what is unsaved first).
 PickerSpec documentStatusSpec(
@@ -217,7 +217,7 @@ class DocumentFacts extends StatelessWidget {
                     ] else if (!known) ...[
                       const _Rule(),
                       Text(
-                        'Not one of ${workflow.team == null ? 'the workspace' : workflow.team!.name}\'s document statuses',
+                        'Not one of ${workflow.pod == null ? 'the workspace' : workflow.pod!.name}\'s document statuses',
                         key: const ValueKey('document-status-unknown'),
                         style: small(t.warning),
                       ),

@@ -93,14 +93,14 @@ void main() {
     expect(c.recents.roots(), [c.root]);
   });
 
-  testWidgets('Create a workspace makes the folder a workspace named after it, then asks for its first team', (
+  testWidgets('Create a workspace makes the folder a workspace named after it, then asks for its first pod', (
     tester,
   ) async {
     final dir = p.join(temp(), 'Side Projects');
     pickNewFolder = () async => dir;
     final (:c, :nav) = await boot(tester);
     await tester.tap(key('start-create'));
-    await until(tester, () => key('new-team').evaluate().isNotEmpty);
+    await until(tester, () => key('new-pod').evaluate().isNotEmpty);
     expect(
       File('$dir/README.md').readAsStringSync(),
       startsWith('---\ntype: workspace\ntitle: "Side Projects"\nformat: 1\n'),

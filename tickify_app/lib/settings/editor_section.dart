@@ -5,7 +5,7 @@ part of 'settings_page.dart';
 const _proseSample = '''
 # Launch plan
 ## Goals
-Ship the **beta** to ten teams by Friday, with `tickify sync` ready. Each team gets a short walkthrough and a
+Ship the **beta** to ten pods by Friday, with `tickify sync` ready. Each pod gets a short walkthrough and a
 place to report what trips them up.
 ### Open questions
 - Who owns onboarding?

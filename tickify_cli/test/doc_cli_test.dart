@@ -24,7 +24,7 @@ void main() {
     env: agent,
   );
 
-  test('list: every document with its status and version; filters by team, project, status', () async {
+  test('list: every document with its status and version; filters by pod, project, status', () async {
     var r = await doc(['list']);
     expect(r.exit, 0, reason: r.out);
     final rows = (data(r)! as List).cast<Map<String, Object?>>();
@@ -35,7 +35,7 @@ void main() {
     expect(rows.last, {
       'path': 'Orbit/_Library/Vision.md',
       'name': 'Vision',
-      'team': 'ORB',
+      'pod': 'ORB',
       'status': 'Draft',
       'final': false,
       'version': '1.0',
@@ -46,15 +46,15 @@ void main() {
     expect((data(r)! as List).length, 1);
     r = await doc(['list', '--status', 'Approved']);
     expect(data(r), isEmpty);
-    r = await doc(['list', '--team', 'NOPE']);
+    r = await doc(['list', '--pod', 'NOPE']);
     expect(r.exit, 2);
     final text = await tickify(['doc', 'list'], cwd: ws);
     expect(text.out.trim().split('\n').last, 'Draft  1.0    Orbit/_Library/Vision');
   });
 
   test('an agent drafts, a person approves, an agent makes the new version; agents never decide', () async {
-    // An agent makes a document: a Draft at 1.0, in the team's Library.
-    var r = await doc(['new', 'Security Standards', '--team', 'ORB']);
+    // An agent makes a document: a Draft at 1.0, in the pod's Library.
+    var r = await doc(['new', 'Security Standards', '--pod', 'ORB']);
     expect(r.exit, 0, reason: r.out);
     const path = 'Orbit/_Library/Security Standards.md';
     expect((data(r)! as Map)['path'], path);
@@ -86,7 +86,7 @@ void main() {
     expect(File('$ws/Orbit/_Library/Security Standards 1.0.md').readAsStringSync(), contains('status: Approved'));
 
     // The list says which is superseded, and --latest leaves it out.
-    final text = await tickify(['doc', 'list', '--team', 'ORB'], cwd: ws);
+    final text = await tickify(['doc', 'list', '--pod', 'ORB'], cwd: ws);
     expect(text.out, contains('Approved  1.0    Orbit/_Library/Security Standards 1.0  (superseded by 2.0)'));
     r = await doc(['list', '--latest']);
     expect((data(r)! as List).map((d) => (d as Map)['path']), isNot(contains(contains('1.0'))));
@@ -117,33 +117,33 @@ void main() {
   });
 
   test(
-    'libraries: new --library, --team, --project (each with --folder), statuses, list --library; usage checked',
+    'libraries: new --library, --pod, --project (each with --folder), statuses, list --library; usage checked',
     () async {
       Directory('$ws/_Library/Notes').createSync(recursive: true);
       var r = await doc(['new', 'Reading list', '--library', '--folder', 'Notes']);
       expect(r.exit, 0, reason: r.out);
       const path = '_Library/Notes/Reading list.md';
       expect(data(r), containsPair('path', path));
-      expect(data(r), containsPair('team', null));
+      expect(data(r), containsPair('pod', null));
       expect(File('$ws/$path').readAsStringSync(), startsWith('---\nstatus: Draft\nversion: "1.0"\n'));
       r = await doc(['status', '_Library/Notes/Reading list', 'Approved'], human: true);
       expect(r.exit, 0, reason: r.out);
       expect((data(r)! as Map)['final'], isTrue);
       r = await doc(['list', '--library']);
       expect((data(r)! as List).map((d) => (d as Map)['path']), [path]);
-      r = await doc(['list', '--team', 'ORB']);
+      r = await doc(['list', '--pod', 'ORB']);
       expect((data(r)! as List).map((d) => (d as Map)['path']), isNot(contains(path)));
-      // A team's: into its Library, a folder there too.
+      // A pod's: into its Library, a folder there too.
       Directory('$ws/Orbit/_Library/Specs').createSync(recursive: true);
-      r = await doc(['new', 'Engine', '--team', 'ORB', '--folder', 'Specs']);
+      r = await doc(['new', 'Engine', '--pod', 'ORB', '--folder', 'Specs']);
       expect(data(r), containsPair('path', 'Orbit/_Library/Specs/Engine.md'));
-      expect(data(r), containsPair('team', 'ORB'));
+      expect(data(r), containsPair('pod', 'ORB'));
       // A project's: into its Library (never its old Resources/), a folder there too.
       const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
       r = await doc(['new', 'Cache', '--project', 'P-ORB-001']);
       expect(r.exit, 0, reason: r.out);
       expect(data(r), containsPair('path', '$lib/Cache.md'));
-      expect(data(r), containsPair('team', 'ORB'));
+      expect(data(r), containsPair('pod', 'ORB'));
       Directory('$ws/$lib/Specs').createSync(recursive: true);
       r = await doc(['new', 'API', '--project', 'P-ORB-001', '--folder', 'Specs']);
       expect(data(r), containsPair('path', '$lib/Specs/API.md'));
@@ -151,10 +151,10 @@ void main() {
       expect((await doc(['new', 'X', '--project', 'P-ORB-001', '--folder', 'Nope'])).exit, 2);
       for (final args in [
         ['new', 'X'],
-        ['new', 'X', '--library', '--team', 'ORB'],
-        ['new', 'X', '--project', 'P-ORB-001', '--team', 'ORB'],
+        ['new', 'X', '--library', '--pod', 'ORB'],
+        ['new', 'X', '--project', 'P-ORB-001', '--pod', 'ORB'],
         ['new', 'X', '--library', '--template', 'Spec'],
-        ['list', '--library', '--team', 'ORB'],
+        ['list', '--library', '--pod', 'ORB'],
       ]) {
         expect((await doc(args)).exit, 1, reason: '$args');
       }

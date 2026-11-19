@@ -6,10 +6,10 @@ enum NoteKind {
   /// The root `README.md` with `type: workspace` (F-1).
   workspaceReadme,
 
-  /// `<Team>/README.md` with `type: team` (F-5).
-  teamReadme,
+  /// `<Pod>/README.md` with `type: team` (F-5).
+  podReadme,
 
-  /// `<Team>/Projects/<P>/README.md` with `type: project` (F-7).
+  /// `<Pod>/Projects/<P>/README.md` with `type: project` (F-7).
   projectReadme,
 
   /// A file under `Issues/` or `Triage/` (F-10, F-11).
@@ -107,7 +107,7 @@ final class Criterion {
   final String section;
 }
 
-/// A Log line (F-24). [author] is null for the team lead.
+/// A Log line (F-24). [author] is null for the pod lead.
 final class LogEntry {
   /// Creates a Log entry.
   const LogEntry(this.date, this.author, this.session, this.text, this.line);

@@ -10,7 +10,7 @@ import '../shell/shell_scope.dart';
 import 'home_rules.dart';
 import 'welcome.dart';
 
-/// The workspace home: what you can make, your teams, and the projects in flight. With no team it points at making
+/// The workspace home: what you can make, your pods, and the projects in flight. With no pod it points at making
 /// the first. (With no workspace, the shell shows the Start view instead.)
 class Home extends StatelessWidget {
   /// Creates the home.
@@ -106,7 +106,7 @@ class Home extends StatelessWidget {
                               ('New issue', 'Track a piece of work', 'C', commands?.newIssue),
                               ('New project', 'A push toward a goal', null, () => commands?.newProject()),
                               ('New document', 'Research, designs, decisions', null, () => commands?.newDocument()),
-                              ('New team', 'A product or area of work', null, commands?.newTeam),
+                              ('New pod', 'A product or area of work', null, commands?.newPod),
                             ].indexed) ...[
                               if (k > 0) const SizedBox(width: ThemeTokens.s4),
                               Expanded(
@@ -115,33 +115,33 @@ class Home extends StatelessWidget {
                                   title: a.$1,
                                   hint: a.$2,
                                   shortcut: a.$3,
-                                  onTap: writable && commands != null && (ws.teams.isNotEmpty || a.$1 == 'New team')
+                                  onTap: writable && commands != null && (ws.pods.isNotEmpty || a.$1 == 'New pod')
                                       ? a.$4
                                       : null,
-                                  highlight: ws.teams.isEmpty && a.$1 == 'New team',
+                                  highlight: ws.pods.isEmpty && a.$1 == 'New pod',
                                 ),
                               ),
                             ],
                           ],
                         ),
                       ],
-                      if (ws.teams.isNotEmpty && !welcome) ...[
+                      if (ws.pods.isNotEmpty && !welcome) ...[
                         const SizedBox(height: ThemeTokens.s6),
-                        const _Heading('Teams'),
+                        const _Heading('Pods'),
                         // The same four columns as Make something, so both grids line up edge to edge.
                         LayoutBuilder(
                           builder: (context, box) {
                             const columns = 4, gap = ThemeTokens.s4;
                             final width = (box.maxWidth - gap * (columns - 1)) / columns;
-                            final teams = ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+                            final pods = ws.pods.values.toList()..sort((a, b) => a.name.compareTo(b.name));
                             return Wrap(
                               spacing: gap,
                               runSpacing: gap,
                               children: [
-                                for (final team in teams)
+                                for (final pod in pods)
                                   SizedBox(
                                     width: width,
-                                    child: _TeamCard(ws: ws, team: team, nav: nav),
+                                    child: _PodCard(ws: ws, pod: pod, nav: nav),
                                   ),
                               ],
                             );
@@ -258,34 +258,34 @@ class _ActionCardState extends State<_ActionCard> {
   }
 }
 
-class _TeamCard extends StatefulWidget {
-  const _TeamCard({required this.ws, required this.team, required this.nav});
+class _PodCard extends StatefulWidget {
+  const _PodCard({required this.ws, required this.pod, required this.nav});
   final Workspace ws;
-  final Team team;
+  final Pod pod;
   final Nav nav;
 
   @override
-  State<_TeamCard> createState() => _TeamCardState();
+  State<_PodCard> createState() => _PodCardState();
 }
 
-class _TeamCardState extends State<_TeamCard> {
+class _PodCardState extends State<_PodCard> {
   var _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final team = widget.team, ws = widget.ws;
-    final projects = ws.projects.values.where((p) => p.teamKey == team.key).length;
+    final pod = widget.pod, ws = widget.ws;
+    final projects = ws.projects.values.where((p) => p.podKey == pod.key).length;
     final open = ws.issues.values
-        .where((i) => i.teamKey == team.key && !team.resolvesBlockers.contains(i.status) && i.status != 'Backlog')
+        .where((i) => i.podKey == pod.key && !pod.resolvesBlockers.contains(i.status) && i.status != 'Backlog')
         .length;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
-        key: ValueKey('home-team-${team.key}'),
-        onTap: () => widget.nav.go(TeamProjectsTarget(team.key)),
+        key: ValueKey('home-pod-${pod.key}'),
+        onTap: () => widget.nav.go(PodProjectsTarget(pod.key)),
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
           padding: const EdgeInsets.all(ThemeTokens.s4 + 2),
@@ -299,13 +299,13 @@ class _TeamCardState extends State<_TeamCard> {
             children: [
               Row(
                 children: [
-                  TeamMark(name: team.name, teamKey: team.key, size: 20),
+                  PodMark(name: pod.name, podKey: pod.key, size: 20),
                   const SizedBox(width: ThemeTokens.s3),
                   Flexible(
-                    child: Text(team.name, style: t.heading, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    child: Text(pod.name, style: t.heading, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                   const SizedBox(width: ThemeTokens.s3),
-                  TChip(team.key),
+                  TChip(pod.key),
                 ],
               ),
               const SizedBox(height: ThemeTokens.s3),

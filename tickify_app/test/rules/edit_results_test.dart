@@ -8,7 +8,7 @@ void main() {
     expect(describeEdit(const SetProperty('ORB-007', 'status', 'In Review')), 'status of ORB-007 → In Review');
     expect(describeEdit(const SetProperty('ORB-007', 'labels', ['a', 'b'])), 'labels of ORB-007 → a, b');
     expect(describeEdit(const SetTitle('ORB-007', 'Lint')), 'ORB-007 renamed to Lint');
-    expect(describeEdit(const CreateTeam('NEB', 'Nebula')), 'Created team Nebula');
+    expect(describeEdit(const CreatePod('NEB', 'Nebula')), 'Created pod Nebula');
     expect(describeEdit(const Batch([SetProperty('a', 'k', 1), SetProperty('b', 'k', 1)])), '2 changes');
     expect(describeEdit(const InitWorkspace('X')), 'This folder is now a TickifyAI workspace');
   });

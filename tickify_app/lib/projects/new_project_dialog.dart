@@ -8,10 +8,10 @@ import '../data/edit_results.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 
-/// New project: a title, in a team, with a status.
+/// New project: a title, in a pod, with a status.
 class NewProjectDialog extends StatefulWidget {
-  /// Creates the dialog; [team] is the team it starts in.
-  const NewProjectDialog({super.key, required this.repository, required this.nav, required this.onClose, this.team});
+  /// Creates the dialog; [pod] is the pod it starts in.
+  const NewProjectDialog({super.key, required this.repository, required this.nav, required this.onClose, this.pod});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -22,8 +22,8 @@ class NewProjectDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
-  /// The team to start in.
-  final String? team;
+  /// The pod to start in.
+  final String? pod;
 
   @override
   State<NewProjectDialog> createState() => _NewProjectDialogState();
@@ -32,9 +32,9 @@ class NewProjectDialog extends StatefulWidget {
 class _NewProjectDialogState extends State<NewProjectDialog> {
   final _title = TextEditingController();
   final _focus = FocusNode(debugLabel: 'project-title');
-  late String _team;
+  late String _pod;
   String? _error;
-  String? _status; // the team's first project status unless chosen
+  String? _status; // the pod's first project status unless chosen
   PickerSpec? _picker;
   var _busy = false;
 
@@ -43,7 +43,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
   @override
   void initState() {
     super.initState();
-    _team = widget.team != null && _ws.team(widget.team!) != null ? widget.team! : _ws.teams.keys.first;
+    _pod = widget.pod != null && _ws.pod(widget.pod!) != null ? widget.pod! : _ws.pods.keys.first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -66,7 +66,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
     if (title.isEmpty) return setState(() => _error = 'A project needs a title');
     if (_busy) return;
     setState(() => _busy = true);
-    final r = await widget.repository.apply(CreateProject(_team, title, status: _status));
+    final r = await widget.repository.apply(CreateProject(_pod, title, status: _status));
     if (!mounted) return;
     setState(() => _busy = false);
     switch (r) {
@@ -84,7 +84,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final team = _ws.team(_team)!;
+    final pod = _ws.pod(_pod)!;
     return DialogFrame(
       title: 'New project',
       onClose: _picker == null ? widget.onClose : _closePicker,
@@ -110,29 +110,29 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
             runSpacing: ThemeTokens.s2,
             children: [
               PickerChip(
-                key: const ValueKey('project-team'),
-                label: team.name,
-                enabled: _ws.teams.length > 1,
+                key: const ValueKey('project-pod'),
+                label: pod.name,
+                enabled: _ws.pods.length > 1,
                 onTap: () => setState(
                   () => _picker = PickerSpec(
-                    title: 'Team',
-                    items: () => [for (final t in _ws.teams.values) PickerItem(t.key, t.name, checked: t.key == _team)],
+                    title: 'Pod',
+                    items: () => [for (final t in _ws.pods.values) PickerItem(t.key, t.name, checked: t.key == _pod)],
                     choose: (it) => setState(() {
-                      _team = it.id;
-                      _status = null; // statuses are the team's
+                      _pod = it.id;
+                      _status = null; // statuses are the pod's
                     }),
                   ),
                 ),
               ),
               PickerChip(
                 key: const ValueKey('project-status'),
-                label: _status ?? team.projectStatuses.firstOrNull ?? 'Backlog',
+                label: _status ?? pod.projectStatuses.firstOrNull ?? 'Backlog',
                 onTap: () => setState(
                   () => _picker = PickerSpec(
                     title: 'Status',
                     items: () => [
-                      for (final s in team.projectStatuses)
-                        PickerItem(s, s, checked: s == (_status ?? team.projectStatuses.firstOrNull)),
+                      for (final s in pod.projectStatuses)
+                        PickerItem(s, s, checked: s == (_status ?? pod.projectStatuses.firstOrNull)),
                     ],
                     choose: (it) => setState(() => _status = it.id),
                   ),

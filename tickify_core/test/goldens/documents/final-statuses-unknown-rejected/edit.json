@@ -1,8 +1,8 @@
 {
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
-    "type": "SetTeamList",
-    "team": "ORB",
+    "type": "SetPodList",
+    "pod": "ORB",
     "key": "document_final_statuses",
     "values": [
       "Shipped"

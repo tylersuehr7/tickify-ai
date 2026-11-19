@@ -45,11 +45,11 @@ class _NewMilestoneDialogState extends State<NewMilestoneDialog> {
 
   Workspace get _ws => widget.repository.workspace!;
 
-  /// The project's team's milestone statuses.
+  /// The project's pod's milestone statuses.
   List<String> get _statuses =>
-      _ws.team(_ws.project(widget.project)?.teamKey ?? '')?.milestoneStatuses ?? defaultMilestoneStatuses;
+      _ws.pod(_ws.project(widget.project)?.podKey ?? '')?.milestoneStatuses ?? defaultMilestoneStatuses;
 
-  /// The chosen status, else the team's first.
+  /// The chosen status, else the pod's first.
   String get _status => _chosen ?? (_statuses.isEmpty ? 'Planned' : _statuses.first);
 
   @override

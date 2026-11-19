@@ -46,7 +46,7 @@ List<LinkSuggestion> linkSuggestions(Workspace ws, String query, {String? fromPa
           documentLink(ws, n.path),
         ),
     for (final pr in ws.projects.values) ...[
-      LinkSuggestion('Project', '${pr.id} ${pr.title}', pr.teamKey, pathLink(pr.readme.path, '${pr.id} ${pr.title}')),
+      LinkSuggestion('Project', '${pr.id} ${pr.title}', pr.podKey, pathLink(pr.readme.path, '${pr.id} ${pr.title}')),
       for (final m in pr.milestones.values)
         LinkSuggestion('Milestone', m.title, '${pr.id} ${pr.title}', pathLink(m.note.path, m.title)),
     ],

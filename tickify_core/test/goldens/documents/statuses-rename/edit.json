@@ -4,8 +4,8 @@
     "Orbit/_Library/Spec.md": "---\nstatus: Approved\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Spec\n\nFinal words.\n"
   },
   "edit": {
-    "type": "SetTeamList",
-    "team": "ORB",
+    "type": "SetPodList",
+    "pod": "ORB",
     "key": "document_statuses",
     "values": [
       "Draft",

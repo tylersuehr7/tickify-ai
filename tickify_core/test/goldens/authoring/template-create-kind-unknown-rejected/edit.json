@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "CreateTemplate",
-    "team": "ORB",
+    "pod": "ORB",
     "kind": "milestone",
     "name": "x"
   },

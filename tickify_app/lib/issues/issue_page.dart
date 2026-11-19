@@ -195,7 +195,7 @@ class IssuePage extends StatelessWidget {
   static String _addSection(Issue i) => i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria';
 
   Issue? _linkTarget(Workspace ws, Issue from, String target) =>
-      ws.index.resolveIssue(target, from.teamKey, fromPath: from.path);
+      ws.index.resolveIssue(target, from.podKey, fromPath: from.path);
 
   void _followLink(Workspace ws, Issue from, String target) {
     final to = _linkTarget(ws, from, target);
@@ -216,14 +216,14 @@ class IssuePage extends StatelessWidget {
 
   /// Where the issue is in the app (not its file's folders: a Triage-folder issue moved to Backlog is in Issues).
   List<Crumb> _crumbs(Workspace ws, Issue i) {
-    final team = ws.team(i.teamKey);
+    final pod = ws.pod(i.podKey);
     final project = i.projectId == null ? null : ws.project(i.projectId!);
     final section = issueSection(ws, i);
     return [
-      (label: team?.name ?? i.teamKey, onTap: null),
+      (label: pod?.name ?? i.podKey, onTap: null),
       switch (section) {
         TriageTarget() => (label: 'Triage', onTap: () => nav.go(section)),
-        TeamIssuesTarget() => (label: 'Issues', onTap: () => nav.go(section)),
+        PodIssuesTarget() => (label: 'Issues', onTap: () => nav.go(section)),
         _ => (label: 'Projects', onTap: () => nav.go(section)),
       },
       if (project != null) (label: '${project.id} ${project.title}', onTap: () => nav.go(ProjectTarget(project.id))),

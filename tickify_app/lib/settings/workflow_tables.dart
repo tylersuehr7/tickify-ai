@@ -98,13 +98,13 @@ class _RowState extends State<_Row> {
   }
 }
 
-/// A team's statuses, for its issues (`statuses`), projects (`project_statuses`), milestones (`milestone_statuses`)
+/// A pod's statuses, for its issues (`statuses`), projects (`project_statuses`), milestones (`milestone_statuses`)
 /// or documents (`document_statuses`): add, move, rename, remove. Issues' six built-in statuses can be moved but not
 /// renamed or removed. Document statuses can be made final (read-only), all but the first, where documents start.
 class _Statuses extends StatelessWidget {
-  const _Statuses({required this.vm, required this.team, required this.writable, required this.kind});
+  const _Statuses({required this.vm, required this.pod, required this.writable, required this.kind});
   final SettingsViewModel vm;
-  final Team team;
+  final Pod pod;
   final bool writable;
   final StatusKind kind;
 
@@ -112,8 +112,8 @@ class _Statuses extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = vm.repository.workspace!;
     final commands = ShellCommands.of(context);
-    final statuses = statusesOf(team, kind);
-    final uses = statusUseCounts(ws, team, kind);
+    final statuses = statusesOf(pod, kind);
+    final uses = statusUseCounts(ws, pod, kind);
     // Each list's own key prefixes, for rows and buttons: status-Todo and up-Todo, pstatus-Live and up-p-Live.
     final (row, a) = switch (kind) {
       StatusKind.issue => ('status', ''),
@@ -141,7 +141,7 @@ class _Statuses extends StatelessWidget {
                   const SizedBox(width: ThemeTokens.s3),
                   const TChip('Built in'),
                 ],
-                if (documents && team.documentFinalStatuses.contains(s)) ...[
+                if (documents && pod.documentFinalStatuses.contains(s)) ...[
                   const SizedBox(width: ThemeTokens.s3),
                   TChip('Final', key: ValueKey('final-chip-$s')),
                 ],
@@ -155,10 +155,10 @@ class _Statuses extends StatelessWidget {
                 : [
                     if (documents)
                       _IconText(
-                        team.documentFinalStatuses.contains(s) ? 'Not final' : 'Make final',
+                        pod.documentFinalStatuses.contains(s) ? 'Not final' : 'Make final',
                         key: ValueKey('final-$a$s'),
                         // The first is where documents start, so never final.
-                        onTap: k == 0 ? null : () => vm.setFinal(s, !team.documentFinalStatuses.contains(s)),
+                        onTap: k == 0 ? null : () => vm.setFinal(s, !pod.documentFinalStatuses.contains(s)),
                       ),
                     _IconText('↑', key: ValueKey('up-$a$s'), onTap: k == 0 ? null : () => vm.moveStatus(kind, s, -1)),
                     _IconText(
@@ -275,11 +275,11 @@ class _AddRowState extends State<_AddRow> {
   }
 }
 
-/// A team's labels, for its issues or its projects: add, rename, remove. Removing one that is in use asks first.
+/// A pod's labels, for its issues or its projects: add, rename, remove. Removing one that is in use asks first.
 class _Labels extends StatelessWidget {
-  const _Labels({required this.vm, required this.team, required this.writable, required this.forProjects});
+  const _Labels({required this.vm, required this.pod, required this.writable, required this.forProjects});
   final SettingsViewModel vm;
-  final Team team;
+  final Pod pod;
   final bool writable, forProjects;
 
   @override
@@ -287,9 +287,9 @@ class _Labels extends StatelessWidget {
     final t = TickifyTheme.of(context);
     final ws = vm.repository.workspace!;
     final commands = ShellCommands.of(context);
-    final labels = forProjects ? team.projectLabels : team.labels;
+    final labels = forProjects ? pod.projectLabels : pod.labels;
     final noun = forProjects ? 'project' : 'issue';
-    int uses(String l) => labelUseCount(ws, team, l, forProjects: forProjects);
+    int uses(String l) => labelUseCount(ws, pod, l, forProjects: forProjects);
     final prefix = forProjects ? 'plabel' : 'label';
     return _Table(
       children: [
@@ -456,12 +456,12 @@ class _TagsPainter extends CustomPainter {
   bool shouldRepaint(_TagsPainter old) => old.t != t;
 }
 
-/// The team's templates: the project overview and issue templates (built in until customized), and its document
+/// The pod's templates: the project overview and issue templates (built in until customized), and its document
 /// templates.
 class _Templates extends StatelessWidget {
-  const _Templates({required this.vm, required this.team, required this.writable});
+  const _Templates({required this.vm, required this.pod, required this.writable});
   final SettingsViewModel vm;
-  final Team team;
+  final Pod pod;
   final bool writable;
 
   @override
@@ -485,13 +485,13 @@ class _Templates extends StatelessWidget {
       ],
     );
 
-    /// A team-wide template (project overview, issue): customize it (from the built-in), edit it, or go back.
+    /// A pod-wide template (project overview, issue): customize it (from the built-in), edit it, or go back.
     Widget builtIn({required String kind, required String name, required String path, required String fallback}) {
       final custom = ws.notes.containsKey(path);
       return _Row(
         key: ValueKey('template-$kind'),
         leading: DocGlyph(color: t.textFaint),
-        title: title(name, custom ? 'Customized · ${path.substring(team.folder.length + 1)}' : fallback),
+        title: title(name, custom ? 'Customized · ${path.substring(pod.folder.length + 1)}' : fallback),
         alwaysShowActions: true,
         actions: [
           if (writable || custom)
@@ -516,16 +516,16 @@ class _Templates extends StatelessWidget {
         builtIn(
           kind: 'project',
           name: 'Project overview',
-          path: projectTemplatePath(team),
+          path: projectTemplatePath(pod),
           fallback: 'The built-in requirements outline',
         ),
         builtIn(
           kind: 'issue',
           name: 'Issue',
-          path: '${team.folder}/Templates/Issue.md',
+          path: '${pod.folder}/Templates/Issue.md',
           fallback: 'The built-in issue: Why, criteria, Log',
         ),
-        for (final n in documentTemplates(ws, team.key))
+        for (final n in documentTemplates(ws, pod.key))
           _Row(
             key: ValueKey('template-${n.path}'),
             leading: DocGlyph(color: t.textFaint),

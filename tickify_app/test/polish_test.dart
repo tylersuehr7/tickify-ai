@@ -94,14 +94,14 @@ void main() {
   });
 
   group('home', () {
-    testWidgets('Teams is the same grid as Make something: four columns, edge to edge', (tester) async {
+    testWidgets('Pods is the same grid as Make something: four columns, edge to edge', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const WorkspaceTarget());
       await tester.pumpAndSettle();
       Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
       final issue = at('home-new-issue'), project = at('home-new-project');
-      // Teams by name: Harbor, then Orbit, under the first two actions.
-      final harbor = at('home-team-HAR'), orbit = at('home-team-ORB');
+      // Pods by name: Harbor, then Orbit, under the first two actions.
+      final harbor = at('home-pod-HAR'), orbit = at('home-pod-ORB');
       expect(harbor.left, closeTo(issue.left, .5));
       expect(harbor.width, closeTo(issue.width, .5));
       expect(orbit.left, closeTo(project.left, .5));
@@ -114,7 +114,7 @@ void main() {
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamProjectsTarget('ORB'));
+      nav.go(const PodProjectsTarget('ORB'));
       await tester.pumpAndSettle();
       final bar = tester.getRect(find.byKey(const ValueKey('search-bar')));
       final title = tester.getRect(find.text('Projects').last);
@@ -132,7 +132,7 @@ void main() {
       for (final target in const [
         ProjectTarget('P-ORB-001'),
         TriageTarget('ORB'),
-        TeamProjectsTarget('ORB'),
+        PodProjectsTarget('ORB'),
         LibraryTarget('ORB'),
         MilestoneTarget('P-ORB-001', 'M1'),
       ]) {
@@ -187,7 +187,7 @@ void main() {
       File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Clean"\nformat: 1\n---\n\n# Clean\n');
       final (:c, :nav, :ws) = await boot(tester, workspace: dir);
       await tester.runAsync(() async {
-        await c.apply(const CreateTeam('CLN', 'Clean'));
+        await c.apply(const CreatePod('CLN', 'Clean'));
         await c.reload();
         await c.problemsReady;
       });
@@ -203,14 +203,14 @@ void main() {
 
   group('triage', () {
     testWidgets(
-      'a team without the Triage status is offered it; then new Triage issues start in it, with no priority and a date',
+      'a pod without the Triage status is offered it; then new Triage issues start in it, with no priority and a date',
       (tester) async {
         final (:c, :nav, :ws) = await boot(tester);
         nav.go(const TriageTarget('HAR'));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('triage-status-offer')), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('add-triage-status')));
-        await until(tester, () => c.workspace!.teams['HAR']!.statuses.first == 'Triage');
+        await until(tester, () => c.workspace!.pods['HAR']!.statuses.first == 'Triage');
         expect(find.byKey(const ValueKey('triage-status-offer')), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
@@ -235,7 +235,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const TriageTarget('ORB'));
       await tester.pumpAndSettle();
-      for (final i in c.workspace!.issues.values.where((i) => i.teamKey == 'ORB' && i.inTriage)) {
+      for (final i in c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage)) {
         final created = parseDate(i.note.string('created'));
         expect(
           find.descendant(

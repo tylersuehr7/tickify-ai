@@ -5,7 +5,7 @@
     "session": "s1"
   },
   "files": {
-    "Orbit/README.md": "---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses:\n  - Backlog\n  - Todo\n  - In Progress\n  - In Review\n  - Done\n  - Canceled\nresolves_blockers:\n  - In Review\n  - Done\n  - Canceled\nagent_forbidden_statuses:\n  - Done\nclaim_ttl_hours: 8\nlabels:\n  - core\n  - app\n  - docs\nmembers:\n  - Tyler\n  - Sam\ndocument_statuses:\n  - Draft\n  - In Review\n  - Rejected\n  - Approved\nagents:\n  - claude\nupdated: 2026-11-10\n---\n\n# Orbit (ORB)\n\nFixture team.\n",
+    "Orbit/README.md": "---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses:\n  - Backlog\n  - Todo\n  - In Progress\n  - In Review\n  - Done\n  - Canceled\nresolves_blockers:\n  - In Review\n  - Done\n  - Canceled\nagent_forbidden_statuses:\n  - Done\nclaim_ttl_hours: 8\nlabels:\n  - core\n  - app\n  - docs\nmembers:\n  - Tyler\n  - Sam\ndocument_statuses:\n  - Draft\n  - In Review\n  - Rejected\n  - Approved\nagents:\n  - claude\nupdated: 2026-11-10\n---\n\n# Orbit (ORB)\n\nFixture pod.\n",
     "Orbit/_Library/Brief.md": "---\nstatus: Draft\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Brief\n\nWords.\n"
   },
   "edit": {

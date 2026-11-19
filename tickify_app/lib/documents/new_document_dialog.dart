@@ -23,7 +23,7 @@ class NewDocumentDialog extends StatefulWidget {
   /// Closes it.
   final VoidCallback onClose;
 
-  /// The folder to start in: a library (the workspace's, a team's or a project's) or a folder in one.
+  /// The folder to start in: a library (the workspace's, a pod's or a project's) or a folder in one.
   final String? folder;
 
   @override
@@ -40,13 +40,13 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
 
   Workspace get _ws => widget.repository.workspace!;
 
-  /// The document templates of the team the chosen folder belongs to.
+  /// The document templates of the pod the chosen folder belongs to.
   List<Note> get _templates {
-    final team = _ws.teams.values.where((t) => _folder.startsWith('${t.folder}/')).firstOrNull;
-    return team == null ? const [] : documentTemplates(_ws, team.key);
+    final pod = _ws.pods.values.where((t) => _folder.startsWith('${t.folder}/')).firstOrNull;
+    return pod == null ? const [] : documentTemplates(_ws, pod.key);
   }
 
-  /// Every place a document can go: (folder, label). Each team's Library and its projects', with their folders; then
+  /// Every place a document can go: (folder, label). Each pod's Library and its projects', with their folders; then
   /// the workspace's Library and its folders.
   List<(String, String)> get _places {
     Iterable<(String, String)> library(String root, String label) sync* {
@@ -57,9 +57,9 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
     }
 
     return [
-      for (final t in _ws.teams.values) ...[
-        ...library(teamLibrary(t), '${t.name} · Library'),
-        for (final p in _ws.projects.values.where((p) => p.teamKey == t.key))
+      for (final t in _ws.pods.values) ...[
+        ...library(podLibrary(t), '${t.name} · Library'),
+        for (final p in _ws.projects.values.where((p) => p.podKey == t.key))
           ...library(projectLibrary(p), '${p.id} ${p.title} · Library'),
       ],
       ...library(libraryFolder, 'Library'),
@@ -147,7 +147,7 @@ class _NewDocumentDialogState extends State<NewDocumentDialog> {
                   items: () => [for (final (f, l) in _places) PickerItem(f, l, checked: f == _folder)],
                   choose: (it) => setState(() {
                     _folder = it.id;
-                    if (!_templates.any((n) => n.path == _template)) _template = null; // another team's
+                    if (!_templates.any((n) => n.path == _template)) _template = null; // another pod's
                   }),
                 ),
               ),

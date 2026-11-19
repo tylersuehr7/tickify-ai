@@ -133,9 +133,9 @@ class _ProjectPageState extends State<ProjectPage> {
                       children: [
                         NoteTitle(p.title, maxLines: 2),
                         const SizedBox(height: ThemeTokens.s1),
-                        TText('${ws.team(p.teamKey)?.name ?? p.teamKey} · ${p.id}', kind: TextKind.dim),
+                        TText('${ws.pod(p.podKey)?.name ?? p.podKey} · ${p.id}', kind: TextKind.dim),
                         if (p.labels.isNotEmpty ||
-                            (writable && (ws.team(p.teamKey)?.projectLabels.isNotEmpty ?? false))) ...[
+                            (writable && (ws.pod(p.podKey)?.projectLabels.isNotEmpty ?? false))) ...[
                           const SizedBox(height: ThemeTokens.s3),
                           _ProjectLabels(repository: repository, project: p, writable: writable),
                         ],
@@ -235,7 +235,7 @@ class _ProjectPageState extends State<ProjectPage> {
   }
 }
 
-/// A project's labels as chips, and a "Label" chooser of its team's project labels.
+/// A project's labels as chips, and a "Label" chooser of its pod's project labels.
 class _ProjectLabels extends StatelessWidget {
   const _ProjectLabels({required this.repository, required this.project, required this.writable});
   final WorkspaceRepository repository;
@@ -244,7 +244,7 @@ class _ProjectLabels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final team = repository.workspace?.team(project.teamKey);
+    final pod = repository.workspace?.pod(project.podKey);
     final commands = ShellCommands.of(context);
     return Wrap(
       key: const ValueKey('project-labels'),
@@ -253,7 +253,7 @@ class _ProjectLabels extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final l in project.labels) TChip(l),
-        if (writable && team != null && team.projectLabels.isNotEmpty)
+        if (writable && pod != null && pod.projectLabels.isNotEmpty)
           ValueButton(
             key: const ValueKey('project-labels-edit'),
             label: project.labels.isEmpty ? 'Add label' : 'Labels',
@@ -264,15 +264,15 @@ class _ProjectLabels extends StatelessWidget {
                 multi: true,
                 items: () {
                   final now = repository.workspace?.project(project.id)?.labels ?? const <String>[];
-                  return [for (final l in team.projectLabels) PickerItem(l, l, checked: now.contains(l))];
+                  return [for (final l in pod.projectLabels) PickerItem(l, l, checked: now.contains(l))];
                 },
                 choose: (it) {
                   final now = [...?repository.workspace?.project(project.id)?.labels];
                   it.checked ? now.remove(it.id) : now.add(it.id);
-                  // In the team's order.
+                  // In the pod's order.
                   repository.apply(
                     SetProjectProperty(project.id, 'labels', [
-                      for (final l in team.projectLabels)
+                      for (final l in pod.projectLabels)
                         if (now.contains(l)) l,
                     ]),
                   );

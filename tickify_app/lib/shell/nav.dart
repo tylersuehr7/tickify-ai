@@ -18,30 +18,30 @@ final class WorkspaceTarget extends NavTarget {
   int get hashCode => 0;
 }
 
-/// A team's Triage.
+/// A pod's Triage.
 final class TriageTarget extends NavTarget {
   /// Creates the target.
-  const TriageTarget(this.team);
+  const TriageTarget(this.pod);
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
   @override
-  bool operator ==(Object other) => other is TriageTarget && other.team == team;
+  bool operator ==(Object other) => other is TriageTarget && other.pod == pod;
   @override
-  int get hashCode => team.hashCode;
+  int get hashCode => pod.hashCode;
 }
 
-/// A team's issues: every issue of its projects and its Triage, except those still in the Triage status.
-final class TeamIssuesTarget extends NavTarget {
+/// A pod's issues: every issue of its projects and its Triage, except those still in the Triage status.
+final class PodIssuesTarget extends NavTarget {
   /// Creates the target.
-  const TeamIssuesTarget(this.team);
+  const PodIssuesTarget(this.pod);
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
   @override
-  bool operator ==(Object other) => other is TeamIssuesTarget && other.team == team;
+  bool operator ==(Object other) => other is PodIssuesTarget && other.pod == pod;
   @override
-  int get hashCode => Object.hash('issues', team);
+  int get hashCode => Object.hash('issues', pod);
 }
 
 /// A project.
@@ -57,17 +57,17 @@ final class ProjectTarget extends NavTarget {
   int get hashCode => project.hashCode;
 }
 
-/// A team's projects list.
-final class TeamProjectsTarget extends NavTarget {
+/// A pod's projects list.
+final class PodProjectsTarget extends NavTarget {
   /// Creates the target.
-  const TeamProjectsTarget(this.team);
+  const PodProjectsTarget(this.pod);
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
   @override
-  bool operator ==(Object other) => other is TeamProjectsTarget && other.team == team;
+  bool operator ==(Object other) => other is PodProjectsTarget && other.pod == pod;
   @override
-  int get hashCode => Object.hash('projects', team);
+  int get hashCode => Object.hash('projects', pod);
 }
 
 /// The tabs of a project page.
@@ -152,18 +152,18 @@ final class AgentsTarget extends NavTarget {
   int get hashCode => 5;
 }
 
-/// A Library (format/v1.md F-37): the workspace's own documents, in folders (`_Library/`), or with [team] that team's
-/// (`<Team>/_Library/`).
+/// A Library (format/v1.md F-37): the workspace's own documents, in folders (`_Library/`), or with [pod] that pod's
+/// (`<Pod>/_Library/`).
 final class LibraryTarget extends NavTarget {
-  /// The workspace's Library, or [team]'s.
-  const LibraryTarget([this.team]);
+  /// The workspace's Library, or [pod]'s.
+  const LibraryTarget([this.pod]);
 
-  /// Team key; null for the workspace's.
-  final String? team;
+  /// Pod key; null for the workspace's.
+  final String? pod;
   @override
-  bool operator ==(Object other) => other is LibraryTarget && other.team == team;
+  bool operator ==(Object other) => other is LibraryTarget && other.pod == pod;
   @override
-  int get hashCode => Object.hash('library', team);
+  int get hashCode => Object.hash('library', pod);
 }
 
 /// Settings: appearance for this computer, workflow (statuses, labels) for this workspace, and the app's version.

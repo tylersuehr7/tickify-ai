@@ -74,24 +74,24 @@ void main() {
     expect((await lib(['rm', '.'])).exit, 3);
   });
 
-  test('--team works in that team\'s Library; mv takes a full path into another library', () async {
-    var r = await lib(['mkdir', 'Specs', '--team', 'ORB']);
+  test('--pod works in that pod\'s Library; mv takes a full path into another library', () async {
+    var r = await lib(['mkdir', 'Specs', '--pod', 'ORB']);
     expect(r.exit, 0, reason: r.out);
     expect(data(r), {'path': 'Orbit/_Library/Specs'});
-    r = await lib(['new', 'Engine', '--in', 'Specs', '--team', 'ORB']);
+    r = await lib(['new', 'Engine', '--in', 'Specs', '--pod', 'ORB']);
     expect(data(r), {'path': 'Orbit/_Library/Specs/Engine.md'});
     expect(File('$ws/Orbit/_Library/Specs/Engine.md').readAsStringSync(), startsWith('---\nstatus: Draft\n'));
-    final text = await tickify(['library', 'list', '--team', 'ORB'], cwd: ws);
+    final text = await tickify(['library', 'list', '--pod', 'ORB'], cwd: ws);
     expect(text.out.trim(), 'Specs/\n  Engine\nVision');
-    r = await lib(['mv', 'Specs/Engine', '_Library', '--team', 'ORB']);
+    r = await lib(['mv', 'Specs/Engine', '_Library', '--pod', 'ORB']);
     expect(data(r), {'from': 'Orbit/_Library/Specs/Engine.md', 'to': '_Library/Engine.md'});
-    r = await lib(['rename', '.', 'X', '--team', 'ORB']);
+    r = await lib(['rename', '.', 'X', '--pod', 'ORB']);
     expect(r.exit, 3);
-    r = await lib(['list', '--team', 'NOPE']);
+    r = await lib(['list', '--pod', 'NOPE']);
     expect(r.exit, 2);
   });
 
-  test('--project works in that project\'s Library (its document is there); not with --team too', () async {
+  test('--project works in that project\'s Library (its document is there); not with --pod too', () async {
     const root = 'Orbit/Projects/P-ORB-001 Engine/_Library';
     var r = await lib(['mkdir', 'Specs', '--project', 'P-ORB-001']);
     expect(r.exit, 0, reason: r.out);
@@ -103,7 +103,7 @@ void main() {
     expect(text.out.trim(), 'Specs/\n  API\nDesign');
     r = await lib(['list', '--project', 'P-NOPE-001']);
     expect(r.exit, 2);
-    r = await lib(['list', '--project', 'P-ORB-001', '--team', 'ORB']);
+    r = await lib(['list', '--project', 'P-ORB-001', '--pod', 'ORB']);
     expect(r.exit, 1);
   });
 }

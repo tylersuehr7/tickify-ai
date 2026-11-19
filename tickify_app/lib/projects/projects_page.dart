@@ -9,11 +9,11 @@ import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'status_glyphs.dart';
 
-/// A team's projects (PRD UX-1): filterable by status, one row each with progress and target date.
+/// A pod's projects (PRD UX-1): filterable by status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
 class ProjectsPage extends StatefulWidget {
   /// Creates the page.
-  const ProjectsPage({super.key, required this.repository, required this.nav, required this.team});
+  const ProjectsPage({super.key, required this.repository, required this.nav, required this.pod});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -21,8 +21,8 @@ class ProjectsPage extends StatefulWidget {
   /// Navigation.
   final Nav nav;
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   @override
   State<ProjectsPage> createState() => _ProjectsPageState();
@@ -46,13 +46,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
     super.dispose();
   }
 
-  /// The team's projects, in the order of the team's project statuses (others last), by ID within a status.
+  /// The pod's projects, in the order of the pod's project statuses (others last), by ID within a status.
   List<Project> _all(Workspace ws) {
-    final order = ws.team(widget.team)?.projectStatuses ?? const <String>[];
+    final order = ws.pod(widget.pod)?.projectStatuses ?? const <String>[];
     int rank(Project p) => order.contains(projectStatus(p)) ? order.indexOf(projectStatus(p)) : order.length;
     return [
       for (final p in ws.projects.values)
-        if (p.teamKey == widget.team) p,
+        if (p.podKey == widget.pod) p,
     ]..sort((a, b) {
       final c = rank(a).compareTo(rank(b));
       return c != 0 ? c : a.id.compareTo(b.id);
@@ -89,14 +89,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
       listenable: widget.repository,
       builder: (context, _) {
         final ws = widget.repository.workspace;
-        final team = ws?.team(widget.team);
-        if (ws == null || team == null) return const Center(child: TText('No such team', kind: TextKind.dim));
+        final pod = ws?.pod(widget.pod);
+        if (ws == null || pod == null) return const Center(child: TText('No such pod', kind: TextKind.dim));
         final all = _all(ws), shown = _shown(ws);
         final commands = ShellCommands.of(context);
         final newProject = TButton(
           'New project',
           kind: ButtonKind.primary,
-          onPressed: ws.info.writable ? () => commands?.newProject(team: team.key) : null,
+          onPressed: ws.info.writable ? () => commands?.newProject(pod: pod.key) : null,
         );
         final counts = <String, int>{};
         for (final p in all) {
@@ -104,17 +104,17 @@ class _ProjectsPageState extends State<ProjectsPage> {
         }
         final tabs = [
           'All',
-          for (final s in team.projectStatuses)
+          for (final s in pod.projectStatuses)
             if (counts.containsKey(s)) s,
           for (final s in counts.keys)
-            if (!team.projectStatuses.contains(s)) s, // a status from before the team's list
+            if (!pod.projectStatuses.contains(s)) s, // a status from before the pod's list
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
               title: 'Projects',
-              subtitle: '${team.name} · ${all.length} ${all.length == 1 ? 'project' : 'projects'}',
+              subtitle: '${pod.name} · ${all.length} ${all.length == 1 ? 'project' : 'projects'}',
               actions: [newProject],
             ),
             // Nothing to list: no bar or headings, only what the empty list says.

@@ -10,7 +10,7 @@ sealed class Actor {
   const Actor();
 }
 
-/// A human member of the team.
+/// A human member of the pod.
 final class Human extends Actor {
   /// Creates a human actor.
   const Human(this.member);
@@ -54,17 +54,17 @@ final class Refused extends RuleResult {
   final Problem problem;
 }
 
-/// Whether [blocker]'s status resolves it for its team (F-5 `resolves_blockers`).
-bool isResolved(Workspace ws, Issue blocker) => ws.teams[blocker.teamKey]!.resolvesBlockers.contains(blocker.status);
+/// Whether [blocker]'s status resolves it for its pod (F-5 `resolves_blockers`).
+bool isResolved(Workspace ws, Issue blocker) => ws.pods[blocker.podKey]!.resolvesBlockers.contains(blocker.status);
 
-/// Whether [i] has a live claim at [now]: younger than the team's `claim_ttl_hours` (F-18; at exactly the TTL it has
+/// Whether [i] has a live claim at [now]: younger than the pod's `claim_ttl_hours` (F-18; at exactly the TTL it has
 /// expired). A claim whose `claimed_at` can't be read counts as live, so nobody takes over work by accident; lint
 /// reports it.
 bool isClaimLive(Workspace ws, Issue i, DateTime now) {
   final c = i.claim;
   if (c == null) return false;
   if (c.at == null) return true;
-  final ttl = Duration(microseconds: (ws.teams[i.teamKey]!.claimTtlHours * Duration.microsecondsPerHour).round());
+  final ttl = Duration(microseconds: (ws.pods[i.podKey]!.claimTtlHours * Duration.microsecondsPerHour).round());
   return now.difference(c.at!) < ttl;
 }
 
@@ -85,20 +85,17 @@ Issue? nextIssue(Workspace ws, Project project, {String? milestone, required Dat
   return null;
 }
 
-/// Whether [actor] may set [issue]'s status to [status] (PRD AG-4): the status must be one of the team's; agents may
+/// Whether [actor] may set [issue]'s status to [status] (PRD AG-4): the status must be one of the pod's; agents may
 /// not set `agent_forbidden_statuses`; agents may set `In Review` only when every criterion is checked. The lead and
 /// other humans may do both.
 RuleResult checkStatusChange(Workspace ws, Issue issue, String status, Actor actor) {
-  final team = ws.teams[issue.teamKey]!;
+  final pod = ws.pods[issue.podKey]!;
   Refused refuse(String code, String message) => Refused(Problem(code, message, path: issue.path));
-  if (!team.statuses.contains(status)) {
-    return refuse(
-      'rule-status-unknown',
-      '"$status" is not one of ${team.key}\'s statuses: ${team.statuses.join(', ')}',
-    );
+  if (!pod.statuses.contains(status)) {
+    return refuse('rule-status-unknown', '"$status" is not one of ${pod.key}\'s statuses: ${pod.statuses.join(', ')}');
   }
   if (actor is Agent) {
-    if (team.agentForbiddenStatuses.contains(status)) {
+    if (pod.agentForbiddenStatuses.contains(status)) {
       return refuse('rule-forbidden-status', 'agents may not set $status; set In Review and a human moves it on');
     }
     final open = issue.note.criteria.where((c) => !c.checked).length;
@@ -132,8 +129,8 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
 /// How far along a milestone is (UX-11): Done and In Review against the total. Statuses that resolve blockers without
 /// being Done or In Review (Canceled) are left out of the total and counted in [left].
 ({int done, int inReview, int total, int left}) milestoneProgress(Workspace ws, Project p, String milestone) {
-  final team = ws.team(p.teamKey);
-  final closed = {...?team?.resolvesBlockers}..removeAll(const {'Done', 'In Review'});
+  final pod = ws.pod(p.podKey);
+  final closed = {...?pod?.resolvesBlockers}..removeAll(const {'Done', 'In Review'});
   final issues = ws.index.workOrder(p, milestone: milestone);
   final counted = issues.where((i) => !closed.contains(i.status)).toList();
   return (
@@ -144,7 +141,7 @@ bool isFinished(Project p) => const {'Completed', 'Live', 'Canceled'}.contains(p
   );
 }
 
-/// Which of a team's status lists: its issues', its projects', its milestones' or its documents'.
+/// Which of a pod's status lists: its issues', its projects', its milestones' or its documents'.
 enum StatusKind {
   /// Its issues' statuses (`statuses`).
   issue('statuses', 'issue'),
@@ -160,19 +157,19 @@ enum StatusKind {
 
   const StatusKind(this.key, this.noun);
 
-  /// The team README key that holds the list.
+  /// The pod README key that holds the list.
   final String key;
 
   /// What is in these statuses: issue, project, milestone.
   final String noun;
 }
 
-/// [team]'s statuses of [kind], in workflow order.
-List<String> statusesOf(Team team, StatusKind kind) => switch (kind) {
-  StatusKind.issue => team.statuses,
-  StatusKind.project => team.projectStatuses,
-  StatusKind.milestone => team.milestoneStatuses,
-  StatusKind.document => team.documentStatuses,
+/// [pod]'s statuses of [kind], in workflow order.
+List<String> statusesOf(Pod pod, StatusKind kind) => switch (kind) {
+  StatusKind.issue => pod.statuses,
+  StatusKind.project => pod.projectStatuses,
+  StatusKind.milestone => pod.milestoneStatuses,
+  StatusKind.document => pod.documentStatuses,
 };
 
 /// Where a new status goes in [statuses]: before the closing ones (Done, Canceled; Completed, Live), so it is part of
@@ -182,18 +179,18 @@ int insertStatusAt(List<String> statuses) {
   return k < 0 ? statuses.length : k;
 }
 
-/// How many of [team]'s issues, projects or milestones are in each status of [kind]. A status nothing is in is absent.
-Map<String, int> statusUseCounts(Workspace ws, Team team, StatusKind kind) {
-  final projects = ws.projects.values.where((p) => p.teamKey == team.key);
+/// How many of [pod]'s issues, projects or milestones are in each status of [kind]. A status nothing is in is absent.
+Map<String, int> statusUseCounts(Workspace ws, Pod pod, StatusKind kind) {
+  final projects = ws.projects.values.where((p) => p.podKey == pod.key);
   final used = switch (kind) {
-    StatusKind.issue => [for (final i in ws.issues.values.where((i) => i.teamKey == team.key)) i.status],
+    StatusKind.issue => [for (final i in ws.issues.values.where((i) => i.podKey == pod.key)) i.status],
     StatusKind.project => [for (final p in projects) projectStatus(p)],
     StatusKind.milestone => [
       for (final p in projects)
         for (final m in p.milestones.values) ?m.status,
     ],
     StatusKind.document => [
-      for (final n in teamDocuments(ws, team))
+      for (final n in podDocuments(ws, pod))
         if (documentWorkflow(ws, n) case final w?) documentStatus(w, n),
     ],
   };
@@ -204,14 +201,14 @@ Map<String, int> statusUseCounts(Workspace ws, Team team, StatusKind kind) {
   return counts;
 }
 
-/// How many of [team]'s issues (or, [forProjects], projects) carry [label].
-int labelUseCount(Workspace ws, Team team, String label, {required bool forProjects}) => forProjects
-    ? ws.projects.values.where((p) => p.teamKey == team.key && p.labels.contains(label)).length
-    : ws.issues.values.where((i) => i.teamKey == team.key && i.labels.contains(label)).length;
+/// How many of [pod]'s issues (or, [forProjects], projects) carry [label].
+int labelUseCount(Workspace ws, Pod pod, String label, {required bool forProjects}) => forProjects
+    ? ws.projects.values.where((p) => p.podKey == pod.key && p.labels.contains(label)).length
+    : ws.issues.values.where((i) => i.podKey == pod.key && i.labels.contains(label)).length;
 
-/// A team key suggested from [name]: the initials of several words (`Payment Gateway` → `PG`), else the first three
+/// A pod key suggested from [name]: the initials of several words (`Payment Gateway` → `PG`), else the first three
 /// letters (`Nebula` → `NEB`), made unique among [taken] with a trailing letter. Empty when [name] has too few letters.
-String suggestTeamKey(String name, Set<String> taken) {
+String suggestPodKey(String name, Set<String> taken) {
   final words = name.toUpperCase().split(RegExp(r'[^A-Z]+')).where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return '';
   var key = words.length >= 2 ? words.take(4).map((w) => w[0]).join() : words.first;
@@ -293,7 +290,7 @@ final class LibraryEntry {
   String toString() => folder ? '$name/ $children' : name;
 }
 
-/// A library as a tree: the [root] folder (the workspace's `_Library`, or a team's `<Team>/_Library`) with its folders
+/// A library as a tree: the [root] folder (the workspace's `_Library`, or a pod's `<Pod>/_Library`) with its folders
 /// (empty ones included) and documents, folders first, each group in name order (case aside). Attachments are left
 /// out. Empty when there is no such library yet.
 LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
@@ -330,19 +327,19 @@ LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
   return build(root);
 }
 
-/// The Library of [team]: `<Team>/_Library` (F-37).
-String teamLibrary(Team team) => '${team.folder}/$libraryFolder';
+/// The Library of [pod]: `<Pod>/_Library` (F-37).
+String podLibrary(Pod pod) => '${pod.folder}/$libraryFolder';
 
 /// The Library of [project]: `<project folder>/_Library` (F-37).
 String projectLibrary(Project project) => '${project.folder}/$libraryFolder';
 
 // ---- Reviewable documents (format/v1.md F-39) --------------------------------------------------------------------
 
-/// The document statuses a document follows (F-39): its team's (a team's Library, a project's documents), or the
+/// The document statuses a document follows (F-39): its pod's (a pod's Library, a project's documents), or the
 /// workspace's (the workspace's Library).
 final class DocumentWorkflow {
   /// Creates a workflow.
-  const DocumentWorkflow(this.statuses, this.finalStatuses, {this.team});
+  const DocumentWorkflow(this.statuses, this.finalStatuses, {this.pod});
 
   /// The statuses, in order; a new document starts in the first.
   final List<String> statuses;
@@ -350,48 +347,48 @@ final class DocumentWorkflow {
   /// Which of [statuses] are final: the document is read-only.
   final List<String> finalStatuses;
 
-  /// The team whose workflow this is; null for the workspace's Library.
-  final Team? team;
+  /// The pod whose workflow this is; null for the workspace's Library.
+  final Pod? pod;
 
   /// Where a document starts, and what one without a `status` is in.
   String get first => statuses.firstOrNull ?? defaultDocumentStatuses.first;
 
   /// Whose statuses these are, for messages: `ORB's`, `the workspace's`.
-  String get owner => team == null ? "the workspace's" : "${team!.key}'s";
+  String get owner => pod == null ? "the workspace's" : "${pod!.key}'s";
 }
 
-/// The document workflow at [path] (F-39): a team's for anything in the team's folder, the workspace's for its
+/// The document workflow at [path] (F-39): a pod's for anything in the pod's folder, the workspace's for its
 /// Library; null elsewhere.
 DocumentWorkflow? documentWorkflowAt(Workspace ws, String path) {
   final top = path.split('/').first;
   if (top == libraryFolder) {
     return DocumentWorkflow(ws.info.documentStatuses, ws.info.documentFinalStatuses);
   }
-  for (final t in ws.teams.values) {
-    if (t.folder == top) return teamDocumentWorkflow(t);
+  for (final t in ws.pods.values) {
+    if (t.folder == top) return podDocumentWorkflow(t);
   }
   return null;
 }
 
-/// [team]'s document workflow: its `document_statuses` and `document_final_statuses` (F-5, F-39).
-DocumentWorkflow teamDocumentWorkflow(Team team) =>
-    DocumentWorkflow(team.documentStatuses, team.documentFinalStatuses, team: team);
+/// [pod]'s document workflow: its `document_statuses` and `document_final_statuses` (F-5, F-39).
+DocumentWorkflow podDocumentWorkflow(Pod pod) =>
+    DocumentWorkflow(pod.documentStatuses, pod.documentFinalStatuses, pod: pod);
 
 /// The workflow document [n] follows (F-39), or null for anything that is not a document with one.
 DocumentWorkflow? documentWorkflow(Workspace ws, Note n) =>
     n.kind == NoteKind.document ? documentWorkflowAt(ws, n.path) : null;
 
-/// Every document that has a status and versions (F-39): in a library (the workspace's or a team's) or a project.
+/// Every document that has a status and versions (F-39): in a library (the workspace's or a pod's) or a project.
 Iterable<Note> reviewableDocuments(Workspace ws) =>
     ws.notes.values.where((n) => n.kind == NoteKind.document && documentWorkflowAt(ws, n.path) != null);
 
-/// The team whose document [n] is (F-39): a document (F-6) inside a team's folder, in its Library or a
+/// The pod whose document [n] is (F-39): a document (F-6) inside a pod's folder, in its Library or a
 /// project's. Null for the workspace Library's documents and for anything that is not a document.
-Team? documentTeam(Workspace ws, Note n) => documentWorkflow(ws, n)?.team;
+Pod? documentPod(Workspace ws, Note n) => documentWorkflow(ws, n)?.pod;
 
-/// [team]'s documents: those [documentTeam] gives it.
-Iterable<Note> teamDocuments(Workspace ws, Team team) =>
-    ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${team.folder}/'));
+/// [pod]'s documents: those [documentPod] gives it.
+Iterable<Note> podDocuments(Workspace ws, Pod pod) =>
+    ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${pod.folder}/'));
 
 /// [n]'s status (F-39): its `status`, or the [workflow]'s first when it has none.
 String documentStatus(DocumentWorkflow workflow, Note n) => n.string('status') ?? workflow.first;

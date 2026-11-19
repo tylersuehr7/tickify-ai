@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "CreateProject",
-    "team": "ORB",
+    "pod": "ORB",
     "title": "Telemetry: v2",
     "status": "In Progress",
     "targetDate": "2027-03-31"

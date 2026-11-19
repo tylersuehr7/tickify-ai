@@ -14,12 +14,12 @@ void main() {
 
   const readme = '---\ntype: workspace\nformat: 1\ntitle: Test\n---\n\n# Test\n';
 
-  test('everything in the Library is a document, whatever its name; a reserved folder is never a team', () {
+  test('everything in the Library is a document, whatever its name; a reserved folder is never a pod', () {
     expect(kindForPath('_Library/README.md'), NoteKind.document);
     expect(kindForPath('_Library/Templates/Issue.md'), NoteKind.document);
     expect(kindForPath('_Library/Deep/er/Note.md'), NoteKind.document);
     expect(kindForPath('_Other/README.md'), NoteKind.document);
-    // A team's Library too (F-37).
+    // A pod's Library too (F-37).
     expect(kindForPath('Orbit/_Library/Templates/Issue.md'), NoteKind.document);
     expect(kindForPath('Orbit/_Library/README.md'), NoteKind.document);
     expect(libraryRootOf('Orbit/_Library/Specs/A.md'), 'Orbit/_Library');
@@ -36,11 +36,11 @@ void main() {
     expect(libraryRootOf('Orbit/Projects/P-ORB-001 Engine/Resources/A.md'), isNull);
     expect(isLibraryRoot('Orbit/_Library'), isTrue);
     expect(isLibraryRoot('Orbit/_Library/Specs'), isFalse);
-    expect(kindForPath('Orbit/README.md'), NoteKind.teamReadme);
-    const team = '---\ntype: team\nkey: RES\nname: _Reserved\nformat: 1\nstatuses: [Todo]\nmembers: [Tyler]\n---\n';
-    final ws = buildWorkspace({'README.md': readme, '_Reserved/README.md': team});
-    expect(ws.teams, isEmpty);
-    expect(ws.problems.map((p) => p.code), contains('team-folder-reserved'));
+    expect(kindForPath('Orbit/README.md'), NoteKind.podReadme);
+    const pod = '---\ntype: team\nkey: RES\nname: _Reserved\nformat: 1\nstatuses: [Todo]\nmembers: [Tyler]\n---\n';
+    final ws = buildWorkspace({'README.md': readme, '_Reserved/README.md': pod});
+    expect(ws.pods, isEmpty);
+    expect(ws.problems.map((p) => p.code), contains('pod-folder-reserved'));
   });
 
   test('the tree: folders first, then documents, by name; empty folders and folders implied by files', () {
@@ -135,11 +135,11 @@ void main() {
       expect(ws.hasFolder('_Library/Notes'), isFalse);
     });
 
-    test('a team has its own Library: folders, documents with a status, moves between libraries', () async {
-      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
+    test('a pod has its own Library: folders, documents with a status, moves between libraries', () async {
+      const pod = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
       File('${dir.path}/Orbit/README.md')
         ..createSync(recursive: true)
-        ..writeAsStringSync(team);
+        ..writeAsStringSync(pod);
       var ws = await loadWorkspace(fs);
       Future<Applied> run(Edit e) async {
         final r = await apply(fs, ws, e, me, clock: clock);
@@ -161,19 +161,19 @@ void main() {
       expect(ws.notes['_Library/Index.md']!.text, contains('[[_Library/Engine]]'));
       await run(const MoveToFolder('_Library/Engine.md', 'Orbit/_Library'));
       expect(ws.notes.keys, contains('Orbit/_Library/Engine.md'));
-      // A folder of a team that isn't, or outside a library: refused.
+      // A folder of a pod that isn't, or outside a library: refused.
       for (final e in [const CreateFolder('Nope/_Library', 'X'), const CreateDocument('Orbit', 'Loose')]) {
         expect(await apply(fs, ws, e, me, clock: clock), isA<Rejected>(), reason: '$e');
       }
     });
 
     test('a project has its own Library too: documents with a status, folders', () async {
-      const team = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
+      const pod = '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\nmembers: [Tyler]\n---\n';
       const project = '---\ntype: project\nid: P-ORB-001\ntitle: Engine\nteam: ORB\n---\n\n# P-ORB-001 Engine\n';
       void write(String path, String text) => File('${dir.path}/$path')
         ..createSync(recursive: true)
         ..writeAsStringSync(text);
-      write('Orbit/README.md', team);
+      write('Orbit/README.md', pod);
       write('Orbit/Projects/P-ORB-001 Engine/README.md', project);
       var ws = await loadWorkspace(fs);
       const lib = 'Orbit/Projects/P-ORB-001 Engine/_Library';
@@ -181,7 +181,7 @@ void main() {
       // New documents and folders go in its Library (a Resources/ folder takes none).
       ws = ((await apply(fs, ws, const CreateFolder(lib, 'Specs'), me, clock: clock)) as Applied).workspace;
       ws = ((await apply(fs, ws, const CreateDocument('$lib/Specs', 'API'), me, clock: clock)) as Applied).workspace;
-      expect(ws.notes['$lib/Specs/API.md']!.string('status'), 'Draft'); // the team's first document status
+      expect(ws.notes['$lib/Specs/API.md']!.string('status'), 'Draft'); // the pod's first document status
       expect(
         await apply(fs, ws, const CreateDocument('Orbit/Projects/P-ORB-001 Engine/Resources', 'Old'), me, clock: clock),
         isA<Rejected>(),

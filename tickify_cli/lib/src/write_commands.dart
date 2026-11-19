@@ -54,8 +54,8 @@ class NewCommand extends TickifyCommand {
   NewCommand() {
     argParser
       ..addOption('project', help: 'Project ID; omit with --triage.')
-      ..addFlag('triage', negatable: false, help: 'Create in the team\'s Triage/ (needs --team).')
-      ..addOption('team', help: 'Team key (implied by --project).')
+      ..addFlag('triage', negatable: false, help: 'Create in the pod\'s Triage/ (needs --pod).')
+      ..addOption('pod', help: 'Pod key (implied by --project).')
       ..addOption('milestone', help: 'Milestone in the project.')
       ..addOption('priority', help: '0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.')
       ..addOption('status', help: 'Initial status (default Backlog).')
@@ -68,9 +68,9 @@ class NewCommand extends TickifyCommand {
   @override
   final name = 'new';
   @override
-  final description = 'Create an issue from the project template, with the team\'s next ID.';
+  final description = 'Create an issue from the project template, with the pod\'s next ID.';
   @override
-  final invocation = 'tickify new "<title>" (--project P-KEY-### [--milestone M1] | --triage --team KEY) [options]';
+  final invocation = 'tickify new "<title>" (--project P-KEY-### [--milestone M1] | --triage --pod KEY) [options]';
 
   @override
   Future<int> run() async {
@@ -78,12 +78,12 @@ class NewCommand extends TickifyCommand {
     final a = argResults!;
     final title = _args(this, 1, 'new takes one title')[0];
     final projectId = a['project'] as String?;
-    // A full load: the next ID must account for old IDs kept in `aliases` on issues in any team (F-12).
+    // A full load: the next ID must account for old IDs kept in `aliases` on issues in any pod (F-12).
     final ws = await c.load();
     if ((projectId == null) == !(a['triage'] as bool)) usageException('give --project or --triage');
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && project == null) throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound);
-    final team = project?.teamKey ?? (a['team'] as String? ?? (throw UsageError('--triage needs --team')));
+    final pod = project?.podKey ?? (a['pod'] as String? ?? (throw UsageError('--triage needs --pod')));
     final priority = a['priority'] == null ? null : int.tryParse(a['priority'] as String);
     if (a['priority'] != null && priority == null) usageException('--priority must be 0–4');
     final fields = <String, Object?>{
@@ -95,7 +95,7 @@ class NewCommand extends TickifyCommand {
       if ((a['label'] as List<String>).isNotEmpty) 'labels': a['label'],
       if ((a['blocked-by'] as List<String>).isNotEmpty) 'blocked_by': a['blocked-by'],
     };
-    return runEdit(c, ws, CreateIssue(team, title, project: projectId, fields: fields), (after, plan) {
+    return runEdit(c, ws, CreateIssue(pod, title, project: projectId, fields: fields), (after, plan) {
       final path = plan.changes.whereType<Create>().single.path;
       final id = path.split('/').last.split(' ').first;
       return ({'id': id, 'path': path}, 'created $id ($path)');
@@ -179,7 +179,7 @@ class MoveCommand extends TickifyCommand {
   MoveCommand() {
     argParser
       ..addOption('project', help: 'Target project ID.')
-      ..addFlag('triage', negatable: false, help: 'Move to the team\'s Triage/.')
+      ..addFlag('triage', negatable: false, help: 'Move to the pod\'s Triage/.')
       ..addOption('milestone', help: 'Milestone in the target project.')
       ..addOption('parent', help: 'Epic in the target project.');
   }
@@ -187,7 +187,7 @@ class MoveCommand extends TickifyCommand {
   @override
   final name = 'move';
   @override
-  final description = 'Move an issue to another project of its team, or to Triage. The ID stays; links are rewritten.';
+  final description = 'Move an issue to another project of its pod, or to Triage. The ID stays; links are rewritten.';
   @override
   final invocation = 'tickify move <ID> (--project P-KEY-### [--milestone M1] [--parent ID] | --triage)';
 

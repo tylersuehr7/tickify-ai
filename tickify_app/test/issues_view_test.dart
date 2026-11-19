@@ -15,7 +15,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// A team's Issues view, filters only where they mean something, editable issue sections, milestone statuses,
+/// A pod's Issues view, filters only where they mean something, editable issue sections, milestone statuses,
 /// Settings' layout and footer, Write with AI, and no platform-specific words.
 void main() {
   final temps = <String>[];
@@ -77,7 +77,7 @@ void main() {
   Finder within(String key, Finder f) => find.descendant(of: find.byKey(ValueKey(key)), matching: f);
 
   group('filters', () {
-    testWidgets('Triage and Needs attention have no state filters; a team\'s Issues has them', (tester) async {
+    testWidgets('Triage and Needs attention have no state filters; a pod\'s Issues has them', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       for (final t in [const TriageTarget('ORB'), const NeedsAttentionTarget()]) {
         nav.go(t);
@@ -87,7 +87,7 @@ void main() {
         }
         expect(find.byKey(const ValueKey('group-by')), findsOneWidget, reason: '$t keeps Group');
       }
-      nav.go(const TeamIssuesTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
       for (final f in ['Ready', 'Blocked', 'Claimed', 'Show closed']) {
         expect(find.byKey(ValueKey('filter-$f')), findsOneWidget, reason: f);
@@ -96,9 +96,9 @@ void main() {
 
     testWidgets('a filter left on in Triage before its chips went away no longer narrows it', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamIssuesTarget('ORB')); // anything, so the view options exist
+      nav.go(const PodIssuesTarget('ORB')); // anything, so the view options exist
       await tester.pumpAndSettle();
-      final triage = c.workspace!.issues.values.where((i) => i.teamKey == 'ORB' && i.inTriage).toList();
+      final triage = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage).toList();
       nav.go(const TriageTarget('ORB'));
       await tester.pumpAndSettle();
       for (final i in triage.where((i) => !const {'Done', 'Canceled'}.contains(i.status))) {
@@ -107,13 +107,13 @@ void main() {
     });
   });
 
-  group('a team\'s Issues', () {
-    testWidgets('sits under Triage in the sidebar and lists the team\'s issues not in Triage, by status', (
+  group('a pod\'s Issues', () {
+    testWidgets('sits under Triage in the sidebar and lists the pod\'s issues not in Triage, by status', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      unawaited(c.apply(const SetTeamList('ORB', 'statuses', defaultTeamStatuses)));
-      await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('Triage'));
+      unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
+      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
       unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Triage')));
       await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
       // Orbit's rows: its header, Triage, Issues, Projects, Documents.
@@ -127,17 +127,17 @@ void main() {
       ];
       expect(labels, ['Orbit', 'Triage', 'Issues', 'Projects', 'Library']);
       final open = c.workspace!.issues.values.where(
-        (i) => i.teamKey == 'ORB' && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status),
+        (i) => i.podKey == 'ORB' && i.status != 'Triage' && !const {'Done', 'Canceled'}.contains(i.status),
       );
       expect(within('sidebar-11', find.text('${open.length}')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('sidebar-11')));
       await tester.pumpAndSettle();
-      expect(nav.current, const TeamIssuesTarget('ORB'));
+      expect(nav.current, const PodIssuesTarget('ORB'));
       expect(find.text('Group: Status'), findsOneWidget);
       expect(find.byKey(const ValueKey('row-ORB-018')), findsNothing, reason: 'in the Triage status');
       expect(find.byKey(const ValueKey('row-ORB-019')), findsOneWidget, reason: 'in the Triage folder, not status');
       expect(find.byKey(const ValueKey('row-ORB-007')), findsOneWidget, reason: 'a project issue');
-      expect(find.byKey(const ValueKey('row-HAR-001')), findsNothing, reason: 'another team');
+      expect(find.byKey(const ValueKey('row-HAR-001')), findsNothing, reason: 'another pod');
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -190,13 +190,13 @@ void main() {
   });
 
   group('milestone statuses', () {
-    testWidgets('are a table in Settings; a rename follows on the milestones, and pickers offer the team\'s list', (
+    testWidgets('are a table in Settings; a rename follows on the milestones, and pickers offer the pod\'s list', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3600));
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
@@ -207,7 +207,7 @@ void main() {
       expect(within('mstatus-In Progress', find.text('3 milestones')), findsOneWidget);
       unawaited(
         c.apply(
-          const SetTeamList(
+          const SetPodList(
             'ORB',
             'milestone_statuses',
             ['Planned', 'Building', 'In Review', 'Done'],
@@ -308,12 +308,12 @@ void main() {
     });
   });
 
-  testWidgets('goldens: a team\'s Issues, editing Why, Write with AI, the foot of Settings', (tester) async {
+  testWidgets('goldens: a pod\'s Issues, editing Why, Write with AI, the foot of Settings', (tester) async {
     final (:c, :nav, :ws) = await boot(tester, fixedName: 'tks_golden_issues_view');
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
-    nav.go(const TeamIssuesTarget('ORB'));
+    nav.go(const PodIssuesTarget('ORB'));
     await tester.pumpAndSettle();
-    await golden('team_issues_dark');
+    await golden('pod_issues_dark');
     nav.go(const IssueTarget('ORB-007'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('section-edit-Why')));

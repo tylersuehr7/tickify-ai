@@ -107,7 +107,7 @@ class _ActionGlyph extends CustomPainter {
   bool shouldRepaint(_ActionGlyph old) => old.glyph != glyph || old.color != color;
 }
 
-/// A row that goes somewhere: its glyph, name and count. In a team ([inTeam]) it sits right of the guide line.
+/// A row that goes somewhere: its glyph, name and count. In a pod ([inPod]) it sits right of the guide line.
 class _SidebarRow extends StatefulWidget {
   const _SidebarRow({
     super.key,
@@ -115,11 +115,11 @@ class _SidebarRow extends StatefulWidget {
     required this.selected,
     required this.highlighted,
     required this.onTap,
-    this.inTeam = false,
+    this.inPod = false,
   });
 
   final SidebarEntry entry;
-  final bool selected, highlighted, inTeam;
+  final bool selected, highlighted, inPod;
   final VoidCallback? onTap;
 
   @override
@@ -151,9 +151,9 @@ class _SidebarRowState extends State<_SidebarRow> {
         child: AnimatedContainer(
           duration: ThemeTokens.quick,
           height: 30,
-          margin: EdgeInsets.only(left: widget.inTeam ? _teamRowInset : 0),
+          margin: EdgeInsets.only(left: widget.inPod ? _podRowInset : 0),
           padding: EdgeInsets.only(
-            left: widget.inTeam ? _glyphX + 14 + ThemeTokens.s3 - _teamRowInset : ThemeTokens.s3 + e.depth * 14,
+            left: widget.inPod ? _glyphX + 14 + ThemeTokens.s3 - _podRowInset : ThemeTokens.s3 + e.depth * 14,
             right: ThemeTokens.s3,
           ),
           decoration: BoxDecoration(
@@ -195,20 +195,20 @@ class _SidebarRowState extends State<_SidebarRow> {
   }
 }
 
-/// Where the workspace rows' glyphs start; a team's mark (4 wider) is centred on the same column, its name starts where
+/// Where the workspace rows' glyphs start; a pod's mark (4 wider) is centred on the same column, its name starts where
 /// theirs do.
 const _glyphX = ThemeTokens.s3 + 14.0;
 
-/// Where a team's mark starts.
+/// Where a pod's mark starts.
 const _markX = _glyphX - 2;
 
-/// The middle of a team's mark, where its guide line runs.
+/// The middle of a pod's mark, where its guide line runs.
 const _guideX = _glyphX + 7;
 
-/// Where a team's rows start: past the guide line, their glyphs lined up with the team's name.
-const _teamRowInset = _guideX + 8;
+/// Where a pod's rows start: past the guide line, their glyphs lined up with the pod's name.
+const _podRowInset = _guideX + 8;
 
-/// A section's name over its rows ("Teams"), with an [action] at the far right (+, for a new team).
+/// A section's name over its rows ("Pods"), with an [action] at the far right (+, for a new pod).
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.label, {this.action});
   final String label;
@@ -484,10 +484,10 @@ class _ProblemsPillState extends State<_ProblemsPill> {
   }
 }
 
-/// A team: its header, and below it, while it is open, its rows beside a guide line from its mark. Opening and
+/// A pod: its header, and below it, while it is open, its rows beside a guide line from its mark. Opening and
 /// folding grow and shrink it.
-class _TeamGroup extends StatelessWidget {
-  const _TeamGroup({super.key, required this.header, required this.rows});
+class _PodGroup extends StatelessWidget {
+  const _PodGroup({super.key, required this.header, required this.rows});
   final Widget header;
   final List<Widget> rows;
 
@@ -527,10 +527,10 @@ class _TeamGroup extends StatelessWidget {
   }
 }
 
-/// A team's header: its mark, its name and a chevron that turns as it opens. Folded, a dot says the page on screen is
+/// A pod's header: its mark, its name and a chevron that turns as it opens. Folded, a dot says the page on screen is
 /// inside it. Under the pointer, + (at the far right) makes something in it.
-class _TeamHeader extends StatefulWidget {
-  const _TeamHeader({
+class _PodHeader extends StatefulWidget {
+  const _PodHeader({
     super.key,
     required this.entry,
     required this.highlighted,
@@ -544,10 +544,10 @@ class _TeamHeader extends StatefulWidget {
   final void Function(Rect anchor)? onNew;
 
   @override
-  State<_TeamHeader> createState() => _TeamHeaderState();
+  State<_PodHeader> createState() => _PodHeaderState();
 }
 
-class _TeamHeaderState extends State<_TeamHeader> {
+class _PodHeaderState extends State<_PodHeader> {
   var _hover = false;
 
   @override
@@ -577,7 +577,7 @@ class _TeamHeaderState extends State<_TeamHeader> {
             ),
             child: Row(
               children: [
-                TeamMark(name: e.label, teamKey: e.team!),
+                PodMark(name: e.label, podKey: e.pod!),
                 // Its name starts where the rows' names above do.
                 const SizedBox(width: _glyphX + 14 + ThemeTokens.s3 - _markX - 18),
                 // The name and chevron take the room left; + (or the dot) sits at the far right.
@@ -594,7 +594,7 @@ class _TeamHeaderState extends State<_TeamHeader> {
                       ),
                       const SizedBox(width: ThemeTokens.s1 + 2),
                       AnimatedRotation(
-                        key: ValueKey('team-chevron-${e.team}'),
+                        key: ValueKey('pod-chevron-${e.pod}'),
                         turns: open ? 0 : -.25,
                         duration: const Duration(milliseconds: 180),
                         curve: Curves.easeOutCubic,
@@ -612,7 +612,7 @@ class _TeamHeaderState extends State<_TeamHeader> {
                     builder: (context) => MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
-                        key: ValueKey('team-new-${e.team}'),
+                        key: ValueKey('pod-new-${e.pod}'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () => widget.onNew!(_rectOf(context)),
                         child: Padding(
@@ -627,7 +627,7 @@ class _TeamHeaderState extends State<_TeamHeader> {
                   )
                 else if (widget.holdsCurrent)
                   Container(
-                    key: ValueKey('team-here-${e.team}'),
+                    key: ValueKey('pod-here-${e.pod}'),
                     width: 6,
                     height: 6,
                     decoration: BoxDecoration(color: t.accent, shape: BoxShape.circle),
@@ -684,7 +684,7 @@ class _GlyphPainter extends CustomPainter {
             ..lineTo(left + head, bottom + head),
           arrow,
         );
-      case TeamIssuesTarget():
+      case PodIssuesTarget():
         // An issue: a ring with a filled half, like a status in progress.
         canvas.drawCircle(c, w / 2 - 1.2, stroke);
         canvas.drawPath(
@@ -694,7 +694,7 @@ class _GlyphPainter extends CustomPainter {
             ..close(),
           Paint()..color = alert ?? color,
         );
-      case TeamProjectsTarget():
+      case PodProjectsTarget():
         // Two stacked layers.
         canvas.drawRRect(
           RRect.fromRectAndRadius(Rect.fromLTWH(1.5, 1.5, w * .66, w * .66), const Radius.circular(3)),

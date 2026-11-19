@@ -171,7 +171,7 @@ void main() {
       ); // tall: Settings' Templates are built
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
@@ -190,7 +190,7 @@ void main() {
         tester,
         () => c.workspace!.notes[tpl]!.text.contains('## Decision'),
       ); // in the snapshot, not just on disk
-      // In the team's Library, its menus start one from a template (the dialog, in that folder).
+      // In the pod's Library, its menus start one from a template (the dialog, in that folder).
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')), buttons: kSecondaryButton);
@@ -240,7 +240,7 @@ void main() {
     });
 
     testWidgets(
-      'a team\'s project overview template is customized in Settings and shapes new projects; Reset goes back',
+      'a pod\'s project overview template is customized in Settings and shapes new projects; Reset goes back',
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(
           tester,
@@ -248,7 +248,7 @@ void main() {
         ); // tall: Settings' Templates are built
         nav.go(const SettingsTarget());
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings-team')));
+        await tester.tap(find.byKey(const ValueKey('settings-pod')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('pick-ORB')));
         await tester.pumpAndSettle();
@@ -271,7 +271,7 @@ void main() {
 
         nav.go(const SettingsTarget());
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings-team')));
+        await tester.tap(find.byKey(const ValueKey('settings-pod')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('pick-ORB')));
         await tester.pumpAndSettle();
@@ -285,13 +285,13 @@ void main() {
 
   group('triage', () {
     testWidgets(
-      'the header is Triage over "<team> · N issues", like Projects and Documents; rows have column headings',
+      'the header is Triage over "<pod> · N issues", like Projects and Documents; rows have column headings',
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(tester);
         nav.go(const TriageTarget('ORB'));
         await tester.pumpAndSettle();
         final n = c.workspace!.issues.values
-            .where((i) => i.teamKey == 'ORB' && i.inTriage && !closedStatuses.contains(i.status))
+            .where((i) => i.podKey == 'ORB' && i.inTriage && !closedStatuses.contains(i.status))
             .length;
         expect(find.text('Triage'), findsWidgets);
         expect(find.text('Orbit · $n issues'), findsOneWidget);
@@ -377,7 +377,7 @@ void main() {
   group('projects', () {
     testWidgets('the selected status filter is in the accent', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
-      nav.go(const TeamProjectsTarget('ORB'));
+      nav.go(const PodProjectsTarget('ORB'));
       await tester.pumpAndSettle();
       final accent = tokens(tester).accent;
       final all = tester.widget<Text>(
@@ -390,24 +390,23 @@ void main() {
       expect(active.style?.color, isNot(accent));
     });
 
-    testWidgets(
-      'the project header: the title over "<team> · <id>" at the left, status over target date at the right',
-      (tester) async {
-        final (:c, :nav, :ws, :settings) = await boot(tester);
-        nav.go(const ProjectTarget('P-ORB-001'));
-        await tester.pumpAndSettle();
-        final facts = tester.getRect(find.byKey(const ValueKey('project-facts')));
-        final status = tester.getRect(find.byKey(const ValueKey('project-status')));
-        final target = tester.getRect(find.byKey(const ValueKey('project-target')));
-        final title = tester.getRect(find.text('Engine'));
-        expect(facts.left, greaterThan(title.right));
-        expect(status.right, closeTo(target.right, 1)); // right-aligned, one above the other
-        final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
-        expect(canvas.right - facts.right, lessThan(40)); // at the page's right edge
-        expect(target.top, greaterThan(status.bottom - 1)); // under it
-        expect(find.text('Orbit · P-ORB-001'), findsOneWidget);
-      },
-    );
+    testWidgets('the project header: the title over "<pod> · <id>" at the left, status over target date at the right', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      final facts = tester.getRect(find.byKey(const ValueKey('project-facts')));
+      final status = tester.getRect(find.byKey(const ValueKey('project-status')));
+      final target = tester.getRect(find.byKey(const ValueKey('project-target')));
+      final title = tester.getRect(find.text('Engine'));
+      expect(facts.left, greaterThan(title.right));
+      expect(status.right, closeTo(target.right, 1)); // right-aligned, one above the other
+      final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
+      expect(canvas.right - facts.right, lessThan(40)); // at the page's right edge
+      expect(target.top, greaterThan(status.bottom - 1)); // under it
+      expect(find.text('Orbit · P-ORB-001'), findsOneWidget);
+    });
   });
 
   testWidgets('goldens: Triage, the Group menu, the project header, Settings with templates and a background', (

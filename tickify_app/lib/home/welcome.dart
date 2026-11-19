@@ -8,7 +8,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../shell/shell_scope.dart';
 
-/// A new workspace's first steps, as a journey: a team, a project, the first issue. The path between them fills as
+/// A new workspace's first steps, as a journey: a pod, a project, the first issue. The path between them fills as
 /// each is done; the next one glows, and its button is the primary one. It stays until the first issue exists.
 class WorkspaceWelcome extends StatefulWidget {
   /// Creates the welcome for [ws].
@@ -62,30 +62,30 @@ class _WorkspaceWelcomeState extends State<WorkspaceWelcome> with TickerProvider
     final t = TickifyTheme.of(context);
     final ws = widget.ws;
     final commands = ShellCommands.of(context);
-    final done = [ws.teams.isNotEmpty, ws.projects.isNotEmpty, ws.issues.isNotEmpty];
+    final done = [ws.pods.isNotEmpty, ws.projects.isNotEmpty, ws.issues.isNotEmpty];
     final current = done.indexOf(false);
-    final hasTeam = done[0];
+    final hasPod = done[0];
     final steps = [
       (
-        'Make a team',
+        'Make a pod',
         'A product or area of work. Its key starts every issue ID, like TAI-001.',
-        'New team',
-        'welcome-team',
-        commands?.newTeam,
+        'New pod',
+        'welcome-pod',
+        commands?.newPod,
       ),
       (
         'Start a project',
         'A push toward a goal: an overview to write, milestones, and the issues to get there.',
         'New project',
         'welcome-project',
-        hasTeam ? () => commands?.newProject() : null,
+        hasPod ? () => commands?.newProject() : null,
       ),
       (
         'Add the first issue',
         'A piece of work with criteria to check. You, or an agent, can pick it up from here.',
         'New issue',
         'welcome-issue',
-        hasTeam ? commands?.newIssue : null,
+        hasPod ? commands?.newIssue : null,
       ),
     ];
     return Column(
@@ -160,7 +160,7 @@ class _WorkspaceWelcomeState extends State<WorkspaceWelcome> with TickerProvider
   }
 }
 
-/// Team → Project → Issue: three tiles on a path that fills as each is made.
+/// Pod → Project → Issue: three tiles on a path that fills as each is made.
 class _Journey extends StatelessWidget {
   const _Journey({required this.done, required this.current, required this.pulse});
   final List<bool> done;
@@ -190,7 +190,7 @@ class _Journey extends StatelessWidget {
   }
 }
 
-enum _Glyph { team, project, issue }
+enum _Glyph { pod, project, issue }
 
 class _JourneyPainter extends CustomPainter {
   _JourneyPainter(this.t, {required this.done, required this.current, required this.progress, required this.pulse});
@@ -327,7 +327,7 @@ class _JourneyPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (g) {
-      case _Glyph.team:
+      case _Glyph.pod:
         // Two people.
         canvas
           ..drawCircle(c + const Offset(-6, -6), 5, s)

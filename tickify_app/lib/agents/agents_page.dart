@@ -128,7 +128,7 @@ class _AgentsPageState extends State<AgentsPage> {
                                 _Section(
                                   id: 'stalled',
                                   title: 'Stalled',
-                                  hint: 'Claims past their team\'s time limit that nobody released',
+                                  hint: 'Claims past their pod\'s time limit that nobody released',
                                   count: o.stalled.length,
                                   color: TickifyTheme.of(context).textFaint,
                                   children: [

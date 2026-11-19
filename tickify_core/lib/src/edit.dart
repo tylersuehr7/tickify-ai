@@ -182,7 +182,7 @@ final class SetTitle extends Edit {
   final String title;
 }
 
-/// Moves [issue] within its team (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both
+/// Moves [issue] within its pod (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both
 /// optional), or to Triage when [toProject] is null (no milestone, no parent, F-10). The ID never changes; links are
 /// rewritten.
 final class MoveIssue extends Edit {
@@ -202,16 +202,16 @@ final class MoveIssue extends Edit {
   final String? parent;
 }
 
-/// Creates an issue in [team] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the team's
+/// Creates an issue in [pod] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the pod's
 /// `Triage/` when [project] is null. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
-/// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the team's next free
+/// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the pod's next free
 /// number (F-12), claimed with an exclusive create when applied.
 final class CreateIssue extends Edit {
   /// Creates the edit.
-  const CreateIssue(this.team, this.title, {this.project, this.fields = const {}});
+  const CreateIssue(this.pod, this.title, {this.project, this.fields = const {}});
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   /// Project ID, or null for Triage.
   final String? project;
@@ -223,52 +223,52 @@ final class CreateIssue extends Edit {
   final Map<String, Object?> fields;
 }
 
-/// The workflow a new team starts with (F-5). Triage comes first: issues filed in a team's Triage start in it until
+/// The workflow a new pod starts with (F-5). Triage comes first: issues filed in a pod's Triage start in it until
 /// they are accepted into a project (F-10).
-const defaultTeamStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
+const defaultPodStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
 
-/// Creates a team (F-5): the folder `<name>/` with a `README.md`. [key] is 2–6 capital letters, unique in the
-/// workspace. A team that names no [members] is led by the actor (a [Human]; an agent must name members).
-final class CreateTeam extends Edit {
+/// Creates a pod (F-5): the folder `<name>/` with a `README.md`. [key] is 2–6 capital letters, unique in the
+/// workspace. A pod that names no [members] is led by the actor (a [Human]; an agent must name members).
+final class CreatePod extends Edit {
   /// Creates the edit.
-  const CreateTeam(this.key, this.name, {this.members = const [], this.agents = const [], this.labels = const []});
+  const CreatePod(this.key, this.name, {this.members = const [], this.agents = const [], this.labels = const []});
 
   /// The issue key, e.g. `NEB`.
   final String key;
 
-  /// The team's name; also its folder.
+  /// The pod's name; also its folder.
   final String name;
 
   /// Members; the first leads.
   final List<String> members;
 
-  /// Agent names that work for this team.
+  /// Agent names that work for this pod.
   final List<String> agents;
 
   /// Labels issues can carry.
   final List<String> labels;
 }
 
-/// Creates a project in [team] (F-7, F-8): the next free `P-<KEY>-###` with a `README.md` (the project's overview,
+/// Creates a project in [pod] (F-7, F-8): the next free `P-<KEY>-###` with a `README.md` (the project's overview,
 /// scaffolded as a product requirements outline), a `Board.base` and a `Templates/Issue.md`.
 final class CreateProject extends Edit {
   /// Creates the edit.
-  const CreateProject(this.team, this.title, {this.status, this.targetDate});
+  const CreateProject(this.pod, this.title, {this.status, this.targetDate});
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   /// The project's title.
   final String title;
 
-  /// One of the team's project statuses; its first when null.
+  /// One of the pod's project statuses; its first when null.
   final String? status;
 
   /// `YYYY-MM-DD`, if any.
   final String? targetDate;
 }
 
-/// Creates the document [title] in [folder]: a library (the workspace's `_Library`, a team's or a project's) or a
+/// Creates the document [title] in [folder]: a library (the workspace's `_Library`, a pod's or a project's) or a
 /// folder inside one (F-6, F-37). With [body], the document starts with it under the title.
 final class CreateDocument extends Edit {
   /// Creates the edit.
@@ -283,11 +283,11 @@ final class CreateDocument extends Edit {
   /// Text after the heading.
   final String? body;
 
-  /// A document template of the folder's team ([documentTemplates]) to start from, instead of a blank page.
+  /// A document template of the folder's pod ([documentTemplates]) to start from, instead of a blank page.
   final String? template;
 }
 
-/// Replaces everything after the frontmatter of the document, milestone, team README or project README at [path] with [body]
+/// Replaces everything after the frontmatter of the document, milestone, pod README or project README at [path] with [body]
 /// (what [noteBodyText] returns, edited). The frontmatter is untouched except `updated`, set to today when the note
 /// has one (F-33). With [baseHash], the edit is
 /// refused (`note-changed`) when the note is no longer the one the body was read from.
@@ -325,7 +325,7 @@ final class SetProjectProperty extends Edit {
   /// `status`, `target_date` or `labels`.
   final String key;
 
-  /// One of the team's project statuses, a `YYYY-MM-DD` date (or null), or a list of the team's project labels.
+  /// One of the pod's project statuses, a `YYYY-MM-DD` date (or null), or a list of the pod's project labels.
   final Object? value;
 }
 
@@ -343,7 +343,7 @@ final class SetMilestoneProperty extends Edit {
   /// `status` or `target_date`.
   final String key;
 
-  /// One of the team's milestone statuses, a `YYYY-MM-DD` date, or null for `target_date`.
+  /// One of the pod's milestone statuses, a `YYYY-MM-DD` date, or null for `target_date`.
   final Object? value;
 }
 
@@ -359,7 +359,7 @@ final class CreateMilestone extends Edit {
   /// The name after `M<n>`.
   final String name;
 
-  /// One of the team's milestone statuses; the first of them when null.
+  /// One of the pod's milestone statuses; the first of them when null.
   final String? status;
 
   /// `YYYY-MM-DD`, if any.
@@ -383,22 +383,22 @@ final class RenameMilestone extends Edit {
 }
 
 /// Statuses TickifyAI's rules give a meaning to (Triage issues start in Triage, project issues in Backlog, Todo is
-/// ready, leaving In Progress releases a claim, In Review checks criteria, Canceled and Done resolve): a team can
+/// ready, leaving In Progress releases a claim, In Review checks criteria, Canceled and Done resolve): a pod can
 /// reorder them, not rename or remove them.
-const builtinStatuses = defaultTeamStatuses;
+const builtinStatuses = defaultPodStatuses;
 
-/// Sets one of a team's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels`,
+/// Sets one of a pod's lists (F-5): `statuses`, `labels`, `project_statuses`, `project_labels`,
 /// `milestone_statuses`, `document_statuses` or `document_final_statuses`, to [values], in that order. [renames] maps
-/// an old value to its new name: every issue, project, milestone or document of the team that has it is changed too.
+/// an old value to its new name: every issue, project, milestone or document of the pod that has it is changed too.
 /// A status that is dropped must be unused; a label that is dropped is removed from what has it. Built-in issue
 /// statuses ([builtinStatuses]) stay. `document_final_statuses` are some of `document_statuses` (none is fine), never
 /// the first: that is where a new document starts (F-39).
-final class SetTeamList extends Edit {
+final class SetPodList extends Edit {
   /// Creates the edit.
-  const SetTeamList(this.team, this.key, this.values, {this.renames = const {}});
+  const SetPodList(this.pod, this.key, this.values, {this.renames = const {}});
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   /// `statuses`, `labels`, `project_statuses`, `project_labels`, `milestone_statuses`, `document_statuses` or
   /// `document_final_statuses`.
@@ -422,7 +422,7 @@ final class InitWorkspace extends Edit {
   final String title;
 }
 
-/// The overview a new project's README starts with when its team has no `Templates/Project.md`: its title, then a
+/// The overview a new project's README starts with when its pod has no `Templates/Project.md`: its title, then a
 /// product brief to fill in (each `[…]` says what goes there). `{{id}}`, `{{title}}`, `{{team}}` and `{{date}}` are
 /// filled in. The title line stays first: a template's first heading becomes the note's title (F-9).
 const defaultProjectTemplate = '''# {{id}} {{title}}
@@ -466,14 +466,14 @@ What this document is for, in a sentence.
 ## Details
 ''';
 
-/// Where [team]'s project overview template lives (F-9: a template, never a note).
-String projectTemplatePath(Team team) => '${team.folder}/Templates/Project.md';
+/// Where [pod]'s project overview template lives (F-9: a template, never a note).
+String projectTemplatePath(Pod pod) => '${pod.folder}/Templates/Project.md';
 
-/// [teamKey]'s document templates (`<Team>/Templates/Documents/*.md`), by name.
-List<Note> documentTemplates(Workspace ws, String teamKey) {
-  final team = ws.team(teamKey);
-  if (team == null) return const [];
-  final folder = '${team.folder}/Templates/Documents/';
+/// [podKey]'s document templates (`<Pod>/Templates/Documents/*.md`), by name.
+List<Note> documentTemplates(Workspace ws, String podKey) {
+  final pod = ws.pod(podKey);
+  if (pod == null) return const [];
+  final folder = '${pod.folder}/Templates/Documents/';
   return [
     for (final n in ws.notes.values)
       if (n.kind == NoteKind.template && n.path.startsWith(folder) && !n.path.substring(folder.length).contains('/')) n,
@@ -494,15 +494,15 @@ String withHeading(String body, String heading) {
   return text.endsWith('\n') ? text : '$text\n';
 }
 
-/// Creates a template of [team]: a `document` template named [name] in `Templates/Documents/`, the team's `project`
+/// Creates a template of [pod]: a `document` template named [name] in `Templates/Documents/`, the pod's `project`
 /// overview template (`Templates/Project.md`, which starts as [defaultProjectTemplate]), or its `issue` template
 /// (`Templates/Issue.md`, which starts as the built-in issue template).
 final class CreateTemplate extends Edit {
   /// Creates the edit.
-  const CreateTemplate(this.team, this.kind, {this.name});
+  const CreateTemplate(this.pod, this.kind, {this.name});
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   /// `document`, `project` or `issue`.
   final String kind;
@@ -511,7 +511,7 @@ final class CreateTemplate extends Edit {
   final String? name;
 }
 
-/// Deletes the team template at [path] (a document template, or the project template: projects then use the
+/// Deletes the pod template at [path] (a document template, or the project template: projects then use the
 /// built-in). A project's `Templates/Issue.md` is its schema, not a template of this kind.
 final class DeleteTemplate extends Edit {
   /// Creates the edit.
@@ -567,7 +567,7 @@ final class DeleteDocument extends Edit {
   final String path;
 }
 
-/// Sets the status of the team document at [path] to [status], one of its team's `document_statuses` (F-39). Only a
+/// Sets the status of the pod document at [path] to [status], one of its pod's `document_statuses` (F-39). Only a
 /// human sets a final status. A document without frontmatter gets some; `updated` is set when it has one (F-6). The
 /// Library's documents have no status.
 final class SetDocumentStatus extends Edit {
@@ -577,11 +577,11 @@ final class SetDocumentStatus extends Edit {
   /// The document's workspace-relative path.
   final String path;
 
-  /// One of its team's document statuses.
+  /// One of its pod's document statuses.
   final String status;
 }
 
-/// Makes a new version of the final team document at [path] (F-40): a minor revision (`1.3` → `1.4`) or a [major]
+/// Makes a new version of the final pod document at [path] (F-40): a minor revision (`1.3` → `1.4`) or a [major]
 /// one (`2.0`). The newest version keeps the plain file name: the document is renamed `<name> <version>` (links to it
 /// follow it, so they still cite what they cited) and a copy takes its place, in the first status, with the next
 /// `version` and `supersedes` linking back. Only the latest version, once final, gets a new one.
@@ -746,7 +746,7 @@ final class Create extends FileChange {
   /// A filename prefix that must be free in [within], e.g. `ORB-021 `.
   final String? unique;
 
-  /// Folders searched for [unique]: the team's `Triage/` and every project's `Issues/`.
+  /// Folders searched for [unique]: the pod's `Triage/` and every project's `Issues/`.
   final List<String> within;
 }
 
@@ -900,8 +900,8 @@ class _Planner {
         return _setTitle(issue, title);
       case MoveIssue(:final issue, :final toProject, :final milestone, :final parent):
         return _move(issue, toProject, milestone, parent);
-      case CreateIssue(:final team, :final project, :final title, :final fields):
-        return _create(team, project, title, fields);
+      case CreateIssue(:final pod, :final project, :final title, :final fields):
+        return _create(pod, project, title, fields);
       case CreateTemplate():
         return _createTemplate(edit);
       case DeleteTemplate():
@@ -924,8 +924,8 @@ class _Planner {
         return _deleteFolder(edit);
       case MoveToFolder():
         return _moveToFolder(edit);
-      case SetTeamList():
-        return _setTeamList(edit);
+      case SetPodList():
+        return _setPodList(edit);
       case InitWorkspace():
         return _initWorkspace(edit);
       case SetProjectProperty():
@@ -936,8 +936,8 @@ class _Planner {
         return _createMilestone(edit);
       case RenameMilestone():
         return _renameMilestone(edit);
-      case CreateTeam():
-        return _createTeam(edit);
+      case CreatePod():
+        return _createPod(edit);
       case CreateProject():
         return _createProject(edit);
       case CreateDocument():
@@ -964,7 +964,7 @@ class _Planner {
   /// New files: path → text.
   final _creates = <String, String>{};
 
-  /// New files that aren't issues (teams, projects, documents), in creation order.
+  /// New files that aren't issues (pods, projects, documents), in creation order.
   final _extra = <Create>[];
 
   /// New issue ID → the folders its ID must be free in.
@@ -1078,7 +1078,7 @@ class _Planner {
     String? parentLink;
     final parent = n.string('parent');
     if (parent != null) {
-      final p = ws.index.resolveIssue(parent, i.teamKey);
+      final p = ws.index.resolveIssue(parent, i.podKey);
       parentLink = p == null ? parent : issueLink(p.id, p.title);
     }
     final header = formatHeaderLine(
@@ -1108,18 +1108,18 @@ class _Planner {
   Problem? _move(String id, String? toProject, String? milestone, String? parent) {
     final i = ws.issue(id);
     if (i == null) return _problem('not-found', 'no issue $id', '');
-    final team = ws.team(i.teamKey)!;
+    final pod = ws.pod(i.podKey)!;
     final project = toProject == null ? null : ws.project(toProject);
     if (toProject != null && project == null) return _problem('not-found', 'no project $toProject', i.path);
-    if (project != null && project.teamKey != i.teamKey) {
-      return _problem('cross-team-move', 'moving to another team is not in the MVP (TDP §5)', i.path);
+    if (project != null && project.podKey != i.podKey) {
+      return _problem('cross-pod-move', 'moving to another pod is not in the MVP (TDP §5)', i.path);
     }
     if (milestone != null && (project == null || !project.milestones.containsKey(milestone))) {
       return _problem('milestone-unknown', '$milestone is not a milestone of ${toProject ?? 'Triage'}', i.path);
     }
     String? parentLink;
     if (parent != null) {
-      final e = ws.index.resolveIssue(parent, i.teamKey);
+      final e = ws.index.resolveIssue(parent, i.podKey);
       if (project == null || e == null || e.projectId != project.id) {
         return _problem('not-found', 'no epic $parent in ${toProject ?? 'Triage'}', i.path);
       }
@@ -1137,7 +1137,7 @@ class _Planner {
         r = milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order);
         if (r is TextOk) r = setField(parseNote(i.path, r.text), 'parent', parentLink, order: order);
         // Accepted into a project: out of the Triage status, into the workflow.
-        if (r is TextOk && i.status == 'Triage' && team.statuses.contains('Backlog')) {
+        if (r is TextOk && i.status == 'Triage' && pod.statuses.contains('Backlog')) {
           r = setField(parseNote(i.path, r.text), 'status', 'Backlog', order: order);
         }
       }
@@ -1145,26 +1145,26 @@ class _Planner {
     });
     if (p != null) return p;
     final name = i.path.split('/').last;
-    final to = project == null ? '${team.folder}/Triage/$name' : '${project.folder}/Issues/$name';
+    final to = project == null ? '${pod.folder}/Triage/$name' : '${project.folder}/Issues/$name';
     return _relocate(i, to);
   }
 
-  Problem? _create(String teamKey, String? projectId, String title, Map<String, Object?> fields) {
-    final team = ws.team(teamKey);
-    if (team == null) return _problem('not-found', 'no team $teamKey', '');
+  Problem? _create(String podKey, String? projectId, String title, Map<String, Object?> fields) {
+    final pod = ws.pod(podKey);
+    if (pod == null) return _problem('not-found', 'no pod $podKey', '');
     final project = projectId == null ? null : ws.project(projectId);
-    if (projectId != null && (project == null || project.teamKey != teamKey)) {
-      return _problem('not-found', 'no project $projectId in $teamKey', '');
+    if (projectId != null && (project == null || project.podKey != podKey)) {
+      return _problem('not-found', 'no project $projectId in $podKey', '');
     }
     final t = title.trim();
     if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', '');
-    final id = nextIssueId(ws, teamKey, taken: _creates.keys.map((p) => p.split('/').last.split(' ').first));
-    final folder = project == null ? '${team.folder}/Triage' : '${project.folder}/Issues';
+    final id = nextIssueId(ws, podKey, taken: _creates.keys.map((p) => p.split('/').last.split(' ').first));
+    final folder = project == null ? '${pod.folder}/Triage' : '${project.folder}/Issues';
     final path = '$folder/$id ${sanitizeTitle(t)}.md';
     final order = project == null ? _standardOrder : _orderFor(project);
-    // A project's issues start from its template; Triage issues from the team's, else the built-in one.
-    final template = project?.template ?? (project == null ? team.issueTemplate : null);
-    var text = template == null ? _triageTemplate(teamKey) : _fromTemplate(template);
+    // A project's issues start from its template; Triage issues from the pod's, else the built-in one.
+    final template = project?.template ?? (project == null ? pod.issueTemplate : null);
+    var text = template == null ? _triageTemplate(podKey) : _fromTemplate(template);
     String? fail;
     void set(String key, Object? value) {
       if (fail != null) return;
@@ -1178,9 +1178,9 @@ class _Planner {
 
     set('id', id);
     set('title', t);
-    // A Triage issue starts in the Triage status (when the team has one) with no priority: it has not been looked at
+    // A Triage issue starts in the Triage status (when the pod has one) with no priority: it has not been looked at
     // yet. A project issue starts in Backlog, at the template's priority.
-    final triageStatus = project == null && team.statuses.contains('Triage');
+    final triageStatus = project == null && pod.statuses.contains('Triage');
     final values = <String, Object?>{
       'status': triageStatus ? 'Triage' : 'Backlog',
       'priority': project == null ? 0 : 3,
@@ -1193,8 +1193,8 @@ class _Planner {
         case 'id' || 'title' || 'created' || 'updated':
           continue;
         case 'status':
-          if (!team.statuses.contains(v)) {
-            return _problem('status-unknown', '"$v" is not one of $teamKey\'s statuses', path);
+          if (!pod.statuses.contains(v)) {
+            return _problem('status-unknown', '"$v" is not one of $podKey\'s statuses', path);
           }
         case 'milestone':
           if (v != null && (project == null || !project.milestones.containsKey(v))) {
@@ -1202,7 +1202,7 @@ class _Planner {
           }
         case 'parent':
           if (v != null) {
-            final p = ws.index.resolveIssue('$v', teamKey);
+            final p = ws.index.resolveIssue('$v', podKey);
             if (p == null || p.projectId != projectId) {
               return _problem('not-found', 'no epic $v in ${projectId ?? 'Triage'}', path);
             }
@@ -1211,15 +1211,15 @@ class _Planner {
           }
         case 'labels':
           for (final l in (v as List? ?? const []).cast<String>()) {
-            if (!team.labels.contains(l)) {
-              return _problem('label-unknown', '"$l" is not one of $teamKey\'s labels', path);
+            if (!pod.labels.contains(l)) {
+              return _problem('label-unknown', '"$l" is not one of $podKey\'s labels', path);
             }
           }
         case 'blocked_by':
           final links = <String>[];
           for (final raw in (v as List? ?? const []).cast<String>()) {
-            final b = ws.index.resolveIssue(raw, teamKey);
-            if (b == null) return _problem('not-found', 'no issue $raw in $teamKey', path);
+            final b = ws.index.resolveIssue(raw, podKey);
+            if (b == null) return _problem('not-found', 'no issue $raw in $podKey', path);
             links.add(issueLink(b.id, b.title));
           }
           v = links;
@@ -1247,17 +1247,17 @@ class _Planner {
     if (h1 is TextRefused) return h1.problem;
     text = (h1 as TextOk).text;
     // The template's placeholder Log line becomes the creation line, attributed like any Log line.
-    final created = '- ${clock.today()}${_authorFor(team)}: created.';
+    final created = '- ${clock.today()}${_authorFor(pod)}: created.';
     text = text.contains('- YYYY-MM-DD: created.')
         ? text.replaceFirst('- YYYY-MM-DD: created.', created)
         : (appendLog(parseNote(path, text), created) as TextOk).text;
-    final header = _headerFor(parseNote(path, text), project, teamKey);
+    final header = _headerFor(parseNote(path, text), project, podKey);
     final synced = header == null ? TextOk(text) : setHeaderLine(parseNote(path, text), header);
     if (synced is TextRefused) return synced.problem;
     _creates[path] = (synced as TextOk).text;
     _issueFolders[id] = [
-      '${team.folder}/Triage',
-      for (final p in ws.projects.values.where((p) => p.teamKey == teamKey)) '${p.folder}/Issues',
+      '${pod.folder}/Triage',
+      for (final p in ws.projects.values.where((p) => p.podKey == podKey)) '${p.folder}/Issues',
     ];
     return null;
   }
@@ -1304,18 +1304,18 @@ class _Planner {
     if (blocked != null) return blocked;
     final p = ws.project(e.project);
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
-    final team = ws.team(p.teamKey)!;
+    final pod = ws.pod(p.podKey)!;
     if (e.key == 'labels') {
       final labels = e.value is List ? (e.value! as List).map((x) => '$x').toList() : null;
       if (labels == null) return _problem('not-settable', 'labels is a list', p.readme.path);
       for (final l in labels) {
-        if (!team.projectLabels.contains(l)) {
-          return _problem('label-unknown', '"$l" is not one of ${team.key}\'s project labels', p.readme.path);
+        if (!pod.projectLabels.contains(l)) {
+          return _problem('label-unknown', '"$l" is not one of ${pod.key}\'s project labels', p.readme.path);
         }
       }
       return _setNoteField(p.readme.path, 'labels', labels, _projectOrder);
     }
-    final bad = _checkNoteValue(p.readme.path, e.key, e.value, team.projectStatuses, 'project');
+    final bad = _checkNoteValue(p.readme.path, e.key, e.value, pod.projectStatuses, 'project');
     return bad ?? _setNoteField(p.readme.path, e.key, e.value, _projectOrder);
   }
 
@@ -1326,7 +1326,7 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final m = p.milestones[e.milestone];
     if (m == null) return _problem('not-found', 'no milestone ${e.milestone} in ${p.id}', '');
-    final bad = _checkNoteValue(m.note.path, e.key, e.value, ws.team(p.teamKey)!.milestoneStatuses, 'milestone');
+    final bad = _checkNoteValue(m.note.path, e.key, e.value, ws.pod(p.podKey)!.milestoneStatuses, 'milestone');
     return bad ?? _setNoteField(m.note.path, e.key, e.value, _milestoneOrder);
   }
 
@@ -1337,7 +1337,7 @@ class _Planner {
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', '');
-    final statuses = ws.team(p.teamKey)!.milestoneStatuses;
+    final statuses = ws.pod(p.podKey)!.milestoneStatuses;
     final status = e.status ?? (statuses.isEmpty ? 'Planned' : statuses.first);
     if (!statuses.contains(status)) {
       return _problem('status-unknown', '"$status" is not a milestone status (${statuses.join(', ')})', '');
@@ -1422,18 +1422,18 @@ class _Planner {
     return null;
   }
 
-  static const _teamOrder = [
+  static const _podOrder = [
     'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
     'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
     'document_final_statuses', 'members', 'agents', 'updated',
   ];
 
-  Problem? _setTeamList(SetTeamList e) {
+  Problem? _setPodList(SetPodList e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = ws.team(e.team);
-    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
-    final path = team.readme.path;
+    final pod = ws.pod(e.pod);
+    if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
+    final path = pod.readme.path;
     const keys = [
       'statuses', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
       'document_final_statuses',
@@ -1453,18 +1453,18 @@ class _Planner {
     for (final v in values) {
       if (!seen.add(v.toLowerCase())) return _problem('duplicate', '"$v" is in the list twice', path);
     }
-    if (isStatus && !finals && values.isEmpty) return _problem('value-empty', 'a team needs at least one $what', path);
+    if (isStatus && !finals && values.isEmpty) return _problem('value-empty', 'a pod needs at least one $what', path);
     final old = switch (e.key) {
-      'statuses' => team.statuses,
-      'labels' => team.labels,
-      'project_statuses' => team.projectStatuses,
-      'milestone_statuses' => team.milestoneStatuses,
-      'document_statuses' => team.documentStatuses,
-      'document_final_statuses' => team.documentFinalStatuses,
-      _ => team.projectLabels,
+      'statuses' => pod.statuses,
+      'labels' => pod.labels,
+      'project_statuses' => pod.projectStatuses,
+      'milestone_statuses' => pod.milestoneStatuses,
+      'document_statuses' => pod.documentStatuses,
+      'document_final_statuses' => pod.documentFinalStatuses,
+      _ => pod.projectLabels,
     };
     for (final MapEntry(key: from, value: to) in e.renames.entries) {
-      if (!old.contains(from)) return _problem('not-found', '"$from" is not one of ${team.key}\'s ${e.key}', path);
+      if (!old.contains(from)) return _problem('not-found', '"$from" is not one of ${pod.key}\'s ${e.key}', path);
       if (!values.contains(to)) return _problem('not-found', '"$to" is not in the new list', path);
     }
     final kept = {...values, ...e.renames.keys};
@@ -1472,11 +1472,11 @@ class _Planner {
       for (final v in old)
         if (!kept.contains(v)) v,
     ];
-    if (forProjects) return _setProjectList(e, team, values, dropped, path, isStatus);
-    if (forMilestones) return _setMilestoneStatuses(e, team, values, dropped, path);
-    if (finals) return _setDocumentFinalStatuses(e, team, values, path);
-    if (forDocuments) return _setDocumentStatuses(e, team, values, dropped, path);
-    final issues = ws.issues.values.where((i) => i.teamKey == team.key).toList();
+    if (forProjects) return _setProjectList(e, pod, values, dropped, path, isStatus);
+    if (forMilestones) return _setMilestoneStatuses(e, pod, values, dropped, path);
+    if (finals) return _setDocumentFinalStatuses(e, pod, values, path);
+    if (forDocuments) return _setDocumentStatuses(e, pod, values, dropped, path);
+    final issues = ws.issues.values.where((i) => i.podKey == pod.key).toList();
     if (isStatus) {
       for (final b in builtinStatuses.where(old.contains)) {
         if (e.renames.containsKey(b) || dropped.contains(b)) {
@@ -1511,16 +1511,16 @@ class _Planner {
       }
       if (p != null) return p;
     }
-    // The team README: the list, and the status lists that name renamed or dropped statuses.
-    var text = _texts[path] ?? team.readme.text;
-    TextResult set(String key, Object? value) => setField(parseNote(path, text), key, value, order: _teamOrder);
+    // The pod README: the list, and the status lists that name renamed or dropped statuses.
+    var text = _texts[path] ?? pod.readme.text;
+    TextResult set(String key, Object? value) => setField(parseNote(path, text), key, value, order: _podOrder);
     final updates = <String, Object?>{e.key: values};
     if (isStatus) {
       for (final (key, list) in [
-        ('resolves_blockers', team.resolvesBlockers),
-        ('agent_forbidden_statuses', team.agentForbiddenStatuses),
+        ('resolves_blockers', pod.resolvesBlockers),
+        ('agent_forbidden_statuses', pod.agentForbiddenStatuses),
       ]) {
-        if (team.readme.fields[key] == null) continue;
+        if (pod.readme.fields[key] == null) continue;
         final next = [
           for (final s in list)
             if (!dropped.contains(s)) e.renames[s] ?? s,
@@ -1534,22 +1534,22 @@ class _Planner {
       if (r is TextRefused) return r.problem;
       text = (r as TextOk).text;
     }
-    _originals.putIfAbsent(path, () => team.readme.text);
+    _originals.putIfAbsent(path, () => pod.readme.text);
     _texts[path] = text;
     return null;
   }
 
-  /// [SetTeamList] for `project_statuses` / `project_labels`: the team's projects follow renames, a dropped status
+  /// [SetPodList] for `project_statuses` / `project_labels`: the pod's projects follow renames, a dropped status
   /// must be unused, a dropped label leaves the projects that had it.
   Problem? _setProjectList(
-    SetTeamList e,
-    Team team,
+    SetPodList e,
+    Pod pod,
     List<String> values,
     List<String> dropped,
     String path,
     bool isStatus,
   ) {
-    final projects = ws.projects.values.where((p) => p.teamKey == team.key).toList();
+    final projects = ws.projects.values.where((p) => p.podKey == pod.key).toList();
     if (isStatus) {
       for (final d in dropped) {
         final n = projects.where((p) => p.status == d).length;
@@ -1577,13 +1577,13 @@ class _Planner {
       }
       if (problem != null) return problem;
     }
-    return _setNoteField(path, e.key, values, _teamOrder);
+    return _setNoteField(path, e.key, values, _podOrder);
   }
 
-  /// [SetTeamList] for `milestone_statuses`: the milestones of the team's projects follow renames; a dropped status
+  /// [SetPodList] for `milestone_statuses`: the milestones of the pod's projects follow renames; a dropped status
   /// must be unused.
-  Problem? _setMilestoneStatuses(SetTeamList e, Team team, List<String> values, List<String> dropped, String path) {
-    final milestones = [for (final p in ws.projects.values.where((p) => p.teamKey == team.key)) ...p.milestones.values];
+  Problem? _setMilestoneStatuses(SetPodList e, Pod pod, List<String> values, List<String> dropped, String path) {
+    final milestones = [for (final p in ws.projects.values.where((p) => p.podKey == pod.key)) ...p.milestones.values];
     for (final d in dropped) {
       final n = milestones.where((m) => m.status == d).length;
       if (n > 0) {
@@ -1600,15 +1600,15 @@ class _Planner {
       final problem = _setNoteField(m.note.path, 'status', to, _milestoneOrder);
       if (problem != null) return problem;
     }
-    return _setNoteField(path, e.key, values, _teamOrder);
+    return _setNoteField(path, e.key, values, _podOrder);
   }
 
-  /// [SetTeamList] for `document_statuses`: the team's documents follow renames (one without a `status` is in the
+  /// [SetPodList] for `document_statuses`: the pod's documents follow renames (one without a `status` is in the
   /// first, so it follows that one's), a dropped status must be unused, and `document_final_statuses` follows both.
-  Problem? _setDocumentStatuses(SetTeamList e, Team team, List<String> values, List<String> dropped, String path) {
-    final docs = teamDocuments(ws, team).toList();
+  Problem? _setDocumentStatuses(SetPodList e, Pod pod, List<String> values, List<String> dropped, String path) {
+    final docs = podDocuments(ws, pod).toList();
     for (final d in dropped) {
-      final n = docs.where((doc) => documentStatus(teamDocumentWorkflow(team), doc) == d).length;
+      final n = docs.where((doc) => documentStatus(podDocumentWorkflow(pod), doc) == d).length;
       if (n > 0) {
         return _problem(
           'status-in-use',
@@ -1618,7 +1618,7 @@ class _Planner {
       }
     }
     final finals = [
-      for (final s in team.documentFinalStatuses)
+      for (final s in pod.documentFinalStatuses)
         if (!dropped.contains(s)) e.renames[s] ?? s,
     ];
     if (finals.contains(values.first)) return _firstIsFinal(values.first, path);
@@ -1628,31 +1628,31 @@ class _Planner {
       final problem = _setDocumentField(doc, 'status', to);
       if (problem != null) return problem;
     }
-    final problem = _setNoteField(path, e.key, values, _teamOrder);
+    final problem = _setNoteField(path, e.key, values, _podOrder);
     if (problem != null) return problem;
     // Written when it is in the README already, or when a reader would assume something else without it.
     final assumed = [
       for (final s in defaultDocumentFinalStatuses)
         if (values.contains(s)) s,
     ];
-    if (team.readme.fields['document_final_statuses'] == null && finals.join('\n') == assumed.join('\n')) return null;
-    return _setNoteField(path, 'document_final_statuses', finals, _teamOrder);
+    if (pod.readme.fields['document_final_statuses'] == null && finals.join('\n') == assumed.join('\n')) return null;
+    return _setNoteField(path, 'document_final_statuses', finals, _podOrder);
   }
 
-  /// [SetTeamList] for `document_final_statuses`: some of the team's document statuses, kept in workflow order.
-  Problem? _setDocumentFinalStatuses(SetTeamList e, Team team, List<String> values, String path) {
+  /// [SetPodList] for `document_final_statuses`: some of the pod's document statuses, kept in workflow order.
+  Problem? _setDocumentFinalStatuses(SetPodList e, Pod pod, List<String> values, String path) {
     if (e.renames.isNotEmpty) return _problem('not-settable', 'rename a status in document_statuses', path);
     for (final v in values) {
-      if (!team.documentStatuses.contains(v)) {
-        return _problem('not-found', '"$v" is not one of ${team.key}\'s document statuses', path);
+      if (!pod.documentStatuses.contains(v)) {
+        return _problem('not-found', '"$v" is not one of ${pod.key}\'s document statuses', path);
       }
     }
-    final first = team.documentStatuses.firstOrNull;
+    final first = pod.documentStatuses.firstOrNull;
     if (first != null && values.contains(first)) return _firstIsFinal(first, path);
     return _setNoteField(path, e.key, [
-      for (final s in team.documentStatuses)
+      for (final s in pod.documentStatuses)
         if (values.contains(s)) s,
-    ], _teamOrder);
+    ], _podOrder);
   }
 
   Problem _firstIsFinal(String status, String path) => _problem(
@@ -1680,7 +1680,7 @@ class _Planner {
             '',
             '# $title',
             '',
-            'A TickifyAI workspace: each top-level folder with a team README is a team.',
+            'A TickifyAI workspace: each top-level folder with a pod README is a pod.',
             '',
           ].join('\n'),
         ),
@@ -1722,10 +1722,10 @@ class _Planner {
     return null;
   }
 
-  /// The team whose own templates (`<Team>/Templates/…`, not a project's) include [path], if it is one.
-  Team? _teamOfTemplate(String path) {
+  /// The pod whose own templates (`<Pod>/Templates/…`, not a project's) include [path], if it is one.
+  Pod? _podOfTemplate(String path) {
     if (ws.notes[path]?.kind != NoteKind.template) return null;
-    return ws.teams.values.where((t) => path.startsWith('${t.folder}/Templates/')).firstOrNull;
+    return ws.pods.values.where((t) => path.startsWith('${t.folder}/Templates/')).firstOrNull;
   }
 
   /// Files to delete: path → the text they must still have.
@@ -1734,20 +1734,20 @@ class _Planner {
   Problem? _createTemplate(CreateTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = ws.team(e.team);
-    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final pod = ws.pod(e.pod);
+    if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
     final String path, text;
     switch (e.kind) {
       case 'project':
-        path = projectTemplatePath(team);
+        path = projectTemplatePath(pod);
         text = defaultProjectTemplate;
       case 'issue':
-        path = '${team.folder}/Templates/Issue.md';
-        text = _triageTemplate(team.key);
+        path = '${pod.folder}/Templates/Issue.md';
+        text = _triageTemplate(pod.key);
       case 'document':
         final name = sanitizeTitle((e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
-        path = '${team.folder}/Templates/Documents/$name.md';
+        path = '${pod.folder}/Templates/Documents/$name.md';
         text = defaultDocumentTemplate;
       default:
         return _problem('not-settable', 'a template is a document, project or issue template, not "${e.kind}"', '');
@@ -1760,8 +1760,8 @@ class _Planner {
   Problem? _deleteTemplate(DeleteTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = _teamOfTemplate(e.path);
-    if (team == null) return _problem('not-template', '${e.path} is not one of a team\'s templates', e.path);
+    final pod = _podOfTemplate(e.path);
+    if (pod == null) return _problem('not-template', '${e.path} is not one of a pod\'s templates', e.path);
     _deletes[e.path] = _texts[e.path] ?? ws.notes[e.path]!.text;
     return null;
   }
@@ -1769,14 +1769,14 @@ class _Planner {
   Problem? _renameTemplate(RenameTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = _teamOfTemplate(e.path);
+    final pod = _podOfTemplate(e.path);
     // Document templates are named by their files.
-    final docs = team == null ? null : '${team.folder}/Templates/Documents';
+    final docs = pod == null ? null : '${pod.folder}/Templates/Documents';
     final folder = docs != null && e.path.startsWith('$docs/') && !e.path.substring(docs.length + 1).contains('/')
         ? docs
         : null;
-    if (team == null || folder == null) {
-      return _problem('not-template', '${e.path} is not one of a team\'s document templates', e.path);
+    if (pod == null || folder == null) {
+      return _problem('not-template', '${e.path} is not one of a pod\'s document templates', e.path);
     }
     final name = sanitizeTitle(e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
     if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', e.path);
@@ -1815,10 +1815,10 @@ class _Planner {
   bool _isLibraryFolder(String path) =>
       isLibraryPath(path) && !isLibraryRoot(path) && !path.split('/').contains('..') && ws.hasFolder(path);
 
-  /// Whether [path] is a library things can go in: the workspace's, or an existing team's (F-37).
+  /// Whether [path] is a library things can go in: the workspace's, or an existing pod's (F-37).
   bool _isLibrary(String path) =>
       path == libraryFolder ||
-      ws.teams.values.any((t) => teamLibrary(t) == path) ||
+      ws.pods.values.any((t) => podLibrary(t) == path) ||
       ws.projects.values.any((p) => projectLibrary(p) == path);
 
   /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-37).
@@ -1843,7 +1843,7 @@ class _Planner {
     if (!isLibraryPath(parent) || parent.split('/').contains('..') || !known) {
       return _problem(
         'not-library',
-        'folders are made in a library ($libraryFolder, or a team\'s), not $parent',
+        'folders are made in a library ($libraryFolder, or a pod\'s), not $parent',
         parent,
       );
     }
@@ -1982,24 +1982,24 @@ class _Planner {
   Problem? _requireWritable() =>
       ws.info.writable ? null : _problem('read-only', ws.info.notWritableReason ?? 'this workspace is read-only', '');
 
-  Problem? _createTeam(CreateTeam e) {
+  Problem? _createPod(CreatePod e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
     final name = e.name.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (name.isEmpty) return _problem('name-empty', 'a team needs a name', '');
+    if (name.isEmpty) return _problem('name-empty', 'a pod needs a name', '');
     if (!RegExp(r'^[A-Z]{2,6}$').hasMatch(e.key)) {
-      return _problem('team-key-invalid', 'a team key is 2–6 capital letters, not "${e.key}"', '');
+      return _problem('pod-key-invalid', 'a pod key is 2–6 capital letters, not "${e.key}"', '');
     }
     final keyTaken =
-        ws.teams.containsKey(e.key) ||
+        ws.pods.containsKey(e.key) ||
         _extra.any((c) => c.path.endsWith('/README.md') && c.text.contains('\nkey: ${e.key}\n'));
-    if (keyTaken) return _problem('team-key-taken', 'there is already a team with the key ${e.key}', '');
+    if (keyTaken) return _problem('pod-key-taken', 'there is already a pod with the key ${e.key}', '');
     final folder = sanitizeTitle(name);
     if (folder.isEmpty || folder.startsWith('.')) {
       return _problem('name-invalid', '"$name" cannot be a folder name', '');
     }
     if (isReservedTopLevel(folder)) {
-      return _problem('name-reserved', 'a team\'s name cannot start with _: those folders are TickifyAI\'s (F-5)', '');
+      return _problem('name-reserved', 'a pod\'s name cannot start with _: those folders are TickifyAI\'s (F-5)', '');
     }
     if (_folderTaken(folder) || _pathTaken(folder)) {
       return _problem('exists', 'a folder named "$folder" already exists in the workspace', folder);
@@ -2010,14 +2010,14 @@ class _Planner {
         : who is Human
         ? [who.member]
         : const <String>[];
-    if (members.isEmpty) return _problem('members-empty', 'a team needs at least one member (its lead)', '');
+    if (members.isEmpty) return _problem('members-empty', 'a pod needs at least one member (its lead)', '');
     final text = [
       '---',
       'type: team',
       'key: ${e.key}',
       'name: ${_yaml(name)}',
       'format: ${ws.info.format ?? 1}',
-      ..._yamlList('statuses', defaultTeamStatuses),
+      ..._yamlList('statuses', defaultPodStatuses),
       ..._yamlList('resolves_blockers', const ['In Review', 'Done', 'Canceled']),
       ..._yamlList('agent_forbidden_statuses', const ['Done']),
       'claim_ttl_hours: 8',
@@ -2034,7 +2034,7 @@ class _Planner {
       '',
       '# $name (${e.key})',
       '',
-      'What this team owns, and how it works.',
+      'What this pod owns, and how it works.',
       '',
     ].join('\n');
     _extra.add(Create('$folder/README.md', text));
@@ -2044,15 +2044,15 @@ class _Planner {
   Problem? _createProject(CreateProject e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final team = ws.team(e.team);
-    if (team == null) return _problem('not-found', 'no team ${e.team}', '');
+    final pod = ws.pod(e.pod);
+    if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
     final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (title.isEmpty) return _problem('title-empty', 'a project needs a title', '');
-    final status = e.status ?? (team.projectStatuses.isEmpty ? 'Backlog' : team.projectStatuses.first);
-    if (!team.projectStatuses.contains(status)) {
+    final status = e.status ?? (pod.projectStatuses.isEmpty ? 'Backlog' : pod.projectStatuses.first);
+    if (!pod.projectStatuses.contains(status)) {
       return _problem(
         'status-unknown',
-        '"$status" is not one of ${team.key}\'s project statuses (${team.projectStatuses.join(', ')})',
+        '"$status" is not one of ${pod.key}\'s project statuses (${pod.projectStatuses.join(', ')})',
         '',
       );
     }
@@ -2060,21 +2060,21 @@ class _Planner {
     if (target != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(target)) {
       return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
     }
-    final projects = '${team.folder}/Projects';
-    final re = RegExp('^${RegExp.escape(projects)}/P-${team.key}-(\\d{3,}) ');
+    final projects = '${pod.folder}/Projects';
+    final re = RegExp('^${RegExp.escape(projects)}/P-${pod.key}-(\\d{3,}) ');
     var max = 0;
     for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed, for (final c in _extra) c.path]) {
       final m = re.firstMatch(path);
       if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
     }
-    final id = 'P-${team.key}-${(max + 1).toString().padLeft(3, '0')}';
+    final id = 'P-${pod.key}-${(max + 1).toString().padLeft(3, '0')}';
     final folder = '$projects/$id ${sanitizeTitle(title)}';
     final readme = [
       '---',
       'type: project',
       'id: $id',
       'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
-      'team: ${team.key}',
+      'team: ${pod.key}',
       'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'repos: []',
@@ -2082,22 +2082,22 @@ class _Planner {
       '---',
       '',
     ].join('\n');
-    // The overview: the team's project template, else the built-in outline.
-    final custom = ws.notes[projectTemplatePath(team)];
+    // The overview: the pod's project template, else the built-in outline.
+    final custom = ws.notes[projectTemplatePath(pod)];
     final overview = withHeading(
       fillTemplate(custom == null ? defaultProjectTemplate : noteBodyText(custom), {
         'id': id,
         'title': title,
-        'team': team.name,
+        'team': pod.name,
         'date': clock.today(),
       }),
       '$id $title',
     );
     _extra.add(Create('$folder/README.md', '$readme\n$overview', unique: '$id ', within: [projects]));
     _extra.add(Create('$folder/Board.base', _board(folder)));
-    // Its issues start from the team's issue template, else the built-in one.
-    final issueTemplate = ws.notes['${team.folder}/Templates/Issue.md'];
-    _extra.add(Create('$folder/Templates/Issue.md', issueTemplate?.text ?? _triageTemplate(team.key)));
+    // Its issues start from the pod's issue template, else the built-in one.
+    final issueTemplate = ws.notes['${pod.folder}/Templates/Issue.md'];
+    _extra.add(Create('$folder/Templates/Issue.md', issueTemplate?.text ?? _triageTemplate(pod.key)));
     return null;
   }
 
@@ -2252,13 +2252,13 @@ views:
     final folder = e.folder.replaceAll(RegExp(r'/+$'), '');
     final roots = [
       libraryFolder,
-      for (final t in ws.teams.values) teamLibrary(t),
+      for (final t in ws.pods.values) podLibrary(t),
       for (final p in ws.projects.values) projectLibrary(p),
     ];
     if (!roots.any((r) => folder == r || folder.startsWith('$r/')) || folder.split('/').contains('..')) {
       return _problem(
         'not-resources',
-        "documents live in a library (the workspace's, a team's or a project's), not $folder",
+        "documents live in a library (the workspace's, a pod's or a project's), not $folder",
         folder,
       );
     }
@@ -2272,12 +2272,12 @@ views:
     final today = clock.today();
     var text = '# $title\n${body == null ? '' : '\n${body.endsWith('\n') ? body : '$body\n'}'}';
     if (e.template != null) {
-      final team = ws.teams.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
+      final pod = ws.pods.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
       final tpl = ws.notes[e.template!];
-      if (team == null || tpl == null || !documentTemplates(ws, team.key).contains(tpl)) {
-        return _problem('not-template', '${e.template} is not a document template of this team', e.template!);
+      if (pod == null || tpl == null || !documentTemplates(ws, pod.key).contains(tpl)) {
+        return _problem('not-template', '${e.template} is not a document template of this pod', e.template!);
       }
-      text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': team.name}), title);
+      text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': pod.name}), title);
     }
     // A document starts in its workflow's first status, at version 1.0 (F-39, F-40).
     final workflow = documentWorkflowAt(ws, path);
@@ -2291,8 +2291,8 @@ views:
     if (blocked != null) return blocked;
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
-    const editable = {NoteKind.document, NoteKind.projectReadme, NoteKind.teamReadme, NoteKind.milestone};
-    if (!editable.contains(n.kind) && _teamOfTemplate(e.path) == null) {
+    const editable = {NoteKind.document, NoteKind.projectReadme, NoteKind.podReadme, NoteKind.milestone};
+    if (!editable.contains(n.kind) && _podOfTemplate(e.path) == null) {
       return _problem('not-editable', '${e.path} is not a document, README or milestone', e.path);
     }
     if (e.baseHash != null && e.baseHash != n.hash) {
@@ -2343,9 +2343,9 @@ views:
     return '${lines.sublist(1, source.frontmatterEnd!).join('\n')}\n';
   }
 
-  String _triageTemplate(String teamKey) =>
+  String _triageTemplate(String podKey) =>
       '''---
-id: $teamKey-000
+id: $podKey-000
 title: ""
 type: issue
 status: Backlog
@@ -2357,7 +2357,7 @@ created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ---
 
-# $teamKey-000 Title
+# $podKey-000 Title
 
 **Priority:** Medium
 
@@ -2377,11 +2377,11 @@ updated: YYYY-MM-DD
     return order;
   }
 
-  String? _headerFor(Note n, Project? project, String teamKey) {
+  String? _headerFor(Note n, Project? project, String podKey) {
     final priority = n.integer('priority') ?? 3;
     final m = project?.milestones[n.string('milestone')];
     final parent = n.string('parent');
-    final p = parent == null ? null : ws.index.resolveIssue(parent, teamKey);
+    final p = parent == null ? null : ws.index.resolveIssue(parent, podKey);
     return formatHeaderLine(
       milestoneLink: m == null ? null : pathLink(m.note.path, m.title),
       priorityName: _priorityNames[priority.clamp(0, 4)],
@@ -2390,10 +2390,10 @@ updated: YYYY-MM-DD
     );
   }
 
-  String _authorFor(Team team) {
+  String _authorFor(Pod pod) {
     final a = actor;
     if (a is Agent) return ' (agent, session ${a.session})';
-    return a is Human && a.member != team.lead ? ' (${a.member})' : '';
+    return a is Human && a.member != pod.lead ? ' (${a.member})' : '';
   }
 
   /// Records that [i] moves to [to] and rewrites every link that resolved to its old path (not via an alias).
@@ -2436,12 +2436,12 @@ updated: YYYY-MM-DD
   String _author(Issue i) {
     final a = actor;
     if (a is Agent) return ' (agent, session ${a.session})';
-    final lead = ws.team(i.teamKey)?.lead;
+    final lead = ws.pod(i.podKey)?.lead;
     return a is Human && a.member != lead ? ' (${a.member})' : '';
   }
 
   TextResult _setProperty(Issue i, Note n, String key, Object? value) {
-    final team = ws.team(i.teamKey)!;
+    final pod = ws.pod(i.podKey)!;
     switch (key) {
       case 'id' || 'title' || 'created' || 'updated':
         return TextRefused(_problem('not-settable', '$key is changed by its own edit, not SetProperty', i.path));
@@ -2466,8 +2466,8 @@ updated: YYYY-MM-DD
         }
       case 'parent':
         if (value != null) {
-          final p = ws.index.resolveIssue('$value', i.teamKey);
-          if (p == null) return TextRefused(_problem('not-found', 'no issue $value in ${team.key}', i.path));
+          final p = ws.index.resolveIssue('$value', i.podKey);
+          if (p == null) return TextRefused(_problem('not-found', 'no issue $value in ${pod.key}', i.path));
           if (p.type != IssueType.epic) {
             return TextRefused(_problem('parent-not-epic', '${p.id} is not an epic', i.path));
           }
@@ -2482,23 +2482,23 @@ updated: YYYY-MM-DD
   }
 
   TextResult _listOp(Issue i, Note n, String key, String item, {required bool add}) {
-    final team = ws.team(i.teamKey)!;
+    final pod = ws.pod(i.podKey)!;
     var value = item;
     if (key == 'blocked_by') {
-      final b = ws.index.resolveIssue(item, i.teamKey);
-      if (b == null) return TextRefused(_problem('not-found', 'no issue $item in ${team.key}', i.path));
+      final b = ws.index.resolveIssue(item, i.podKey);
+      if (b == null) return TextRefused(_problem('not-found', 'no issue $item in ${pod.key}', i.path));
       if (add && b.id == i.id) return TextRefused(_problem('blocked-by-self', 'an issue cannot block itself', i.path));
       value = issueLink(b.id, b.title);
       if (!add) {
         // Remove whichever written form points at it.
-        final written = n.list(key).where((raw) => ws.index.resolveIssue(raw, i.teamKey)?.id == b.id).firstOrNull;
+        final written = n.list(key).where((raw) => ws.index.resolveIssue(raw, i.podKey)?.id == b.id).firstOrNull;
         if (written == null) return TextOk(n.text);
         value = written;
       }
-    } else if (add && key == 'labels' && !team.labels.contains(item)) {
-      return TextRefused(_problem('label-unknown', '"$item" is not one of ${team.key}\'s labels', i.path));
-    } else if (add && key == 'waiting_on' && !team.members.contains(item) && !team.agents.contains(item)) {
-      return TextRefused(_problem('member-unknown', '"$item" is not a member or agent of ${team.key}', i.path));
+    } else if (add && key == 'labels' && !pod.labels.contains(item)) {
+      return TextRefused(_problem('label-unknown', '"$item" is not one of ${pod.key}\'s labels', i.path));
+    } else if (add && key == 'waiting_on' && !pod.members.contains(item) && !pod.agents.contains(item)) {
+      return TextRefused(_problem('member-unknown', '"$item" is not a member or agent of ${pod.key}', i.path));
     }
     return add ? addListItem(n, key, value, order: _order(i)) : removeListItem(n, key, value);
   }
@@ -2838,10 +2838,10 @@ Object _mergeUndo(String path, String written, String restore, String now) {
   }
 }
 
-/// The next free issue ID in [teamKey] (F-12): one more than the highest number among the team's issues, their
-/// `aliases` with the team's key, and [taken].
-String nextIssueId(Workspace ws, String teamKey, {Iterable<String> taken = const []}) {
-  final re = RegExp('^$teamKey-(\\d{3,})\$');
+/// The next free issue ID in [podKey] (F-12): one more than the highest number among the pod's issues, their
+/// `aliases` with the pod's key, and [taken].
+String nextIssueId(Workspace ws, String podKey, {Iterable<String> taken = const []}) {
+  final re = RegExp('^$podKey-(\\d{3,})\$');
   var max = 0;
   for (final id in [
     for (final i in ws.issues.values) ...[i.id, ...i.aliases],
@@ -2853,5 +2853,5 @@ String nextIssueId(Workspace ws, String teamKey, {Iterable<String> taken = const
     final m = re.firstMatch(id);
     if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
   }
-  return '$teamKey-${(max + 1).toString().padLeft(3, '0')}';
+  return '$podKey-${(max + 1).toString().padLeft(3, '0')}';
 }

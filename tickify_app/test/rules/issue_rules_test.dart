@@ -10,22 +10,22 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('where a new issue goes: the view\'s project and milestone, its team\'s Triage, or the first project', () {
+  test('where a new issue goes: the view\'s project and milestone, its pod\'s Triage, or the first project', () {
     expect(createDefaults(ws, const MilestoneTarget('P-ORB-001', 'M1')), (
-      team: 'ORB',
+      pod: 'ORB',
       project: 'P-ORB-001',
       milestone: 'M1',
     ));
-    expect(createDefaults(ws, const ProjectTarget('P-ORB-001')), (team: 'ORB', project: 'P-ORB-001', milestone: null));
-    expect(createDefaults(ws, const TriageTarget('HAR')), (team: 'HAR', project: null, milestone: null));
+    expect(createDefaults(ws, const ProjectTarget('P-ORB-001')), (pod: 'ORB', project: 'P-ORB-001', milestone: null));
+    expect(createDefaults(ws, const TriageTarget('HAR')), (pod: 'HAR', project: null, milestone: null));
     final i = ws.issue('ORB-007')!;
     expect(createDefaults(ws, const IssueTarget('ORB-007')), (
-      team: 'ORB',
+      pod: 'ORB',
       project: i.projectId,
       milestone: i.milestone,
     ));
     final first = ws.projects.values.first;
-    expect(createDefaults(ws, const SettingsTarget()), (team: first.teamKey, project: first.id, milestone: null));
+    expect(createDefaults(ws, const SettingsTarget()), (pod: first.podKey, project: first.id, milestone: null));
   });
 
   test('a template property is edited by its kind, read from its value or the template\'s', () {

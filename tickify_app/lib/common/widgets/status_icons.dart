@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../theme.dart';
 
 /// A status glyph: a disc with opposing arrows (Triage), dashed ring (Backlog), ring (Todo), half (In Progress), three-quarters (In Review), filled with a
-/// check (Done), ring with a cross (Canceled); a team's own statuses get an accent ring with a dot.
+/// check (Done), ring with a cross (Canceled); a pod's own statuses get an accent ring with a dot.
 class StatusIcon extends StatelessWidget {
   /// Creates the icon.
   const StatusIcon(this.status, {super.key, this.size = 14});
@@ -30,7 +30,7 @@ class StatusIcon extends StatelessWidget {
   }
 }
 
-/// The color of [status]'s glyph (a team's own statuses: the accent).
+/// The color of [status]'s glyph (a pod's own statuses: the accent).
 Color statusColor(ThemeTokens t, String status) => switch (status) {
   'Triage' => Color.lerp(t.warning, t.danger, .45)!,
   'Backlog' => t.textFaint,
@@ -39,7 +39,7 @@ Color statusColor(ThemeTokens t, String status) => switch (status) {
   'In Review' => t.info,
   'Done' || 'Live' => t.success,
   'Canceled' => t.textFaint,
-  _ => t.accent, // a team's own status (Settings adds them): a ring with a dot
+  _ => t.accent, // a pod's own status (Settings adds them): a ring with a dot
 };
 
 class _StatusPainter extends CustomPainter {

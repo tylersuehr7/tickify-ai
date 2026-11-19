@@ -39,7 +39,7 @@ class PathBar extends StatelessWidget {
   /// Small actions at the right end (History, Share).
   final List<Widget> actions;
 
-  /// Where the page is in the app, instead of the file's folders (an issue: Team › Issues › ID Title).
+  /// Where the page is in the app, instead of the file's folders (an issue: Pod › Issues › ID Title).
   final List<Crumb>? crumbs;
 
   /// Workspace-relative path.

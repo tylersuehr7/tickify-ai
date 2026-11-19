@@ -204,7 +204,7 @@ class WorkspaceRepository extends ChangeNotifier {
     if (_merging || _gone.isEmpty) return;
     for (final MapEntry(key: path, value: note) in after.notes.entries) {
       if (before.notes.containsKey(path)) continue;
-      // The same issue: its ID, or (moved to another team, F-12) an old ID in its aliases.
+      // The same issue: its ID, or (moved to another pod, F-12) an old ID in its aliases.
       final ids = {?_issueId(note), if (note.kind == NoteKind.issue) ...note.list('aliases')};
       final from = _gone.entries
           .where((g) => g.value.hash == note.hash || (g.value.id != null && ids.contains(g.value.id)))
@@ -264,14 +264,14 @@ class WorkspaceRepository extends ChangeNotifier {
   // ---------------------------------------------------------------------------------------------------------------
   // Editing (TDP TD-10, PRD FI-3, FI-6)
 
-  /// Who the app's edits are made as: the lead (the first member) of the first team.
-  String? get me => workspace?.teams.values.firstOrNull?.lead ?? userName ?? _systemUser;
+  /// Who the app's edits are made as: the lead (the first member) of the first pod.
+  String? get me => workspace?.pods.values.firstOrNull?.lead ?? userName ?? _systemUser;
 
-  /// Who edits are made as when the workspace has no team to say (the first team's lead is then this person); the
+  /// Who edits are made as when the workspace has no pod to say (the first pod's lead is then this person); the
   /// system user when null.
   String? userName;
 
-  /// Who edits are made as in a workspace that has no team yet (so the first team can be created): the system user.
+  /// Who edits are made as in a workspace that has no pod yet (so the first pod can be created): the system user.
   static String? get _systemUser {
     final u = Platform.environment['TICKIFY_USER'] ?? Platform.environment['USER'];
     return u == null || u.isEmpty ? null : '${u[0].toUpperCase()}${u.substring(1)}';
@@ -309,7 +309,7 @@ class WorkspaceRepository extends ChangeNotifier {
     if (ws == null || r == null) throw StateError('no workspace open');
     // A read-only folder takes one edit: the one that makes it a workspace.
     if ((!ws.info.writable && edit is! InitWorkspace) || actor == null) {
-      return _refuse(Problem('not-writable', ws.info.notWritableReason ?? 'this workspace has no team lead', path: ''));
+      return _refuse(Problem('not-writable', ws.info.notWritableReason ?? 'this workspace has no pod lead', path: ''));
     }
     final result = await core.apply(LocalFs(r), ws, edit, Human(actor), clock: clock);
     switch (result) {

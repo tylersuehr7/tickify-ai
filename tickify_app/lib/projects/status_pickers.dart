@@ -14,7 +14,7 @@ PickerSpec projectStatusSpec(WorkspaceRepository c, Project p) => PickerSpec(
   items: () {
     final now = c.workspace?.project(p.id);
     return [
-      for (final s in c.workspace?.team(p.teamKey)?.projectStatuses ?? const <String>[])
+      for (final s in c.workspace?.pod(p.podKey)?.projectStatuses ?? const <String>[])
         PickerItem(s, s, leading: StatusIcon(statusGlyphFor(s)), checked: now != null && projectStatus(now) == s),
     ];
   },
@@ -27,7 +27,7 @@ PickerSpec milestoneStatusSpec(WorkspaceRepository c, Project p, Milestone m) =>
   items: () {
     final now = c.workspace?.project(p.id)?.milestones[m.id];
     return [
-      for (final s in c.workspace?.team(p.teamKey)?.milestoneStatuses ?? defaultMilestoneStatuses)
+      for (final s in c.workspace?.pod(p.podKey)?.milestoneStatuses ?? defaultMilestoneStatuses)
         PickerItem(s, s, leading: StatusIcon(milestoneGlyphFor(s)), checked: now?.status == s),
     ];
   },

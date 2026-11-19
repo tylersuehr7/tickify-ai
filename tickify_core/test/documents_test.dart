@@ -3,40 +3,40 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/edits.dart';
 
-/// Documents with a status (F-39): a team's or the workspace's `document_statuses`; the final ones are read-only and can get a
+/// Documents with a status (F-39): a pod's or the workspace's `document_statuses`; the final ones are read-only and can get a
 /// new version, which keeps the plain name while the one it supersedes is renamed `<name> <version>`.
 void main() {
   editGoldens('documents');
 
   const readme = '---\ntype: workspace\nformat: 1\ntitle: Test\n---\n\n# Test\n';
-  String team([String extra = '']) =>
+  String pod([String extra = '']) =>
       '---\ntype: team\nkey: ORB\nname: Orbit\nformat: 1\nstatuses: [Todo, Done]\n${extra}members: [Tyler]\n---\n';
 
-  test('a team without the keys has Draft, Rejected, Approved; the last two are final', () {
-    final ws = buildWorkspace({'README.md': readme, 'Orbit/README.md': team()});
-    final t = ws.team('ORB')!;
+  test('a pod without the keys has Draft, Rejected, Approved; the last two are final', () {
+    final ws = buildWorkspace({'README.md': readme, 'Orbit/README.md': pod()});
+    final t = ws.pod('ORB')!;
     expect(t.documentStatuses, ['Draft', 'Rejected', 'Approved']);
     expect(t.documentFinalStatuses, ['Rejected', 'Approved']);
     expect(statusesOf(t, StatusKind.document), t.documentStatuses);
   });
 
-  test('without document_final_statuses, the final ones are the defaults the team still has', () {
+  test('without document_final_statuses, the final ones are the defaults the pod still has', () {
     final ws = buildWorkspace({
       'README.md': readme,
-      'Orbit/README.md': team('document_statuses: [Proposed, Accepted, Rejected]\n'),
+      'Orbit/README.md': pod('document_statuses: [Proposed, Accepted, Rejected]\n'),
     });
-    expect(ws.team('ORB')!.documentFinalStatuses, ['Rejected']);
+    expect(ws.pod('ORB')!.documentFinalStatuses, ['Rejected']);
     final custom = buildWorkspace({
       'README.md': readme,
-      'Orbit/README.md': team('document_statuses: [Proposed, Accepted]\ndocument_final_statuses: [Accepted]\n'),
+      'Orbit/README.md': pod('document_statuses: [Proposed, Accepted]\ndocument_final_statuses: [Accepted]\n'),
     });
-    expect(custom.team('ORB')!.documentFinalStatuses, ['Accepted']);
+    expect(custom.pod('ORB')!.documentFinalStatuses, ['Accepted']);
   });
 
-  test('a document is in its status, or its workflow\'s first: a team\'s, or the workspace\'s for its Library', () {
+  test('a document is in its status, or its workflow\'s first: a pod\'s, or the workspace\'s for its Library', () {
     final ws = buildWorkspace({
       'README.md': '---\ntype: workspace\nformat: 1\ndocument_statuses:\n  - Idea\n  - Kept\ndocument_final_statuses:\n  - Kept\n---\n',
-      'Orbit/README.md': team(),
+      'Orbit/README.md': pod(),
       'Orbit/_Library/Plan.md': '# Plan\n',
       'Orbit/_Library/Spec.md': '---\nstatus: Approved\n---\n\n# Spec\n',
       'Orbit/_Library/Odd.md': '---\nstatus: Shipped\n---\n\n# Odd\n',
@@ -44,16 +44,16 @@ void main() {
       '_Library/Loose.md': '---\nstatus: Approved\n---\n\n# Loose\n',
       'Stray.md': '# Stray\n',
     });
-    final t = ws.team('ORB')!;
-    expect(documentStatus(teamDocumentWorkflow(t), ws.notes['Orbit/_Library/Plan.md']!), 'Draft');
+    final t = ws.pod('ORB')!;
+    expect(documentStatus(podDocumentWorkflow(t), ws.notes['Orbit/_Library/Plan.md']!), 'Draft');
     expect(isFinalDocument(ws, 'Orbit/_Library/Plan.md'), isFalse);
     expect(isFinalDocument(ws, 'Orbit/_Library/Spec.md'), isTrue);
     expect(isFinalDocument(ws, '_Library/Notes.md'), isTrue);
-    expect(documentTeam(ws, ws.notes['_Library/Notes.md']!), isNull);
-    expect(documentTeam(ws, ws.notes['Orbit/_Library/Plan.md']!), t);
+    expect(documentPod(ws, ws.notes['_Library/Notes.md']!), isNull);
+    expect(documentPod(ws, ws.notes['Orbit/_Library/Plan.md']!), t);
     expect(documentWorkflow(ws, ws.notes['_Library/Notes.md']!)?.statuses, ['Idea', 'Kept']);
     expect(documentWorkflow(ws, ws.notes['Stray.md']!), isNull);
-    expect(teamDocuments(ws, t).map((n) => n.path).toSet(), {
+    expect(podDocuments(ws, t).map((n) => n.path).toSet(), {
       'Orbit/_Library/Plan.md',
       'Orbit/_Library/Spec.md',
       'Orbit/_Library/Odd.md',
@@ -81,7 +81,7 @@ void main() {
     expect(nextDocumentVersion('1', major: false), isNull);
     expect(
       documentVersion(
-        buildWorkspace({'README.md': readme, 'Orbit/README.md': team(), 'Orbit/_Library/A.md': '# A\n'})
+        buildWorkspace({'README.md': readme, 'Orbit/README.md': pod(), 'Orbit/_Library/A.md': '# A\n'})
             .notes['Orbit/_Library/A.md']!,
       ),
       '1.0',
@@ -91,7 +91,7 @@ void main() {
   test('what supersedes what: only a final, latest version can get a new one; lint finds bad versions and forks', () {
     final ws = buildWorkspace({
       'README.md': readme,
-      'Orbit/README.md': team(),
+      'Orbit/README.md': pod(),
       'Orbit/_Library/Spec 1.0.md': '---\nstatus: Approved\n---\n\n# Spec\n',
       'Orbit/_Library/Spec.md':
           '---\nstatus: Approved\nversion: "1.1"\nsupersedes: "[[Orbit/_Library/Spec 1.0|Spec 1.0]]"\n---\n\n# Spec\n',

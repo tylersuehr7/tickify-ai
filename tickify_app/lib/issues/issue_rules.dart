@@ -6,27 +6,27 @@ import 'package:tickify_core/tickify_core.dart';
 import '../common/dates.dart';
 import '../shell/nav.dart';
 
-/// Where a new issue goes by default: the view's project and milestone, or its team's Triage (PRD UX-7).
-({String team, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
+/// Where a new issue goes by default: the view's project and milestone, or its pod's Triage (PRD UX-7).
+({String pod, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
   Project? p(String id) => ws.project(id);
   switch (at) {
     case MilestoneTarget(:final project, :final milestone) when p(project) != null:
-      return (team: p(project)!.teamKey, project: project, milestone: milestone);
+      return (pod: p(project)!.podKey, project: project, milestone: milestone);
     case ProjectTarget(:final project) when p(project) != null:
-      return (team: p(project)!.teamKey, project: project, milestone: null);
-    case TriageTarget(:final team):
-      return (team: team, project: null, milestone: null);
-    case TeamIssuesTarget(:final team) when ws.team(team) != null:
-      final first = ws.projects.values.where((p) => p.teamKey == team).firstOrNull;
-      return (team: team, project: first?.id, milestone: null);
+      return (pod: p(project)!.podKey, project: project, milestone: null);
+    case TriageTarget(:final pod):
+      return (pod: pod, project: null, milestone: null);
+    case PodIssuesTarget(:final pod) when ws.pod(pod) != null:
+      final first = ws.projects.values.where((p) => p.podKey == pod).firstOrNull;
+      return (pod: pod, project: first?.id, milestone: null);
     case IssueTarget(:final issue) when ws.issue(issue) != null:
       final i = ws.issue(issue)!;
-      return (team: i.teamKey, project: i.projectId, milestone: i.milestone);
+      return (pod: i.podKey, project: i.projectId, milestone: i.milestone);
     default:
       final first = ws.projects.values.firstOrNull;
       return first != null
-          ? (team: first.teamKey, project: first.id, milestone: null)
-          : (team: ws.teams.keys.first, project: null, milestone: null);
+          ? (pod: first.podKey, project: first.id, milestone: null)
+          : (pod: ws.pods.keys.first, project: null, milestone: null);
   }
 }
 
@@ -49,17 +49,17 @@ enum PropertyKind {
   list,
 }
 
-/// The kind of template property [key] in [i]'s project, from its value, the template's, or the team's other issues.
+/// The kind of template property [key] in [i]'s project, from its value, the template's, or the pod's other issues.
 PropertyKind propertyKind(Workspace ws, Issue i, String key) {
   final spec = (i.projectId == null ? null : ws.project(i.projectId!)?.template)?.properties
       .where((p) => p.key == key)
       .firstOrNull;
   final current = i.note[key];
-  // The value here, else the template's, else the first one another issue of the team has.
+  // The value here, else the template's, else the first one another issue of the pod has.
   final sample =
       current ??
       spec?.defaultValue ??
-      ws.issues.values.where((o) => o.teamKey == i.teamKey).map((o) => o.note[key]).nonNulls.firstOrNull;
+      ws.issues.values.where((o) => o.podKey == i.podKey).map((o) => o.note[key]).nonNulls.firstOrNull;
   if (spec?.type == PropertyType.list || sample is List) return PropertyKind.list;
   if (spec?.type == PropertyType.number || sample is num) return PropertyKind.number;
   final s = '${sample ?? ''}';

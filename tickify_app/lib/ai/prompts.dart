@@ -50,13 +50,13 @@ String _workflow(String id, String? root) {
 /// A prompt for an AI agent to work issue [i]: what it is, everything it references, and how to work it. Paths are
 /// absolute when [root] (the workspace folder) is given, so the agent can open them.
 String issuePrompt(Workspace ws, Issue i, {String? root}) {
-  final team = ws.team(i.teamKey);
+  final pod = ws.pod(i.podKey);
   final project = i.projectId == null ? null : ws.project(i.projectId!);
   final milestone = project?.milestones[i.milestone];
-  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
-  final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw, i.teamKey) ?? raw];
+  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
+  final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw, i.podKey) ?? raw];
   final n = i.note;
-  final where = project == null ? '${team?.name ?? i.teamKey} Triage' : '${project.id} ${project.title}';
+  final where = project == null ? '${pod?.name ?? i.podKey} Triage' : '${project.id} ${project.title}';
   final facts = [
     'Status: ${i.status}',
     'Priority: ${_priorities[i.priority.clamp(0, 4)]}',
@@ -269,12 +269,12 @@ String _draftRules(String? root) {
 /// "Write with AI" for issue [i]: a prompt for an agent to draft its Why, Scope… and acceptance criteria from what it
 /// references (project, milestone, epic, neighbours), in its file.
 String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
-  final team = ws.team(i.teamKey);
+  final pod = ws.pod(i.podKey);
   final project = i.projectId == null ? null : ws.project(i.projectId!);
   final milestone = project?.milestones[i.milestone];
-  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
+  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
   final n = i.note;
-  final where = project == null ? '${team?.name ?? i.teamKey} Triage' : '${project.id} ${project.title}';
+  final where = project == null ? '${pod?.name ?? i.podKey} Triage' : '${project.id} ${project.title}';
   final wsArg = root == null ? '' : ' --workspace "$root"';
   final prose = [
     for (final s in n.sections)
@@ -355,7 +355,7 @@ String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
 /// "Write with AI" for project [p]: a prompt for an agent to draft its overview (the README: the requirements) from
 /// its documents, milestones and issues.
 String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
-  final team = ws.team(p.teamKey);
+  final pod = ws.pod(p.podKey);
   final n = p.readme;
   final body = noteBody(n).trim();
   final headings = _overviewHeadings(body);
@@ -366,7 +366,7 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
   final issues = ws.index.workOrder(p);
   final hasText = _hasContent(body);
   final out = StringBuffer()
-    ..writeln('Write the overview of project ${p.id} "${p.title}" (team ${team?.name ?? p.teamKey}), tracked in a')
+    ..writeln('Write the overview of project ${p.id} "${p.title}" (pod ${pod?.name ?? p.podKey}), tracked in a')
     ..writeln(
       'TickifyAI workspace (an Obsidian vault of Markdown files${root == null ? '' : ' at $root'}). The overview is',
     )
@@ -385,7 +385,7 @@ String projectDraftPrompt(Workspace ws, Project p, {String? root}) {
     ..writeln(hasText ? 'What it says now:' : 'It has only its template headings so far.');
   if (hasText) out.writeln(_excerpt(body, max: 4000));
   final context = <String>[
-    if (team != null) '- Team README (workflow, conventions): ${_abs(root, team.readme.path)}',
+    if (pod != null) '- Pod README (workflow, conventions): ${_abs(root, pod.readme.path)}',
     for (final d in docs) '- ${d.h1 ?? d.path.split('/').last}: ${_abs(root, d.path)}',
   ];
   if (context.isNotEmpty) {

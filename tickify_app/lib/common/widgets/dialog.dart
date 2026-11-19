@@ -187,7 +187,7 @@ class DialogFooter extends StatelessWidget {
   /// What went wrong with the last try, if anything.
   final String? error;
 
-  /// The primary action's text ("Create team").
+  /// The primary action's text ("Create pod").
   final String? label;
 
   /// Whether the action is running (the button is disabled).

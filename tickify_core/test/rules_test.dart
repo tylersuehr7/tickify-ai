@@ -60,8 +60,8 @@ void main() {
         'waiting_on: []\n',
         'waiting_on: []\nclaimed_by: claude/x\nclaimed_at: $at\n',
       );
-      final team = files['Orbit/README.md']!.replaceFirst('claim_ttl_hours: 8', 'claim_ttl_hours: $ttl');
-      return buildWorkspace({...files, path: text, 'Orbit/README.md': team});
+      final pod = files['Orbit/README.md']!.replaceFirst('claim_ttl_hours: 8', 'claim_ttl_hours: $ttl');
+      return buildWorkspace({...files, path: text, 'Orbit/README.md': pod});
     }
 
     test('exactly the TTL old: expired', () {
@@ -117,7 +117,7 @@ void main() {
         id: p.id,
         title: p.title,
         folder: p.folder,
-        teamKey: p.teamKey,
+        podKey: p.podKey,
         status: s,
         targetDate: null,
         repos: const [],
@@ -171,24 +171,24 @@ void main() {
     });
 
     test('each kind reads its own list and counts its own uses', () {
-      final team = ws.team('ORB')!;
-      expect(statusesOf(team, StatusKind.issue), team.statuses);
-      expect(statusesOf(team, StatusKind.project), team.projectStatuses);
-      expect(statusesOf(team, StatusKind.milestone), team.milestoneStatuses);
-      final issues = statusUseCounts(ws, team, StatusKind.issue);
-      expect(issues['Todo'], ws.issues.values.where((i) => i.teamKey == 'ORB' && i.status == 'Todo').length);
-      expect(issues.values.fold(0, (a, b) => a + b), ws.issues.values.where((i) => i.teamKey == 'ORB').length);
-      expect(statusUseCounts(ws, team, StatusKind.milestone)['In Progress'], 3);
-      expect(labelUseCount(ws, team, 'core', forProjects: false), greaterThan(0));
-      expect(labelUseCount(ws, team, 'core', forProjects: true), 0);
+      final pod = ws.pod('ORB')!;
+      expect(statusesOf(pod, StatusKind.issue), pod.statuses);
+      expect(statusesOf(pod, StatusKind.project), pod.projectStatuses);
+      expect(statusesOf(pod, StatusKind.milestone), pod.milestoneStatuses);
+      final issues = statusUseCounts(ws, pod, StatusKind.issue);
+      expect(issues['Todo'], ws.issues.values.where((i) => i.podKey == 'ORB' && i.status == 'Todo').length);
+      expect(issues.values.fold(0, (a, b) => a + b), ws.issues.values.where((i) => i.podKey == 'ORB').length);
+      expect(statusUseCounts(ws, pod, StatusKind.milestone)['In Progress'], 3);
+      expect(labelUseCount(ws, pod, 'core', forProjects: false), greaterThan(0));
+      expect(labelUseCount(ws, pod, 'core', forProjects: true), 0);
     });
 
-    test('a team key from its name: initials of several words, else three letters, made unique', () {
-      expect(suggestTeamKey('Payment Gateway', {}), 'PG');
-      expect(suggestTeamKey('Nebula', {}), 'NEB');
-      expect(suggestTeamKey('Nebula', {'NEB'}), 'NEBA');
-      expect(suggestTeamKey('X', {}), '');
-      expect(suggestTeamKey('42', {}), '');
+    test('a pod key from its name: initials of several words, else three letters, made unique', () {
+      expect(suggestPodKey('Payment Gateway', {}), 'PG');
+      expect(suggestPodKey('Nebula', {}), 'NEB');
+      expect(suggestPodKey('Nebula', {'NEB'}), 'NEBA');
+      expect(suggestPodKey('X', {}), '');
+      expect(suggestPodKey('42', {}), '');
     });
   });
 

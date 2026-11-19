@@ -43,25 +43,25 @@ final class PickerOverlay extends ShellOverlay {
   final PickerSpec spec;
 }
 
-/// The new-issue dialog (C, PRD UX-7), in [team] when it came from a team's "+".
+/// The new-issue dialog (C, PRD UX-7), in [pod] when it came from a pod's "+".
 final class CreateIssueOverlay extends ShellOverlay {
   /// Creates the overlay.
-  const CreateIssueOverlay({this.team});
+  const CreateIssueOverlay({this.pod});
 
-  /// The team it starts in, if any.
-  final String? team;
+  /// The pod it starts in, if any.
+  final String? pod;
 }
 
-/// The team, project, document or milestone dialog, with where it starts.
+/// The pod, project, document or milestone dialog, with where it starts.
 final class NewThingOverlay extends ShellOverlay {
   /// Creates the overlay.
-  const NewThingOverlay(this.kind, {this.team, this.folder, this.project});
+  const NewThingOverlay(this.kind, {this.pod, this.folder, this.project});
 
   /// What is being made.
   final NewKind kind;
 
-  /// The team a project starts in.
-  final String? team;
+  /// The pod a project starts in.
+  final String? pod;
 
   /// The folder a document starts in: a library or a folder in one.
   final String? folder;
@@ -79,16 +79,16 @@ final class MoveIssueOverlay extends ShellOverlay {
   final String issue;
 }
 
-/// A team's "+" menu, hanging from [anchor].
+/// A pod's "+" menu, hanging from [anchor].
 final class NewMenuOverlay extends ShellOverlay {
   /// Creates the overlay.
-  const NewMenuOverlay(this.anchor, this.team);
+  const NewMenuOverlay(this.anchor, this.pod);
 
   /// Where it hangs.
   final Rect anchor;
 
-  /// The team it is scoped to.
-  final String team;
+  /// The pod it is scoped to.
+  final String pod;
 }
 
 /// The workspace menu, hanging from [anchor] (the sidebar's workspace name).
@@ -168,7 +168,7 @@ final class PromptOverlay extends ShellOverlay {
 
 /// What the shell does: keeps the sidebar's keyboard highlight, opens and closes the one thing shown over the pages
 /// (dialogs, menus, pickers, the palette), and routes every key (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes
-/// back, G then T opens the current team's Triage, C creates, S/P/L… edit a property. The widget draws from here and
+/// back, G then T opens the current pod's Triage, C creates, S/P/L… edit a property. The widget draws from here and
 /// handles focus; nothing here touches the widget tree.
 class ShellViewModel extends ChangeNotifier {
   /// Creates the model.
@@ -200,69 +200,69 @@ class ShellViewModel extends ChangeNotifier {
 
   Timer? _chord; // a pending "G"
 
-  /// The sidebar's rows (folded teams show only their header).
+  /// The sidebar's rows (folded pods show only their header).
   List<SidebarEntry> get entries {
     final ws = repository.workspace;
-    return ws == null ? const [] : sidebarEntries(ws, now: repository.clock.now(), expanded: expandedTeams);
+    return ws == null ? const [] : sidebarEntries(ws, now: repository.clock.now(), expanded: expandedPods);
   }
 
-  /// The teams shown open in the sidebar. At first, every team when there are a few; with more, only the one on
+  /// The pods shown open in the sidebar. At first, every pod when there are a few; with more, only the one on
   /// screen (or the first). Remembered for the session.
-  Set<String> get expandedTeams {
+  Set<String> get expandedPods {
     final ws = repository.workspace;
-    final known = nav.memory.expandedTeams;
+    final known = nav.memory.expandedPods;
     if (known != null || ws == null) return known ?? const {};
-    final keys = (ws.teams.values.toList()..sort((a, b) => a.name.compareTo(b.name))).map((t) => t.key).toList();
-    return nav.memory.expandedTeams = keys.length <= _openTeamsAtFirst
+    final keys = (ws.pods.values.toList()..sort((a, b) => a.name.compareTo(b.name))).map((t) => t.key).toList();
+    return nav.memory.expandedPods = keys.length <= _openPodsAtFirst
         ? keys.toSet()
-        : {_teamOf(nav.current) ?? keys.first};
+        : {_podOf(nav.current) ?? keys.first};
   }
 
-  /// How many teams the sidebar starts with open; with more, they start folded.
-  static const _openTeamsAtFirst = 3;
+  /// How many pods the sidebar starts with open; with more, they start folded.
+  static const _openPodsAtFirst = 3;
 
-  /// The team whose sidebar section [at] is in, if any.
-  String? _teamOf(NavTarget at) => switch (sidebarSection(repository.workspace, at)) {
-    TriageTarget(:final team) || TeamIssuesTarget(:final team) || TeamProjectsTarget(:final team) => team,
-    LibraryTarget(:final team) => team,
+  /// The pod whose sidebar section [at] is in, if any.
+  String? _podOf(NavTarget at) => switch (sidebarSection(repository.workspace, at)) {
+    TriageTarget(:final pod) || PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
+    LibraryTarget(:final pod) => pod,
     _ => null,
   };
 
   NavTarget? _followed;
 
-  /// Going somewhere in a folded team opens it, so where you are always shows.
+  /// Going somewhere in a folded pod opens it, so where you are always shows.
   void _followNav() {
     if (nav.current == _followed) return;
     _followed = nav.current;
-    final team = _teamOf(nav.current);
-    if (team != null && !expandedTeams.contains(team)) {
-      expandedTeams.add(team);
+    final pod = _podOf(nav.current);
+    if (pod != null && !expandedPods.contains(pod)) {
+      expandedPods.add(pod);
       notifyListeners();
     }
   }
 
-  /// Opens or folds [team]'s rows (with [open], to that state). The keyboard highlight stays on its header.
-  void toggleTeam(String team, {bool? open}) {
-    final set = expandedTeams;
-    final now = open ?? !set.contains(team);
-    if (now == set.contains(team)) return;
-    now ? set.add(team) : set.remove(team);
-    final k = entries.indexWhere((e) => e.header && e.team == team);
+  /// Opens or folds [pod]'s rows (with [open], to that state). The keyboard highlight stays on its header.
+  void togglePod(String pod, {bool? open}) {
+    final set = expandedPods;
+    final now = open ?? !set.contains(pod);
+    if (now == set.contains(pod)) return;
+    now ? set.add(pod) : set.remove(pod);
+    final k = entries.indexWhere((e) => e.header && e.pod == pod);
     if (k >= 0) highlight = k;
     notifyListeners();
   }
 
-  /// The team the highlighted row belongs to, else the first team's.
-  String? get currentTeam {
+  /// The pod the highlighted row belongs to, else the first pod's.
+  String? get currentPod {
     final e = entries;
     if (e.isEmpty) return null;
-    return e[highlight.clamp(0, e.length - 1)].team ?? e.where((x) => x.team != null).firstOrNull?.team;
+    return e[highlight.clamp(0, e.length - 1)].pod ?? e.where((x) => x.pod != null).firstOrNull?.pod;
   }
 
-  /// The team of the highlighted row, while the keyboard is on the sidebar.
-  String? get _highlightedTeam {
+  /// The pod of the highlighted row, while the keyboard is on the sidebar.
+  String? get _highlightedPod {
     final e = entries;
-    return keyboardHighlight && highlight >= 0 && highlight < e.length ? e[highlight].team : null;
+    return keyboardHighlight && highlight >= 0 && highlight < e.length ? e[highlight].pod : null;
   }
 
   /// Whether the Start view is shown (no workspace to navigate yet).
@@ -284,12 +284,12 @@ class ShellViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens row [k] (a click or Enter; a team's header opens or folds it); [byKeyboard] false hides the highlight.
+  /// Opens row [k] (a click or Enter; a pod's header opens or folds it); [byKeyboard] false hides the highlight.
   void openEntry(int k, {bool byKeyboard = true}) {
     final e = entries;
-    if (k >= 0 && k < e.length && e[k].header && e[k].team != null) {
+    if (k >= 0 && k < e.length && e[k].header && e[k].pod != null) {
       keyboardHighlight = byKeyboard;
-      return toggleTeam(e[k].team!);
+      return togglePod(e[k].pod!);
     }
     if (k < 0 || k >= e.length || e[k].target == null) return;
     highlight = k;
@@ -390,14 +390,14 @@ class ShellViewModel extends ChangeNotifier {
     if (dir != null) _afterSwitch(await openWorkspace(repository, nav, dir));
   }
 
-  /// Asks where a new workspace goes, makes it, opens it, and asks for its first team.
+  /// Asks where a new workspace goes, makes it, opens it, and asks for its first pod.
   Future<void> pickAndCreateWorkspace() async {
     close();
     final dir = await pickNewFolder();
     if (dir == null) return;
     final problem = await createWorkspace(repository, nav, dir);
     _afterSwitch(problem);
-    if (problem == null) startNew(NewKind.team);
+    if (problem == null) startNew(NewKind.pod);
   }
 
   /// Closes the open workspace: the Start view comes back, and the next launch starts there too.
@@ -430,22 +430,22 @@ class ShellViewModel extends ChangeNotifier {
     if (repository.workspace?.info.canInitialize ?? false) show(const InitWorkspaceOverlay());
   }
 
-  /// The make-it-a-workspace dialog closed; [done] means it worked, and the next step is the first team.
+  /// The make-it-a-workspace dialog closed; [done] means it worked, and the next step is the first pod.
   void finishInit({required bool done}) {
     close();
-    if (done) startNew(NewKind.team);
+    if (done) startNew(NewKind.pod);
   }
 
-  /// Opens the new-issue dialog, in [team] when given.
-  void newIssue({String? team}) {
+  /// Opens the new-issue dialog, in [pod] when given.
+  void newIssue({String? pod}) {
     if (_cannotMake()) return;
-    show(CreateIssueOverlay(team: team));
+    show(CreateIssueOverlay(pod: pod));
   }
 
   /// Opens the dialog for [kind]: the same from the menu, the palette, a page's button or a key.
-  void startNew(NewKind kind, {String? team, String? folder, String? project}) {
-    if (kind == NewKind.issue) return newIssue(team: team);
-    if (_cannotMake(needsTeam: kind != NewKind.team)) return;
+  void startNew(NewKind kind, {String? pod, String? folder, String? project}) {
+    if (kind == NewKind.issue) return newIssue(pod: pod);
+    if (_cannotMake(needsPod: kind != NewKind.pod)) return;
     var inProject = project;
     if (kind == NewKind.milestone) {
       inProject ??= projectInView(repository.workspace!, nav.current)?.id;
@@ -454,16 +454,16 @@ class ShellViewModel extends ChangeNotifier {
         return;
       }
     }
-    show(NewThingOverlay(kind, team: team, folder: folder, project: inProject));
+    show(NewThingOverlay(kind, pod: pod, folder: folder, project: inProject));
   }
 
-  /// Opens a team's "+" menu at [anchor].
-  void openMenu(Rect anchor, String team) => show(NewMenuOverlay(anchor, team));
+  /// Opens a pod's "+" menu at [anchor].
+  void openMenu(Rect anchor, String pod) => show(NewMenuOverlay(anchor, pod));
 
-  /// A team's Library, for a document made from its "+" menu; null leaves it to the current view.
-  String? teamFolder(String? team) {
-    final t = team == null ? null : repository.workspace?.team(team);
-    return t == null ? null : teamLibrary(t);
+  /// A pod's Library, for a document made from its "+" menu; null leaves it to the current view.
+  String? podFolder(String? pod) {
+    final t = pod == null ? null : repository.workspace?.pod(pod);
+    return t == null ? null : podLibrary(t);
   }
 
   /// Opens property [key]'s picker for [issue]; `move` opens the move dialog.
@@ -495,16 +495,16 @@ class ShellViewModel extends ChangeNotifier {
   }
 
   /// A notice that making things isn't possible right now; false when it is.
-  bool _cannotMake({bool needsTeam = true}) {
+  bool _cannotMake({bool needsPod = true}) {
     final ws = repository.workspace;
     if (ws == null) return true;
     if (!ws.info.writable) {
       repository.notice.value = Notice(ws.info.notWritableReason ?? 'This folder is read-only', error: true);
       return true;
     }
-    if (needsTeam && ws.teams.isEmpty) {
-      repository.notice.value = const Notice('Create a team first: issues and projects belong to one', error: true);
-      show(const NewThingOverlay(NewKind.team));
+    if (needsPod && ws.pods.isEmpty) {
+      repository.notice.value = const Notice('Create a pod first: issues and projects belong to one', error: true);
+      show(const NewThingOverlay(NewKind.pod));
       return true;
     }
     return false;
@@ -584,17 +584,17 @@ class ShellViewModel extends ChangeNotifier {
       }
       final go = switch (k) {
         LogicalKeyboardKey.keyT => TriageTarget.new,
-        LogicalKeyboardKey.keyI => TeamIssuesTarget.new,
-        LogicalKeyboardKey.keyP => TeamProjectsTarget.new,
+        LogicalKeyboardKey.keyI => PodIssuesTarget.new,
+        LogicalKeyboardKey.keyP => PodProjectsTarget.new,
         // D: its documents (its Library).
-        LogicalKeyboardKey.keyD => (String team) => LibraryTarget(team),
+        LogicalKeyboardKey.keyD => (String pod) => LibraryTarget(pod),
         _ => null,
       };
       if (go != null) {
-        final team = currentTeam;
-        if (team != null) {
-          expandedTeams.add(team); // a folded team opens to show where it went
-          openEntry(entries.indexWhere((x) => x.target == go(team)));
+        final pod = currentPod;
+        if (pod != null) {
+          expandedPods.add(pod); // a folded pod opens to show where it went
+          openEntry(entries.indexWhere((x) => x.target == go(pod)));
         }
         return KeyEventResult.handled;
       }
@@ -623,9 +623,9 @@ class ShellViewModel extends ChangeNotifier {
         moveHighlight(-1);
       case LogicalKeyboardKey.enter:
         openEntry(highlight);
-      // → opens the highlighted team, ← folds it (from any of its rows).
-      case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowLeft when _highlightedTeam != null:
-        toggleTeam(_highlightedTeam!, open: k == LogicalKeyboardKey.arrowRight);
+      // → opens the highlighted pod, ← folds it (from any of its rows).
+      case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowLeft when _highlightedPod != null:
+        togglePod(_highlightedPod!, open: k == LogicalKeyboardKey.arrowRight);
         keyboardHighlight = true;
       case LogicalKeyboardKey.escape:
         nav.back();

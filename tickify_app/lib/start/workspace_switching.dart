@@ -15,12 +15,12 @@ Future<String?> openWorkspace(WorkspaceRepository repository, Nav nav, String fo
   return null;
 }
 
-/// Makes a new workspace in [folder], opens it at its Home and says it needs a first team. Returns why it could not
+/// Makes a new workspace in [folder], opens it at its Home and says it needs a first pod. Returns why it could not
 /// be made, or null.
 Future<String?> createWorkspace(WorkspaceRepository repository, Nav nav, String folder) async {
   final problem = await repository.createWorkspace(folder);
   if (problem != null) return problem;
   nav.reset();
-  repository.notice.value = Notice('${p.basename(folder)} is ready. Make its first team.');
+  repository.notice.value = Notice('${p.basename(folder)} is ready. Make its first pod.');
   return null;
 }

@@ -197,9 +197,9 @@ void main() {
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      unawaited(c.apply(const SetTeamList('ORB', 'statuses', defaultTeamStatuses)));
-      await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('Triage'));
-      final inTriage = c.workspace!.issues.values.where((i) => i.teamKey == 'ORB' && i.inTriage).toList();
+      unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
+      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
+      final inTriage = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage).toList();
       unawaited(c.apply(SetProperty(inTriage.first.id, 'status', 'Triage')));
       await until(tester, () => c.workspace!.issue(inTriage.first.id)!.status == 'Triage');
       nav.go(const TriageTarget('ORB'));
@@ -220,12 +220,12 @@ void main() {
   });
 
   group('settings', () {
-    Future<void> openSettings(WidgetTester tester, Nav nav, {String team = 'Orbit'}) async {
+    Future<void> openSettings(WidgetTester tester, Nav nav, {String pod = 'Orbit'}) async {
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('pick-${team == 'Orbit' ? 'ORB' : 'HAR'}')));
+      await tester.tap(find.byKey(ValueKey('pick-${pod == 'Orbit' ? 'ORB' : 'HAR'}')));
       await tester.pumpAndSettle();
     }
 
@@ -250,9 +250,9 @@ void main() {
     testWidgets('rows line up at the right: counts end at the row\'s edge, actions just left of them', (tester) async {
       final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
       // A status of your own (it can be renamed and removed) beside the built-in ones (they can't).
-      final statuses = c.workspace!.teams['ORB']!.statuses;
-      unawaited(c.apply(SetTeamList('ORB', 'statuses', [...statuses]..insert(statuses.indexOf('Done'), 'QA'))));
-      await until(tester, () => c.workspace!.teams['ORB']!.statuses.contains('QA'));
+      final statuses = c.workspace!.pods['ORB']!.statuses;
+      unawaited(c.apply(SetPodList('ORB', 'statuses', [...statuses]..insert(statuses.indexOf('Done'), 'QA'))));
+      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('QA'));
       await openSettings(tester, nav);
       Rect count(String row) => tester.getRect(
         find.descendant(
@@ -293,13 +293,13 @@ void main() {
       await openSettings(tester, nav);
       await tester.enterText(field('add-project-label'), 'platform');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.teams['ORB']!.projectLabels.contains('platform'));
+      await until(tester, () => c.workspace!.pods['ORB']!.projectLabels.contains('platform'));
       await tester.enterText(field('add-project-status'), 'Paused');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.teams['ORB']!.projectStatuses.contains('Paused'));
+      await until(tester, () => c.workspace!.pods['ORB']!.projectStatuses.contains('Paused'));
       expect(
-        c.workspace!.teams['ORB']!.projectStatuses.indexOf('Paused'),
-        lessThan(c.workspace!.teams['ORB']!.projectStatuses.indexOf('Completed')),
+        c.workspace!.pods['ORB']!.projectStatuses.indexOf('Paused'),
+        lessThan(c.workspace!.pods['ORB']!.projectStatuses.indexOf('Completed')),
       );
 
       nav.go(const ProjectTarget('P-ORB-001'));
@@ -318,7 +318,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('project-status')));
       await tester.pumpAndSettle();
-      expect(within('picker', find.text('Paused')), findsOneWidget); // the team's list
+      expect(within('picker', find.text('Paused')), findsOneWidget); // the pod's list
       await tester.pump(const Duration(seconds: 5));
     });
 

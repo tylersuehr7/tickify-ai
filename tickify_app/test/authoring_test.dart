@@ -15,7 +15,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// Making things from the UI: the New menu, teams, projects, documents, and the Markdown editor, against real files.
+/// Making things from the UI: the New menu, pods, projects, documents, and the Markdown editor, against real files.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -73,71 +73,71 @@ void main() {
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
 
-  group('team keys', () {
+  group('pod keys', () {
     test('are suggested from the name and kept unique', () {
-      expect(suggestTeamKey('Nebula', {}), 'NEB');
-      expect(suggestTeamKey('Payment Gateway', {}), 'PG');
-      expect(suggestTeamKey('Payment Gateway Core Team', {}), 'PGCT');
-      expect(suggestTeamKey('Nebula', {'NEB'}), 'NEBA');
-      expect(suggestTeamKey('A', {}), '');
-      expect(suggestTeamKey('  ', {}), '');
+      expect(suggestPodKey('Nebula', {}), 'NEB');
+      expect(suggestPodKey('Payment Gateway', {}), 'PG');
+      expect(suggestPodKey('Payment Gateway Core Pod', {}), 'PGCP');
+      expect(suggestPodKey('Nebula', {'NEB'}), 'NEBA');
+      expect(suggestPodKey('A', {}), '');
+      expect(suggestPodKey('  ', {}), '');
     });
   });
 
-  testWidgets('New team (sidebar footer) makes a team and opens its Projects', (tester) async {
+  testWidgets('New pod (sidebar footer) makes a pod and opens its Projects', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-new-pod')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-pod')), findsOneWidget);
 
-    await tester.enterText(field('team-name'), 'Nebula');
+    await tester.enterText(field('pod-name'), 'Nebula');
     await tester.pumpAndSettle();
-    expect((tester.widget(field('team-key')) as EditableText).controller.text, 'NEB');
+    expect((tester.widget(field('pod-key')) as EditableText).controller.text, 'NEB');
     // Taking the key by hand: a taken key is said so, and the suggestion stops following the name.
-    await tester.enterText(field('team-key'), 'orb');
+    await tester.enterText(field('pod-key'), 'orb');
     await tester.pumpAndSettle();
     expect(find.text('Orbit already uses ORB'), findsOneWidget);
-    await tester.enterText(field('team-key'), 'NEB');
+    await tester.enterText(field('pod-key'), 'NEB');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Create team'));
-    await settle(tester, () => c.workspace!.teams.containsKey('NEB'));
+    await tester.tap(find.text('Create pod'));
+    await settle(tester, () => c.workspace!.pods.containsKey('NEB'));
     expect(File('$ws/Nebula/README.md').existsSync(), isTrue);
-    expect(c.workspace!.teams['NEB']?.name, 'Nebula');
-    expect(nav.current, const TeamProjectsTarget('NEB'));
+    expect(c.workspace!.pods['NEB']?.name, 'Nebula');
+    expect(nav.current, const PodProjectsTarget('NEB'));
     expect(find.text('Nebula'), findsWidgets); // the sidebar header and the page subtitle
     expect(find.text('No projects yet'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
-  testWidgets('a team needs a name and a free key; the dialog says what is wrong', (tester) async {
+  testWidgets('a pod needs a name and a free key; the dialog says what is wrong', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
+    await tester.tap(find.byKey(const ValueKey('sidebar-new-pod')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Create team'));
+    await tester.tap(find.text('Create pod'));
     await tester.pumpAndSettle();
-    expect(find.text('A team needs a name'), findsOneWidget);
-    await tester.enterText(field('team-name'), 'Orbit');
-    await tester.enterText(field('team-key'), 'ORX');
-    await tester.tap(find.text('Create team'));
+    expect(find.text('A pod needs a name'), findsOneWidget);
+    await tester.enterText(field('pod-name'), 'Orbit');
+    await tester.enterText(field('pod-key'), 'ORX');
+    await tester.tap(find.text('Create pod'));
     await settle(tester, () => find.textContaining('already exists').evaluate().isNotEmpty);
     expect(find.textContaining('already exists'), findsWidgets); // the folder is taken: in the dialog and the toast
     expect(Directory('$ws/Orbit 2').existsSync(), isFalse);
-    expect(find.byKey(const ValueKey('new-team')), findsOneWidget); // still open
+    expect(find.byKey(const ValueKey('new-pod')), findsOneWidget); // still open
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-team')), findsNothing);
+    expect(find.byKey(const ValueKey('new-pod')), findsNothing);
   });
 
-  testWidgets('Projects lists a team\'s projects, filters them by status, and opens one on its Overview', (
+  testWidgets('Projects lists a pod\'s projects, filters them by status, and opens one on its Overview', (
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const TeamProjectsTarget('ORB'));
+    nav.go(const PodProjectsTarget('ORB'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-P-ORB-001')), findsOneWidget);
     expect(find.byKey(const ValueKey('project-P-ORB-002')), findsOneWidget);
-    expect(find.byKey(const ValueKey('project-P-HAR-001')), findsNothing); // another team's
+    expect(find.byKey(const ValueKey('project-P-HAR-001')), findsNothing); // another pod's
 
     // Filtered by status (finding one by name is the search bar's job).
     await tester.runAsync(() => c.apply(const SetProjectProperty('P-ORB-002', 'status', 'Live')));
@@ -157,7 +157,7 @@ void main() {
     expect(find.text('Fixture project.'), findsOneWidget); // the README, rendered
   });
 
-  testWidgets('G then P and G then D go to the team\'s Projects and Library (G then R, an old name, too)', (
+  testWidgets('G then P and G then D go to the pod\'s Projects and Library (G then R, an old name, too)', (
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
@@ -166,16 +166,16 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
     await tester.pumpAndSettle();
-    expect(nav.current, isA<TeamProjectsTarget>());
+    expect(nav.current, isA<PodProjectsTarget>());
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
     await tester.pumpAndSettle();
-    expect(nav.current, isA<LibraryTarget>().having((t) => t.team, 'team', isNotNull));
+    expect(nav.current, isA<LibraryTarget>().having((t) => t.pod, 'pod', isNotNull));
   });
 
   testWidgets('New project makes P-ORB-003 with its files and opens its Overview', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const TeamProjectsTarget('ORB'));
+    nav.go(const PodProjectsTarget('ORB'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New project'));
     await tester.pumpAndSettle();
@@ -213,7 +213,7 @@ void main() {
     expect(
       find.byKey(const ValueKey('library-Orbit/_Library/Vision.md')),
       findsNothing,
-    ); // the team's, not the project's
+    ); // the pod's, not the project's
     await tester.tap(find.byKey(const ValueKey('library-$design')));
     await tester.pumpAndSettle();
     expect(nav.current, const DocTarget(design));
@@ -222,7 +222,7 @@ void main() {
     expect(nav.tabOf('P-ORB-001'), ProjectTab.library); // back to the tab it was left on
   });
 
-  testWidgets('a team\'s Library lists its documents; New document makes one to write in', (tester) async {
+  testWidgets('a pod\'s Library lists its documents; New document makes one to write in', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     nav.go(const LibraryTarget('ORB'));
     await tester.pumpAndSettle();
@@ -468,27 +468,27 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
-    expect(find.text('New team…'), findsOneWidget);
+    expect(find.text('New pod…'), findsOneWidget);
     expect(find.text('New project…'), findsOneWidget);
     expect(find.text('New document…'), findsOneWidget);
-    await tester.tap(find.text('New team…'));
+    await tester.tap(find.text('New pod…'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-pod')), findsOneWidget);
   });
 
-  testWidgets('a team\'s "+" scopes the menu to it', (tester) async {
+  testWidgets('a pod\'s "+" scopes the menu to it', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-4')))); // Harbor's header
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('team-new-HAR')));
+    await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));
     await tester.pumpAndSettle();
     expect(find.text('In Harbor'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('new-project')));
     await tester.pumpAndSettle();
-    expect(find.text('Harbor'), findsWidgets); // the dialog starts in that team
+    expect(find.text('Harbor'), findsWidgets); // the dialog starts in that pod
     await tester.enterText(field('project-title'), 'Billing');
     await tester.tap(find.text('Create project'));
     await settle(tester, () => c.workspace!.projects.containsKey('P-HAR-002'));
@@ -496,35 +496,35 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
-  testWidgets('an empty workspace: Home welcomes, asking for a team first, and the first team can be made', (
+  testWidgets('an empty workspace: Home welcomes, asking for a pod first, and the first pod can be made', (
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('tks_empty_').path;
     File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 1\n---\n\n# Empty\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
-    c.userName = 'Tyler'; // nobody to say who you are yet: the first team is yours
+    c.userName = 'Tyler'; // nobody to say who you are yet: the first pod is yours
     expect(find.byKey(const ValueKey('welcome')), findsOneWidget);
-    expect(find.byKey(const ValueKey('welcome-team')), findsOneWidget);
-    // Without a team there is nothing to file issues under: asking says why and offers the way out.
+    expect(find.byKey(const ValueKey('welcome-pod')), findsOneWidget);
+    // Without a pod there is nothing to file issues under: asking says why and offers the way out.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('new-team')), findsOneWidget);
-    await tester.enterText(field('team-name'), 'First');
-    await tester.tap(find.text('Create team'));
-    await settle(tester, () => c.workspace!.teams.containsKey('FIR'));
-    expect(c.workspace!.teams['FIR']?.members, ['Tyler']);
+    expect(find.byKey(const ValueKey('new-pod')), findsOneWidget);
+    await tester.enterText(field('pod-name'), 'First');
+    await tester.tap(find.text('Create pod'));
+    await settle(tester, () => c.workspace!.pods.containsKey('FIR'));
+    expect(c.workspace!.pods['FIR']?.members, ['Tyler']);
     // Made from Home: it stays there, where the welcome moves on to the next step.
     expect(nav.current, const WorkspaceTarget());
-    await tester.pump(const Duration(seconds: 5)); // the "Created team" toast goes away
+    await tester.pump(const Duration(seconds: 5)); // the "Created pod" toast goes away
   });
 
   group('goldens', () {
     Future<void> golden(WidgetTester tester, String name) =>
         expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
 
-    testWidgets('projects, overview, resources, the New palette and the team dialog', (tester) async {
+    testWidgets('projects, overview, resources, the New palette and the pod dialog', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TeamProjectsTarget('ORB'));
+      nav.go(const PodProjectsTarget('ORB'));
       await tester.pumpAndSettle();
       await golden(tester, 'projects_dark');
 
@@ -538,7 +538,7 @@ void main() {
 
       nav.go(const LibraryTarget('ORB'));
       await tester.pumpAndSettle();
-      await golden(tester, 'team_library_dark');
+      await golden(tester, 'pod_library_dark');
 
       nav.go(const DocTarget('Orbit/_Library/Vision.md'));
       await tester.pumpAndSettle();
@@ -555,11 +555,11 @@ void main() {
       await golden(tester, 'new_palette_dark');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('sidebar-new-team')));
+      await tester.tap(find.byKey(const ValueKey('sidebar-new-pod')));
       await tester.pumpAndSettle();
-      await tester.enterText(field('team-name'), 'Nebula');
+      await tester.enterText(field('pod-name'), 'Nebula');
       await tester.pumpAndSettle();
-      await golden(tester, 'new_team_dark');
+      await golden(tester, 'new_pod_dark');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 

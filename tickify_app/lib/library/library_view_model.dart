@@ -5,12 +5,12 @@ import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import 'library_rules.dart';
 
-/// A Library's state (the workspace's, a team's or a project's): which folders are open (remembered for the session
+/// A Library's state (the workspace's, a pod's or a project's): which folders are open (remembered for the session
 /// in [Nav.memory]), the document or folder being named or renamed, and the edits each makes. Deletes go to the trash
 /// and undo with ⌘Z.
 class LibraryViewModel extends ChangeNotifier {
-  /// Creates the model, for the workspace's Library or, with [team], that team's, or with [project], that project's.
-  LibraryViewModel({required this.repository, required this.nav, this.team, this.project});
+  /// Creates the model, for the workspace's Library or, with [pod], that pod's, or with [project], that project's.
+  LibraryViewModel({required this.repository, required this.nav, this.pod, this.project});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -18,26 +18,26 @@ class LibraryViewModel extends ChangeNotifier {
   /// Navigation.
   final Nav nav;
 
-  /// The team whose Library this is (its key); null for the workspace's or a project's.
-  final String? team;
+  /// The pod whose Library this is (its key); null for the workspace's or a project's.
+  final String? pod;
 
-  /// The project whose Library this is (its ID); null for the workspace's or a team's.
+  /// The project whose Library this is (its ID); null for the workspace's or a pod's.
   final String? project;
 
   Project? get _project => project == null ? null : repository.workspace?.project(project!);
-  Team? get _team => team == null ? null : repository.workspace?.team(team!);
+  Pod? get _pod => pod == null ? null : repository.workspace?.pod(pod!);
 
-  /// The Library's folder: `_Library`, `<Team>/_Library`, or `<project>/_Library`.
+  /// The Library's folder: `_Library`, `<Pod>/_Library`, or `<project>/_Library`.
   String get root {
     if (_project case final p?) return projectLibrary(p);
-    if (_team case final t?) return teamLibrary(t);
+    if (_pod case final t?) return podLibrary(t);
     return libraryFolder;
   }
 
-  /// Whether the team (a project's: its team) has document templates to start one from (its
+  /// Whether the pod (a project's: its pod) has document templates to start one from (its
   /// `Templates/Documents/`); never for the workspace's Library.
   bool get hasTemplates {
-    final ws = repository.workspace, key = _project?.teamKey ?? team;
+    final ws = repository.workspace, key = _project?.podKey ?? pod;
     return ws != null && key != null && documentTemplates(ws, key).isNotEmpty;
   }
 

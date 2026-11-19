@@ -5,7 +5,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/edits.dart';
 
-/// Authoring: teams, projects, documents and body edits (TAI app: New team / New project / Resources / editor).
+/// Authoring: pods, projects, documents and body edits (TAI app: New pod / New project / Resources / editor).
 void main() {
   editGoldens('authoring');
 
@@ -28,23 +28,23 @@ void main() {
       if (x.path.startsWith(prefix)) '$x',
   ];
 
-  test('a created team is a team, lints clean, and can take issues straight away', () {
-    final after = run(const CreateTeam('NEB', 'Nebula'));
+  test('a created pod is a pod, lints clean, and can take issues straight away', () {
+    final after = run(const CreatePod('NEB', 'Nebula'));
     final ws = buildWorkspace(after);
-    expect(ws.teams['NEB']?.name, 'Nebula');
-    expect(ws.teams['NEB']?.members, ['Tyler']); // the actor leads a team that names nobody
-    expect(ws.teams['NEB']?.statuses, defaultTeamStatuses);
+    expect(ws.pods['NEB']?.name, 'Nebula');
+    expect(ws.pods['NEB']?.members, ['Tyler']); // the actor leads a pod that names nobody
+    expect(ws.pods['NEB']?.statuses, defaultPodStatuses);
     expect(problemsAt(after, 'Nebula'), isEmpty);
     final p = plan(ws, const CreateIssue('NEB', 'First'), const Human('Tyler'), clock);
     expect(p, isA<Planned>());
     expect(((p as Planned).plan.changes.single as Create).path, startsWith('Nebula/Triage/NEB-001 '));
   });
 
-  test('a created project is a project with a board and template, numbered after the team\'s last', () {
+  test('a created project is a project with a board and template, numbered after the pod\'s last', () {
     final after = run(const CreateProject('ORB', 'Telemetry'));
     final ws = buildWorkspace(after);
     final p = ws.projects['P-ORB-003']!;
-    expect((p.title, p.teamKey, p.status), ('Telemetry', 'ORB', 'Backlog'));
+    expect((p.title, p.podKey, p.status), ('Telemetry', 'ORB', 'Backlog'));
     expect(p.template, isNotNull);
     expect(after.keys, contains('Orbit/Projects/P-ORB-003 Telemetry/Board.base'));
     expect(problemsAt(after, 'Orbit/Projects/P-ORB-003'), isEmpty);
@@ -196,10 +196,10 @@ void main() {
     });
   });
 
-  group('SetTeamList', () {
+  group('SetPodList', () {
     test('a custom status can be renamed (its issues follow) and removed once nothing uses it', () {
       var current = run(
-        const SetTeamList('ORB', 'statuses', ['Backlog', 'Todo', 'In Progress', 'QA', 'In Review', 'Done', 'Canceled']),
+        const SetPodList('ORB', 'statuses', ['Backlog', 'Todo', 'In Progress', 'QA', 'In Review', 'Done', 'Canceled']),
       );
       var ws = buildWorkspace(current);
       // Put an issue in QA, then rename QA → Testing: the issue follows.
@@ -208,7 +208,7 @@ void main() {
       ws = buildWorkspace(current);
       p = (plan(
         ws,
-        const SetTeamList(
+        const SetPodList(
           'ORB',
           'statuses',
           ['Backlog', 'Todo', 'In Progress', 'Testing', 'In Review', 'Done', 'Canceled'],
@@ -220,19 +220,19 @@ void main() {
       current = applyInMemory(current, p.changes);
       ws = buildWorkspace(current);
       expect(ws.issue('ORB-003')!.status, 'Testing');
-      expect(ws.teams['ORB']!.statuses, contains('Testing'));
+      expect(ws.pods['ORB']!.statuses, contains('Testing'));
       // In use: removing it is refused, naming how many issues.
-      final refused = plan(ws, const SetTeamList('ORB', 'statuses', defaultTeamStatuses), const Human('Tyler'), clock);
+      final refused = plan(ws, const SetPodList('ORB', 'statuses', defaultPodStatuses), const Human('Tyler'), clock);
       expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-in-use'));
       expect((refused as Rejected).problem.message, contains('1 issue'));
     });
 
     test('renaming a label renames it on every issue that has it; lint stays clean', () {
       final before = problemKeys(files);
-      final after = run(const SetTeamList('ORB', 'labels', ['core', 'ui', 'docs'], renames: {'app': 'ui'}));
+      final after = run(const SetPodList('ORB', 'labels', ['core', 'ui', 'docs'], renames: {'app': 'ui'}));
       final ws = buildWorkspace(after);
       expect(ws.issues.values.where((i) => i.labels.contains('app')), isEmpty);
-      expect(ws.issues.values.where((i) => i.teamKey == 'ORB' && i.labels.contains('ui')), isNotEmpty);
+      expect(ws.issues.values.where((i) => i.podKey == 'ORB' && i.labels.contains('ui')), isNotEmpty);
       expect(problemKeys(after).difference(before), isEmpty);
     });
   });
@@ -242,20 +242,20 @@ void main() {
       files,
       (plan(
         buildWorkspace(files),
-        const SetTeamList('ORB', 'statuses', defaultTeamStatuses),
+        const SetPodList('ORB', 'statuses', defaultPodStatuses),
         const Human('Tyler'),
         clock,
       ) as Planned).plan.changes,
     );
 
-    test('new teams have a Triage status, first; it is built in', () {
-      expect(defaultTeamStatuses.first, 'Triage');
+    test('new pods have a Triage status, first; it is built in', () {
+      expect(defaultPodStatuses.first, 'Triage');
       expect(builtinStatuses, contains('Triage'));
-      final after = run(const CreateTeam('NEB', 'Nebula'));
-      expect(buildWorkspace(after).teams['NEB']!.statuses.first, 'Triage');
+      final after = run(const CreatePod('NEB', 'Nebula'));
+      expect(buildWorkspace(after).pods['NEB']!.statuses.first, 'Triage');
     });
 
-    test('a Triage issue starts in Triage (when the team has it) with no priority', () {
+    test('a Triage issue starts in Triage (when the pod has it) with no priority', () {
       final files2 = withTriage(files);
       final ws = buildWorkspace(files2);
       final p = (plan(ws, const CreateIssue('ORB', 'Crash on save'), const Human('Tyler'), clock) as Planned).plan;
@@ -266,7 +266,7 @@ void main() {
       expect(lint(after, now: clock.now()).where((x) => x.path == p.changes.single.path), isEmpty);
     });
 
-    test('a team without Triage: a Triage issue starts in Backlog, still with no priority', () {
+    test('a pod without Triage: a Triage issue starts in Backlog, still with no priority', () {
       final p =
           (plan(buildWorkspace(files), const CreateIssue('ORB', 'Idea'), const Human('Tyler'), clock) as Planned).plan;
       final n = parseNote(p.changes.single.path, (p.changes.single as Create).text);
@@ -323,7 +323,7 @@ void main() {
     const tpl = 'Orbit/Templates/Documents/Design review.md';
 
     test(
-      'a document template lives in the team\'s Templates/Documents, is a template (not a document), and is listed',
+      'a document template lives in the pod\'s Templates/Documents, is a template (not a document), and is listed',
       () {
         final after = apply(files, const CreateTemplate('ORB', 'document', name: 'Design review'));
         final ws = buildWorkspace(after);
@@ -354,7 +354,7 @@ void main() {
       expect(current['Orbit/_Library/Raw.md'], endsWith('---\n\n# Raw\n\nJust notes.\n'));
     });
 
-    test('a template that is not a template of the folder\'s team is refused', () {
+    test('a template that is not a template of the folder\'s pod is refused', () {
       final r = plan(
         buildWorkspace(files),
         const CreateDocument('Orbit/_Library', 'X', template: 'Orbit/_Library/Vision.md'),
@@ -364,7 +364,7 @@ void main() {
       expect(r, isA<Rejected>().having((r) => r.problem.code, 'code', 'not-template'));
     });
 
-    test('a team\'s project template shapes each new project\'s README; without one the built-in is used', () {
+    test('a pod\'s project template shapes each new project\'s README; without one the built-in is used', () {
       final builtIn = apply(files, const CreateProject('ORB', 'Plain'));
       final plain = builtIn['Orbit/Projects/P-ORB-003 Plain/README.md']!;
       // Its title stays the first heading; the brief's sections follow it.
@@ -404,15 +404,15 @@ void main() {
       return applyInMemory(files, (r as Planned).plan.changes);
     }
 
-    test('a team without project_statuses has the default list; a new team writes it, with project_labels', () {
-      expect(buildWorkspace(files).teams['ORB']!.projectStatuses, defaultProjectStatuses);
+    test('a pod without project_statuses has the default list; a new pod writes it, with project_labels', () {
+      expect(buildWorkspace(files).pods['ORB']!.projectStatuses, defaultProjectStatuses);
       expect(defaultProjectStatuses, ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled']);
-      final after = apply(files, const CreateTeam('NEB', 'Nebula'));
+      final after = apply(files, const CreatePod('NEB', 'Nebula'));
       expect(after['Nebula/README.md'], contains('project_statuses:\n  - Backlog\n  - Scoping\n'));
       expect(after['Nebula/README.md'], contains('project_labels: []'));
     });
 
-    test('a new project starts in the team\'s first project status; a status must be one of the team\'s', () {
+    test('a new project starts in the pod\'s first project status; a status must be one of the pod\'s', () {
       final after = apply(files, const CreateProject('ORB', 'Telemetry'));
       expect(buildWorkspace(after).projects['P-ORB-003']!.status, 'Backlog');
       final refused = plan(
@@ -424,11 +424,11 @@ void main() {
       expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-unknown'));
     });
 
-    test('renaming a project status renames it on the team\'s projects; one in use cannot be dropped', () {
+    test('renaming a project status renames it on the pod\'s projects; one in use cannot be dropped', () {
       var current = apply(files, const SetProjectProperty('P-ORB-001', 'status', 'In Progress'));
       current = apply(
         current,
-        const SetTeamList(
+        const SetPodList(
           'ORB',
           'project_statuses',
           ['Backlog', 'Scoping', 'Building', 'Completed', 'Live', 'Canceled'],
@@ -439,32 +439,32 @@ void main() {
       expect(ws.projects['P-ORB-001']!.status, 'Building');
       final refused = plan(
         ws,
-        const SetTeamList('ORB', 'project_statuses', ['Backlog', 'Scoping', 'Completed', 'Live', 'Canceled']),
+        const SetPodList('ORB', 'project_statuses', ['Backlog', 'Scoping', 'Completed', 'Live', 'Canceled']),
         const Human('Tyler'),
         clock,
       );
       expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'status-in-use'));
     });
 
-    test('project labels are the team\'s project labels, separate from issue labels', () {
-      var current = apply(files, const SetTeamList('ORB', 'project_labels', ['platform', 'growth']));
+    test('project labels are the pod\'s project labels, separate from issue labels', () {
+      var current = apply(files, const SetPodList('ORB', 'project_labels', ['platform', 'growth']));
       current = apply(current, const SetProjectProperty('P-ORB-001', 'labels', ['platform']));
       var ws = buildWorkspace(current);
       expect(ws.projects['P-ORB-001']!.labels, ['platform']);
-      expect(ws.teams['ORB']!.labels, ['core', 'app', 'docs']); // issue labels untouched
+      expect(ws.pods['ORB']!.labels, ['core', 'app', 'docs']); // issue labels untouched
       final refused = plan(ws, const SetProjectProperty('P-ORB-001', 'labels', ['core']), const Human('Tyler'), clock);
       expect(refused, isA<Rejected>().having((r) => r.problem.code, 'code', 'label-unknown'));
       // Renamed and dropped labels follow onto projects.
-      current = apply(current, const SetTeamList('ORB', 'project_labels', ['infra'], renames: {'platform': 'infra'}));
+      current = apply(current, const SetPodList('ORB', 'project_labels', ['infra'], renames: {'platform': 'infra'}));
       ws = buildWorkspace(current);
       expect(ws.projects['P-ORB-001']!.labels, ['infra']);
-      current = apply(current, const SetTeamList('ORB', 'project_labels', []));
+      current = apply(current, const SetPodList('ORB', 'project_labels', []));
       expect(buildWorkspace(current).projects['P-ORB-001']!.labels, isEmpty);
     });
   });
 
   group('issue template', () {
-    test('a team\'s Templates/Issue.md shapes its Triage issues and seeds each new project\'s template', () {
+    test('a pod\'s Templates/Issue.md shapes its Triage issues and seeds each new project\'s template', () {
       var current = applyInMemory(
         files,
         (plan(
@@ -475,7 +475,7 @@ void main() {
         ) as Planned).plan.changes,
       );
       const path = 'Orbit/Templates/Issue.md';
-      expect(buildWorkspace(current).teams['ORB']!.issueTemplate?.path, path);
+      expect(buildWorkspace(current).pods['ORB']!.issueTemplate?.path, path);
       current = {...current, path: current[path]!.replaceFirst('## Why\n', '## Why\n\n## Steps to reproduce\n')};
       final ws = buildWorkspace(current);
       final p = (plan(ws, const CreateIssue('ORB', 'Crash'), const Human('Tyler'), clock) as Planned).plan;

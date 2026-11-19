@@ -15,7 +15,7 @@ import '../document_editor/export.dart';
 import '../document_editor/history_dialog.dart';
 import '../documents/compare_dialog.dart';
 import '../documents/new_document_dialog.dart';
-import '../home/new_team_dialog.dart';
+import '../home/new_pod_dialog.dart';
 import '../issues/create_issue_dialog.dart';
 import '../issues/move_issue_dialog.dart';
 import '../mermaid_viewer/mermaid_diagram_viewer.dart';
@@ -158,9 +158,9 @@ class _ShellState extends State<Shell> {
               Positioned.fill(
                 child: ShellCommands(
                   newIssue: _vm.newIssue,
-                  newProject: ({team}) => _vm.startNew(NewKind.project, team: team),
+                  newProject: ({pod}) => _vm.startNew(NewKind.project, pod: pod),
                   newDocument: ({folder}) => _vm.startNew(NewKind.document, folder: folder),
-                  newTeam: () => _vm.startNew(NewKind.team),
+                  newPod: () => _vm.startNew(NewKind.pod),
                   newMilestone: ({project}) => _vm.startNew(NewKind.milestone, project: project),
                   pick: (spec) => _vm.show(PickerOverlay(spec)),
                   initWorkspace: _vm.offerInit,
@@ -211,24 +211,24 @@ class _ShellState extends State<Shell> {
     final repository = widget.repository, nav = widget.nav;
     return switch (overlay) {
       MoveIssueOverlay(:final issue) => MoveDialog(repository: repository, issue: issue, onClose: _vm.close),
-      CreateIssueOverlay(:final team) => CreateDialog(
+      CreateIssueOverlay(:final pod) => CreateDialog(
         repository: repository,
         nav: nav,
         at: nav.current,
-        team: team,
+        pod: pod,
         onClose: _vm.close,
       ),
-      NewThingOverlay(kind: NewKind.team) => NewTeamDialog(
-        key: const ValueKey('new-team'),
+      NewThingOverlay(kind: NewKind.pod) => NewPodDialog(
+        key: const ValueKey('new-pod'),
         repository: repository,
         nav: nav,
         onClose: _vm.close,
       ),
-      NewThingOverlay(kind: NewKind.project, :final team) => NewProjectDialog(
+      NewThingOverlay(kind: NewKind.project, :final pod) => NewProjectDialog(
         key: const ValueKey('new-project'),
         repository: repository,
         nav: nav,
-        team: team ?? _vm.currentTeam,
+        pod: pod ?? _vm.currentPod,
         onClose: _vm.close,
       ),
       NewThingOverlay(kind: NewKind.document, :final folder) => NewDocumentDialog(
@@ -280,11 +280,11 @@ class _ShellState extends State<Shell> {
         ],
       ),
       ShortcutsOverlay() => ShortcutsDialog(key: const ValueKey('shortcuts'), onClose: _vm.close),
-      NewMenuOverlay(:final anchor, :final team) => NewMenu(
+      NewMenuOverlay(:final anchor, :final pod) => NewMenu(
         anchor: anchor,
-        teamName: repository.workspace?.team(team)?.name,
+        podName: repository.workspace?.pod(pod)?.name,
         onClose: _vm.close,
-        onPick: (kind) => _vm.startNew(kind, team: team, folder: _vm.teamFolder(team)),
+        onPick: (kind) => _vm.startNew(kind, pod: pod, folder: _vm.podFolder(pod)),
       ),
       PaletteOverlay(:final mode, :final query) => Palette(
         key: ValueKey((mode, query)),
@@ -341,7 +341,7 @@ class _ShellState extends State<Shell> {
                   repository: widget.repository,
                   nav: widget.nav,
                   onInit: _vm.offerInit,
-                  onCreated: () => _vm.startNew(NewKind.team),
+                  onCreated: () => _vm.startNew(NewKind.pod),
                 ),
               ),
             )
@@ -368,8 +368,8 @@ class _ShellState extends State<Shell> {
           current: sidebarSection(repository.workspace, nav.current),
           highlight: _vm.keyboardHighlight ? _vm.highlight : -1,
           onOpen: (k) => _vm.openEntry(k, byKeyboard: false),
-          onNew: (anchor, {team}) => team == null ? null : _vm.openMenu(anchor, team),
-          onNewTeam: () => _vm.startNew(NewKind.team),
+          onNew: (anchor, {pod}) => pod == null ? null : _vm.openMenu(anchor, pod),
+          onNewPod: () => _vm.startNew(NewKind.pod),
           onShortcuts: () => _vm.show(const ShortcutsOverlay()),
           problems: repository.problems?.length,
           onSettings: () => nav.go(const SettingsTarget()),

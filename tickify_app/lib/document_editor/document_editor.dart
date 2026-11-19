@@ -362,7 +362,7 @@ class _DocEditorState extends State<DocEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // A team document's status, above its title (F-39).
+        // A pod document's status, above its title (F-39).
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _gutter),
           child: DocumentFacts(

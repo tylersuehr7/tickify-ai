@@ -41,7 +41,7 @@ void main() {
   group('kinds from location and type (F-1, F-3, F-5, F-7, F-9, F-27)', () {
     test('locations', () {
       expect(kindForPath('README.md'), NoteKind.workspaceReadme);
-      expect(kindForPath('T/README.md'), NoteKind.teamReadme);
+      expect(kindForPath('T/README.md'), NoteKind.podReadme);
       expect(kindForPath('T/Projects/P-T-001 X/README.md'), NoteKind.projectReadme);
       expect(kindForPath('T/Projects/P-T-001 X/Issues/T-001 A.md'), NoteKind.issue);
       expect(kindForPath('T/Triage/T-002 B.md'), NoteKind.issue);

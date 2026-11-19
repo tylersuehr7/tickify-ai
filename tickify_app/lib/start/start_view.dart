@@ -41,7 +41,7 @@ class StartView extends StatefulWidget {
   /// Make the open folder a workspace (the shell's dialog).
   final VoidCallback onInit;
 
-  /// A new workspace was made: the next step (its first team).
+  /// A new workspace was made: the next step (its first pod).
   final VoidCallback onCreated;
 
   @override

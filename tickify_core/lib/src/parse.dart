@@ -10,10 +10,10 @@ const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
 const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
 /// The name of a library folder (format/v1.md F-37): the workspace's own documents, in folders, at the top
-/// (`_Library`); a team's in its folder (`<Team>/_Library`), a project's in its (`<Team>/Projects/<P>/_Library`).
+/// (`_Library`); a pod's in its folder (`<Pod>/_Library`), a project's in its (`<Pod>/Projects/<P>/_Library`).
 const libraryFolder = '_Library';
 
-/// The library [path] is in or is (`_Library`, `<Team>/_Library`, or a project's `<Team>/Projects/<P>/_Library`),
+/// The library [path] is in or is (`_Library`, `<Pod>/_Library`, or a project's `<Pod>/Projects/<P>/_Library`),
 /// or null when it is in none (F-37).
 String? libraryRootOf(String path) {
   if (path == libraryFolder || path.startsWith('$libraryFolder/')) return libraryFolder;
@@ -26,10 +26,10 @@ String? libraryRootOf(String path) {
   return null;
 }
 
-/// Whether [path] is a library folder (the workspace's or a team's) or anything in it (F-37).
+/// Whether [path] is a library folder (the workspace's or a pod's) or anything in it (F-37).
 bool isLibraryPath(String path) => libraryRootOf(path) != null;
 
-/// Whether [path] is a library itself: `_Library` or `<Team>/_Library` (F-37).
+/// Whether [path] is a library itself: `_Library` or `<Pod>/_Library` (F-37).
 bool isLibraryRoot(String path) => libraryRootOf(path) == path;
 
 /// Whether the top-level [name] is reserved for TickifyAI (F-5, F-37): it starts with `_`.
@@ -46,7 +46,7 @@ NoteKind kindForPath(String path) {
   if (name == 'Board.base') return NoteKind.board;
   if (parts.contains('Templates')) return NoteKind.template;
   if (parts.length == 1 && name == 'README.md') return NoteKind.workspaceReadme;
-  if (parts.length == 2 && name == 'README.md' && !isReservedTopLevel(parts.first)) return NoteKind.teamReadme;
+  if (parts.length == 2 && name == 'README.md' && !isReservedTopLevel(parts.first)) return NoteKind.podReadme;
   if (parts.length == 3 && parts[1] == 'Triage') return NoteKind.issue;
   if (parts.length >= 4 && parts[1] == 'Projects') {
     if (parts.length == 4 && name == 'README.md') return NoteKind.projectReadme;
@@ -89,16 +89,16 @@ Note parseNote(String path, String text, {bool withBody = true}) {
   // plain document.
   final type = fields['type']?.value;
   if ((kind == NoteKind.workspaceReadme && type != 'workspace') ||
-      (kind == NoteKind.teamReadme && type != 'team') ||
+      (kind == NoteKind.podReadme && type != 'team') ||
       (kind == NoteKind.projectReadme && type != 'project')) {
     kind = NoteKind.document;
   }
-  // A team README in a folder whose name TickifyAI reserves (F-5) is a document, and says why it is not a team.
+  // A pod README in a folder whose name TickifyAI reserves (F-5) is a document, and says why it is not a pod.
   final parts = path.split('/');
   if (type == 'team' && parts.length == 2 && parts.last == 'README.md' && isReservedTopLevel(parts.first)) {
     problem(
-      'team-folder-reserved',
-      'folders whose names start with _ are reserved for TickifyAI, so this is not read as a team; rename the folder',
+      'pod-folder-reserved',
+      'folders whose names start with _ are reserved for TickifyAI, so this is not read as a pod; rename the folder',
       line: 0,
     );
   }

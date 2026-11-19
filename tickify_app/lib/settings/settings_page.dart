@@ -25,7 +25,7 @@ part 'workflow_tables.dart';
 part 'about_section.dart';
 
 /// Settings: **Appearance** (theme and accent, for this computer), **Editor** (how notes' text is set, for this
-/// computer too), **Team** (each team's statuses and labels, kept in
+/// computer too), **Pod** (each pod's statuses and labels, kept in
 /// its README), and **About** (version, build, the workspace).
 class SettingsPage extends StatefulWidget {
   /// Creates the page.
@@ -67,7 +67,7 @@ class _SettingsPageState extends State<SettingsPage> {
       listenable: Listenable.merge([widget.repository, _vm]),
       builder: (context, _) {
         final ws = widget.repository.workspace;
-        final teams = _vm.teams, team = _vm.team;
+        final pods = _vm.pods, pod = _vm.pod;
         return ListView(
           key: const ValueKey('settings'),
           padding: const EdgeInsets.fromLTRB(
@@ -88,8 +88,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     const TText('Settings', kind: TextKind.title),
                     const SizedBox(height: ThemeTokens.s2),
                     Text(
-                      'Appearance and the editor are for this computer. Each team\'s settings belong to the workspace, in '
-                      'the team\'s README.',
+                      'Appearance and the editor are for this computer. Each pod\'s settings belong to the workspace, in '
+                      'the pod\'s README.',
                       style: t.dim,
                     ),
                     if (settings != null) ...[
@@ -142,34 +142,34 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                     ],
-                    if (ws != null && team != null) ...[
+                    if (ws != null && pod != null) ...[
                       const SizedBox(height: ThemeTokens.s6),
                       _Section(
-                        title: 'Team',
+                        title: 'Pod',
                         subtitle: ws.info.writable
-                            ? 'Each team\'s workflow: its statuses, labels and templates.'
+                            ? 'Each pod\'s workflow: its statuses, labels and templates.'
                             : 'This folder is read-only, so its statuses and labels can be seen but not changed.',
-                        // One team at a time, chosen from a list that searches (any number of teams fits).
+                        // One pod at a time, chosen from a list that searches (any number of pods fits).
                         trailing: ValueButton(
-                          key: const ValueKey('settings-team'),
-                          label: team.name,
-                          leading: TeamMark(name: team.name, teamKey: team.key, size: 16),
-                          onTap: teams.length < 2
+                          key: const ValueKey('settings-pod'),
+                          label: pod.name,
+                          leading: PodMark(name: pod.name, podKey: pod.key, size: 16),
+                          onTap: pods.length < 2
                               ? null
                               : () => ShellCommands.of(context)?.pick(
                                   PickerSpec(
-                                    title: 'Team',
+                                    title: 'Pod',
                                     items: () => [
-                                      for (final x in teams)
+                                      for (final x in pods)
                                         PickerItem(
                                           x.key,
                                           x.name,
                                           detail: x.key,
-                                          leading: TeamMark(name: x.name, teamKey: x.key, size: 16),
-                                          checked: x.key == team.key,
+                                          leading: PodMark(name: x.name, podKey: x.key, size: 16),
+                                          checked: x.key == pod.key,
                                         ),
                                     ],
-                                    choose: (it) => _vm.selectTeam(it.id),
+                                    choose: (it) => _vm.selectPod(it.id),
                                   ),
                                 ),
                         ),
@@ -179,59 +179,49 @@ class _SettingsPageState extends State<SettingsPage> {
                             hint:
                                 'The issue workflow, in order. The built-in statuses carry TickifyAI\'s rules (triage, claims, '
                                 'review, agents), so they can be moved but not renamed or removed. Add your own around them.',
-                            child: _Statuses(vm: _vm, team: team, writable: ws.info.writable, kind: StatusKind.issue),
+                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.issue),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Issue Labels',
                             hint: 'Renaming or removing a label changes every issue that has it.',
-                            child: _Labels(vm: _vm, team: team, writable: ws.info.writable, forProjects: false),
+                            child: _Labels(vm: _vm, pod: pod, writable: ws.info.writable, forProjects: false),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Project Statuses',
                             hint:
                                 'The project workflow, in order. Renaming one renames it on every project that has it.',
-                            child: _Statuses(vm: _vm, team: team, writable: ws.info.writable, kind: StatusKind.project),
+                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.project),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Project Labels',
                             hint: 'Labels for projects, apart from issue labels.',
-                            child: _Labels(vm: _vm, team: team, writable: ws.info.writable, forProjects: true),
+                            child: _Labels(vm: _vm, pod: pod, writable: ws.info.writable, forProjects: true),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Milestone Statuses',
                             hint: 'The milestone workflow, in order. Renaming one renames it on every milestone that has it.',
-                            child: _Statuses(
-                              vm: _vm,
-                              team: team,
-                              writable: ws.info.writable,
-                              kind: StatusKind.milestone,
-                            ),
+                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.milestone),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Document Statuses',
                             hint:
-                                'For the team\'s Library and its projects\' Libraries, in order; new ones start in the '
+                                'For the pod\'s Library and its projects\' Libraries, in order; new ones start in the '
                                 'first. A final status makes a document read-only, and only a person sets one: agents '
                                 'draft.',
-                            child: _Statuses(
-                              vm: _vm,
-                              team: team,
-                              writable: ws.info.writable,
-                              kind: StatusKind.document,
-                            ),
+                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.document),
                           ),
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Templates',
                             hint:
-                                'Markdown files in the team\'s Templates folder. {{title}}, {{date}} and {{team}} (and {{id}} '
+                                'Markdown files in the pod\'s Templates folder. {{title}}, {{date}} and {{team}} (and {{id}} '
                                 'for projects) are filled in; the first heading becomes the title.',
-                            child: _Templates(vm: _vm, team: team, writable: ws.info.writable),
+                            child: _Templates(vm: _vm, pod: pod, writable: ws.info.writable),
                           ),
                         ],
                       ),

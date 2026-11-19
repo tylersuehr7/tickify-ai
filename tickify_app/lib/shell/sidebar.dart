@@ -10,7 +10,7 @@ import 'navigation_rules.dart';
 part 'sidebar_widgets.dart';
 
 /// The sidebar: the workspace's name on top (it opens the workspace menu), the rows (with a keyboard highlight and the
-/// current target marked; "Teams" has + for a new team), and at the foot Settings, Problems and the shortcuts sheet. It has no panel of its own: it sits straight on
+/// current target marked; "Pods" has + for a new pod), and at the foot Settings, Problems and the shortcuts sheet. It has no panel of its own: it sits straight on
 /// the window frame, and the content canvas floats beside it.
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
@@ -26,7 +26,7 @@ class Sidebar extends StatelessWidget {
     this.onBack,
     this.onForward,
     this.onNew,
-    this.onNewTeam,
+    this.onNewPod,
     this.onShortcuts,
     this.onWorkspaceMenu,
     this.problems,
@@ -61,11 +61,11 @@ class Sidebar extends StatelessWidget {
   /// Goes forward.
   final VoidCallback? onForward;
 
-  /// Opens the New menu below [anchor] for [team]: a team's "+" is the only thing that opens it.
-  final void Function(Rect anchor, {String? team})? onNew;
+  /// Opens the New menu below [anchor] for [pod]: a pod's "+" is the only thing that opens it.
+  final void Function(Rect anchor, {String? pod})? onNew;
 
-  /// Opens the new-team dialog.
-  final VoidCallback? onNewTeam;
+  /// Opens the new-pod dialog.
+  final VoidCallback? onNewPod;
 
   /// Opens the shortcuts sheet.
   final VoidCallback? onShortcuts;
@@ -82,54 +82,54 @@ class Sidebar extends StatelessWidget {
   /// Opens Problems.
   final VoidCallback? onProblems;
 
-  /// The workspace's rows, then "Teams" and each team: its header (click: open or fold), and while open its rows on a
+  /// The workspace's rows, then "Pods" and each pod: its header (click: open or fold), and while open its rows on a
   /// guide line, growing and shrinking as it opens and folds.
   List<Widget> _rows(BuildContext context) {
-    Widget row(int k, {bool inTeam = false}) {
+    Widget row(int k, {bool inPod = false}) {
       final e = entries[k];
       return _SidebarRow(
         key: ValueKey('sidebar-$k'),
         entry: e,
         selected: e.target != null && e.target == current,
         highlighted: k == highlight,
-        inTeam: inTeam,
+        inPod: inPod,
         onTap: e.target == null ? null : () => onOpen(k),
       );
     }
 
     final out = <Widget>[];
     var k = 0;
-    while (k < entries.length && entries[k].team == null) {
+    while (k < entries.length && entries[k].pod == null) {
       out.add(row(k++));
     }
     if (k < entries.length) {
       out.add(
         _SectionLabel(
-          'Teams',
-          action: onNewTeam == null
+          'Pods',
+          action: onNewPod == null
               ? null
-              : _LabelAction(key: const ValueKey('sidebar-new-team'), label: 'New team', onTap: onNewTeam!),
+              : _LabelAction(key: const ValueKey('sidebar-new-pod'), label: 'New pod', onTap: onNewPod!),
         ),
       );
     }
     while (k < entries.length) {
-      final header = k, team = entries[k].team;
+      final header = k, pod = entries[k].pod;
       final rows = <Widget>[];
-      for (k++; k < entries.length && !entries[k].header && entries[k].team == team; k++) {
-        rows.add(row(k, inTeam: true));
+      for (k++; k < entries.length && !entries[k].header && entries[k].pod == pod; k++) {
+        rows.add(row(k, inPod: true));
       }
       final e = entries[header];
       out.add(
-        _TeamGroup(
-          key: ValueKey('team-$team'),
-          header: _TeamHeader(
+        _PodGroup(
+          key: ValueKey('pod-$pod'),
+          header: _PodHeader(
             key: ValueKey('sidebar-$header'),
             entry: e,
             highlighted: header == highlight,
             // Folded, it says when what is on screen is inside it.
-            holdsCurrent: e.collapsed && _teamOfTarget(current) == team,
+            holdsCurrent: e.collapsed && _podOfTarget(current) == pod,
             onTap: () => onOpen(header),
-            onNew: onNew == null ? null : (rect) => onNew!(rect, team: team),
+            onNew: onNew == null ? null : (rect) => onNew!(rect, pod: pod),
           ),
           rows: rows,
         ),
@@ -190,9 +190,9 @@ class Sidebar extends StatelessWidget {
   }
 }
 
-/// The team a sidebar target belongs to, if any.
-String? _teamOfTarget(NavTarget at) => switch (at) {
-  TriageTarget(:final team) || TeamIssuesTarget(:final team) || TeamProjectsTarget(:final team) => team,
-  LibraryTarget(:final team) => team,
+/// The pod a sidebar target belongs to, if any.
+String? _podOfTarget(NavTarget at) => switch (at) {
+  TriageTarget(:final pod) || PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
+  LibraryTarget(:final pod) => pod,
   _ => null,
 };

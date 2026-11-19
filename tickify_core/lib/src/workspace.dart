@@ -10,7 +10,7 @@ final _issueId = RegExp(r'^([A-Z]{2,6})-(\d{3,})$');
 final _projectFolder = RegExp(r'^(P-([A-Z]{2,6})-\d{3,}) (.+)$');
 final _milestoneId = RegExp(r'^M(\d+)$');
 
-/// A whole workspace: typed teams, projects, milestones and issues, with every derived relationship (TDP TD-3).
+/// A whole workspace: typed pods, projects, milestones and issues, with every derived relationship (TDP TD-3).
 /// Immutable; [withText] returns an updated copy.
 final class Workspace {
   Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}, this.folders = const {}]) {
@@ -51,8 +51,8 @@ final class Workspace {
   /// The workspace README's facts and writability.
   late final WorkspaceInfo info;
 
-  /// Teams by key.
-  late final Map<String, Team> teams;
+  /// Pods by key.
+  late final Map<String, Pod> pods;
 
   /// Projects by ID.
   late final Map<String, Project> projects;
@@ -91,15 +91,15 @@ final class Workspace {
   /// The project with [id], or null.
   Project? project(String id) => projects[id];
 
-  /// The team with [key], or null.
-  Team? team(String key) => teams[key];
+  /// The pod with [key], or null.
+  Pod? pod(String key) => pods[key];
 
-  /// Issues filtered by team, project, milestone and status, in ID order.
-  Iterable<Issue> issuesWhere({String? team, String? project, String? milestone, Set<String>? status}) =>
+  /// Issues filtered by pod, project, milestone and status, in ID order.
+  Iterable<Issue> issuesWhere({String? pod, String? project, String? milestone, Set<String>? status}) =>
       issues.values
           .where(
             (i) =>
-                (team == null || i.teamKey == team) &&
+                (pod == null || i.podKey == pod) &&
                 (project == null || i.projectId == project) &&
                 (milestone == null || i.milestone == milestone) &&
                 (status == null || status.contains(i.status)),
@@ -145,24 +145,24 @@ final class Workspace {
       );
     }
 
-    // Teams (F-5).
-    final teams = <String, Team>{};
-    final teamByFolder = <String, Team>{};
-    for (final n in notes.values.where((n) => n.kind == NoteKind.teamReadme)) {
+    // Pods (F-5).
+    final pods = <String, Pod>{};
+    final podByFolder = <String, Pod>{};
+    for (final n in notes.values.where((n) => n.kind == NoteKind.podReadme)) {
       final key = n.string('key');
       final folder = n.path.split('/').first;
       if (key == null || !RegExp(r'^[A-Z]{2,6}$').hasMatch(key)) {
-        problem('team-key-invalid', 'team key must match [A-Z]{2,6}', n.path);
+        problem('pod-key-invalid', 'pod key must match [A-Z]{2,6}', n.path);
         continue;
       }
-      if (teams.containsKey(key)) {
-        problem('team-key-duplicate', 'team key $key is also used by ${teams[key]!.folder}', n.path);
+      if (pods.containsKey(key)) {
+        problem('pod-key-duplicate', 'pod key $key is also used by ${pods[key]!.folder}', n.path);
         continue;
       }
       final documentStatuses = n.fields.containsKey('document_statuses')
           ? n.list('document_statuses')
           : defaultDocumentStatuses;
-      final t = Team(
+      final t = Pod(
         key: key,
         name: n.string('name') ?? folder,
         folder: folder,
@@ -195,13 +195,13 @@ final class Workspace {
             ? null
             : _template(notes['$folder/Templates/Issue.md']!),
       );
-      teams[key] = t;
-      teamByFolder[folder] = t;
+      pods[key] = t;
+      podByFolder[folder] = t;
       if (info.format != null && t.format != info.format) {
-        problem('team-format-mismatch', 'team format ${t.format} differs from the workspace\'s ${info.format}', n.path);
+        problem('pod-format-mismatch', 'pod format ${t.format} differs from the workspace\'s ${info.format}', n.path);
       }
     }
-    this.teams = teams;
+    this.pods = pods;
 
     // Projects (F-7, F-8, F-9).
     final projects = <String, Project>{};
@@ -210,9 +210,9 @@ final class Workspace {
       final parts = n.path.split('/');
       final folder = parts.sublist(0, 3).join('/');
       final m = _projectFolder.firstMatch(parts[2]);
-      final team = teamByFolder[parts[0]];
-      if (m == null || team == null) {
-        problem('project-folder-invalid', 'project folder must be P-<KEY>-### <Name> inside a team', n.path);
+      final pod = podByFolder[parts[0]];
+      if (m == null || pod == null) {
+        problem('project-folder-invalid', 'project folder must be P-<KEY>-### <Name> inside a pod', n.path);
         continue;
       }
       final templateNote = notes['$folder/Templates/Issue.md'];
@@ -232,7 +232,7 @@ final class Workspace {
         id: m[1]!,
         title: m[3]!,
         folder: folder,
-        teamKey: team.key,
+        podKey: pod.key,
         status: n.string('status'),
         targetDate: n.string('target_date'),
         repos: n.list('repos'),
@@ -255,10 +255,10 @@ final class Workspace {
     final issues = <String, Issue>{};
     for (final n in notes.values.where((n) => n.kind == NoteKind.issue)) {
       final parts = n.path.split('/');
-      final team = teamByFolder[parts[0]];
+      final pod = podByFolder[parts[0]];
       final project = parts.length == 5 ? projectByFolder[parts.sublist(0, 3).join('/')] : null;
-      if (team == null || (parts.length == 5 && project == null)) {
-        problem('issue-orphan', 'issue is not inside a known team and project', n.path, severity: Severity.warning);
+      if (pod == null || (parts.length == 5 && project == null)) {
+        problem('issue-orphan', 'issue is not inside a known pod and project', n.path, severity: Severity.warning);
         continue;
       }
       final id = n.string('id') ?? parts.last.split(' ').first;
@@ -276,7 +276,7 @@ final class Workspace {
       issues[id] = Issue(
         id: id,
         number: int.parse(m[2]!),
-        teamKey: team.key,
+        podKey: pod.key,
         projectId: project?.id,
         title: n.string('title') ?? '',
         type: n.string('type') == 'epic' ? IssueType.epic : IssueType.issue,
@@ -325,11 +325,11 @@ final class Index {
     _byPath.addAll(byPath);
     for (final i in _ws.issues.values) {
       for (final raw in i.blockedBy) {
-        final b = resolveIssue(raw, i.teamKey, fromPath: i.path);
+        final b = resolveIssue(raw, i.podKey, fromPath: i.path);
         if (b != null) (_blocks[b.id] ??= []).add(i.id);
       }
       if (i.parent != null) {
-        final p = resolveIssue(i.parent!, i.teamKey, fromPath: i.path);
+        final p = resolveIssue(i.parent!, i.podKey, fromPath: i.path);
         if (p != null) (_children[p.id] ??= []).add(i.id);
       }
     }
@@ -343,17 +343,17 @@ final class Index {
   final _blocks = <String, List<String>>{};
   final _children = <String, List<String>>{};
 
-  /// The issue a link (or bare ID) points to, in team [teamKey] (F-15): resolution by F-30 first, then by the ID
-  /// before the first space. Null if neither finds one in that team.
-  Issue? resolveIssue(String raw, String teamKey, {String? fromPath}) {
+  /// The issue a link (or bare ID) points to, in pod [podKey] (F-15): resolution by F-30 first, then by the ID
+  /// before the first space. Null if neither finds one in that pod.
+  Issue? resolveIssue(String raw, String podKey, {String? fromPath}) {
     final target = WikiLink.parse(raw)?.target ?? raw.trim();
     final r = _ws.resolver.resolve(target);
     if (r is Resolved) {
       final i = _byPath[r.path];
-      if (i != null && i.teamKey == teamKey) return i;
+      if (i != null && i.podKey == podKey) return i;
     }
     final i = _ws.issues[target.split(' ').first];
-    return i != null && i.teamKey == teamKey ? i : null;
+    return i != null && i.podKey == podKey ? i : null;
   }
 
   /// IDs of the issues that [id] blocks, in ID order.
@@ -364,7 +364,7 @@ final class Index {
 
   /// The issues that block [i] and resolve to an issue, in ID order.
   List<Issue> blockers(Issue i) =>
-      [for (final raw in i.blockedBy) ?resolveIssue(raw, i.teamKey, fromPath: i.path)]..sort(_byNumber);
+      [for (final raw in i.blockedBy) ?resolveIssue(raw, i.podKey, fromPath: i.path)]..sort(_byNumber);
 
   /// A project's issues in work order: by milestone number, then ID (TDP §5). With [milestone], only that milestone.
   List<Issue> workOrder(Project p, {String? milestone}) {
@@ -411,15 +411,15 @@ Workspace buildWorkspace(Map<String, String> files, {Set<String> folders = const
 }
 
 /// Loads only what a command needs (TDP TD-9): every path is listed (so links resolve and IDs stay unique), but only
-/// the workspace and team READMEs, the given [projects] (README, template, milestones, issues), the issues of the
-/// given [teams], and the issues named in [issues] are parsed; then the issues those reference through `blocked_by`
+/// the workspace and pod READMEs, the given [projects] (README, template, milestones, issues), the issues of the
+/// given [pods], and the issues named in [issues] are parsed; then the issues those reference through `blocked_by`
 /// and `parent` (and their projects' READMEs and milestones). With [bodies] false, issues are read for frontmatter
 /// only.
 Future<Workspace> loadScoped(
   VaultFs fs, {
   Set<String> issues = const {},
   Set<String> projects = const {},
-  Set<String> teams = const {},
+  Set<String> pods = const {},
   bool bodies = true,
 }) async {
   final paths = await fs.listPaths();
@@ -440,16 +440,16 @@ Future<Workspace> loadScoped(
     notes[path] = parseNote(path, text, withBody: bodies || kind != NoteKind.issue);
   }
 
-  // Phase 1: the workspace and team READMEs.
+  // Phase 1: the workspace and pod READMEs.
   for (final path in md) {
     final k = kindForPath(path);
-    if (k == NoteKind.workspaceReadme || k == NoteKind.teamReadme) await parse(path);
+    if (k == NoteKind.workspaceReadme || k == NoteKind.podReadme) await parse(path);
   }
-  final teamFolder = {
-    for (final n in notes.values.where((n) => n.kind == NoteKind.teamReadme))
+  final podFolder = {
+    for (final n in notes.values.where((n) => n.kind == NoteKind.podReadme))
       n.string('key') ?? '': n.path.split('/').first,
   };
-  // Phase 2: the projects, teams and issues asked for.
+  // Phase 2: the projects, pods and issues asked for.
   final projectFolders = <String>{};
   void addProjectOf(String path) {
     final parts = path.split('/');
@@ -464,13 +464,13 @@ Future<Workspace> loadScoped(
       if (projects.contains(id)) projectFolders.add(parts.sublist(0, 3).join('/'));
     }
   }
-  final teamFolders = {for (final t in teams) ?teamFolder[t]};
+  final podFolders = {for (final t in pods) ?podFolder[t]};
   for (final path in md) {
     if (kindForPath(path) != NoteKind.issue) continue;
     final id = path.split('/').last.split(' ').first;
     final inProject = projectFolders.any((f) => path.startsWith('$f/'));
-    final inTeam = teamFolders.contains(path.split('/').first);
-    if (inProject || inTeam || issueIds.contains(id)) {
+    final inPod = podFolders.contains(path.split('/').first);
+    if (inProject || inPod || issueIds.contains(id)) {
       await parse(path);
       addProjectOf(path);
     }

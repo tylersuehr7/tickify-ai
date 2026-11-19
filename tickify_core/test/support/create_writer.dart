@@ -1,4 +1,4 @@
-// TAI-033 concurrency child: creates [count] issues in team ORB's Triage, retrying contention.
+// TAI-033 concurrency child: creates [count] issues in pod ORB's Triage, retrying contention.
 import 'dart:io';
 
 import 'package:tickify_core/tickify_core.dart';

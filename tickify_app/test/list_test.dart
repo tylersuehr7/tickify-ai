@@ -59,7 +59,7 @@ void main() {
       ]);
     });
     test('priority groups: Urgent first, None last', () {
-      expect(render(listRows(w, const IssueQuery(triageTeam: 'ORB', groupBy: GroupBy.priority), now)), [
+      expect(render(listRows(w, const IssueQuery(triagePod: 'ORB', groupBy: GroupBy.priority), now)), [
         '# Urgent (1)',
         'ORB-018',
         '# None (1)',

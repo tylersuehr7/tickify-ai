@@ -115,8 +115,8 @@ const _closed = {'Done', 'Canceled'};
   return at < 0 ? (agent: by, session: null) : (agent: by.substring(0, at), session: by.substring(at + 1));
 }
 
-/// Every agent any team lists (F-5 `agents`).
-Set<String> knownAgents(Workspace ws) => {for (final t in ws.teams.values) ...t.agents};
+/// Every agent any pod lists (F-5 `agents`).
+Set<String> knownAgents(Workspace ws) => {for (final t in ws.pods.values) ...t.agents};
 
 /// Who wrote [entry], if an agent did: an author that is a listed agent, or the word `agent` (named after the
 /// session's claim or another line of the session says who, else `agent`). Null for a person's line (a member, or no author: the lead).

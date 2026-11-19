@@ -14,7 +14,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// The Library pages: the workspace's own documents in folders, and each team's (format/v1.md F-37), against real files;
+/// The Library pages: the workspace's own documents in folders, and each pod's (format/v1.md F-37), against real files;
 /// each document with its status (a button), version and dates (F-39, F-40).
 void main() {
   final temps = <String>[];
@@ -77,7 +77,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    await tester.tap(find.text('Library').first); // the workspace's; each team has its own below
+    await tester.tap(find.text('Library').first); // the workspace's; each pod has its own below
     await tester.pumpAndSettle();
     expect(nav.current, const LibraryTarget());
     expect(key('library-empty'), findsOneWidget);
@@ -289,7 +289,7 @@ void main() {
     expect(find.descendant(of: key('library-version-$plan'), matching: find.text('1.0')), findsOneWidget);
     expect(find.descendant(of: key('library-created-$plan'), matching: find.text('Nov 12')), findsOneWidget);
 
-    // The button picks the status: the workspace's (it has no team), the final ones marked.
+    // The button picks the status: the workspace's (it has no pod), the final ones marked.
     await tester.tap(key('library-status-$plan'));
     await tester.pumpAndSettle();
     expect(key('picker'), findsOneWidget);

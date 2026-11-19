@@ -2,7 +2,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 /// How a list groups its issues.
 enum GroupBy {
-  /// By the team's statuses, in workflow order.
+  /// By the pod's statuses, in workflow order.
   status,
 
   /// By milestone number.
@@ -17,7 +17,7 @@ enum GroupBy {
   /// By parent epic.
   parent,
 
-  /// By project (a team's Triage counts as one).
+  /// By project (a pod's Triage counts as one).
   project,
 
   /// One flat list.
@@ -30,8 +30,8 @@ class IssueQuery {
   const IssueQuery({
     this.project,
     this.milestone,
-    this.triageTeam,
-    this.team,
+    this.triagePod,
+    this.pod,
     this.excludeStatuses = const {},
     this.groupBy = GroupBy.status,
     this.text = '',
@@ -51,7 +51,7 @@ class IssueQuery {
   /// Leave out Done and Canceled issues (lists start this way; the board always shows them).
   final bool hideClosed;
 
-  /// In a team's Triage, only issues in the Triage status (when the team has that status).
+  /// In a pod's Triage, only issues in the Triage status (when the pod has that status).
   final bool triageStatusOnly;
 
   /// Only issues in these statuses (Needs attention: In Review).
@@ -63,13 +63,13 @@ class IssueQuery {
   /// Only this milestone of [project].
   final String? milestone;
 
-  /// Only this team's Triage.
-  final String? triageTeam;
+  /// Only this pod's Triage.
+  final String? triagePod;
 
-  /// Only this team's issues: its projects' and its Triage's.
-  final String? team;
+  /// Only this pod's issues: its projects' and its Triage's.
+  final String? pod;
 
-  /// Leave out issues in these statuses (a team's Issues: Triage).
+  /// Leave out issues in these statuses (a pod's Issues: Triage).
   final Set<String> excludeStatuses;
 
   /// Grouping.
@@ -105,8 +105,8 @@ class IssueQuery {
   }) => IssueQuery(
     project: project,
     milestone: milestone,
-    triageTeam: triageTeam,
-    team: team,
+    triagePod: triagePod,
+    pod: pod,
     excludeStatuses: excludeStatuses,
     groupBy: groupBy ?? this.groupBy,
     text: text ?? this.text,
@@ -178,11 +178,11 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
       : (ws.issues.values
             .where(
               (i) =>
-                  (q.triageTeam == null || (i.inTriage && i.teamKey == q.triageTeam)) &&
-                  (q.team == null || i.teamKey == q.team),
+                  (q.triagePod == null || (i.inTriage && i.podKey == q.triagePod)) &&
+                  (q.pod == null || i.podKey == q.pod),
             )
             .toList()
-          ..sort((a, b) => a.teamKey == b.teamKey ? a.number.compareTo(b.number) : a.teamKey.compareTo(b.teamKey)));
+          ..sort((a, b) => a.podKey == b.podKey ? a.number.compareTo(b.number) : a.podKey.compareTo(b.podKey)));
   final text = q.text.trim().toLowerCase();
   issues = [
     for (final i in issues)
@@ -192,9 +192,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           (!q.claimed || isClaimLive(ws, i, now)) &&
           (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)) &&
           (!q.hideClosed || !closedStatuses.contains(i.status)) &&
-          (!q.triageStatusOnly ||
-              i.status == 'Triage' ||
-              !(ws.team(i.teamKey)?.statuses.contains('Triage') ?? false)) &&
+          (!q.triageStatusOnly || i.status == 'Triage' || !(ws.pod(i.podKey)?.statuses.contains('Triage') ?? false)) &&
           (q.statuses == null || q.statuses!.contains(i.status)) &&
           !q.excludeStatuses.contains(i.status))
         i,
@@ -212,7 +210,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
   for (final i in issues) {
     switch (q.groupBy) {
       case GroupBy.status:
-        final statuses = ws.team(i.teamKey)?.statuses ?? const [];
+        final statuses = ws.pod(i.podKey)?.statuses ?? const [];
         final r = statuses.indexOf(i.status);
         put(i.status, r < 0 ? 1 << 20 : r, i, status: i.status);
       case GroupBy.milestone:
@@ -228,12 +226,12 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           put(l, 0, i);
         }
       case GroupBy.parent:
-        final p = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey);
+        final p = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
         put(p == null ? 'No parent' : '${p.id} ${p.title}', p?.number ?? 1 << 20, i);
       case GroupBy.project:
         final p = i.projectId == null ? null : ws.project(i.projectId!);
         put(
-          p == null ? '${ws.team(i.teamKey)?.name ?? i.teamKey} · Triage' : '${p.id} ${p.title}',
+          p == null ? '${ws.pod(i.podKey)?.name ?? i.podKey} · Triage' : '${p.id} ${p.title}',
           p == null ? 1 << 20 : 0,
           i,
         );
@@ -251,7 +249,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
   ];
 }
 
-/// A board column: a status and its issues in work order. [known] is false for a status outside the team's list.
+/// A board column: a status and its issues in work order. [known] is false for a status outside the pod's list.
 class BoardColumn {
   /// Creates a column.
   const BoardColumn(this.status, this.issues, {this.known = true});
@@ -262,18 +260,18 @@ class BoardColumn {
   /// Its issues.
   final List<Issue> issues;
 
-  /// Whether the team defines this status.
+  /// Whether the pod defines this status.
   final bool known;
 }
 
-/// Board columns for [q] (PRD UX-3): one per team status in workflow order, then any unknown statuses (TDP §5).
+/// Board columns for [q] (PRD UX-3): one per pod status in workflow order, then any unknown statuses (TDP §5).
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
     for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false, triageStatusOnly: false), now))
       if (r is IssueRow) r.issue,
   ];
-  final teamKey = q.project != null ? ws.project(q.project!)?.teamKey : (q.triageTeam ?? q.team);
-  final statuses = ws.team(teamKey ?? '')?.statuses ?? const <String>[];
+  final podKey = q.project != null ? ws.project(q.project!)?.podKey : (q.triagePod ?? q.pod);
+  final statuses = ws.pod(podKey ?? '')?.statuses ?? const <String>[];
   final unknown = {
     for (final i in issues)
       if (!statuses.contains(i.status)) i.status,

@@ -6,11 +6,11 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 
-/// The top row of a team's Triage: type a title, press Enter, and it is a Triage issue of [team] (no project, no
+/// The top row of a pod's Triage: type a title, press Enter, and it is a Triage issue of [pod] (no project, no
 /// milestone, the template's defaults). Focus stays in the row for the next one; Esc gives the keyboard back.
 class TriageQuickAdd extends StatefulWidget {
-  /// Creates the row for [team].
-  const TriageQuickAdd({super.key, required this.repository, required this.nav, required this.team});
+  /// Creates the row for [pod].
+  const TriageQuickAdd({super.key, required this.repository, required this.nav, required this.pod});
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -18,8 +18,8 @@ class TriageQuickAdd extends StatefulWidget {
   /// Navigation (the new issue is selected).
   final Nav nav;
 
-  /// Team key.
-  final String team;
+  /// Pod key.
+  final String pod;
 
   @override
   State<TriageQuickAdd> createState() => _TriageQuickAddState();
@@ -53,7 +53,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     final title = _text.text.trim();
     if (title.isEmpty || _busy) return;
     setState(() => _busy = true);
-    final r = await widget.repository.apply(CreateIssue(widget.team, title));
+    final r = await widget.repository.apply(CreateIssue(widget.pod, title));
     if (!mounted) return;
     setState(() => _busy = false);
     if (r case Applied(:final plan)) {
@@ -70,7 +70,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     final ws = widget.repository.workspace;
     if (ws == null || !ws.info.writable) return const SizedBox.shrink();
     final focused = _focus.hasFocus;
-    final team = ws.team(widget.team);
+    final pod = ws.pod(widget.pod);
     final row = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _focus.requestFocus,
@@ -96,7 +96,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
                     if (_text.text.isEmpty)
                       IgnorePointer(
                         child: Text(
-                          'New issue in ${ws.team(widget.team)?.name ?? widget.team} Triage',
+                          'New issue in ${ws.pod(widget.pod)?.name ?? widget.pod} Triage',
                           style: t.body.copyWith(color: t.textFaint),
                         ),
                       ),
@@ -115,8 +115,8 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
         ),
       ),
     );
-    if (team == null || team.statuses.contains('Triage')) return row;
-    // A team from before the Triage status: offer it once, here, rather than change its README behind its back.
+    if (pod == null || pod.statuses.contains('Triage')) return row;
+    // A pod from before the Triage status: offer it once, here, rather than change its README behind its back.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,7 +134,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
               const SizedBox(width: ThemeTokens.s4),
               Expanded(
                 child: Text(
-                  '${team.name} has no Triage status. With one, new issues here start in Triage until you accept '
+                  '${pod.name} has no Triage status. With one, new issues here start in Triage until you accept '
                   'them into a project.',
                   style: t.dim,
                 ),
@@ -143,8 +143,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
               TButton(
                 'Add Triage status',
                 key: const ValueKey('add-triage-status'),
-                onPressed: () =>
-                    widget.repository.apply(SetTeamList(team.key, 'statuses', ['Triage', ...team.statuses])),
+                onPressed: () => widget.repository.apply(SetPodList(pod.key, 'statuses', ['Triage', ...pod.statuses])),
               ),
             ],
           ),

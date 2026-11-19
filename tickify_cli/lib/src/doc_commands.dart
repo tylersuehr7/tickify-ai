@@ -4,7 +4,7 @@ import 'cli.dart';
 import 'write_commands.dart';
 
 /// `tickify doc …`: documents with a status and versions (format/v1.md F-39, F-40): those in a library (the workspace's,
-/// a team's or a project's). A document is named by its path (`.md` may be
+/// a pod's or a project's). A document is named by its path (`.md` may be
 /// left off) or its name: `tickify doc status "Security Standards" "In Review"`,
 /// `tickify doc new-version Orbit/_Library/Spec --major`. Agents draft; only a person sets a final status.
 class DocCommand extends TickifyCommand {
@@ -55,7 +55,7 @@ Note _doc(Workspace ws, String arg) {
   return found;
 }
 
-/// A document as JSON: where it is, whose (a team's key; null for the workspace's Library), its status, version, and
+/// A document as JSON: where it is, whose (a pod's key; null for the workspace's Library), its status, version, and
 /// its place among its versions.
 Map<String, Object?> docJson(Workspace ws, Note n) {
   final workflow = documentWorkflow(ws, n)!;
@@ -63,7 +63,7 @@ Map<String, Object?> docJson(Workspace ws, Note n) {
   return {
     'path': n.path,
     'name': n.path.split('/').last.replaceFirst(RegExp(r'\.md$'), ''),
-    'team': workflow.team?.key,
+    'pod': workflow.pod?.key,
     'status': status,
     'final': workflow.finalStatuses.contains(status),
     'version': documentVersion(n),
@@ -81,7 +81,7 @@ List<String> _rest(TickifyCommand cmd, int n, String usage) {
 class _ListDocs extends TickifyCommand {
   _ListDocs() {
     argParser
-      ..addOption('team', help: 'Only this team\'s: its Library and its projects\' (its key).')
+      ..addOption('pod', help: 'Only this pod\'s: its Library and its projects\' (its key).')
       ..addOption('project', help: 'Only this project\'s (its ID).')
       ..addFlag('library', negatable: false, help: 'Only the workspace Library\'s.')
       ..addOption('status', help: 'Only those in this status.')
@@ -93,25 +93,25 @@ class _ListDocs extends TickifyCommand {
   @override
   final description = 'List documents: status, version, path; superseded ones say by what.';
   @override
-  final invocation = 'tickify doc list [--team <KEY> | --library] [--project <P-ID>] [--status <status>] [--latest]';
+  final invocation = 'tickify doc list [--pod <KEY> | --library] [--project <P-ID>] [--status <status>] [--latest]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
-    final teamKey = argResults!['team'] as String?, projectId = argResults!['project'] as String?;
+    final podKey = argResults!['pod'] as String?, projectId = argResults!['project'] as String?;
     final status = argResults!['status'] as String?;
-    if (teamKey != null && ws.team(teamKey) == null) throw CliError('NOT_FOUND', 'no team $teamKey', Exit.notFound);
+    if (podKey != null && ws.pod(podKey) == null) throw CliError('NOT_FOUND', 'no pod $podKey', Exit.notFound);
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && project == null) throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound);
     final superseded = supersededDocuments(ws);
     final onlyLibrary = argResults!['library'] as bool;
-    if (onlyLibrary && teamKey != null) usageException('list takes --team or --library, not both');
+    if (onlyLibrary && podKey != null) usageException('list takes --pod or --library, not both');
     final docs = [
       for (final n in reviewableDocuments(ws))
         if (documentWorkflow(ws, n) case final w?)
-          if ((teamKey == null || w.team?.key == teamKey) &&
-              (!onlyLibrary || w.team == null) &&
+          if ((podKey == null || w.pod?.key == podKey) &&
+              (!onlyLibrary || w.pod == null) &&
               (project == null || n.path.startsWith('${project.folder}/')) &&
               (status == null || documentStatus(w, n) == status) &&
               !(argResults!['latest'] as bool && superseded.containsKey(n.path)))
@@ -133,11 +133,11 @@ class _ListDocs extends TickifyCommand {
 class _NewDoc extends TickifyCommand {
   _NewDoc() {
     argParser
-      ..addOption('team', help: 'The team whose Library it goes in (its key).')
+      ..addOption('pod', help: 'The pod whose Library it goes in (its key).')
       ..addOption('project', help: 'The project whose Library it goes in (its ID).')
       ..addFlag('library', negatable: false, help: 'In the workspace\'s Library.')
       ..addOption('folder', help: 'A folder inside the Library it goes in.')
-      ..addOption('template', help: 'A document template of the team, by name (Templates/Documents/<name>).');
+      ..addOption('template', help: 'A document template of the pod, by name (Templates/Documents/<name>).');
   }
 
   @override
@@ -146,32 +146,32 @@ class _NewDoc extends TickifyCommand {
   final description = 'Make a document: `# <title>` in <title>.md, in its first status (Draft) at version 1.0.';
   @override
   final invocation =
-      'tickify doc new "<title>" (--team <KEY> | --project <P-ID> | --library) [--folder <path>] [--template <name>]';
+      'tickify doc new "<title>" (--pod <KEY> | --project <P-ID> | --library) [--folder <path>] [--template <name>]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
     final [title] = _rest(this, 1, 'new takes the document\'s title');
-    final teamKey = argResults!['team'] as String?, projectId = argResults!['project'] as String?;
+    final podKey = argResults!['pod'] as String?, projectId = argResults!['project'] as String?;
     final inLibrary = argResults!['library'] as bool;
     final sub = (argResults!['folder'] as String?)?.trim().replaceAll('\\', '/').replaceAll(RegExp(r'^/+|/+$'), '');
-    if ([teamKey != null, projectId != null, inLibrary].where((x) => x).length != 1) {
-      usageException('new takes one of --team, --project or --library');
+    if ([podKey != null, projectId != null, inLibrary].where((x) => x).length != 1) {
+      usageException('new takes one of --pod, --project or --library');
     }
     final templateName = argResults!['template'] as String?;
     if (templateName != null && inLibrary) {
-      usageException('--template takes a team\'s template: use --team or --project');
+      usageException('--template takes a pod\'s template: use --pod or --project');
     }
     String folder;
-    Team? team;
+    Pod? pod;
     if (projectId != null) {
       final p = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
       folder = projectLibrary(p);
-      team = ws.team(p.teamKey)!;
-    } else if (teamKey != null) {
-      team = ws.team(teamKey) ?? (throw CliError('NOT_FOUND', 'no team $teamKey', Exit.notFound));
-      folder = teamLibrary(team);
+      pod = ws.pod(p.podKey)!;
+    } else if (podKey != null) {
+      pod = ws.pod(podKey) ?? (throw CliError('NOT_FOUND', 'no pod $podKey', Exit.notFound));
+      folder = podLibrary(pod);
     } else {
       folder = libraryFolder;
     }
@@ -180,7 +180,7 @@ class _NewDoc extends TickifyCommand {
       folder = '$folder/$sub';
       if (!ws.hasFolder(folder)) throw CliError('NOT_FOUND', 'no folder $folder', Exit.notFound);
     }
-    final template = templateName == null ? null : '${team!.folder}/Templates/Documents/$templateName.md';
+    final template = templateName == null ? null : '${pod!.folder}/Templates/Documents/$templateName.md';
     final edit = CreateDocument(folder, title, template: template);
     return runEdit(c, ws, edit, (after, plan) {
       final path = plan.changes.whereType<Create>().first.path;

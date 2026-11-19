@@ -34,10 +34,10 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
     return null;
   }
 
-  if (ids.any((id) => ws.issue(id)!.teamKey != first.teamKey)) {
-    return refuse('The selected issues are in different teams');
+  if (ids.any((id) => ws.issue(id)!.podKey != first.podKey)) {
+    return refuse('The selected issues are in different pods');
   }
-  final team = ws.team(first.teamKey);
+  final pod = ws.pod(first.podKey);
   List<Issue> cur() => [for (final id in ids) c.workspace?.issue(id) ?? ws.issue(id)!];
   void run(List<Edit> edits) {
     final edit = asOneEdit(edits);
@@ -54,7 +54,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
       return PickerSpec(
         title: 'Status · $title',
         items: () => [
-          for (final s in team?.statuses ?? const <String>[])
+          for (final s in pod?.statuses ?? const <String>[])
             PickerItem(s, s, leading: StatusIcon(s), checked: all((i) => i.status == s)),
         ],
         choose: (it) => set(it.id, (i) => i.status),
@@ -88,14 +88,13 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         choose: (it) => set(it.id == 'none' ? null : it.id, (i) => i.milestone),
       );
     case 'parent':
-      String? parentOf(Issue i) =>
-          i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.teamKey)?.id ?? i.parent;
+      String? parentOf(Issue i) => i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id ?? i.parent;
       return PickerSpec(
         title: 'Parent epic · $title',
         items: () => [
           PickerItem('none', 'No parent', checked: all((i) => i.parent == null)),
           for (final e in ws.issues.values.where(
-            (e) => e.teamKey == first.teamKey && e.type == IssueType.epic && !ids.contains(e.id),
+            (e) => e.podKey == first.podKey && e.type == IssueType.epic && !ids.contains(e.id),
           ))
             PickerItem(
               e.id,
@@ -111,7 +110,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         title: 'Labels · $title',
         multi: true,
         items: () => [
-          for (final l in {...?team?.labels, for (final i in cur()) ...i.labels})
+          for (final l in {...?pod?.labels, for (final i in cur()) ...i.labels})
             PickerItem(l, l, checked: all((i) => i.labels.contains(l))),
         ],
         choose: (it) => toggle(it.id, (i) => i.labels.contains(it.id)),
@@ -123,7 +122,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         multi: true,
         items: () {
           final others =
-              c.workspace!.issues.values.where((o) => o.teamKey == first.teamKey && !ids.contains(o.id)).toList()
+              c.workspace!.issues.values.where((o) => o.podKey == first.podKey && !ids.contains(o.id)).toList()
                 ..sort((a, b) => a.number.compareTo(b.number));
           return [
             for (final o in others)
@@ -142,11 +141,11 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         title: 'Waiting on · $title',
         multi: true,
         items: () => [
-          for (final p in {...?team?.members, ...?team?.agents, for (final i in cur()) ...i.waitingOn})
+          for (final p in {...?pod?.members, ...?pod?.agents, for (final i in cur()) ...i.waitingOn})
             PickerItem(
               p,
               p,
-              detail: (team?.agents.contains(p) ?? false) ? 'agent' : null,
+              detail: (pod?.agents.contains(p) ?? false) ? 'agent' : null,
               checked: all((i) => i.waitingOn.contains(p)),
             ),
         ],
@@ -171,7 +170,7 @@ PickerSpec? _templateProperty(WorkspaceRepository c, Issue i, String key) {
   final now = cur().note[key];
   switch (kind) {
     case PropertyKind.list:
-      final team = ws.team(i.teamKey);
+      final pod = ws.pod(i.podKey);
       List<String> values() => [for (final v in (cur().note[key] as List?) ?? const []) '$v'];
       return PickerSpec(
         title: title,
@@ -179,12 +178,12 @@ PickerSpec? _templateProperty(WorkspaceRepository c, Issue i, String key) {
         placeholder: 'Filter, or type a new value and press Enter',
         items: () {
           final used = {
-            for (final o in c.workspace!.issues.values.where((o) => o.teamKey == i.teamKey))
+            for (final o in c.workspace!.issues.values.where((o) => o.podKey == i.podKey))
               if (o.note[key] case final List<Object?> l) ...l.map((v) => '$v'),
           };
           final cur = values();
           return [
-            for (final v in {...cur, ...?team?.members, ...?team?.agents, ...used})
+            for (final v in {...cur, ...?pod?.members, ...?pod?.agents, ...used})
               PickerItem(v, v, checked: cur.contains(v)),
           ];
         },
@@ -199,7 +198,7 @@ PickerSpec? _templateProperty(WorkspaceRepository c, Issue i, String key) {
         title: title,
         items: () => [
           PickerItem('none', 'Empty', checked: cur().note[key] == null),
-          for (final o in ws.issues.values.where((o) => o.teamKey == i.teamKey && o.id != id))
+          for (final o in ws.issues.values.where((o) => o.podKey == i.podKey && o.id != id))
             PickerItem(o.id, '${o.id} ${o.title}', leading: StatusIcon(o.status)),
         ],
         choose: (it) => apply(it.id == 'none' ? null : issueLink(it.id, ws.issue(it.id)!.title)),

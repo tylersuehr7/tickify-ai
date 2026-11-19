@@ -30,7 +30,7 @@ void main() {
   });
 
   test(
-    'sidebar rows: the workspace rows, then Triage, Issues, Projects and Library for each team, with counts',
+    'sidebar rows: the workspace rows, then Triage, Issues, Projects and Library for each pod, with counts',
     () async {
       await c.open(ws);
       final rows = sidebarEntries(c.workspace!)
@@ -54,7 +54,7 @@ void main() {
     },
   );
 
-  testWidgets('many teams: each a mark and a name, folded but the one on screen; a click opens or folds one', (
+  testWidgets('many pods: each a mark and a name, folded but the one on screen; a click opens or folds one', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 800);
@@ -63,11 +63,11 @@ void main() {
     await tester.runAsync(() async {
       await c.open(ws);
       for (final (key, name) in [('CRU', 'Crude Empire'), ('GEM', 'Gem Haul'), ('LOOP', 'Loop Runner')]) {
-        await c.apply(CreateTeam(key, name));
+        await c.apply(CreatePod(key, name));
       }
       await c.problemsReady; // the foot shows lint's result: wait for it, so the picture does not depend on timing
     });
-    final nav = Nav()..go(const TeamProjectsTarget('ORB'));
+    final nav = Nav()..go(const PodProjectsTarget('ORB'));
     await tester.pumpWidget(
       TickifyApp(
         brightness: Brightness.dark,
@@ -75,44 +75,44 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Finder team(String key) => find.byKey(ValueKey('team-$key'));
+    Finder pod(String key) => find.byKey(ValueKey('pod-$key'));
     // Only Orbit (on screen) is open, its rows showing; the others are one line each.
-    expect(find.descendant(of: team('ORB'), matching: find.text('Projects')), findsOneWidget);
-    expect(find.descendant(of: team('HAR'), matching: find.text('Projects')), findsNothing);
-    // A team's mark sits on the glyph column above it, its name where the names above start.
+    expect(find.descendant(of: pod('ORB'), matching: find.text('Projects')), findsOneWidget);
+    expect(find.descendant(of: pod('HAR'), matching: find.text('Projects')), findsNothing);
+    // A pod's mark sits on the glyph column above it, its name where the names above start.
     final settingsGlyph = tester.getRect(
       find.descendant(of: find.byKey(const ValueKey('sidebar-2')), matching: find.byType(CustomPaint)).first,
     );
-    final mark = tester.getRect(find.descendant(of: team('HAR'), matching: find.byType(TeamMark)));
+    final mark = tester.getRect(find.descendant(of: pod('HAR'), matching: find.byType(PodMark)));
     expect(mark.center.dx, closeTo(settingsGlyph.center.dx, .5));
     expect(tester.getRect(find.text('Harbor')).left, closeTo(tester.getRect(find.text('Agents')).left, .5));
-    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/sidebar_teams_dark.png'));
+    await expectLater(find.byType(Shell), matchesGoldenFile('goldens/sidebar_pods_dark.png'));
 
     // A click on Harbor opens it; another folds it.
-    await tester.tap(find.descendant(of: team('HAR'), matching: find.text('Harbor')));
+    await tester.tap(find.descendant(of: pod('HAR'), matching: find.text('Harbor')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: team('HAR'), matching: find.text('Triage')), findsOneWidget);
-    await tester.tap(find.descendant(of: team('HAR'), matching: find.text('Harbor')));
+    expect(find.descendant(of: pod('HAR'), matching: find.text('Triage')), findsOneWidget);
+    await tester.tap(find.descendant(of: pod('HAR'), matching: find.text('Harbor')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: team('HAR'), matching: find.text('Triage')), findsNothing);
+    expect(find.descendant(of: pod('HAR'), matching: find.text('Triage')), findsNothing);
 
-    // Folding the team on screen leaves a dot on it, saying the page is in there (no counts).
-    expect(find.byKey(const ValueKey('team-here-ORB')), findsNothing);
-    await tester.tap(find.descendant(of: team('ORB'), matching: find.text('Orbit')));
+    // Folding the pod on screen leaves a dot on it, saying the page is in there (no counts).
+    expect(find.byKey(const ValueKey('pod-here-ORB')), findsNothing);
+    await tester.tap(find.descendant(of: pod('ORB'), matching: find.text('Orbit')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('team-here-ORB')), findsOneWidget);
-    expect(find.descendant(of: team('ORB'), matching: find.text('2')), findsNothing);
+    expect(find.byKey(const ValueKey('pod-here-ORB')), findsOneWidget);
+    expect(find.descendant(of: pod('ORB'), matching: find.text('2')), findsNothing);
     // Under the pointer, + sits at the far right, where the rows' counts end.
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: tester.getCenter(find.text('Harbor')));
     await tester.pumpAndSettle();
-    final plus = tester.getRect(find.byKey(const ValueKey('team-new-HAR')));
+    final plus = tester.getRect(find.byKey(const ValueKey('pod-new-HAR')));
     final count = tester.getRect(
       find.descendant(of: find.byKey(const ValueKey('sidebar-1')), matching: find.text('3')),
     ); // Needs attention's count
     expect(plus.right, closeTo(count.right + 2, 2.5));
     await gesture.removePointer();
-    expect(nav.current, const TeamProjectsTarget('ORB')); // folding goes nowhere
+    expect(nav.current, const PodProjectsTarget('ORB')); // folding goes nowhere
   });
 
   testWidgets('keyboard: J/K move, Enter opens, Esc goes back, G then T opens Triage', (tester) async {
@@ -136,14 +136,14 @@ void main() {
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(nav.current, const TeamProjectsTarget('HAR'));
+    expect(nav.current, const PodProjectsTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(nav.current, const LibraryTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(nav.current, const TeamProjectsTarget('HAR'));
+    expect(nav.current, const PodProjectsTarget('HAR'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pump();

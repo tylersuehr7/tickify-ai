@@ -111,7 +111,7 @@ void main() {
     expect(find.text('M0 Foundations'), findsWidgets);
     await title('In M0');
     final inM0 = await create() as CreateIssue;
-    expect((inM0.team, inM0.project), ('ORB', 'P-ORB-001'));
+    expect((inM0.pod, inM0.project), ('ORB', 'P-ORB-001'));
     expect(inM0.fields, {'milestone': 'M0'});
 
     await tester.runAsync(() async {

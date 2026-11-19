@@ -2,7 +2,7 @@
 library;
 
 /// The glyph (a [StatusIcon] status) that stands for a project status: the defaults have their own, the older ones
-/// (Planning, Active, Paused) map to the nearest, a team's own get the accent ring.
+/// (Planning, Active, Paused) map to the nearest, a pod's own get the accent ring.
 String statusGlyphFor(String projectStatus) => switch (projectStatus) {
   'Backlog' || 'Planning' => 'Backlog',
   'Scoping' || 'Paused' => 'Todo',

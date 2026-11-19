@@ -291,7 +291,7 @@ void main() {
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(tester);
         await openSettings(tester);
-        final readme = File('$ws/Harbor/README.md'); // the first team (by name) is shown
+        final readme = File('$ws/Harbor/README.md'); // the first pod (by name) is shown
         expect(find.byKey(const ValueKey('status-In Progress')), findsOneWidget);
         expect(find.text('Built in'), findsNWidgets(6));
 
@@ -300,8 +300,8 @@ void main() {
           'QA',
         );
         await tester.testTextInput.receiveAction(TextInputAction.done);
-        await until(tester, () => c.workspace!.teams['HAR']!.statuses.contains('QA'));
-        expect(c.workspace!.teams['HAR']!.statuses, [
+        await until(tester, () => c.workspace!.pods['HAR']!.statuses.contains('QA'));
+        expect(c.workspace!.pods['HAR']!.statuses, [
           'Backlog',
           'Todo',
           'In Progress',
@@ -321,7 +321,7 @@ void main() {
         expect(find.byKey(const ValueKey('remove-In Review')), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('up-QA')));
-        await until(tester, () => c.workspace!.teams['HAR']!.statuses.indexOf('QA') == 3);
+        await until(tester, () => c.workspace!.pods['HAR']!.statuses.indexOf('QA') == 3);
 
         await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
         await tester.pumpAndSettle();
@@ -329,20 +329,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(pickerInput(), 'Testing');
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await until(tester, () => c.workspace!.teams['HAR']!.statuses.contains('Testing'));
+        await until(tester, () => c.workspace!.pods['HAR']!.statuses.contains('Testing'));
 
         await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-Testing'))));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('remove-Testing')));
-        await until(tester, () => !c.workspace!.teams['HAR']!.statuses.contains('Testing'));
-        expect(c.workspace!.teams['HAR']!.statuses, [
-          'Backlog',
-          'Todo',
-          'In Progress',
-          'In Review',
-          'Done',
-          'Canceled',
-        ]);
+        await until(tester, () => !c.workspace!.pods['HAR']!.statuses.contains('Testing'));
+        expect(c.workspace!.pods['HAR']!.statuses, ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled']);
         await tester.pump(const Duration(seconds: 5));
       },
     );
@@ -351,7 +344,7 @@ void main() {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await tester.runAsync(() async {
         await c.apply(
-          const SetTeamList('HAR', 'statuses', [
+          const SetPodList('HAR', 'statuses', [
             'Backlog',
             'Todo',
             'In Progress',
@@ -375,14 +368,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('remove-QA')));
       await until(tester, () => c.notice.value?.text.contains('1 issue is "QA"') ?? false);
-      expect(c.workspace!.teams['HAR']!.statuses, contains('QA'));
+      expect(c.workspace!.pods['HAR']!.statuses, contains('QA'));
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('labels: add, rename (issues follow), remove (from its issues); per team', (tester) async {
+    testWidgets('labels: add, rename (issues follow), remove (from its issues); per pod', (tester) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await openSettings(tester);
-      await tester.tap(find.byKey(const ValueKey('settings-team')));
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pick-ORB')));
       await tester.pumpAndSettle();
@@ -393,14 +386,14 @@ void main() {
         'perf',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.teams['ORB']!.labels.contains('perf'));
+      await until(tester, () => c.workspace!.pods['ORB']!.labels.contains('perf'));
 
       await tester.tap(find.byKey(const ValueKey('rename-label-app')));
       await tester.pumpAndSettle();
       await tester.enterText(pickerInput(), 'ui');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await until(tester, () => c.workspace!.teams['ORB']!.labels.contains('ui'));
-      expect(c.workspace!.issues.values.where((i) => i.labels.contains('app') && i.teamKey == 'ORB'), isEmpty);
+      await until(tester, () => c.workspace!.pods['ORB']!.labels.contains('ui'));
+      expect(c.workspace!.issues.values.where((i) => i.labels.contains('app') && i.podKey == 'ORB'), isEmpty);
       final tagged = c.workspace!.issues.values.where((i) => i.labels.contains('ui')).length;
       expect(tagged, greaterThan(0));
 
@@ -410,7 +403,7 @@ void main() {
       final remove = 'Remove it from $tagged issue${tagged == 1 ? '' : 's'}';
       expect(find.text(remove), findsOneWidget);
       await tester.tap(find.text(remove));
-      await until(tester, () => !c.workspace!.teams['ORB']!.labels.contains('ui'));
+      await until(tester, () => !c.workspace!.pods['ORB']!.labels.contains('ui'));
       expect(c.workspace!.issues.values.where((i) => i.labels.contains('ui')), isEmpty);
       await tester.pump(const Duration(seconds: 5));
     });
@@ -419,7 +412,7 @@ void main() {
       final (:c, :nav, :ws, :settings) = await boot(tester);
       await tester.runAsync(
         () => c.apply(
-          const SetTeamList('HAR', 'statuses', [
+          const SetPodList('HAR', 'statuses', [
             'Backlog',
             'Todo',
             'In Progress',
@@ -470,7 +463,7 @@ void main() {
       return dir;
     }
 
-    testWidgets('a plain folder offers "Make it a workspace"; doing it writes README.md and asks for a team', (
+    testWidgets('a plain folder offers "Make it a workspace"; doing it writes README.md and asks for a pod', (
       tester,
     ) async {
       final dir = plainFolder();
@@ -484,7 +477,7 @@ void main() {
       expect((tester.widget(title) as EditableText).controller.text, dir.split('/').last); // the folder's name
       await tester.enterText(title, 'Side projects');
       await tester.tap(find.text('Make workspace'));
-      await until(tester, () => find.byKey(const ValueKey('new-team')).evaluate().isNotEmpty);
+      await until(tester, () => find.byKey(const ValueKey('new-pod')).evaluate().isNotEmpty);
       expect(c.workspace!.info.writable, isTrue);
       expect(
         File('$dir/README.md').readAsStringSync(),
@@ -493,7 +486,7 @@ void main() {
       expect(File('$dir/Ideas.md').readAsStringSync(), '# Ideas\n'); // untouched
       expect(find.byKey(const ValueKey('banner-init')), findsNothing);
       expect(find.byKey(const ValueKey('start')), findsNothing, reason: 'a workspace: the shell');
-      // The next step, making a team, is open (checked above).
+      // The next step, making a pod, is open (checked above).
       await tester.pump(const Duration(seconds: 5));
     });
 

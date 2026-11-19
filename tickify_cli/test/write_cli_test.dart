@@ -41,9 +41,9 @@ void main() {
     expect(data(r), {'id': 'ORB-021', 'path': 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-021 Undo stack.md'});
     final i = (await load()).issue('ORB-021')!;
     expect('${(i.milestone, i.priority, i.labels, i.note.log.single.session)}', '(M1, 2, [core], tai-m3-1)');
-    final t = await tickify(['new', 'Idea: sync', '--triage', '--team', 'ORB', '--json'], cwd: ws);
+    final t = await tickify(['new', 'Idea: sync', '--triage', '--pod', 'ORB', '--json'], cwd: ws);
     expect(data(t)['path'], 'Orbit/Triage/ORB-022 Idea- sync.md');
-    final dry = await tickify(['new', 'Not written', '--triage', '--team', 'ORB', '--dry-run'], cwd: ws);
+    final dry = await tickify(['new', 'Not written', '--triage', '--pod', 'ORB', '--dry-run'], cwd: ws);
     expect(dry.out, contains('+++ b/Orbit/Triage/ORB-023 Not written.md'));
     expect((await load()).issue('ORB-023'), isNull);
     expect((await tickify(['new', 'x', '--json'], cwd: ws)).exit, 1); // neither --project nor --triage

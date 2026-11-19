@@ -101,9 +101,9 @@ final class Ctx {
   Future<Workspace> loadFor({
     Set<String> issues = const {},
     Set<String> projects = const {},
-    Set<String> teams = const {},
+    Set<String> pods = const {},
     bool bodies = true,
-  }) => fullLoad ? load() : loadScoped(fs, issues: issues, projects: projects, teams: teams, bodies: bodies);
+  }) => fullLoad ? load() : loadScoped(fs, issues: issues, projects: projects, pods: pods, bodies: bodies);
 
   /// Prints [data] in the JSON envelope, or [text] for people.
   void ok(Object? data, String text) {
