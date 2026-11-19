@@ -39,7 +39,7 @@ void main() {
         '  Home',
         '  Needs attention (3)',
         '  Agents',
-        '  Library (2)',
+        '  Library (1)',
         '  Triage (1)',
         '  Issues (24)',
         'Harbor',
@@ -53,6 +53,15 @@ void main() {
         '  Projects (2)',
         '  Library (1)',
       ]);
+      // The Library row counts what the Library shows: the pods' unless hidden, the projects' once shown.
+      int library({required bool pods, required bool projects}) => sidebarEntries(
+        c.workspace!,
+        libraryPods: pods,
+        libraryProjects: projects,
+      ).firstWhere((e) => e.label == 'Library' && e.pod == null).count!;
+      expect(library(pods: true, projects: true), 2);
+      expect(library(pods: false, projects: true), 0); // projects' are under their pods'
+      expect(library(pods: false, projects: false), 0);
     },
   );
 

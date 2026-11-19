@@ -110,6 +110,7 @@ class LibraryViewModel extends ChangeNotifier {
     final at = cursor == null ? null : libraryRootOf(cursor!);
     if (at != null && !sections.any((s) => s.root == at)) cursor = null;
     notifyListeners();
+    nav.memoryChanged(); // the sidebar's Library row counts what is shown
   }
 
   /// The row the keyboard is on (its [LibraryRow.id]: a path), if any. New things from the page's buttons go to

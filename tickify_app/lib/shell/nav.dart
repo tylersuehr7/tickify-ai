@@ -214,6 +214,9 @@ final class DocTarget extends NavTarget {
 /// The session's UI state: where the main area points (with history: Esc goes back), which issues are selected, and
 /// what each view remembers. Nothing here touches files; the workspace itself is the repository's.
 class Nav extends ChangeNotifier {
+  /// Says that something in [memory] others show changed (the Library's toggles, which the sidebar counts by).
+  void memoryChanged() => notifyListeners();
+
   /// Where the main area points.
   NavTarget current = const WorkspaceTarget();
   final _history = <NavTarget>[];

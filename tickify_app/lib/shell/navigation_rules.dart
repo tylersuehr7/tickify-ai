@@ -60,7 +60,13 @@ bool inOpenIssues(Issue i) => i.status != 'Triage' && !const {'Done', 'Canceled'
 /// each pod with its Triage, Issues, Projects and Library. Settings and Problems are in the sidebar's foot. Agents counts the claims live at [now].
 /// Projects and milestones are not rows: they are reached from Projects (and the palette). With [expanded], only those
 /// pods show their rows.
-List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? expanded}) {
+List<SidebarEntry> sidebarEntries(
+  Workspace ws, {
+  DateTime? now,
+  Set<String>? expanded,
+  bool libraryPods = true,
+  bool libraryProjects = false,
+}) {
   final live = liveClaimCount(ws, now ?? DateTime.now());
   final out = <SidebarEntry>[
     const SidebarEntry('Home', WorkspaceTarget(), depth: 1),
@@ -75,8 +81,8 @@ List<SidebarEntry> sidebarEntries(Workspace ws, {DateTime? now, Set<String>? exp
       'Library',
       const LibraryTarget(),
       depth: 1,
-      // Every library's documents: the row opens them all (the workspace's, each pod's, each project's).
-      count: ws.notes.values.where((n) => n.kind == NoteKind.document).length,
+      // The documents the Library shows: the workspace's, and the pods' and projects' while it shows those.
+      count: libraryShownCount(ws, pods: libraryPods, projects: libraryProjects),
     ),
     if (ws.pods.length >= 2) ...[
       SidebarEntry(
@@ -240,4 +246,16 @@ List<String> pathCrumbs(Workspace? ws, String path) {
     }
   }
   return out;
+}
+
+/// How many documents the combined Library shows (its sidebar row's count): the workspace's own, the pods' with
+/// [pods], and the projects' with [pods] and [projects] (a project's library shows under its pod's).
+int libraryShownCount(Workspace ws, {required bool pods, required bool projects}) {
+  var n = 0;
+  for (final note in ws.notes.values) {
+    if (note.kind != NoteKind.document) continue;
+    final depth = libraryRootOf(note.path)?.split('/').length; // 1: the workspace's, 3: a pod's, 5: a project's
+    if (depth == 1 || (depth == 3 && pods) || (depth == 5 && pods && projects)) n++;
+  }
+  return n;
 }

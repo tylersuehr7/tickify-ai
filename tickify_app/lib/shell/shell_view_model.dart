@@ -203,7 +203,15 @@ class ShellViewModel extends ChangeNotifier {
   /// The sidebar's rows (folded pods show only their header).
   List<SidebarEntry> get entries {
     final ws = repository.workspace;
-    return ws == null ? const [] : sidebarEntries(ws, now: repository.clock.now(), expanded: expandedPods);
+    return ws == null
+        ? const []
+        : sidebarEntries(
+            ws,
+            now: repository.clock.now(),
+            expanded: expandedPods,
+            libraryPods: nav.memory.libraryShowsPods,
+            libraryProjects: nav.memory.libraryShowsProjects,
+          );
   }
 
   /// The pods shown open in the sidebar. At first, every pod when there are a few; with more, only the one on
