@@ -35,7 +35,7 @@ class LibraryViewModel extends ChangeNotifier {
   }
 
   /// How many of the team's or project's documents are still in its `Resources/`, where they were kept before it had
-  /// a Library (FORMAT.md F-37): shown so they can be moved in.
+  /// a Library (format/v1.md F-37): shown so they can be moved in.
   int get documentsInResources {
     final ws = repository.workspace, folder = _project?.folder ?? _team?.folder;
     if (ws == null || folder == null) return 0;

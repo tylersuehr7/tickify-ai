@@ -1,5 +1,5 @@
 /// What the `[[` menu offers: issues, documents, projects and milestones whose names match what is typed, each with
-/// the link to insert (in the style FORMAT.md F-31 uses for it).
+/// the link to insert (in the style format/v1.md F-31 uses for it).
 library;
 
 import 'package:path/path.dart' as p;

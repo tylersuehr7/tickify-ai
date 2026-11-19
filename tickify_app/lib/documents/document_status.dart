@@ -1,4 +1,4 @@
-/// A document's status and version (FORMAT.md F-39, F-40): the pickers that set them, and what shows above its
+/// A document's status and version (format/v1.md F-39, F-40): the pickers that set them, and what shows above its
 /// title.
 library;
 

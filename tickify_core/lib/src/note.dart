@@ -1,7 +1,7 @@
 import 'io.dart';
 import 'problem.dart';
 
-/// What a note is, from its location and `type:` (FORMAT.md F-3).
+/// What a note is, from its location and `type:` (format/v1.md F-3).
 enum NoteKind {
   /// The root `README.md` with `type: workspace` (F-1).
   workspaceReadme,

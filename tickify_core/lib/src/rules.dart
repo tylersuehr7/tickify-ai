@@ -336,7 +336,7 @@ String teamLibrary(Team team) => '${team.folder}/$libraryFolder';
 /// The Library of [project]: `<project folder>/_Library` (F-37).
 String projectLibrary(Project project) => '${project.folder}/$libraryFolder';
 
-// ---- Reviewable documents (FORMAT.md F-39) --------------------------------------------------------------------
+// ---- Reviewable documents (format/v1.md F-39) --------------------------------------------------------------------
 
 /// The document statuses a document follows (F-39): its team's (a team's Library, a project's documents), or the
 /// workspace's (the workspace's Library).
@@ -425,7 +425,7 @@ RuleResult checkDocumentStatusChange(DocumentWorkflow workflow, Note n, String s
   return const Allowed();
 }
 
-// ---- Document versions (FORMAT.md F-40) -----------------------------------------------------------------------
+// ---- Document versions (format/v1.md F-40) -----------------------------------------------------------------------
 
 final _version = RegExp(r'^(\d+)\.(\d+)$');
 

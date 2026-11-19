@@ -81,7 +81,7 @@ enum ProjectTab {
   /// The project's milestones: status, progress, target dates; where they are made and edited.
   milestones('Milestones'),
 
-  /// The project's Library: its documents, in folders (`<project>/_Library`, FORMAT.md F-37).
+  /// The project's Library: its documents, in folders (`<project>/_Library`, format/v1.md F-37).
   library('Library');
 
   const ProjectTab(this.label);
@@ -152,7 +152,7 @@ final class AgentsTarget extends NavTarget {
   int get hashCode => 5;
 }
 
-/// A Library (FORMAT.md F-37): the workspace's own documents, in folders (`_Library/`), or with [team] that team's
+/// A Library (format/v1.md F-37): the workspace's own documents, in folders (`_Library/`), or with [team] that team's
 /// (`<Team>/_Library/`).
 final class LibraryTarget extends NavTarget {
   /// The workspace's Library, or [team]'s.

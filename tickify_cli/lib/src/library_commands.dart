@@ -3,7 +3,7 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify library …`: the workspace's own documents, in folders (FORMAT.md F-37), with `--team <KEY>` that team's
+/// `tickify library …`: the workspace's own documents, in folders (format/v1.md F-37), with `--team <KEY>` that team's
 /// (`<Team>/_Library`), or with `--project <P-ID>` that project's (`<project>/_Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
 /// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`_Library/…`, `Orbit/_Library/…`)
 /// names another library, so `mv` moves between them.

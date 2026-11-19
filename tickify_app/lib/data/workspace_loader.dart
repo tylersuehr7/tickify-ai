@@ -144,7 +144,7 @@ Loaded loadWithCache(String root, String cachePath) {
 List<Problem> lintFromDisk(String root, String cachePath, DateTime now) =>
     lint(loadWithCache(root, cachePath).workspace, now: now);
 
-/// Every non-excluded file under [root] (FORMAT.md F-4), with its `/`-separated relative path; the folders go in
+/// Every non-excluded file under [root] (format/v1.md F-4), with its `/`-separated relative path; the folders go in
 /// [folders] (a Library folder exists even when empty, F-37).
 List<(String, File)> _walk(String root, Set<String> folders) {
   final out = <(String, File)>[];

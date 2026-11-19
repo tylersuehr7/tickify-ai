@@ -24,7 +24,7 @@ final class TextRefused extends TextResult {
   final Problem problem;
 }
 
-/// A note's text as lines, keeping its line ending, final newline and BOM (FORMAT.md F-33).
+/// A note's text as lines, keeping its line ending, final newline and BOM (format/v1.md F-33).
 final class Lines {
   /// Splits [text] the same way `parseNote` does, so field spans and body line numbers index [lines] directly.
   factory Lines.of(String text) {
@@ -92,7 +92,7 @@ bool needsQuotes(String s) =>
     _numeric.hasMatch(s);
 
 /// A YAML scalar for [v] as TickifyAI writes it: numbers and booleans plain, null empty, text plain unless
-/// [needsQuotes] or [quote], wikilinks always quoted (FORMAT.md F-14).
+/// [needsQuotes] or [quote], wikilinks always quoted (format/v1.md F-14).
 String yamlScalar(Object? v, {bool quote = false}) {
   if (v == null) return '';
   if (v is num || v is bool) return '$v';
@@ -217,7 +217,7 @@ int _insertAt(Note note, String key, List<String> order) {
   return note.frontmatterEnd!;
 }
 
-// ---- Body (FORMAT.md F-20…F-24) -------------------------------------------------------------------------------
+// ---- Body (format/v1.md F-20…F-24) -------------------------------------------------------------------------------
 
 /// The header line for an issue (F-21): the milestone link (if it is in one), the priority, then `**Epic**` or the
 /// parent link (if any).

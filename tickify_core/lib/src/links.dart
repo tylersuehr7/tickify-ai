@@ -4,7 +4,7 @@ final _link = RegExp(r'(!?)\[\[((?:[^\]\\]|\\.)+?)\]\]');
 final _inlineCode = RegExp(r'`[^`\n]*`');
 final _titleUnsafe = RegExp(r'[\\/:*?"<>|#^\[\]]');
 
-/// A parsed wikilink (FORMAT.md F-29).
+/// A parsed wikilink (format/v1.md F-29).
 final class WikiLink {
   /// Creates a link.
   const WikiLink(this.raw, this.target, {this.heading, this.block, this.alias, this.embed = false});
@@ -110,7 +110,7 @@ String rewriteLinks(String text, String? Function(WikiLink link) rewrite) {
   return lines.join('\n');
 }
 
-/// The title part of a filename (FORMAT.md F-11): unsafe characters become `-`, whitespace runs collapse.
+/// The title part of a filename (format/v1.md F-11): unsafe characters become `-`, whitespace runs collapse.
 String sanitizeTitle(String title) => title.replaceAll(_titleUnsafe, '-').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// `[[<ID> <Title>]]`, the style for issues (F-31).
@@ -164,7 +164,7 @@ final class Unresolved extends Resolution {
   String toString() => 'Unresolved';
 }
 
-/// Resolves link targets the way Obsidian does (FORMAT.md F-30, TDP TD-8).
+/// Resolves link targets the way Obsidian does (format/v1.md F-30, TDP TD-8).
 final class LinkResolver {
   /// A resolver over every file [paths] (workspace-relative, with extensions) and each note's `aliases`.
   LinkResolver(Iterable<String> paths, [Map<String, List<String>> aliases = const {}]) {

@@ -5,7 +5,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/run.dart';
 
-/// `tickify recur` (FORMAT.md F-38), at the tests' fixed time (Thursday 2026-11-12).
+/// `tickify recur` (format/v1.md F-38), at the tests' fixed time (Thursday 2026-11-12).
 void main() {
   late String ws;
   setUp(() {

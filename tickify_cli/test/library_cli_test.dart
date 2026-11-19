@@ -6,7 +6,7 @@ import 'package:tickify_cli/src/library_commands.dart';
 
 import 'support/run.dart';
 
-/// `tickify library`: the Library from the command line (FORMAT.md F-37), on a copy of the fixture.
+/// `tickify library`: the Library from the command line (format/v1.md F-37), on a copy of the fixture.
 void main() {
   late String ws;
   setUp(() => ws = fixtureCopy());

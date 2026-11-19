@@ -13,7 +13,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// Recurring issues in the app (FORMAT.md F-38): made when the workspace opens (not on the undo stack), and kept in
+/// Recurring issues in the app (format/v1.md F-38): made when the workspace opens (not on the undo stack), and kept in
 /// Settings: make one, set its schedule and where its issues go.
 void main() {
   final temps = <String>[];

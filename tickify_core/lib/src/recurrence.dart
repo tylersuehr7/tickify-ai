@@ -1,4 +1,4 @@
-/// Recurring issues (FORMAT.md F-38): a team's `Templates/Recurring/<Name>.md` makes a new issue on a schedule
+/// Recurring issues (format/v1.md F-38): a team's `Templates/Recurring/<Name>.md` makes a new issue on a schedule
 /// written in plain words (`weekly on Mon`). Which are due, and when each comes next; the edit that makes one is
 /// `CreateRecurringIssue`.
 library;

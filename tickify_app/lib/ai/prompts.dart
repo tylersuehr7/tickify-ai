@@ -258,7 +258,7 @@ String _draftRules(String? root) {
   final ws = root == null ? '' : ' --workspace "$root"';
   return '''
 ## Rules
-- Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, FORMAT.md).
+- Keep the frontmatter, the `# Title` line and the line under it exactly as they are (TickifyAI format v1, format/v1.md).
 - Keep every heading; write under them. Keep text that is already good; improve the rest.
 - Be concrete and brief. Use the project's own words and terms; no filler, no marketing.
 - Don't start the work, and don't change status, priority, labels, dates or claims.

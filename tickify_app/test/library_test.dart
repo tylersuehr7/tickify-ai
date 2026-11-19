@@ -14,7 +14,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// The Library pages: the workspace's own documents in folders, and each team's (FORMAT.md F-37), against real files;
+/// The Library pages: the workspace's own documents in folders, and each team's (format/v1.md F-37), against real files;
 /// each document with its status (a button), version and dates (F-39, F-40).
 void main() {
   final temps = <String>[];

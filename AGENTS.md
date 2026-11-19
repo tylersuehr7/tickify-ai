@@ -6,7 +6,7 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - Team: `TickifyAI/README.md` (workflow, statuses, labels, numbering, claims)
 - Project: `TickifyAI/Projects/P-TAI-001 MVP/README.md`
 - Design: `…/Resources/Technical Design Proposal.md` (TD-n, §4.1 format, §4.2 API); requirements: `…/Product Requirements Document.md`
-- Format spec: `FORMAT.md` in this repo (normative, rules `F-n`)
+- Format spec: `format/v1.md` in this repo (normative, rules `F-n`)
 - Session prompts: `…/Resources/Prompts/Milestone Prompts.md`
 
 ## Rules
@@ -28,7 +28,7 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
 - One folder per feature: `shell/`, `start/`, `home/`, `agents/` (who is working on what: claims, `waiting_on`, agents'
   Log lines), `issues/`, `projects/`, `documents/` (a document's status and versions, its page, Compare, the New document dialog),
   `library/` (the Libraries: the workspace's `_Library/`, each team's `<Team>/_Library/` and each project's
-  `<project>/_Library/`, its Library tab: documents in folders with a status and version, FORMAT.md F-37/F-39), `settings/`, `problems/`, `ai/`,
+  `<project>/_Library/`, its Library tab: documents in folders with a status and version, format/v1.md F-37/F-39), `settings/`, `problems/`, `ai/`,
   `mermaid_viewer/`, `easter_eggs/` (hidden extras; the app only knows a `Finish`, each one's look stays in there). `document_editor/` is the Markdown editor that documents, project
   overviews and milestones share: its view, view model, editing rules (pure, unit-tested), the block model, how
   notes render embeds, the outline, "Linked from", the History panel and Share (export as HTML or PDF). How big
@@ -74,8 +74,8 @@ Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --pa
 `tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--team <KEY> | --project <P-ID>]` (the workspace's
 Library, `_Library/`, a team's, `<Team>/_Library/`, or a project's, `<project>/_Library/`; trash goes to `.trash/`),
 `tickify library move-resources --team <KEY> | --project <P-ID>` (an old `Resources/` into the Library),
-`tickify doc list|new|status|new-version` (documents in a library: a status and versions, FORMAT.md F-39/F-40;
+`tickify doc list|new|status|new-version` (documents in a library: a status and versions, format/v1.md F-39/F-40;
 `doc new --team|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
 status such as Approved: Tyler does), `tickify recur [--list]`
-(makes the issues recurring templates are due to make, FORMAT.md F-38; safe to run every session).
-Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`FORMAT.md`).
+(makes the issues recurring templates are due to make, format/v1.md F-38; safe to run every session).
+Prose sections (Why, Scope) are still edited by hand; keep the file in format v1 (`format/v1.md`).

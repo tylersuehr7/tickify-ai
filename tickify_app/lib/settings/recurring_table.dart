@@ -1,4 +1,4 @@
-// The Workflow section's recurring issues (FORMAT.md F-38): one row per template with its schedule, where its issues
+// The Workflow section's recurring issues (format/v1.md F-38): one row per template with its schedule, where its issues
 // go and when the next comes; Schedule, Where, Edit, Delete; a field to make one.
 part of 'settings_page.dart';
 

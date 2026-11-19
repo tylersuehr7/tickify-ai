@@ -5,7 +5,7 @@
 - `obsidian-writes/` — files as Obsidian itself writes them (TAI-020; needs Tyler at the keyboard).
 - `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule (TAI-026).
 
-## Where each FORMAT.md rule appears in vault-v1
+## Where each format/v1.md rule appears in vault-v1
 
 | Rule | Fixture | Notes |
 | --- | --- | --- |

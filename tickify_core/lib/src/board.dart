@@ -1,4 +1,4 @@
-/// `Board.base` texts (FORMAT.md F-32). TickifyAI reads a board's view names and the folder its issues come from, adds
+/// `Board.base` texts (format/v1.md F-32). TickifyAI reads a board's view names and the folder its issues come from, adds
 /// a view for a new milestone, and points the folder back at its project. Edits are line-based, so everything else in
 /// the file (views people made, formulas, comments, key order) stays byte for byte.
 library;

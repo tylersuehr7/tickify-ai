@@ -5,7 +5,7 @@ TickifyAI: an offline, Linear-style project tracker whose database is Markdown i
 Planning, design and the board live in the LinearVault workspace:
 `~/TopSecret/LinearVault/TickifyAI/` (team `TAI`), project `P-TAI-001 MVP`.
 
-- `tickify_core/`: the workspace format and every rule and edit (pure Dart); the spec is `FORMAT.md`.
+- `tickify_core/`: the workspace format and every rule and edit (pure Dart); the spec is `format/v1.md`.
 - `tickify_cli/`: the `tickify` command line, for people and agents.
 - `tickify_app/`: the macOS app (Flutter).
 - `tool/`: `check` (format, analyze, every test), `install-app` (build and install the app and CLI for daily use),

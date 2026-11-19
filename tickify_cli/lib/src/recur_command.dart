@@ -2,7 +2,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'cli.dart';
 
-/// `tickify recur`: makes the issues recurring templates are due to make (FORMAT.md F-38), one per template; with
+/// `tickify recur`: makes the issues recurring templates are due to make (format/v1.md F-38), one per template; with
 /// `--list`, shows every template's schedule and next day instead. Safe to run often (from cron, or each session):
 /// a template that made its issue already has nothing due.
 class RecurCommand extends TickifyCommand {

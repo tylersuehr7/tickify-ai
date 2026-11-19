@@ -9,7 +9,7 @@ final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
 const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
 const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
-/// The name of a library folder (FORMAT.md F-37): the workspace's own documents, in folders, at the top
+/// The name of a library folder (format/v1.md F-37): the workspace's own documents, in folders, at the top
 /// (`_Library`); a team's in its folder (`<Team>/_Library`), a project's in its (`<Team>/Projects/<P>/_Library`).
 const libraryFolder = '_Library';
 
@@ -35,7 +35,7 @@ bool isLibraryRoot(String path) => libraryRootOf(path) == path;
 /// Whether the top-level [name] is reserved for TickifyAI (F-5, F-37): it starts with `_`.
 bool isReservedTopLevel(String name) => name.startsWith('_');
 
-/// The [NoteKind] for [path] (FORMAT.md F-3), before looking at `type:`.
+/// The [NoteKind] for [path] (format/v1.md F-3), before looking at `type:`.
 NoteKind kindForPath(String path) {
   final parts = path.split('/');
   final name = parts.last;
@@ -57,7 +57,7 @@ NoteKind kindForPath(String path) {
   return NoteKind.document;
 }
 
-/// Reads one note (FORMAT.md F-9…F-28 for single files). Pure; never throws: anything it can't understand becomes a
+/// Reads one note (format/v1.md F-9…F-28 for single files). Pure; never throws: anything it can't understand becomes a
 /// [Problem] on the result (TDP TD-3, TD-6). With [withBody] false only the frontmatter is read (scoped loads for
 /// commands that need no criteria or Log, TAI-038).
 Note parseNote(String path, String text, {bool withBody = true}) {
@@ -165,7 +165,7 @@ Note parseNote(String path, String text, {bool withBody = true}) {
       } else if (section == 'Log' && l.startsWith('- ')) {
         final m = _logLine.firstMatch(l);
         if (m == null) {
-          if (!quiet) problem('log-line-invalid', 'Log line does not match FORMAT.md F-24', line: i);
+          if (!quiet) problem('log-line-invalid', 'Log line does not match format/v1.md F-24', line: i);
         } else {
           log.add(LogEntry(m[1]!, m[2]?.trim(), m[3]?.trim(), m[4]!, i));
         }
