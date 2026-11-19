@@ -1,6 +1,6 @@
 import 'note.dart';
 
-/// The workspace README's facts and whether TickifyAI may write (format/v1.md F-1, F-2; PRD WS-6, WS-7).
+/// The workspace README's facts and whether TickifyAI may write (format/v2.md F-1, F-2; PRD WS-6, WS-7).
 final class WorkspaceInfo {
   /// Creates the info.
   const WorkspaceInfo({
@@ -28,10 +28,10 @@ final class WorkspaceInfo {
   /// Whether `InitWorkspace` can make this folder a workspace: it has no workspace README, or one without a format.
   final bool canInitialize;
 
-  /// The document statuses of the workspace's Library (`document_statuses` in the README, F-1, F-39).
+  /// The document statuses of the workspace's Library (`document_statuses` in the README, F-1, F-34).
   final List<String> documentStatuses;
 
-  /// Which of [documentStatuses] are final (`document_final_statuses` in the README, F-1, F-39).
+  /// Which of [documentStatuses] are final (`document_final_statuses` in the README, F-1, F-34).
   final List<String> documentFinalStatuses;
 }
 
@@ -41,11 +41,11 @@ const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed'
 /// The milestone statuses a pod has when its README names none (F-5 `milestone_statuses`, F-27).
 const defaultMilestoneStatuses = ['Planned', 'In Progress', 'In Review', 'Done'];
 
-/// The document statuses a pod has when its README names none (F-5 `document_statuses`, F-39). The first is where a
+/// The document statuses a pod has when its README names none (F-5 `document_statuses`, F-34). The first is where a
 /// document starts, and what one without a `status` is in.
 const defaultDocumentStatuses = ['Draft', 'Rejected', 'Approved'];
 
-/// The document statuses that are final when the README names none (F-5 `document_final_statuses`, F-39): of
+/// The document statuses that are final when the README names none (F-5 `document_final_statuses`, F-34): of
 /// these, the ones that are in the pod's `document_statuses`.
 const defaultDocumentFinalStatuses = ['Rejected', 'Approved'];
 
@@ -124,14 +124,14 @@ final class Pod {
   /// Its documents' workflow, in order (`document_statuses`; [defaultDocumentStatuses] when the README has none).
   final List<String> documentStatuses;
 
-  /// Which of [documentStatuses] are final (`document_final_statuses`): a document in one is read-only (F-39).
+  /// Which of [documentStatuses] are final (`document_final_statuses`): a document in one is read-only (F-34).
   final List<String> documentFinalStatuses;
 
-  /// `Templates/Issue.md`: the template of its Triage issues and of each new project's issues, if it has one.
+  /// The workspace's issue template (`.templates/Issue.md`, F-7), if it has one: the same for every pod.
   final IssueTemplate? issueTemplate;
 }
 
-/// How a project property's values are read (F-9).
+/// How a project property's values are read (F-8).
 enum PropertyType {
   /// Free text.
   text,
@@ -143,7 +143,7 @@ enum PropertyType {
   list,
 }
 
-/// One property defined by a project's issue template (F-9).
+/// One property defined by a project's issue template (F-8).
 final class PropertySpec {
   /// Creates a spec.
   const PropertySpec(this.key, this.type, this.defaultValue);
@@ -158,7 +158,7 @@ final class PropertySpec {
   final Object? defaultValue;
 }
 
-/// A project's `Templates/Issue.md`, read as schema (F-9).
+/// The workspace's `.templates/Issue.md`, read as schema (F-8).
 final class IssueTemplate {
   /// Creates a template.
   const IssueTemplate(this.path, this.properties, this.body);
@@ -208,7 +208,7 @@ final class Milestone {
   final Note note;
 }
 
-/// A project (F-7).
+/// A project (F-6).
 final class Project {
   /// Creates a project.
   const Project({
@@ -223,7 +223,6 @@ final class Project {
     required this.template,
     this.labels = const [],
     required this.milestones,
-    required this.boardPath,
   });
 
   /// `P-<KEY>-###`.
@@ -253,14 +252,11 @@ final class Project {
   /// The project README.
   final Note readme;
 
-  /// The issue template, if present.
+  /// The workspace's issue template (F-7), if it has one: the same for every project.
   final IssueTemplate? template;
 
   /// Milestones by `M<n>`, in number order.
   final Map<String, Milestone> milestones;
-
-  /// Path of `Board.base`, if present.
-  final String? boardPath;
 }
 
 /// `issue` or `epic` (F-16).
@@ -361,7 +357,7 @@ final class Issue {
   String get path => note.path;
 
   /// Whether it is in Triage.
-  bool get inTriage => projectId == null;
+  bool get inTriage => status == 'Triage';
 
   @override
   String toString() => 'Issue($id $status)';

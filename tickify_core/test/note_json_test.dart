@@ -5,8 +5,8 @@ import 'package:test/test.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 void main() {
-  test('every vault-v1 note survives toJson → JSON text → fromJson unchanged', () async {
-    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v1');
+  test('every vault-v2 note survives toJson → JSON text → fromJson unchanged', () async {
+    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
     final paths = await fs.listPaths();
     final notes = <String, Note>{};
     for (final p in paths.where((p) => p.endsWith('.md'))) {

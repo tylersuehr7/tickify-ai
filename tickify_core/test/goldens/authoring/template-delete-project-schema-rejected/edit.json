@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "DeleteTemplate",
-    "path": "Orbit/Projects/P-ORB-001 Engine/Templates/Issue.md"
+    "path": "Pods/ORB/Projects/P-ORB-001/Templates/Issue.md"
   },
   "expect": "not-template"
 }

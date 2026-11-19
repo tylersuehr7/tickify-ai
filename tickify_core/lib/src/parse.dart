@@ -1,5 +1,6 @@
 import 'package:yaml/yaml.dart';
 
+import 'io.dart';
 import 'note.dart';
 import 'problem.dart';
 
@@ -7,56 +8,53 @@ final _logLine = RegExp(r'^- (\d{4}-\d{2}-\d{2})(?: \(([^,)]+)(?:, session ([^)]
 final _criterion = RegExp(r'^- \[([ xX])\] (.*)$');
 final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
 const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
-const _sectionAliases = {'Tickets': 'Issues'}; // F-36
 
-/// The name of a library folder (format/v1.md F-37): the workspace's own documents, in folders, at the top
-/// (`_Library`); a pod's in its folder (`<Pod>/_Library`), a project's in its (`<Pod>/Projects/<P>/_Library`).
-const libraryFolder = '_Library';
+/// The name of a library folder (format/v2.md F-36): the workspace's own documents at the top (`Library`), a pod's
+/// in its folder (`Pods/<ID>/Library`), a project's in its (`Pods/<ID>/Projects/<P>/Library`).
+const libraryFolder = 'Library';
 
-/// The library [path] is in or is (`_Library`, `<Pod>/_Library`, or a project's `<Pod>/Projects/<P>/_Library`),
-/// or null when it is in none (F-37).
+/// The folder every pod is in (F-3).
+const podsFolder = 'Pods';
+
+/// Every note's media (F-8).
+const mediaFolder = 'Media';
+
+/// The library [path] is in or is (`Library`, `Pods/<ID>/Library`, or a project's
+/// `Pods/<ID>/Projects/<P>/Library`), or null when it is in none (F-36).
 String? libraryRootOf(String path) {
   if (path == libraryFolder || path.startsWith('$libraryFolder/')) return libraryFolder;
   final parts = path.split('/');
-  if (parts.length < 2 || isReservedTopLevel(parts.first)) return null;
-  if (parts[1] == libraryFolder) return '${parts.first}/$libraryFolder';
-  if (parts.length >= 4 && parts[1] == 'Projects' && parts[3] == libraryFolder) {
-    return parts.take(4).join('/');
-  }
+  if (parts.length < 3 || parts.first != podsFolder) return null;
+  if (parts[2] == libraryFolder) return parts.take(3).join('/');
+  if (parts.length >= 5 && parts[2] == 'Projects' && parts[4] == libraryFolder) return parts.take(5).join('/');
   return null;
 }
 
-/// Whether [path] is a library folder (the workspace's or a pod's) or anything in it (F-37).
+/// Whether [path] is a library folder or anything in one (F-36).
 bool isLibraryPath(String path) => libraryRootOf(path) != null;
 
-/// Whether [path] is a library itself: `_Library` or `<Pod>/_Library` (F-37).
+/// Whether [path] is a library itself: the workspace's, a pod's or a project's (F-36).
 bool isLibraryRoot(String path) => libraryRootOf(path) == path;
 
-/// Whether the top-level [name] is reserved for TickifyAI (F-5, F-37): it starts with `_`.
-bool isReservedTopLevel(String name) => name.startsWith('_');
-
-/// The [NoteKind] for [path] (format/v1.md F-3), before looking at `type:`.
+/// The [NoteKind] for [path] (format/v2.md F-3), before looking at `type:`.
 NoteKind kindForPath(String path) {
   final parts = path.split('/');
   final name = parts.last;
-  // Everything in a library is a document, whatever its name (F-37).
-  if (parts.length > 1 && parts.first == libraryFolder) return NoteKind.document;
-  if (parts.length > 2 && parts[1] == libraryFolder && !isReservedTopLevel(parts.first)) return NoteKind.document;
-  if (parts.length > 4 && parts[1] == 'Projects' && parts[3] == libraryFolder) return NoteKind.document;
-  if (name == 'Board.base') return NoteKind.board;
-  if (parts.contains('Templates')) return NoteKind.template;
-  if (parts.length == 1 && name == 'README.md') return NoteKind.workspaceReadme;
-  if (parts.length == 2 && name == 'README.md' && !isReservedTopLevel(parts.first)) return NoteKind.podReadme;
-  if (parts.length == 3 && parts[1] == 'Triage') return NoteKind.issue;
-  if (parts.length >= 4 && parts[1] == 'Projects') {
-    if (parts.length == 4 && name == 'README.md') return NoteKind.projectReadme;
-    if (parts.length == 5 && parts[3] == 'Issues') return NoteKind.issue;
-    if (parts.length == 5 && parts[3] == 'Milestones') return NoteKind.milestone;
+  if (parts.first == templatesFolder) return NoteKind.template;
+  if (isLibraryPath(path)) return NoteKind.document; // whatever its name (F-32)
+  if (parts.length == 1) return name == 'README.md' ? NoteKind.workspaceReadme : NoteKind.other;
+  if (parts.first != podsFolder || parts.length < 3) return NoteKind.other;
+  if (parts.length == 3) return name == 'README.md' ? NoteKind.podReadme : NoteKind.other;
+  if (parts.length == 4 && parts[2] == 'Issues') return NoteKind.issue;
+  if (parts[2] == 'Projects') {
+    if (parts.length == 5 && name == 'README.md') return NoteKind.projectReadme;
+    if (parts.length == 6 && parts[4] == 'Issues') return NoteKind.issue;
+    if (parts.length == 6 && parts[4] == 'Milestones') return NoteKind.milestone;
   }
-  return NoteKind.document;
+  return NoteKind.other;
 }
 
-/// Reads one note (format/v1.md F-9…F-28 for single files). Pure; never throws: anything it can't understand becomes a
+/// Reads one note (format/v2.md F-8…F-28 for single files). Pure; never throws: anything it can't understand becomes a
 /// [Problem] on the result (TDP TD-3, TD-6). With [withBody] false only the frontmatter is read (scoped loads for
 /// commands that need no criteria or Log, TAI-038).
 Note parseNote(String path, String text, {bool withBody = true}) {
@@ -74,7 +72,7 @@ Note parseNote(String path, String text, {bool withBody = true}) {
   final fields = <String, Field>{};
   int? fmEnd;
   var bodyStart = 0;
-  if (kind != NoteKind.board && lines.isNotEmpty && lines.first == '---') {
+  if (lines.isNotEmpty && lines.first == '---') {
     final end = lines.indexOf('---', 1);
     if (end < 0) {
       problem('frontmatter-unterminated', 'frontmatter opens with --- but never closes', line: 0);
@@ -85,22 +83,13 @@ Note parseNote(String path, String text, {bool withBody = true}) {
     }
   }
 
-  // Location gives the kind; `type:` must agree for READMEs (F-1, F-5, F-7). A README without the right type is a
-  // plain document.
+  // Location gives the kind; `type:` must agree for READMEs (F-1, F-5, F-32). A README without the right type is
+  // not one.
   final type = fields['type']?.value;
   if ((kind == NoteKind.workspaceReadme && type != 'workspace') ||
-      (kind == NoteKind.podReadme && type != 'team') ||
+      (kind == NoteKind.podReadme && type != 'pod') ||
       (kind == NoteKind.projectReadme && type != 'project')) {
-    kind = NoteKind.document;
-  }
-  // A pod README in a folder whose name TickifyAI reserves (F-5) is a document, and says why it is not a pod.
-  final parts = path.split('/');
-  if (type == 'team' && parts.length == 2 && parts.last == 'README.md' && isReservedTopLevel(parts.first)) {
-    problem(
-      'pod-folder-reserved',
-      'folders whose names start with _ are reserved for TickifyAI, so this is not read as a pod; rename the folder',
-      line: 0,
-    );
+    kind = NoteKind.other;
   }
 
   String? h1;
@@ -110,8 +99,8 @@ Note parseNote(String path, String text, {bool withBody = true}) {
   final criteria = <Criterion>[];
   final log = <LogEntry>[];
   final listLinks = <String>[];
-  final quiet = kind == NoteKind.template || kind == NoteKind.board; // F-9: placeholders aren't problems
-  if (kind != NoteKind.board && withBody) {
+  final quiet = kind == NoteKind.template; // F-7: placeholders aren't problems
+  if (withBody) {
     String? section;
     String? fence; // the fence marker that opened the current block: ``` or ~~~ (F-25)
     var expectHeader = false;
@@ -141,7 +130,7 @@ Note parseNote(String path, String text, {bool withBody = true}) {
       }
       if (l.startsWith('## ')) {
         final raw = l.substring(3).trim();
-        final canonical = _sectionAliases[raw] ?? raw;
+        final canonical = raw;
         sections.add(Section(canonical, i, alias: canonical != raw));
         section = canonical;
         continue;
@@ -164,7 +153,7 @@ Note parseNote(String path, String text, {bool withBody = true}) {
       } else if (section == 'Log' && l.startsWith('- ')) {
         final m = _logLine.firstMatch(l);
         if (m == null) {
-          if (!quiet) problem('log-line-invalid', 'Log line does not match format/v1.md F-24', line: i);
+          if (!quiet) problem('log-line-invalid', 'Log line does not match format/v2.md F-24', line: i);
         } else {
           log.add(LogEntry(m[1]!, m[2]?.trim(), m[3]?.trim(), m[4]!, i));
         }

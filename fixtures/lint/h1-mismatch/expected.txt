@@ -1,1 +1,1 @@
-Lint/Projects/P-LNT-001 Main/Issues/LNT-002 First.md:19 h1-mismatch
+Pods/LNT/Projects/P-LNT-001/Issues/LNT-002.md:19 h1-mismatch

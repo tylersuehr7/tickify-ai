@@ -7,18 +7,15 @@ final clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: c
 
 void main() {
   test('a create whose ID another writer takes between plan and write retries with the next ID', () async {
-    final local = LocalFs('${Directory.current.path}/../fixtures/vault-v1');
+    final local = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
     final files = {for (final e in await local.list()) e.path: (await local.read(e.path))!};
     final fs = MemoryFs(files);
-    const theirs = 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-021 Theirs.md';
+    const theirs = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-021.md';
     var once = true;
     fs.beforeWrite = (path) {
       if (once) {
         once = false;
-        fs.put(
-          theirs,
-          files['Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md']!.replaceAll('ORB-007', 'ORB-021'),
-        );
+        fs.put(theirs, files['Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md']!.replaceAll('ORB-007', 'ORB-021'));
       }
     };
     final r = await apply(
@@ -31,7 +28,7 @@ void main() {
     expect(r, isA<Applied>());
     expect(
       (r as Applied).plan.changes.whereType<Create>().single.path,
-      'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-022 Mine.md',
+      'Pods/ORB/Projects/P-ORB-001/Issues/ORB-022.md',
     );
     expect(await fs.read(theirs), isNotNull);
   });

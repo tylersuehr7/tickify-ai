@@ -6,7 +6,7 @@ import 'package:tickify_core/tickify_core.dart';
 final clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
 const lead = Human('Tyler');
 const agent = Agent('claude', 's1');
-const lintPath = 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md';
+const lintPath = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md';
 
 void main() {
   group('merge3', () {
@@ -36,7 +36,7 @@ void main() {
     });
   });
 
-  final fixture = '${Directory.current.path}/../fixtures/vault-v1';
+  final fixture = '${Directory.current.path}/../fixtures/vault-v2';
   late Map<String, String> files;
   setUpAll(() async {
     final fs = LocalFs(fixture);
@@ -139,7 +139,7 @@ void main() {
     expect(parseNote(lintPath, (await fs.read(lintPath))!).string('status'), 'Canceled');
   });
 
-  test('undo of a create after the new file changed is refused; of a rename after a linked file changed too', () async {
+  test('undo of a create after the new file changed is refused; of a document rename after it changed too', () async {
     var (r, _, _) = await editThenUndo(
       const CreateIssue('ORB', 'Fresh', project: 'P-ORB-001'),
       meanwhile: (fs) async =>
@@ -147,10 +147,16 @@ void main() {
     );
     expect((r as Rejected).problem.code, 'undo-changed');
     (r, _, _) = await editThenUndo(
-      const SetTitle('ORB-007', 'Lint rules'),
+      const RenameDocument('Pods/ORB/Library/Vision.md', 'North star'),
       meanwhile: (fs) async {
         final ws = buildWorkspace(await snapshot(fs));
-        await apply(fs, ws, const AppendLog('ORB-007', 'renamed'), agent, clock: clock);
+        await apply(
+          fs,
+          ws,
+          const WriteBody('Pods/ORB/Library/North star.md', '\n# North star\n\nMore.\n'),
+          agent,
+          clock: clock,
+        );
       },
     );
     expect((r as Rejected).problem.code, 'undo-changed');

@@ -48,7 +48,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
     body: j['body'] as String?,
     template: j['template'] as String?,
   ),
-  'CreateTemplate' => CreateTemplate(j['pod']! as String, j['kind']! as String, name: j['name'] as String?),
+  'CreateTemplate' => CreateTemplate(j['kind']! as String, name: j['name'] as String?),
   'DeleteTemplate' => DeleteTemplate(j['path']! as String),
   'RenameTemplate' => RenameTemplate(j['path']! as String, j['name']! as String),
   'WriteBody' => WriteBody(j['path']! as String, j['body']! as String, baseHash: j['baseHash'] as String?),
@@ -123,10 +123,10 @@ Map<String, String> applyInMemory(Map<String, String> files, List<FileChange> ch
   return out;
 }
 
-/// Runs every case under test/goldens/[name] against the vault-v1 fixture, plus the case's own `files` (path → text)
+/// Runs every case under test/goldens/[name] against the vault-v2 fixture, plus the case's own `files` (path → text)
 /// and empty `folders`, when its edit.json has them.
 void editGoldens(String name) {
-  final fixture = '${Directory.current.path}/../fixtures/vault-v1';
+  final fixture = '${Directory.current.path}/../fixtures/vault-v2';
   final root = Directory('test/goldens/$name');
   final cases = root.listSync().whereType<Directory>().toList()..sort((a, b) => a.path.compareTo(b.path));
   late Map<String, String> fixtureFiles;

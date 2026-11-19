@@ -1,31 +1,31 @@
 import 'io.dart';
 import 'problem.dart';
 
-/// What a note is, from its location and `type:` (format/v1.md F-3).
+/// What a note is, from its location and `type:` (format/v2.md F-3).
 enum NoteKind {
   /// The root `README.md` with `type: workspace` (F-1).
   workspaceReadme,
 
-  /// `<Pod>/README.md` with `type: team` (F-5).
+  /// `Pods/<ID>/README.md` with `type: pod` (F-5).
   podReadme,
 
-  /// `<Pod>/Projects/<P>/README.md` with `type: project` (F-7).
+  /// `Pods/<ID>/Projects/<P>/README.md` with `type: project` (F-32).
   projectReadme,
 
-  /// A file under `Issues/` or `Triage/` (F-10, F-11).
+  /// A file in a pod's or a project's `Issues/` (F-10, F-11).
   issue,
 
-  /// A file under a project's `Milestones/` (F-27).
+  /// A file in a project's `Milestones/` (F-27).
   milestone,
 
-  /// A file under a `Templates/` folder: schema, not a note (F-9).
+  /// A file under `.templates/`: schema, not a note (F-7).
   template,
 
-  /// A `Board.base` (F-32). Not Markdown; only its location is used in v1.
-  board,
-
-  /// Anything else: `Resources/`, other Markdown (F-6, F-8).
+  /// Anything in a library (F-32).
   document,
+
+  /// Markdown where the layout places none (F-3): not a document; inside `Pods/` it is a problem.
+  other,
 }
 
 /// One frontmatter key: its value as plain Dart data and its 0-based line span in the file (both inclusive).
@@ -188,10 +188,10 @@ final class Note {
   /// Wikilinks in the `## Issues` list (an epic's children, F-26), as written.
   final List<String> listLinks;
 
-  /// Whether lines end with CRLF (F-33).
+  /// Whether lines end with CRLF (F-36).
   final bool crlf;
 
-  /// Whether the text ends with a line break (F-33).
+  /// Whether the text ends with a line break (F-36).
   final bool finalNewline;
 
   /// Parse problems (syntax only; lint adds meaning).

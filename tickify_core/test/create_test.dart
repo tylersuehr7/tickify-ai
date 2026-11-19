@@ -8,7 +8,7 @@ import 'support/edits.dart';
 void main() {
   editGoldens('creates');
 
-  final fixture = '${Directory.current.path}/../fixtures/vault-v1';
+  final fixture = '${Directory.current.path}/../fixtures/vault-v2';
   late Map<String, String> files;
   setUpAll(() async {
     final fs = LocalFs(fixture);
@@ -35,8 +35,8 @@ void main() {
     }
   });
 
-  test('criteria in the template are examples: a new issue starts with none (F-9)', () {
-    const t = 'Orbit/Projects/P-ORB-001 Engine/Templates/Issue.md';
+  test('criteria in the template are examples: a new issue starts with none (F-8)', () {
+    const t = '.templates/Issue.md';
     final withExamples = files[t]!.replaceFirst(
       '## Acceptance criteria\n',
       '## Acceptance criteria\n- [ ] Observable, testable statements.\n- [x] Another example\n  continued.\n',
@@ -72,11 +72,13 @@ void main() {
     for (final r in runs) {
       expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     }
-    final triage = Directory('${dir.path}/Orbit/Triage')
+    final triage = Directory('${dir.path}/Pods/ORB/Issues')
         .listSync()
         .map((e) => e.path.split('/').last)
-        .where((n) => n.startsWith('ORB-') && n.contains('From p'));
-    final ids = triage.map((n) => int.parse(n.substring(4, 7))).toList()..sort();
+        .where((n) => n.startsWith('ORB-') && n.endsWith('.md'))
+        .map((n) => int.parse(n.substring(4, n.length - 3)))
+        .where((n) => n > 20); // the fixture's own are ORB-018 and ORB-019
+    final ids = triage.toList()..sort();
     // ignore: avoid_print
     print('creates: ${runs.map((r) => (r.stdout as String).trim()).join('; ')}; ${sw.elapsedMilliseconds} ms');
     expect(ids.length, 400);

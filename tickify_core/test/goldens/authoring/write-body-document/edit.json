@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "WriteBody",
-    "path": "Orbit/_Library/Vision.md",
+    "path": "Pods/ORB/Library/Vision.md",
     "body": "\n# Vision\n\nA new first paragraph.\n"
   }
 }

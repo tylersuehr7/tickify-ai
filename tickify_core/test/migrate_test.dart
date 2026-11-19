@@ -108,8 +108,7 @@ void main() {
       ),
     );
     expect(m.texts['Pods/ORB/Projects/P-ORB-001/README.md'], contains('\npod: ORB\n'));
-    expect(m.report, contains('ORB-003 was in Triage/: its status is now Triage (was Todo)'));
-    expect(m.texts['Pods/ORB/Issues/ORB-003.md'], contains('\nstatus: Triage\n'));
+    expect(m.report, contains('ORB-003 was in Triage/ with status Todo: it is no longer in Triage'));
   });
 
   test('libraries, Resources and loose project files become Library; media goes to one Media/, links by name', () {

@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "WriteBody",
-    "path": "Orbit/Triage/ORB-019 Idea- dark theme.md",
+    "path": "Pods/ORB/Issues/ORB-019.md",
     "body": "x"
   },
   "expect": "not-editable"

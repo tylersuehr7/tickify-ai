@@ -26,7 +26,7 @@ final class FileEntry {
 
 /// The read side of workspace storage (TDP TD-3, §4.2.2). Everything above `io` reads through this.
 abstract interface class VaultFs {
-  /// Every file in the workspace (notes, boards and attachments), sorted by path, skipping what format/v1.md F-4
+  /// Every file in the workspace (notes, boards and attachments), sorted by path, skipping what format/v2.md F-4
   /// excludes.
   Future<List<FileEntry>> list();
 
@@ -37,7 +37,7 @@ abstract interface class VaultFs {
   /// thrown.
   Future<String?> read(String path);
 
-  /// Writes [text] to [path] atomically (format/v1.md F-35, TDP TD-4): a temp file in the same folder renamed over the
+  /// Writes [text] to [path] atomically (format/v2.md F-38, TDP TD-4): a temp file in the same folder renamed over the
   /// original. With [baseHash], only if the file's current hash equals it: otherwise nothing is written and the
   /// result is [Stale] (or [Missing] if the file is gone). Without [baseHash] the file is created or replaced.
   Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash});
@@ -54,7 +54,7 @@ abstract interface class VaultFs {
   /// Deletes [path] if its hash is still [baseHash] (undoing a create). [Written] means deleted.
   Future<WriteOutcome> delete(String path, {required String baseHash});
 
-  /// Every folder in the workspace, sorted, skipping what format/v1.md F-4 excludes (empty ones included: F-37).
+  /// Every folder in the workspace, sorted, skipping what format/v2.md F-4 excludes (empty ones included: F-33).
   Future<List<String>> listFolders();
 
   /// Creates the folder [path] and any missing parents. False when a file or folder is already there.
@@ -97,12 +97,18 @@ final class Missing extends WriteOutcome {
   const Missing();
 }
 
-/// Whether format/v1.md F-4 excludes [path] (workspace-relative, `/`-separated): any folder or file whose name starts
-/// with `.`, which covers `.obsidian/`, `.trash/`, `.git/` and `.tickify-tmp-*`.
-bool isExcludedPath(String path) => path.split('/').any((s) => s.startsWith('.'));
+/// The workspace's templates folder (format/v2.md F-7): the one name starting with `.` that is read.
+const templatesFolder = '.templates';
 
-/// Whether [path] is read as a note or board (`.md` or `Board.base`); anything else listed is an attachment (F-4).
-bool isNoteOrBoard(String path) => path.endsWith('.md') || path.endsWith('/Board.base') || path == 'Board.base';
+/// Whether format/v2.md F-4 excludes [path] (workspace-relative, `/`-separated): any folder or file whose name starts
+/// with `.` (`.obsidian/`, `.trash/`, `.git/`, `.tickify-tmp-*`), except `.templates/` at the workspace root.
+bool isExcludedPath(String path) {
+  final parts = path.split('/');
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i].startsWith('.') && !(i == 0 && parts[i] == templatesFolder)) return true;
+  }
+  return false;
+}
 
 /// SHA-256 of [text]'s UTF-8 bytes, as lowercase hex.
 String hashText(String text) => sha256.convert(utf8.encode(text)).toString();
@@ -144,7 +150,7 @@ final class LocalFs implements VaultFs {
     void walk(Directory d) {
       for (final e in d.listSync(followLinks: false)) {
         final name = e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1);
-        if (name.startsWith('.')) continue;
+        if (name.startsWith('.') && isExcludedPath(_rel(e.path))) continue;
         if (e is Directory) {
           if (folders) out.add((_rel(e.path), e));
           walk(e);

@@ -1,0 +1,40 @@
+---
+type: project
+id: P-ORB-003
+title: "Telemetry"
+pod: ORB
+status: Backlog
+target_date:
+repos: []
+updated: 2026-11-12
+---
+
+# P-ORB-003 Telemetry
+
+# 👀 Background
+
+[Explain the purpose of this project and/or what problem it's solving.]
+
+# 🏆 Goals
+
+[High-level goals of this project.]
+
+# 📊 Success Metrics
+
+[Trackable metrics to tell if this project was successful.]
+
+# 📋 Requirements
+
+[Explain the what this project needs and why it needs it.]
+
+# 🎨 UI/UX Design
+
+[High-level Mermaid flow diagrams and/or fidelity UI mockups.]
+
+# 📜 Related Documents
+
+[Link any related documentations]
+
+# ⚖️ Open Decisions
+
+[Checklist of any open questions / decisions made.]

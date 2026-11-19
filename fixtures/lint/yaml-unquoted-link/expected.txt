@@ -1,1 +1,1 @@
-Lint/Projects/P-LNT-001 Main/Issues/LNT-003 Second.md:10 yaml-unquoted-link
+Pods/LNT/Projects/P-LNT-001/Issues/LNT-003.md:10 yaml-unquoted-link

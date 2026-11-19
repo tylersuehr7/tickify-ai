@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "DeleteDocument",
-    "path": "Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md"
+    "path": "Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md"
   },
   "expect": "not-document"
 }

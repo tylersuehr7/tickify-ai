@@ -1,0 +1,1 @@
+Pods/LNT/README.md:6 status-required-missing

@@ -1,11 +1,11 @@
 {
   "now": "2026-11-12T10:00:00-05:00",
   "files": {
-    "Orbit/_Library/Brief.md": "---\nstatus: Draft\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Brief\n\nWords.\n"
+    "Pods/ORB/Library/Brief.md": "---\nstatus: Draft\ncreated: 2026-11-01\nupdated: 2026-11-02\n---\n\n# Brief\n\nWords.\n"
   },
   "edit": {
     "type": "SetDocumentStatus",
-    "path": "Orbit/_Library/Brief.md",
+    "path": "Pods/ORB/Library/Brief.md",
     "status": "Rejected"
   }
 }

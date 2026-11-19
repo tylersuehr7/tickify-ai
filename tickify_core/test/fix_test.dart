@@ -29,7 +29,6 @@ Map<String, String> overlay(String dir) {
 
 /// Fixable rules → the lint fixture whose fail case they fix.
 const fixable = {
-  'filename-mismatch': 'filename-mismatch',
   'h1-mismatch': 'h1-mismatch',
   'header-line-mismatch': 'header-line-mismatch',
   'header-line-missing': 'header-line-missing',
@@ -42,6 +41,7 @@ const fixable = {
   'blocker-canceled': 'blocker-canceled',
   'link-case': 'link-case',
   'link-unresolved': 'link-unresolved-renamed',
+  'status-required-missing': 'status-required-missing',
 };
 
 void main() {
@@ -103,7 +103,7 @@ void main() {
   });
 
   test('an issue with a parent but no milestone settles: its fixed header line keeps the parent (F-21)', () {
-    const path = 'Lint/Projects/P-LNT-001 Main/Issues/LNT-002 First.md';
+    const path = 'Pods/LNT/Projects/P-LNT-001/Issues/LNT-002.md';
     final files = overlay('/nonexistent');
     files[path] = files[path]!
         .replaceFirst('milestone: M1\n', '')
@@ -112,13 +112,13 @@ void main() {
     expect(lint(ws, now: now).map((p) => p.code), ['header-line-mismatch']);
     final r = plan(ws, lint(ws, now: now).single.fix!, const Human('Tyler'), clock);
     final after = applyInMemory(files, (r as Planned).plan.changes);
-    expect(after[path], contains('\n**Priority:** Medium · **Parent:** [[LNT-001 Epic]]\n'));
+    expect(after[path], contains('\n**Priority:** Medium · **Parent:** [[LNT-001]]\n'));
     ws = buildWorkspace(after);
     expect(lint(ws, now: now).map((p) => '$p'), isEmpty);
   });
 
   test('an epic with no milestone keeps **Epic** in its header line', () {
-    const path = 'Lint/Projects/P-LNT-001 Main/Issues/LNT-001 Epic.md';
+    const path = 'Pods/LNT/Projects/P-LNT-001/Issues/LNT-001.md';
     final files = overlay('/nonexistent');
     files[path] = files[path]!
         .replaceFirst('milestone: M1\n', '')

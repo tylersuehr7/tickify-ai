@@ -2,6 +2,7 @@ import 'edit.dart';
 import 'links.dart';
 import 'model.dart';
 import 'note.dart';
+import 'parse.dart';
 import 'problem.dart';
 import 'rules.dart';
 import 'workspace.dart';
@@ -55,7 +56,7 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
   }
   _lintCycles(ws, add);
 
-  // Documents with a status (F-39): a status their workflow has, a version that reads, one newer version at most.
+  // Documents with a status (F-34): a status their workflow has, a version that reads, one newer version at most.
   final superseding = <String, String>{};
   for (final n in reviewableDocuments(ws)) {
     final version = n.string('version');
@@ -82,6 +83,60 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       n.path,
       line: n.fields['status']?.startLine,
     );
+  }
+
+  // Pods (F-5): the ID is the folder's name; the required statuses are there.
+  for (final pod in ws.pods.values) {
+    final n = pod.readme;
+    if (n.fields.containsKey('id') && n.string('id') != pod.key) {
+      add('id-mismatch', 'id should be ${pod.key}, the folder\'s name', n.path, line: n.fields['id']?.startLine);
+    }
+    final missing = requiredStatuses.where((s) => !n.list('statuses').contains(s)).toList();
+    if (missing.isNotEmpty) {
+      add(
+        'status-required-missing',
+        'statuses must include ${missing.join(', ')}',
+        n.path,
+        line: n.fields['statuses']?.startLine,
+        severity: Severity.warning,
+      );
+    }
+  }
+  // Projects and milestones (F-32, F-27): IDs are the names of their folder and file.
+  for (final project in ws.projects.values) {
+    final n = project.readme;
+    if (n.fields.containsKey('id') && n.string('id') != project.id) {
+      add('id-mismatch', 'id should be ${project.id}, the folder\'s name', n.path, line: n.fields['id']?.startLine);
+    }
+    for (final m in project.milestones.values) {
+      final name = m.note.path.split('/').last;
+      if (name != '${project.id}-${m.id}.md') {
+        add('id-mismatch', 'a milestone\'s file is <project>-<id>.md: ${project.id}-${m.id}.md', m.note.path);
+      }
+    }
+  }
+  // Markdown where the layout places none (F-3).
+  for (final n in ws.notes.values) {
+    if (n.kind == NoteKind.other && n.path.startsWith('$podsFolder/')) {
+      add('file-misplaced', 'not an issue, a milestone, a README or in a Library: move it into one', n.path);
+    }
+  }
+  // Media (F-8): every file a note shows is in Media/, and everything there is shown by a note.
+  final shown = <String>{};
+  for (final n in ws.notes.values.where((n) => n.kind != NoteKind.template)) {
+    for (final (line, l) in linksWithLines(n.text)) {
+      final r = l.target.isEmpty ? null : ws.resolver.resolve(l.target);
+      if (r is! Resolved || r.path.endsWith('.md')) continue;
+      shown.add(r.path);
+      if (!r.path.startsWith('$mediaFolder/')) {
+        add('media-outside', '${r.path} is not in $mediaFolder/', n.path, line: line, severity: Severity.warning);
+      }
+    }
+  }
+  for (final path in ws.otherPaths) {
+    if (path.startsWith('$mediaFolder/') && !shown.contains(path)) {
+      add('media-unused', 'no note shows this file', path, severity: Severity.warning);
+    }
   }
 
   for (var k = 0; k < out.length; k++) {
@@ -135,16 +190,15 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   // Milestone (F-10, F-13).
   if (i.milestone != null) {
     if (project == null) {
-      add('triage-milestone', 'Triage issues have no milestone', i.path, line: lineOf('milestone'));
+      add('triage-milestone', 'an issue outside a project has no milestone', i.path, line: lineOf('milestone'));
     } else if (!project.milestones.containsKey(i.milestone)) {
       add('milestone-unknown', '${i.milestone} is not a milestone of ${project.id}', i.path, line: lineOf('milestone'));
     }
   }
 
-  // Filename and H1 (F-11, F-20).
-  final expectedName = '${i.id} ${sanitizeTitle(i.title)}.md';
-  if (i.path.split('/').last != expectedName) {
-    add('filename-mismatch', 'filename should be "$expectedName"', i.path);
+  // The ID is the file's name (F-11, F-13); the H1 carries it and the title (F-20).
+  if (n.fields.containsKey('id') && n.string('id') != i.id) {
+    add('id-mismatch', 'id should be ${i.id}, the file\'s name', i.path, line: lineOf('id'));
   }
   if (n.h1 != null && n.h1 != '${i.id} ${i.title}') {
     add('h1-mismatch', 'H1 should be "# ${i.id} ${i.title}"', i.path, line: n.h1Line);
@@ -319,7 +373,10 @@ Edit? _fixFor(Workspace ws, Problem p) {
   }
 
   switch (p.code) {
-    case 'filename-mismatch' || 'h1-mismatch' when issue != null:
+    case 'status-required-missing':
+      final pod = ws.pods.values.where((t) => t.readme.path == p.path).firstOrNull;
+      return pod == null ? null : SetPodList(pod.key, 'statuses', pod.statuses);
+    case 'h1-mismatch' when issue != null:
       return SetTitle(issue.id, issue.title);
     case 'header-line-missing' || 'header-line-mismatch' || 'updated-stale' when issue != null:
       return Touch(issue.id);

@@ -70,11 +70,11 @@ void main() {
     });
   }
 
-  test('vault-v1 lints with exactly the two documented stale claims', () async {
-    final ws = await loadWorkspace(LocalFs('$fixtures/vault-v1'));
+  test('vault-v2 lints with exactly the two documented stale claims', () async {
+    final ws = await loadWorkspace(LocalFs('$fixtures/vault-v2'));
     expect(lint(ws, now: now).map(format), [
-      'Harbor/Projects/P-HAR-001 Portal/Issues/HAR-004 Document upload.md:15 claim-stale',
-      'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-011 Frontmatter writer.md:14 claim-stale',
+      'Pods/HAR/Projects/P-HAR-001/Issues/HAR-004.md:15 claim-stale',
+      'Pods/ORB/Projects/P-ORB-001/Issues/ORB-011.md:14 claim-stale',
     ]);
   });
 }

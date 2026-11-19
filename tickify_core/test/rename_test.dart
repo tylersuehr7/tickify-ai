@@ -24,7 +24,7 @@ Map<String, List<String>> targets(Workspace ws, [Map<String, String> moves = con
 }
 
 void main() {
-  final fixture = '${Directory.current.path}/../fixtures/vault-v1';
+  final fixture = '${Directory.current.path}/../fixtures/vault-v2';
   late Map<String, String> files;
   late Workspace ws;
   setUpAll(() async {
@@ -86,15 +86,16 @@ void main() {
           case Delete(:final path, :final baseHash):
             expect(await fs.delete(path, baseHash: baseHash), isA<Written>());
           case MakeFolder() || RemoveFolder() || MoveFolder():
-            fail('a title change touches no folder');
+            fail('a rename touches no folder');
         }
       }
     }
 
-    const oldName = 'ORB-007 Lint.md', newName = 'ORB-007 LINT.md';
-    final p = (plan(ws, const SetTitle('ORB-007', 'LINT'), lead, clock) as Planned).plan;
+    // A document's file is its name (F-36), so renaming one is what renames a file; an issue's file never moves.
+    const oldName = 'Vision.md', newName = 'VISION.md';
+    final p = (plan(ws, const RenameDocument('Pods/ORB/Library/Vision.md', 'VISION'), lead, clock) as Planned).plan;
     await applyToDisk(p.changes);
-    final issues = Directory('${dir.path}/Orbit/Projects/P-ORB-001 Engine/Issues');
+    final issues = Directory('${dir.path}/Pods/ORB/Library');
     List<String> names() => issues.listSync().map((e) => e.path.split('/').last).toList();
     expect(names(), contains(newName));
     expect(names(), isNot(contains(oldName)));

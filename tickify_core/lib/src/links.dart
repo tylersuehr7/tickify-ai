@@ -4,7 +4,7 @@ final _link = RegExp(r'(!?)\[\[((?:[^\]\\]|\\.)+?)\]\]');
 final _inlineCode = RegExp(r'`[^`\n]*`');
 final _titleUnsafe = RegExp(r'[\\/:*?"<>|#^\[\]]');
 
-/// A parsed wikilink (format/v1.md F-29).
+/// A parsed wikilink (format/v2.md F-29).
 final class WikiLink {
   /// Creates a link.
   const WikiLink(this.raw, this.target, {this.heading, this.block, this.alias, this.embed = false});
@@ -110,13 +110,13 @@ String rewriteLinks(String text, String? Function(WikiLink link) rewrite) {
   return lines.join('\n');
 }
 
-/// The title part of a filename (format/v1.md F-11): unsafe characters become `-`, whitespace runs collapse.
+/// The title part of a filename (format/v2.md F-11): unsafe characters become `-`, whitespace runs collapse.
 String sanitizeTitle(String title) => title.replaceAll(_titleUnsafe, '-').replaceAll(RegExp(r'\s+'), ' ').trim();
 
-/// `[[<ID> <Title>]]`, the style for issues (F-31).
-String issueLink(String id, String title) => '[[$id ${sanitizeTitle(title)}]]';
+/// `[[<ID>]]`, the style for issues (F-31): never the title, so a retitled issue rewrites no link.
+String issueLink(String id) => '[[$id]]';
 
-/// `[[<path without .md>|<alias>]]`, the style for READMEs, boards and milestones (F-31).
+/// `[[<path without .md>|<alias>]]`, the style for pod and project READMEs (F-31).
 String pathLink(String path, String alias) =>
     '[[${path.endsWith('.md') ? path.substring(0, path.length - 3) : path}|$alias]]';
 
@@ -164,7 +164,7 @@ final class Unresolved extends Resolution {
   String toString() => 'Unresolved';
 }
 
-/// Resolves link targets the way Obsidian does (format/v1.md F-30, TDP TD-8).
+/// Resolves link targets the way Obsidian does (format/v2.md F-30, TDP TD-8).
 final class LinkResolver {
   /// A resolver over every file [paths] (workspace-relative, with extensions) and each note's `aliases`.
   LinkResolver(Iterable<String> paths, [Map<String, List<String>> aliases = const {}]) {

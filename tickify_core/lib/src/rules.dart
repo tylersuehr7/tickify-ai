@@ -152,7 +152,7 @@ enum StatusKind {
   /// Its milestones' statuses (`milestone_statuses`).
   milestone('milestone_statuses', 'milestone'),
 
-  /// Its documents' statuses (`document_statuses`, F-39).
+  /// Its documents' statuses (`document_statuses`, F-34).
   document('document_statuses', 'document');
 
   const StatusKind(this.key, this.noun);
@@ -250,7 +250,7 @@ Map<String, List<Backlink>> _indexBacklinks(Workspace ws) {
   final paths = ws.notes.keys.toList()..sort();
   for (final from in paths) {
     final n = ws.notes[from]!;
-    if (n.kind == NoteKind.template || n.kind == NoteKind.board) continue;
+    if (n.kind == NoteKind.template) continue;
     final lines = n.text.split('\n');
     final skip = <int>{?n.headerLine?.line};
     if (n.h1Line case final h?) {
@@ -269,7 +269,7 @@ Map<String, List<Backlink>> _indexBacklinks(Workspace ws) {
   return out;
 }
 
-/// One entry in the Library (F-37): a folder, with what is in it, or a document.
+/// One entry in the Library (F-33): a folder, with what is in it, or a document.
 final class LibraryEntry {
   /// Creates an entry.
   const LibraryEntry(this.path, this.name, {this.folder = false, this.children = const []});
@@ -290,7 +290,7 @@ final class LibraryEntry {
   String toString() => folder ? '$name/ $children' : name;
 }
 
-/// A library as a tree: the [root] folder (the workspace's `_Library`, or a pod's `<Pod>/_Library`) with its folders
+/// A library as a tree: the [root] folder (the workspace's `Library`, or a pod's `Pods/<ID>/Library`) with its folders
 /// (empty ones included) and documents, folders first, each group in name order (case aside). Attachments are left
 /// out. Empty when there is no such library yet.
 LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
@@ -327,15 +327,15 @@ LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
   return build(root);
 }
 
-/// The Library of [pod]: `<Pod>/_Library` (F-37).
+/// The Library of [pod]: `Pods/<ID>/Library` (F-33).
 String podLibrary(Pod pod) => '${pod.folder}/$libraryFolder';
 
-/// The Library of [project]: `<project folder>/_Library` (F-37).
+/// The Library of [project]: `<project folder>/Library` (F-33).
 String projectLibrary(Project project) => '${project.folder}/$libraryFolder';
 
-// ---- Reviewable documents (format/v1.md F-39) --------------------------------------------------------------------
+// ---- Reviewable documents (format/v2.md F-34) --------------------------------------------------------------------
 
-/// The document statuses a document follows (F-39): its pod's (a pod's Library, a project's documents), or the
+/// The document statuses a document follows (F-34): its pod's (a pod's Library, a project's documents), or the
 /// workspace's (the workspace's Library).
 final class DocumentWorkflow {
   /// Creates a workflow.
@@ -357,32 +357,31 @@ final class DocumentWorkflow {
   String get owner => pod == null ? "the workspace's" : "${pod!.key}'s";
 }
 
-/// The document workflow at [path] (F-39): a pod's for anything in the pod's folder, the workspace's for its
+/// The document workflow at [path] (F-34): a pod's for anything in the pod's folder, the workspace's for its
 /// Library; null elsewhere.
 DocumentWorkflow? documentWorkflowAt(Workspace ws, String path) {
-  final top = path.split('/').first;
-  if (top == libraryFolder) {
+  if (path == libraryFolder || path.startsWith('$libraryFolder/')) {
     return DocumentWorkflow(ws.info.documentStatuses, ws.info.documentFinalStatuses);
   }
   for (final t in ws.pods.values) {
-    if (t.folder == top) return podDocumentWorkflow(t);
+    if (path.startsWith('${t.folder}/')) return podDocumentWorkflow(t);
   }
   return null;
 }
 
-/// [pod]'s document workflow: its `document_statuses` and `document_final_statuses` (F-5, F-39).
+/// [pod]'s document workflow: its `document_statuses` and `document_final_statuses` (F-5, F-34).
 DocumentWorkflow podDocumentWorkflow(Pod pod) =>
     DocumentWorkflow(pod.documentStatuses, pod.documentFinalStatuses, pod: pod);
 
-/// The workflow document [n] follows (F-39), or null for anything that is not a document with one.
+/// The workflow document [n] follows (F-34), or null for anything that is not a document with one.
 DocumentWorkflow? documentWorkflow(Workspace ws, Note n) =>
     n.kind == NoteKind.document ? documentWorkflowAt(ws, n.path) : null;
 
-/// Every document that has a status and versions (F-39): in a library (the workspace's or a pod's) or a project.
+/// Every document that has a status and versions (F-34): in a library (the workspace's or a pod's) or a project.
 Iterable<Note> reviewableDocuments(Workspace ws) =>
     ws.notes.values.where((n) => n.kind == NoteKind.document && documentWorkflowAt(ws, n.path) != null);
 
-/// The pod whose document [n] is (F-39): a document (F-6) inside a pod's folder, in its Library or a
+/// The pod whose document [n] is (F-34): a document (F-32) inside a pod's folder, in its Library or a
 /// project's. Null for the workspace Library's documents and for anything that is not a document.
 Pod? documentPod(Workspace ws, Note n) => documentWorkflow(ws, n)?.pod;
 
@@ -390,17 +389,17 @@ Pod? documentPod(Workspace ws, Note n) => documentWorkflow(ws, n)?.pod;
 Iterable<Note> podDocuments(Workspace ws, Pod pod) =>
     ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${pod.folder}/'));
 
-/// [n]'s status (F-39): its `status`, or the [workflow]'s first when it has none.
+/// [n]'s status (F-34): its `status`, or the [workflow]'s first when it has none.
 String documentStatus(DocumentWorkflow workflow, Note n) => n.string('status') ?? workflow.first;
 
-/// Whether the document at [path] is in one of its workflow's final statuses, and so read-only (F-39).
+/// Whether the document at [path] is in one of its workflow's final statuses, and so read-only (F-34).
 bool isFinalDocument(Workspace ws, String path) {
   final n = ws.notes[path];
   final w = n == null ? null : documentWorkflow(ws, n);
   return w != null && w.finalStatuses.contains(documentStatus(w, n!));
 }
 
-/// Whether [actor] may set document [n] to [status] under [workflow] (F-39): it must be one of the workflow's
+/// Whether [actor] may set document [n] to [status] under [workflow] (F-34): it must be one of the workflow's
 /// statuses, and only a human decides anything final: an agent drafts, a person approves or rejects (or reopens).
 RuleResult checkDocumentStatusChange(DocumentWorkflow workflow, Note n, String status, Actor actor) {
   Refused refuse(String code, String message) => Refused(Problem(code, message, path: n.path));
@@ -422,11 +421,11 @@ RuleResult checkDocumentStatusChange(DocumentWorkflow workflow, Note n, String s
   return const Allowed();
 }
 
-// ---- Document versions (format/v1.md F-40) -----------------------------------------------------------------------
+// ---- Document versions (format/v2.md F-35) -----------------------------------------------------------------------
 
 final _version = RegExp(r'^(\d+)\.(\d+)$');
 
-/// The version document [n] carries (F-40): its `version`, else `1.0`.
+/// The version document [n] carries (F-35): its `version`, else `1.0`.
 String documentVersion(Note n) => n.string('version') ?? '1.0';
 
 /// The version after [version]: a minor revision (`1.3` → `1.4`) or a [major] one (`1.3` → `2.0`). Null when
@@ -451,7 +450,7 @@ String? supersededPath(Workspace ws, Note n) {
 
 final _supersededBy = Expando<Map<String, Note>>();
 
-/// Every superseded document's path, with the document that supersedes it (F-40). Computed once per workspace.
+/// Every superseded document's path, with the document that supersedes it (F-35). Computed once per workspace.
 Map<String, Note> supersededDocuments(Workspace ws) =>
     _supersededBy[ws] ??= {for (final n in reviewableDocuments(ws)) ?supersededPath(ws, n): n};
 

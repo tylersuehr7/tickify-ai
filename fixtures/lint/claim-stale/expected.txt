@@ -1,1 +1,1 @@
-Lint/Projects/P-LNT-001 Main/Issues/LNT-002 First.md:14 claim-stale
+Pods/LNT/Projects/P-LNT-001/Issues/LNT-002.md:14 claim-stale

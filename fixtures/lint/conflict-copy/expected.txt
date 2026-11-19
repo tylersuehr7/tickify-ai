@@ -1,2 +1,2 @@
-Lint/_Library/Plan (conflicted copy 2026-11-10).md conflict-copy
-Lint/_Library/Plan 2.md conflict-copy
+Pods/LNT/Library/Plan (conflicted copy 2026-11-10).md conflict-copy
+Pods/LNT/Library/Plan 2.md conflict-copy

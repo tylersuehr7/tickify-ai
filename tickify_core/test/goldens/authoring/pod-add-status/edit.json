@@ -5,6 +5,7 @@
     "pod": "ORB",
     "key": "statuses",
     "values": [
+      "Triage",
       "Backlog",
       "Todo",
       "In Progress",

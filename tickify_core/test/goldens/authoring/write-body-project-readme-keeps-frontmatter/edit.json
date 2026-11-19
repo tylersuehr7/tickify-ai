@@ -2,7 +2,7 @@
   "now": "2026-11-12T10:00:00-05:00",
   "edit": {
     "type": "WriteBody",
-    "path": "Orbit/Projects/P-ORB-001 Engine/README.md",
-    "body": "\n# P-ORB-001 Engine\n\n## Goals\n\n- Ship it.\n"
+    "path": "Pods/ORB/Projects/P-ORB-001/README.md",
+    "body": "\n# P-ORB-001\n\n## Goals\n\n- Ship it.\n"
   }
 }

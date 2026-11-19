@@ -28,7 +28,7 @@ void main() {
       sanitizeTitle('Body writer: sections/criteria #1 [draft]  ok?'),
       'Body writer- sections-criteria -1 -draft- ok-',
     );
-    expect(issueLink('ORB-012', 'Body writer: sections'), '[[ORB-012 Body writer- sections]]');
+    expect(issueLink('ORB-012'), '[[ORB-012]]');
     expect(
       pathLink('T/Projects/P-T-001 X/Milestones/M1 One.md', 'M1 One'),
       '[[T/Projects/P-T-001 X/Milestones/M1 One|M1 One]]',
@@ -82,9 +82,9 @@ void main() {
     });
   });
 
-  group('vault-v1', () {
+  group('vault-v2', () {
     test('every link in every note resolves to exactly one file', () async {
-      final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v1');
+      final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
       final entries = await fs.list();
       final notes = [
         for (final e in entries)
@@ -102,12 +102,9 @@ void main() {
       }
       expect(bad, isEmpty);
       expect(count, greaterThan(100));
-      // The two alias cases from EXPECTED-vault-v1.md.
-      expect('${resolver.resolve('North Star')}', 'Resolved(Orbit/_Library/Vision.md, alias)');
-      expect(
-        '${resolver.resolve('ORB-020')}',
-        'Resolved(Harbor/Projects/P-HAR-001 Portal/Issues/HAR-009 Queue metrics.md, alias)',
-      );
+      // The two alias cases from EXPECTED-vault-v2.md.
+      expect('${resolver.resolve('North Star')}', 'Resolved(Pods/ORB/Library/Vision.md, alias)');
+      expect('${resolver.resolve('ORB-020')}', 'Resolved(Pods/HAR/Projects/P-HAR-001/Issues/HAR-009.md, alias)');
     });
   });
 }

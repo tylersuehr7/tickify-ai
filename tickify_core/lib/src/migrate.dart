@@ -412,12 +412,12 @@ Migration migrateV1ToV2(
         if (f.string('type') == 'ticket') text = f.set('type', 'issue').text;
         text = text.replaceAll(RegExp(r'^## Tickets(\r?)$', multiLine: true), r'## Issues$1');
         if (triage && f.string('status') != 'Triage') {
-          if (hadTriage.contains(id.split('-').first)) {
-            report.add('$id was in Triage/ with status ${f.string('status')}: it is no longer in Triage');
-          } else {
-            // Its team had no Triage status, so being in Triage/ was all that said so.
-            report.add('$id was in Triage/: its status is now Triage (was ${f.string('status')})');
+          if (!hadTriage.contains(id.split('-').first) && f.string('status') == 'Backlog') {
+            // Its team had no Triage status: Backlog in Triage/ was how an issue nobody had looked at was kept.
+            report.add('$id was in Triage/: its status is now Triage (was Backlog)');
             text = _Front.of(text).set('status', 'Triage').text;
+          } else {
+            report.add('$id was in Triage/ with status ${f.string('status')}: it is no longer in Triage');
           }
         }
       default:

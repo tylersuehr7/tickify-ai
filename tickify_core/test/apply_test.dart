@@ -5,10 +5,10 @@ import 'package:tickify_core/tickify_core.dart';
 
 final clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
 const lead = Human('Tyler');
-const lintPath = 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md';
+const lintPath = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md';
 
 void main() {
-  final fixture = '${Directory.current.path}/../fixtures/vault-v1';
+  final fixture = '${Directory.current.path}/../fixtures/vault-v2';
   late Map<String, String> files;
   setUpAll(() async {
     final fs = LocalFs(fixture);
@@ -109,7 +109,7 @@ void main() {
 
   test('a criterion toggled both ways is a conflict', () async {
     final fs = MemoryFs(files);
-    const path = 'Orbit/Projects/P-ORB-002 Docs/Issues/ORB-015 Getting started.md';
+    const path = 'Pods/ORB/Projects/P-ORB-002/Issues/ORB-015.md';
     fs.beforeWrite = (p) {
       if (p == path) fs.put(path, (toggleCriterion(parseNote(path, files[path]!), 0, false) as TextOk).text);
     };
@@ -143,7 +143,7 @@ void main() {
 
   test('a rename racing a change in a linking file: retried, everything consistent', () async {
     final fs = MemoryFs(files);
-    const design = 'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md';
+    const design = 'Pods/ORB/Projects/P-ORB-001/Library/Design.md';
     var once = true;
     fs.beforeWrite = (path) {
       if (path == design && once) {
@@ -151,11 +151,13 @@ void main() {
         fs.put(design, '${files[design]!}\nAdded by someone else.\n');
       }
     };
-    final r = await apply(fs, buildWorkspace(files), const SetTitle('ORB-003', 'Parse YAML'), lead, clock: clock);
+    // Renaming a document moves its file and rewrites the links to it (retitling an issue touches one file only).
+    const edit = RenameDocument('Pods/ORB/Library/Vision.md', 'North star');
+    final r = await apply(fs, buildWorkspace(files), edit, lead, clock: clock);
     expect(r, isA<Applied>());
     final now = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
-    expect(now.keys, contains('Orbit/Projects/P-ORB-001 Engine/Issues/ORB-003 Parse YAML.md'));
-    expect(now[design], contains('[[ORB-003 Parse YAML]]'));
+    expect(now.keys, contains('Pods/ORB/Library/North star.md'));
+    expect(now[design], contains('[[North star#Goals]]'));
     expect(now[design], contains('Added by someone else.'));
     final ws = buildWorkspace(now);
     expect(lint_(ws).where((p) => p.code.startsWith('link-')), isEmpty);

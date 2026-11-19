@@ -7,7 +7,18 @@ import 'parse.dart';
 import 'problem.dart';
 
 final _issueId = RegExp(r'^([A-Z]{2,6})-(\d{3,})$');
-final _projectFolder = RegExp(r'^(P-([A-Z]{2,6})-\d{3,}) (.+)$');
+final _projectId = RegExp(r'^P-([A-Z]{2,6})-\d{3,}$');
+
+/// The statuses every pod has (format/v2.md F-5): a README that lacks one is read as if it had it.
+const requiredStatuses = ['Triage', 'Done', 'Canceled'];
+
+/// [statuses] with the required ones it lacks: `Triage` first, `Done` and `Canceled` last.
+List<String> withRequiredStatuses(List<String> statuses) => [
+  if (!statuses.contains('Triage')) 'Triage',
+  ...statuses,
+  for (final s in requiredStatuses.skip(1))
+    if (!statuses.contains(s)) s,
+];
 final _milestoneId = RegExp(r'^M(\d+)$');
 
 /// A whole workspace: typed pods, projects, milestones and issues, with every derived relationship (TDP TD-3).
@@ -22,7 +33,7 @@ final class Workspace {
   factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths, {Set<String> folders = const {}}) =>
       Workspace._(notes, otherPaths, const {}, folders);
 
-  /// Folders known to exist, empty ones included (F-37: a Library folder exists even when empty). A folder holding a
+  /// Folders known to exist, empty ones included (F-33: a Library folder exists even when empty). A folder holding a
   /// file is also implied by the file's path; [hasFolder] checks both.
   final Set<String> folders;
 
@@ -53,6 +64,9 @@ final class Workspace {
 
   /// Pods by key.
   late final Map<String, Pod> pods;
+
+  /// The workspace's issue template (`.templates/Issue.md`, F-7), if it has one.
+  late final IssueTemplate? issueTemplate;
 
   /// Projects by ID.
   late final Map<String, Project> projects;
@@ -145,18 +159,18 @@ final class Workspace {
       );
     }
 
-    // Pods (F-5).
+    // The workspace's issue template (F-7): every pod's and project's.
+    final templateNote = notes['$templatesFolder/Issue.md'];
+    issueTemplate = templateNote == null ? null : _template(templateNote);
+
+    // Pods (F-5): the folder name is the ID.
     final pods = <String, Pod>{};
     final podByFolder = <String, Pod>{};
     for (final n in notes.values.where((n) => n.kind == NoteKind.podReadme)) {
-      final key = n.string('key');
-      final folder = n.path.split('/').first;
-      if (key == null || !RegExp(r'^[A-Z]{2,6}$').hasMatch(key)) {
-        problem('pod-key-invalid', 'pod key must match [A-Z]{2,6}', n.path);
-        continue;
-      }
-      if (pods.containsKey(key)) {
-        problem('pod-key-duplicate', 'pod key $key is also used by ${pods[key]!.folder}', n.path);
+      final folder = n.path.substring(0, n.path.lastIndexOf('/'));
+      final key = folder.split('/').last;
+      if (!RegExp(r'^[A-Z]{2,6}$').hasMatch(key)) {
+        problem('pod-id-invalid', 'a pod\'s folder is its ID: 2–6 capital letters, not "$key"', n.path);
         continue;
       }
       final documentStatuses = n.fields.containsKey('document_statuses')
@@ -164,10 +178,10 @@ final class Workspace {
           : defaultDocumentStatuses;
       final t = Pod(
         key: key,
-        name: n.string('name') ?? folder,
+        name: n.string('name') ?? key,
         folder: folder,
         format: n.integer('format'),
-        statuses: n.list('statuses'),
+        statuses: withRequiredStatuses(n.list('statuses')),
         resolvesBlockers: n.fields.containsKey('resolves_blockers')
             ? n.list('resolves_blockers')
             : const ['In Review', 'Done', 'Canceled'],
@@ -191,9 +205,7 @@ final class Workspace {
                 for (final s in defaultDocumentFinalStatuses)
                   if (documentStatuses.contains(s)) s,
               ],
-        issueTemplate: notes['$folder/Templates/Issue.md'] == null
-            ? null
-            : _template(notes['$folder/Templates/Issue.md']!),
+        issueTemplate: issueTemplate,
       );
       pods[key] = t;
       podByFolder[folder] = t;
@@ -203,44 +215,42 @@ final class Workspace {
     }
     this.pods = pods;
 
-    // Projects (F-7, F-8, F-9).
+    // Projects (F-32, F-6): the folder name is the ID.
     final projects = <String, Project>{};
     final projectByFolder = <String, Project>{};
     for (final n in notes.values.where((n) => n.kind == NoteKind.projectReadme)) {
       final parts = n.path.split('/');
-      final folder = parts.sublist(0, 3).join('/');
-      final m = _projectFolder.firstMatch(parts[2]);
-      final pod = podByFolder[parts[0]];
-      if (m == null || pod == null) {
-        problem('project-folder-invalid', 'project folder must be P-<KEY>-### <Name> inside a pod', n.path);
+      final folder = parts.sublist(0, 4).join('/');
+      final m = _projectId.firstMatch(parts[3]);
+      final pod = podByFolder[parts.sublist(0, 2).join('/')];
+      if (m == null || pod == null || m[1] != pod.key) {
+        problem('project-folder-invalid', 'a project\'s folder is its ID, P-<pod>-###, inside its pod', n.path);
         continue;
       }
-      final templateNote = notes['$folder/Templates/Issue.md'];
       final milestones = <String, Milestone>{
         for (final mn in notes.values.where((x) => x.kind == NoteKind.milestone && x.path.startsWith('$folder/')))
           if (_milestoneId.firstMatch(mn.string('id') ?? '') case final mm?)
             mn.string('id')!: Milestone(
               id: mn.string('id')!,
               number: int.parse(mm[1]!),
-              title: mn.string('title') ?? mn.string('id')!,
+              title: '${mn.string('id')} ${mn.string('title') ?? ''}'.trimRight(), // as it is shown (F-27)
               status: mn.string('status'),
               note: mn,
             ),
       };
       final sorted = milestones.values.toList()..sort((a, b) => a.number.compareTo(b.number));
       final p = Project(
-        id: m[1]!,
-        title: m[3]!,
+        id: parts[3],
+        title: n.string('title') ?? parts[3],
         folder: folder,
         podKey: pod.key,
         status: n.string('status'),
         targetDate: n.string('target_date'),
         repos: n.list('repos'),
         readme: n,
-        template: templateNote == null ? null : _template(templateNote),
+        template: issueTemplate,
         labels: n.list('labels'),
         milestones: {for (final x in sorted) x.id: x},
-        boardPath: otherPaths.contains('$folder/Board.base') ? '$folder/Board.base' : null,
       );
       if (projects.containsKey(p.id)) {
         problem('project-id-duplicate', 'project ${p.id} appears twice', n.path);
@@ -255,13 +265,13 @@ final class Workspace {
     final issues = <String, Issue>{};
     for (final n in notes.values.where((n) => n.kind == NoteKind.issue)) {
       final parts = n.path.split('/');
-      final pod = podByFolder[parts[0]];
-      final project = parts.length == 5 ? projectByFolder[parts.sublist(0, 3).join('/')] : null;
-      if (pod == null || (parts.length == 5 && project == null)) {
+      final pod = podByFolder[parts.sublist(0, 2).join('/')];
+      final project = parts.length == 6 ? projectByFolder[parts.sublist(0, 4).join('/')] : null;
+      if (pod == null || (parts.length == 6 && project == null)) {
         problem('issue-orphan', 'issue is not inside a known pod and project', n.path, severity: Severity.warning);
         continue;
       }
-      final id = n.string('id') ?? parts.last.split(' ').first;
+      final id = parts.last.substring(0, parts.last.length - 3); // the file name is the ID (F-11)
       final m = _issueId.firstMatch(id);
       if (m == null) {
         problem('issue-id-invalid', 'issue id "$id" is not <KEY>-###', n.path);
@@ -443,33 +453,28 @@ Future<Workspace> loadScoped(
   // Phase 1: the workspace and pod READMEs.
   for (final path in md) {
     final k = kindForPath(path);
-    if (k == NoteKind.workspaceReadme || k == NoteKind.podReadme) await parse(path);
+    if (k == NoteKind.workspaceReadme || k == NoteKind.podReadme || k == NoteKind.template) await parse(path);
   }
-  final podFolder = {
-    for (final n in notes.values.where((n) => n.kind == NoteKind.podReadme))
-      n.string('key') ?? '': n.path.split('/').first,
-  };
+  String idOf(String path) => path.substring(path.lastIndexOf('/') + 1, path.length - 3);
   // Phase 2: the projects, pods and issues asked for.
   final projectFolders = <String>{};
   void addProjectOf(String path) {
     final parts = path.split('/');
-    if (parts.length >= 4 && parts[1] == 'Projects') projectFolders.add(parts.sublist(0, 3).join('/'));
+    if (parts.length >= 5 && parts[2] == 'Projects') projectFolders.add(parts.sublist(0, 4).join('/'));
   }
 
   final issueIds = {...issues};
   for (final path in md) {
     final parts = path.split('/');
-    if (parts.length >= 3 && parts[1] == 'Projects') {
-      final id = parts[2].split(' ').first;
-      if (projects.contains(id)) projectFolders.add(parts.sublist(0, 3).join('/'));
+    if (parts.length >= 4 && parts[2] == 'Projects' && projects.contains(parts[3])) {
+      projectFolders.add(parts.sublist(0, 4).join('/'));
     }
   }
-  final podFolders = {for (final t in pods) ?podFolder[t]};
   for (final path in md) {
     if (kindForPath(path) != NoteKind.issue) continue;
-    final id = path.split('/').last.split(' ').first;
+    final id = idOf(path);
     final inProject = projectFolders.any((f) => path.startsWith('$f/'));
-    final inPod = podFolders.contains(path.split('/').first);
+    final inPod = pods.contains(path.split('/')[1]);
     if (inProject || inPod || issueIds.contains(id)) {
       await parse(path);
       addProjectOf(path);
@@ -490,10 +495,10 @@ Future<Workspace> loadScoped(
   final referenced = <String>{};
   final issuePathById = <String, List<String>>{
     for (final path in md)
-      if (kindForPath(path) == NoteKind.issue) path.split('/').last.split(' ').first: [],
+      if (kindForPath(path) == NoteKind.issue) idOf(path): [],
   };
   for (final path in md) {
-    if (kindForPath(path) == NoteKind.issue) issuePathById[path.split('/').last.split(' ').first]!.add(path);
+    if (kindForPath(path) == NoteKind.issue) issuePathById[idOf(path)]!.add(path);
   }
   for (final i in ws.issues.values) {
     for (final raw in [...i.blockedBy, ?i.parent]) {

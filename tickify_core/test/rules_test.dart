@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v1.md's NOW
+final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v2.md's NOW
 
 void main() {
   late Map<String, String> files;
   late Workspace ws;
   setUpAll(() async {
-    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v1');
+    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
     files = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
     ws = buildWorkspace(files);
   });
@@ -55,13 +55,13 @@ void main() {
 
   group('claim expiry boundary (F-18)', () {
     Workspace withClaim(String at, {String ttl = '8'}) {
-      const path = 'Orbit/Projects/P-ORB-001 Engine/Issues/ORB-007 Lint.md';
+      const path = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md';
       final text = files[path]!.replaceFirst(
         'waiting_on: []\n',
         'waiting_on: []\nclaimed_by: claude/x\nclaimed_at: $at\n',
       );
-      final pod = files['Orbit/README.md']!.replaceFirst('claim_ttl_hours: 8', 'claim_ttl_hours: $ttl');
-      return buildWorkspace({...files, path: text, 'Orbit/README.md': pod});
+      final pod = files['Pods/ORB/README.md']!.replaceFirst('claim_ttl_hours: 8', 'claim_ttl_hours: $ttl');
+      return buildWorkspace({...files, path: text, 'Pods/ORB/README.md': pod});
     }
 
     test('exactly the TTL old: expired', () {
@@ -124,7 +124,6 @@ void main() {
         readme: p.readme,
         template: p.template,
         milestones: const {},
-        boardPath: p.boardPath,
       );
     }
 
@@ -217,10 +216,10 @@ void main() {
 
   group('backlinks', () {
     test('every note linking to a note, by any form of link (heading, alias), once per line', () {
-      final vision = backlinksTo(ws, 'Orbit/_Library/Vision.md');
+      final vision = backlinksTo(ws, 'Pods/ORB/Library/Vision.md');
       expect(vision.map((b) => (b.path, b.line)), [
-        ('Orbit/Projects/P-ORB-001 Engine/_Library/Design.md', 5), // [[Vision#Goals]]
-        ('Orbit/Projects/P-ORB-001 Engine/_Library/Design.md', 6), // [[North Star]] (its alias)
+        ('Pods/ORB/Projects/P-ORB-001/Library/Design.md', 5), // [[Vision#Goals]]
+        ('Pods/ORB/Projects/P-ORB-001/Library/Design.md', 6), // [[North Star]] (its alias)
       ]);
       expect(vision.first.text, '- Heading: [[Vision#Goals]]');
     });
@@ -228,7 +227,7 @@ void main() {
     test('an issue is linked from a document and from its epic\'s list; not from frontmatter or header lines', () {
       final from = backlinksTo(ws, ws.issue('ORB-003')!.path).map((b) => b.path).toSet();
       expect(from, {
-        'Orbit/Projects/P-ORB-001 Engine/_Library/Design.md',
+        'Pods/ORB/Projects/P-ORB-001/Library/Design.md',
         ws.issue('ORB-001')!.path, // the epic's ## Issues list
       });
       // ORB-006 names ORB-004 in blocked_by (frontmatter): a relation, not a mention.

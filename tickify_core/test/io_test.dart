@@ -125,9 +125,9 @@ void main() {
     expect(isExcludedPath('.obsidian/workspace.json'), isTrue);
     expect(isExcludedPath('T/Issues/.tickify-tmp-T-001 X.md'), isTrue);
     expect(isExcludedPath('T/Resources/a.pdf'), isFalse);
-    expect(isNoteOrBoard('T/Resources/a.pdf'), isFalse);
-    expect(isNoteOrBoard('T/Projects/P/Board.base'), isTrue);
-    expect(isNoteOrBoard('T/Issues/T-1 A.md'), isTrue);
+    expect(isExcludedPath('.templates/Issue.md'), isFalse);
+    expect(isExcludedPath('.templates/Documents/.hidden.md'), isTrue);
+    expect(isExcludedPath('Pods/T/.templates/Issue.md'), isTrue);
   });
 
   group('hashText matches shasum -a 256', () {

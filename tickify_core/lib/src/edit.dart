@@ -203,7 +203,7 @@ final class MoveIssue extends Edit {
 }
 
 /// Creates an issue in [pod] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the pod's
-/// `Triage/` when [project] is null. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
+/// own `Issues/` when [project] is null. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
 /// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the pod's next free
 /// number (F-12), claimed with an exclusive create when applied.
 final class CreateIssue extends Edit {
@@ -249,8 +249,8 @@ final class CreatePod extends Edit {
   final List<String> labels;
 }
 
-/// Creates a project in [pod] (F-7, F-8): the next free `P-<KEY>-###` with a `README.md` (the project's overview,
-/// scaffolded as a product requirements outline), a `Board.base` and a `Templates/Issue.md`.
+/// Creates a project in [pod] (F-6, F-7): the next free `P-<KEY>-###` with a `README.md` (the project's overview,
+/// scaffolded as a product requirements outline).
 final class CreateProject extends Edit {
   /// Creates the edit.
   const CreateProject(this.pod, this.title, {this.status, this.targetDate});
@@ -268,8 +268,8 @@ final class CreateProject extends Edit {
   final String? targetDate;
 }
 
-/// Creates the document [title] in [folder]: a library (the workspace's `_Library`, a pod's or a project's) or a
-/// folder inside one (F-6, F-37). With [body], the document starts with it under the title.
+/// Creates the document [title] in [folder]: a library (the workspace's `Library`, a pod's or a project's) or a
+/// folder inside one (F-32, F-33). With [body], the document starts with it under the title.
 final class CreateDocument extends Edit {
   /// Creates the edit.
   const CreateDocument(this.folder, this.title, {this.body, this.template});
@@ -283,13 +283,13 @@ final class CreateDocument extends Edit {
   /// Text after the heading.
   final String? body;
 
-  /// A document template of the folder's pod ([documentTemplates]) to start from, instead of a blank page.
+  /// A document template ([documentTemplates]) to start from, instead of a blank page.
   final String? template;
 }
 
 /// Replaces everything after the frontmatter of the document, milestone, pod README or project README at [path] with [body]
 /// (what [noteBodyText] returns, edited). The frontmatter is untouched except `updated`, set to today when the note
-/// has one (F-33). With [baseHash], the edit is
+/// has one (F-36). With [baseHash], the edit is
 /// refused (`note-changed`) when the note is no longer the one the body was read from.
 final class WriteBody extends Edit {
   /// Creates the edit.
@@ -313,7 +313,7 @@ String noteBodyText(Note n) {
   return text.split('\n').skip(end + 1).join('\n');
 }
 
-/// Sets `status`, `target_date` or `labels` of [project] (F-7), in its README. A `target_date` of null clears it.
+/// Sets `status`, `target_date` or `labels` of [project] (F-6), in its README. A `target_date` of null clears it.
 /// Everything else about a project is set when it is created.
 final class SetProjectProperty extends Edit {
   /// Creates the edit.
@@ -392,7 +392,7 @@ const builtinStatuses = defaultPodStatuses;
 /// an old value to its new name: every issue, project, milestone or document of the pod that has it is changed too.
 /// A status that is dropped must be unused; a label that is dropped is removed from what has it. Built-in issue
 /// statuses ([builtinStatuses]) stay. `document_final_statuses` are some of `document_statuses` (none is fine), never
-/// the first: that is where a new document starts (F-39).
+/// the first: that is where a new document starts (F-34).
 final class SetPodList extends Edit {
   /// Creates the edit.
   const SetPodList(this.pod, this.key, this.values, {this.renames = const {}});
@@ -422,9 +422,9 @@ final class InitWorkspace extends Edit {
   final String title;
 }
 
-/// The overview a new project's README starts with when its pod has no `Templates/Project.md`: its title, then a
-/// product brief to fill in (each `[…]` says what goes there). `{{id}}`, `{{title}}`, `{{team}}` and `{{date}}` are
-/// filled in. The title line stays first: a template's first heading becomes the note's title (F-9).
+/// The overview a new project's README starts with when the workspace has no `.templates/Project.md`: its title, then a
+/// product brief to fill in (each `[…]` says what goes there). `{{id}}`, `{{title}}`, `{{pod}}` and `{{date}}` are
+/// filled in. The title line stays first: a template's first heading becomes the note's title (F-8).
 const defaultProjectTemplate = '''# {{id}} {{title}}
 
 # 👀 Background
@@ -466,14 +466,18 @@ What this document is for, in a sentence.
 ## Details
 ''';
 
-/// Where [pod]'s project overview template lives (F-9: a template, never a note).
-String projectTemplatePath(Pod pod) => '${pod.folder}/Templates/Project.md';
+/// Where the workspace's project overview template lives (F-7: a template, never a note).
+const projectTemplatePath = '$templatesFolder/Project.md';
 
-/// [podKey]'s document templates (`<Pod>/Templates/Documents/*.md`), by name.
-List<Note> documentTemplates(Workspace ws, String podKey) {
-  final pod = ws.pod(podKey);
-  if (pod == null) return const [];
-  final folder = '${pod.folder}/Templates/Documents/';
+/// Where the workspace's issue template lives (F-7).
+const issueTemplatePath = '$templatesFolder/Issue.md';
+
+/// The folder of the workspace's document templates (F-7).
+const documentTemplatesFolder = '$templatesFolder/Documents';
+
+/// The workspace's document templates (`.templates/Documents/*.md`), by name.
+List<Note> documentTemplates(Workspace ws) {
+  const folder = '$documentTemplatesFolder/';
   return [
     for (final n in ws.notes.values)
       if (n.kind == NoteKind.template && n.path.startsWith(folder) && !n.path.substring(folder.length).contains('/')) n,
@@ -494,15 +498,12 @@ String withHeading(String body, String heading) {
   return text.endsWith('\n') ? text : '$text\n';
 }
 
-/// Creates a template of [pod]: a `document` template named [name] in `Templates/Documents/`, the pod's `project`
-/// overview template (`Templates/Project.md`, which starts as [defaultProjectTemplate]), or its `issue` template
-/// (`Templates/Issue.md`, which starts as the built-in issue template).
+/// Creates one of the workspace's templates (F-7): a `document` template named [name] in `.templates/Documents/`,
+/// the `project` overview template (`.templates/Project.md`, which starts as [defaultProjectTemplate]), or the
+/// `issue` template (`.templates/Issue.md`, which starts as the built-in issue template).
 final class CreateTemplate extends Edit {
   /// Creates the edit.
-  const CreateTemplate(this.pod, this.kind, {this.name});
-
-  /// Pod key.
-  final String pod;
+  const CreateTemplate(this.kind, {this.name});
 
   /// `document`, `project` or `issue`.
   final String kind;
@@ -511,8 +512,7 @@ final class CreateTemplate extends Edit {
   final String? name;
 }
 
-/// Deletes the pod template at [path] (a document template, or the project template: projects then use the
-/// built-in). A project's `Templates/Issue.md` is its schema, not a template of this kind.
+/// Deletes the template at [path] (F-7): new projects, issues or documents then start from the built-in one.
 final class DeleteTemplate extends Edit {
   /// Creates the edit.
   const DeleteTemplate(this.path);
@@ -533,7 +533,7 @@ final class RenameTemplate extends Edit {
   final String name;
 }
 
-/// Makes the folder [name] in [parent]: the Library (`_Library`) or a folder in it (F-37).
+/// Makes the folder [name] in [parent]: the Library (`Library`) or a folder in it (F-33).
 final class CreateFolder extends Edit {
   /// Creates the edit.
   const CreateFolder(this.parent, this.name);
@@ -558,7 +558,7 @@ final class RenameDocument extends Edit {
   final String name;
 }
 
-/// Moves the document at [path] to `.trash/` (F-37), where undo, or Obsidian, can put it back.
+/// Moves the document at [path] to `.trash/` (F-33), where undo, or Obsidian, can put it back.
 final class DeleteDocument extends Edit {
   /// Creates the edit.
   const DeleteDocument(this.path);
@@ -567,8 +567,8 @@ final class DeleteDocument extends Edit {
   final String path;
 }
 
-/// Sets the status of the pod document at [path] to [status], one of its pod's `document_statuses` (F-39). Only a
-/// human sets a final status. A document without frontmatter gets some; `updated` is set when it has one (F-6). The
+/// Sets the status of the pod document at [path] to [status], one of its pod's `document_statuses` (F-34). Only a
+/// human sets a final status. A document without frontmatter gets some; `updated` is set when it has one (F-32). The
 /// Library's documents have no status.
 final class SetDocumentStatus extends Edit {
   /// Creates the edit.
@@ -581,7 +581,7 @@ final class SetDocumentStatus extends Edit {
   final String status;
 }
 
-/// Makes a new version of the final pod document at [path] (F-40): a minor revision (`1.3` → `1.4`) or a [major]
+/// Makes a new version of the final pod document at [path] (F-35): a minor revision (`1.3` → `1.4`) or a [major]
 /// one (`2.0`). The newest version keeps the plain file name: the document is renamed `<name> <version>` (links to it
 /// follow it, so they still cite what they cited) and a copy takes its place, in the first status, with the next
 /// `version` and `supersedes` linking back. Only the latest version, once final, gets a new one.
@@ -608,7 +608,7 @@ final class RenameFolder extends Edit {
   final String name;
 }
 
-/// Moves the Library document or folder at [path] into [folder]: the Library (`_Library`) or a folder in it (F-37).
+/// Moves the Library document or folder at [path] into [folder]: the Library (`Library`) or a folder in it (F-33).
 /// Links to it by path follow (F-31).
 final class MoveToFolder extends Edit {
   /// Creates the edit.
@@ -621,7 +621,7 @@ final class MoveToFolder extends Edit {
   final String folder;
 }
 
-/// Moves the library folder at [path], with everything in it, to `.trash/` (F-37).
+/// Moves the library folder at [path], with everything in it, to `.trash/` (F-33).
 final class DeleteFolder extends Edit {
   /// Creates the edit.
   const DeleteFolder(this.path);
@@ -746,7 +746,7 @@ final class Create extends FileChange {
   /// A filename prefix that must be free in [within], e.g. `ORB-021 `.
   final String? unique;
 
-  /// Folders searched for [unique]: the pod's `Triage/` and every project's `Issues/`.
+  /// Folders searched for [unique]: the pod's `Issues/` and every project's.
   final List<String> within;
 }
 
@@ -846,7 +846,7 @@ const _standardOrder = [
 ];
 
 /// Plans [edit] as [actor] against [ws] (TDP TD-4): pure; nothing is written. Every issue it touches gets
-/// `updated` = today (F-34) and a header line that agrees with its frontmatter (F-21).
+/// `updated` = today (F-37) and a header line that agrees with its frontmatter (F-21).
 PlanResult plan(Workspace ws, Edit edit, Actor actor, Clock clock) {
   final p = _Planner(ws, actor, clock);
   final problem = p.run(edit);
@@ -983,8 +983,8 @@ class _Planner {
       inverse.add(Patch(path, hashText(after), before));
     }
     for (final e in _creates.entries) {
-      final id = e.key.split('/').last.split(' ').first;
-      changes.add(Create(e.key, e.value, unique: '$id ', within: _issueFolders[id]!));
+      final id = _idOf(e.key);
+      changes.add(Create(e.key, e.value, unique: '$id.', within: _issueFolders[id]!));
       inverse.add(Delete(e.key, hashText(e.value)));
     }
     for (final c in _extra) {
@@ -1024,7 +1024,7 @@ class _Planner {
   /// Folders this plan makes, in order.
   final _makeFolders = <String>[];
 
-  /// Files this plan creates after its moves, at paths a move frees (a document's new version, F-40).
+  /// Files this plan creates after its moves, at paths a move frees (a document's new version, F-35).
   final _afterMoves = <Create>[];
 
   /// Folders this plan moves (from, to), in order.
@@ -1073,13 +1073,13 @@ class _Planner {
     final project = projectId == null ? null : ws.project(projectId);
     if (project != null) {
       final m = project.milestones[n.string('milestone')];
-      milestoneLink = m == null ? n.headerLine?.milestone : pathLink(m.note.path, m.title);
+      milestoneLink = m == null ? n.headerLine?.milestone : milestoneLinkFor(m);
     }
     String? parentLink;
     final parent = n.string('parent');
     if (parent != null) {
       final p = ws.index.resolveIssue(parent, i.podKey);
-      parentLink = p == null ? parent : issueLink(p.id, p.title);
+      parentLink = p == null ? parent : issueLink(p.id);
     }
     final header = formatHeaderLine(
       milestoneLink: milestoneLink,
@@ -1100,9 +1100,7 @@ class _Planner {
       final r = setField(n, 'title', t, order: _order(i));
       return r is TextOk ? setH1(parseNote(i.path, r.text), '${i.id} $t') : r;
     });
-    if (p != null) return p;
-    final folder = i.path.substring(0, i.path.lastIndexOf('/'));
-    return _relocate(i, '$folder/${i.id} ${sanitizeTitle(t)}.md');
+    return p; // the file is named by its ID (F-11): a new title moves nothing and rewrites no link
   }
 
   Problem? _move(String id, String? toProject, String? milestone, String? parent) {
@@ -1124,7 +1122,7 @@ class _Planner {
         return _problem('not-found', 'no epic $parent in ${toProject ?? 'Triage'}', i.path);
       }
       if (e.type != IssueType.epic) return _problem('parent-not-epic', '${e.id} is not an epic', i.path);
-      parentLink = issueLink(e.id, e.title);
+      parentLink = issueLink(e.id);
     }
     _targetProject[i.id] = project?.id;
     final p = _onIssue(id, (i, n) {
@@ -1136,16 +1134,12 @@ class _Planner {
       } else {
         r = milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order);
         if (r is TextOk) r = setField(parseNote(i.path, r.text), 'parent', parentLink, order: order);
-        // Accepted into a project: out of the Triage status, into the workflow.
-        if (r is TextOk && i.status == 'Triage' && pod.statuses.contains('Backlog')) {
-          r = setField(parseNote(i.path, r.text), 'status', 'Backlog', order: order);
-        }
       }
       return r;
     });
     if (p != null) return p;
     final name = i.path.split('/').last;
-    final to = project == null ? '${pod.folder}/Triage/$name' : '${project.folder}/Issues/$name';
+    final to = project == null ? '${pod.folder}/Issues/$name' : '${project.folder}/Issues/$name';
     return _relocate(i, to);
   }
 
@@ -1158,9 +1152,9 @@ class _Planner {
     }
     final t = title.trim();
     if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', '');
-    final id = nextIssueId(ws, podKey, taken: _creates.keys.map((p) => p.split('/').last.split(' ').first));
-    final folder = project == null ? '${pod.folder}/Triage' : '${project.folder}/Issues';
-    final path = '$folder/$id ${sanitizeTitle(t)}.md';
+    final id = nextIssueId(ws, podKey, taken: _creates.keys.map(_idOf));
+    final folder = project == null ? '${pod.folder}/Issues' : '${project.folder}/Issues';
+    final path = '$folder/$id.md';
     final order = project == null ? _standardOrder : _orderFor(project);
     // A project's issues start from its template; Triage issues from the pod's, else the built-in one.
     final template = project?.template ?? (project == null ? pod.issueTemplate : null);
@@ -1207,7 +1201,7 @@ class _Planner {
               return _problem('not-found', 'no epic $v in ${projectId ?? 'Triage'}', path);
             }
             if (p.type != IssueType.epic) return _problem('parent-not-epic', '${p.id} is not an epic', path);
-            v = issueLink(p.id, p.title);
+            v = issueLink(p.id);
           }
         case 'labels':
           for (final l in (v as List? ?? const []).cast<String>()) {
@@ -1220,7 +1214,7 @@ class _Planner {
           for (final raw in (v as List? ?? const []).cast<String>()) {
             final b = ws.index.resolveIssue(raw, podKey);
             if (b == null) return _problem('not-found', 'no issue $raw in $podKey', path);
-            links.add(issueLink(b.id, b.title));
+            links.add(issueLink(b.id));
           }
           v = links;
         case 'priority':
@@ -1256,7 +1250,7 @@ class _Planner {
     if (synced is TextRefused) return synced.problem;
     _creates[path] = (synced as TextOk).text;
     _issueFolders[id] = [
-      '${pod.folder}/Triage',
+      '${pod.folder}/Issues',
       for (final p in ws.projects.values.where((p) => p.podKey == podKey)) '${p.folder}/Issues',
     ];
     return null;
@@ -1296,8 +1290,8 @@ class _Planner {
     return null;
   }
 
-  static const _projectOrder = ['type', 'id', 'title', 'team', 'status', 'labels', 'target_date', 'repos', 'updated'];
-  static const _milestoneOrder = ['id', 'title', 'status', 'target_date', 'updated'];
+  static const _projectOrder = ['type', 'id', 'title', 'pod', 'status', 'labels', 'target_date', 'repos', 'updated'];
+  static const _milestoneOrder = ['id', 'project', 'title', 'status', 'target_date', 'updated'];
 
   Problem? _setProjectProperty(SetProjectProperty e) {
     final blocked = _requireWritable();
@@ -1347,7 +1341,7 @@ class _Planner {
       return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
     }
     final folder = '${p.folder}/Milestones';
-    final re = RegExp('^${RegExp.escape(folder)}/M(\\d+) ');
+    final re = RegExp('^${RegExp.escape(folder)}/${RegExp.escape(p.id)}-M(\\d+)\\.md\$');
     var max = -1;
     for (final m in p.milestones.values) {
       if (m.number > max) max = m.number;
@@ -1358,12 +1352,13 @@ class _Planner {
     }
     final id = 'M${max + 1}';
     final title = '$id $name';
-    final path = '$folder/$id ${sanitizeTitle(name)}.md';
+    final path = '$folder/${p.id}-$id.md';
     if (_pathTaken(path)) return _problem('exists', '$path already exists', path);
     final text = [
       '---',
       'id: $id',
-      'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
+      'project: ${p.id}',
+      'title: "${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
       'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'updated: ${clock.today()}',
@@ -1371,7 +1366,7 @@ class _Planner {
       '',
       '# $title',
       '',
-      '**Project:** ${pathLink(p.readme.path, '${p.id} ${p.title}')}',
+      '**Project:** ${pathLink(p.readme.path, p.id)}',
       '',
       '## Goal',
       '',
@@ -1379,9 +1374,6 @@ class _Planner {
       '- [ ] Every issue in the milestone is In Review or Done.',
       '',
       '## Out of scope',
-      '',
-      '## Issues',
-      '![[${p.folder}/Board.base#$id]]',
       '',
       '## Summary',
       '',
@@ -1401,29 +1393,17 @@ class _Planner {
     if (name.isEmpty) return _problem('name-empty', 'a milestone needs a name', m.note.path);
     final title = '${m.id} $name';
     final path = m.note.path;
-    final problem = _setNoteField(path, 'title', title, _milestoneOrder);
+    final problem = _setNoteField(path, 'title', name, _milestoneOrder);
     if (problem != null) return problem;
     final h1 = setH1(parseNote(path, _texts[path]!), title);
     if (h1 is TextRefused) return h1.problem;
     _texts[path] = (h1 as TextOk).text;
-    final moved = _relocatePath(path, '${p.folder}/Milestones/${m.id} ${sanitizeTitle(name)}.md');
-    if (moved != null) return moved;
-    // The header line of each issue in it shows the milestone's title as the link's alias.
-    for (final i in ws.issues.values.where((i) => i.projectId == p.id && i.milestone == m.id)) {
-      final current = _texts[i.path] ?? ws.notes[i.path]!.text;
-      final header = parseNote(i.path, current).headerLine;
-      if (header == null || !header.raw.contains('|${m.title}]]')) continue;
-      final r = setHeaderLine(parseNote(i.path, current), header.raw.replaceAll('|${m.title}]]', '|$title]]'));
-      if (r is TextOk) {
-        _originals.putIfAbsent(i.path, () => ws.notes[i.path]!.text);
-        _texts[i.path] = r.text;
-      }
-    }
+    // The file is named by the project and the milestone's ID (F-27), and links carry no name: nothing else changes.
     return null;
   }
 
   static const _podOrder = [
-    'type', 'key', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
+    'type', 'id', 'name', 'format', 'statuses', 'resolves_blockers', 'agent_forbidden_statuses', //
     'claim_ttl_hours', 'labels', 'project_statuses', 'project_labels', 'milestone_statuses', 'document_statuses', //
     'document_final_statuses', 'members', 'agents', 'updated',
   ];
@@ -1722,11 +1702,8 @@ class _Planner {
     return null;
   }
 
-  /// The pod whose own templates (`<Pod>/Templates/…`, not a project's) include [path], if it is one.
-  Pod? _podOfTemplate(String path) {
-    if (ws.notes[path]?.kind != NoteKind.template) return null;
-    return ws.pods.values.where((t) => path.startsWith('${t.folder}/Templates/')).firstOrNull;
-  }
+  /// Whether [path] is one of the workspace's templates (F-7).
+  bool _isTemplate(String path) => ws.notes[path]?.kind == NoteKind.template;
 
   /// Files to delete: path → the text they must still have.
   final _deletes = <String, String>{};
@@ -1734,20 +1711,18 @@ class _Planner {
   Problem? _createTemplate(CreateTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final pod = ws.pod(e.pod);
-    if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
     final String path, text;
     switch (e.kind) {
       case 'project':
-        path = projectTemplatePath(pod);
+        path = projectTemplatePath;
         text = defaultProjectTemplate;
       case 'issue':
-        path = '${pod.folder}/Templates/Issue.md';
-        text = _triageTemplate(pod.key);
+        path = issueTemplatePath;
+        text = _triageTemplate('ID');
       case 'document':
         final name = sanitizeTitle((e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
-        path = '${pod.folder}/Templates/Documents/$name.md';
+        path = '$documentTemplatesFolder/$name.md';
         text = defaultDocumentTemplate;
       default:
         return _problem('not-settable', 'a template is a document, project or issue template, not "${e.kind}"', '');
@@ -1760,8 +1735,7 @@ class _Planner {
   Problem? _deleteTemplate(DeleteTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final pod = _podOfTemplate(e.path);
-    if (pod == null) return _problem('not-template', '${e.path} is not one of a pod\'s templates', e.path);
+    if (!_isTemplate(e.path)) return _problem('not-template', '${e.path} is not a template', e.path);
     _deletes[e.path] = _texts[e.path] ?? ws.notes[e.path]!.text;
     return null;
   }
@@ -1769,14 +1743,10 @@ class _Planner {
   Problem? _renameTemplate(RenameTemplate e) {
     final blocked = _requireWritable();
     if (blocked != null) return blocked;
-    final pod = _podOfTemplate(e.path);
     // Document templates are named by their files.
-    final docs = pod == null ? null : '${pod.folder}/Templates/Documents';
-    final folder = docs != null && e.path.startsWith('$docs/') && !e.path.substring(docs.length + 1).contains('/')
-        ? docs
-        : null;
-    if (pod == null || folder == null) {
-      return _problem('not-template', '${e.path} is not one of a pod\'s document templates', e.path);
+    const folder = documentTemplatesFolder;
+    if (!_isTemplate(e.path) || !e.path.startsWith('$folder/') || e.path.substring(folder.length + 1).contains('/')) {
+      return _problem('not-template', '${e.path} is not a document template', e.path);
     }
     final name = sanitizeTitle(e.name.replaceAll(RegExp(r'\s+'), ' ').trim());
     if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', e.path);
@@ -1786,7 +1756,7 @@ class _Planner {
   }
 
   // -------------------------------------------------------------------------------------------------------------
-  // The Library (F-37) and documents
+  // The Library (F-33) and documents
 
   /// The name a document or folder gets from [raw]: spaces collapsed, unsafe characters replaced; or why it can't.
   (String, Problem?) _entryName(String raw, String what, String path) {
@@ -1815,13 +1785,13 @@ class _Planner {
   bool _isLibraryFolder(String path) =>
       isLibraryPath(path) && !isLibraryRoot(path) && !path.split('/').contains('..') && ws.hasFolder(path);
 
-  /// Whether [path] is a library things can go in: the workspace's, or an existing pod's (F-37).
+  /// Whether [path] is a library things can go in: the workspace's, or an existing pod's (F-33).
   bool _isLibrary(String path) =>
       path == libraryFolder ||
       ws.pods.values.any((t) => podLibrary(t) == path) ||
       ws.projects.values.any((p) => projectLibrary(p) == path);
 
-  /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-37).
+  /// Where something named [name] goes when deleted: `.trash/<YYYY-MM-DD HHMMSS> <name>` (F-33).
   String _trashPath(String name) {
     final iso = clock.isoNow();
     final stamp = '${iso.substring(0, 10)} ${iso.substring(11, 19).replaceAll(':', '')}';
@@ -1868,7 +1838,7 @@ class _Planner {
     if (to.toLowerCase() != e.path.toLowerCase() && _pathTaken(to)) {
       return _problem('exists', 'there is already a document "$name" there', to);
     }
-    // Its `# Title`, when that is the name it had, follows (F-9).
+    // Its `# Title`, when that is the name it had, follows (F-8).
     final oldName = e.path.split('/').last.replaceFirst(RegExp(r'\.md$'), '');
     final current = _texts[e.path] ?? n.text;
     final note = parseNote(e.path, current);
@@ -1992,15 +1962,9 @@ class _Planner {
     }
     final keyTaken =
         ws.pods.containsKey(e.key) ||
-        _extra.any((c) => c.path.endsWith('/README.md') && c.text.contains('\nkey: ${e.key}\n'));
+        _extra.any((c) => c.path.endsWith('/README.md') && c.text.contains('\nid: ${e.key}\n'));
     if (keyTaken) return _problem('pod-key-taken', 'there is already a pod with the key ${e.key}', '');
-    final folder = sanitizeTitle(name);
-    if (folder.isEmpty || folder.startsWith('.')) {
-      return _problem('name-invalid', '"$name" cannot be a folder name', '');
-    }
-    if (isReservedTopLevel(folder)) {
-      return _problem('name-reserved', 'a pod\'s name cannot start with _: those folders are TickifyAI\'s (F-5)', '');
-    }
+    final folder = '$podsFolder/${e.key}'; // a pod's folder is its ID (F-5); its name is only in its README
     if (_folderTaken(folder) || _pathTaken(folder)) {
       return _problem('exists', 'a folder named "$folder" already exists in the workspace', folder);
     }
@@ -2013,10 +1977,10 @@ class _Planner {
     if (members.isEmpty) return _problem('members-empty', 'a pod needs at least one member (its lead)', '');
     final text = [
       '---',
-      'type: team',
-      'key: ${e.key}',
+      'type: pod',
+      'id: ${e.key}',
       'name: ${_yaml(name)}',
-      'format: ${ws.info.format ?? 1}',
+      'format: ${ws.info.format ?? formatVersion}',
       ..._yamlList('statuses', defaultPodStatuses),
       ..._yamlList('resolves_blockers', const ['In Review', 'Done', 'Canceled']),
       ..._yamlList('agent_forbidden_statuses', const ['Done']),
@@ -2061,20 +2025,20 @@ class _Planner {
       return _problem('date-invalid', 'a target date is YYYY-MM-DD, not "$target"', '');
     }
     final projects = '${pod.folder}/Projects';
-    final re = RegExp('^${RegExp.escape(projects)}/P-${pod.key}-(\\d{3,}) ');
+    final re = RegExp('^${RegExp.escape(projects)}/P-${pod.key}-(\\d{3,})/');
     var max = 0;
     for (final path in [...ws.notes.keys, ...ws.otherPaths, ...ws.unparsed, for (final c in _extra) c.path]) {
       final m = re.firstMatch(path);
       if (m != null && int.parse(m[1]!) > max) max = int.parse(m[1]!);
     }
     final id = 'P-${pod.key}-${(max + 1).toString().padLeft(3, '0')}';
-    final folder = '$projects/$id ${sanitizeTitle(title)}';
+    final folder = '$projects/$id';
     final readme = [
       '---',
       'type: project',
       'id: $id',
       'title: "${title.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
-      'team: ${pod.key}',
+      'pod: ${pod.key}',
       'status: $status',
       'target_date:${target == null ? '' : ' $target'}',
       'repos: []',
@@ -2083,60 +2047,21 @@ class _Planner {
       '',
     ].join('\n');
     // The overview: the pod's project template, else the built-in outline.
-    final custom = ws.notes[projectTemplatePath(pod)];
+    final custom = ws.notes[projectTemplatePath];
     final overview = withHeading(
       fillTemplate(custom == null ? defaultProjectTemplate : noteBodyText(custom), {
         'id': id,
         'title': title,
-        'team': pod.name,
+        'pod': pod.name,
         'date': clock.today(),
       }),
       '$id $title',
     );
-    _extra.add(Create('$folder/README.md', '$readme\n$overview', unique: '$id ', within: [projects]));
-    _extra.add(Create('$folder/Board.base', _board(folder)));
-    // Its issues start from the pod's issue template, else the built-in one.
-    final issueTemplate = ws.notes['${pod.folder}/Templates/Issue.md'];
-    _extra.add(Create('$folder/Templates/Issue.md', issueTemplate?.text ?? _triageTemplate(pod.key)));
+    _extra.add(Create('$folder/README.md', '$readme\n$overview'));
     return null;
   }
 
-  String _board(String folder) =>
-      '''
-filters:
-  and:
-    - file.inFolder("${folder.replaceAll('"', r'\"')}/Issues")
-formulas:
-  priority_name: if(priority == 1, "Urgent", if(priority == 2, "High", if(priority == 3, "Medium", if(priority == 4, "Low", "None"))))
-views:
-  - type: table
-    name: Active
-    filters:
-      or:
-        - status == "In Progress"
-        - status == "In Review"
-    order:
-      - file.name
-      - status
-      - formula.priority_name
-      - labels
-    sort:
-      - property: file.name
-        direction: ASC
-  - type: table
-    name: All
-    order:
-      - file.name
-      - type
-      - status
-      - formula.priority_name
-      - labels
-    sort:
-      - property: file.name
-        direction: ASC
-''';
-
-  /// Where a document's keys go (F-6, F-39).
+  /// Where a document's keys go (F-32, F-34).
   static const _documentOrder = ['aliases', 'status', 'version', 'supersedes', 'created', 'updated'];
 
   Problem? _setDocumentStatus(SetDocumentStatus e) {
@@ -2226,7 +2151,7 @@ views:
   }
 
   /// Sets [key] of document [n] to [value]: frontmatter is added when it has none, and `updated` set when it has one
-  /// (F-6).
+  /// (F-32).
   Problem? _setDocumentField(Note n, String key, Object? value) {
     final path = n.path;
     var text = _texts[path] ?? n.text;
@@ -2274,12 +2199,15 @@ views:
     if (e.template != null) {
       final pod = ws.pods.values.where((t) => folder.startsWith('${t.folder}/')).firstOrNull;
       final tpl = ws.notes[e.template!];
-      if (pod == null || tpl == null || !documentTemplates(ws, pod.key).contains(tpl)) {
-        return _problem('not-template', '${e.template} is not a document template of this pod', e.template!);
+      if (tpl == null || !documentTemplates(ws).contains(tpl)) {
+        return _problem('not-template', '${e.template} is not a document template', e.template!);
       }
-      text = withHeading(fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'team': pod.name}), title);
+      text = withHeading(
+        fillTemplate(noteBodyText(tpl), {'title': title, 'date': today, 'pod': pod?.name ?? ''}),
+        title,
+      );
     }
-    // A document starts in its workflow's first status, at version 1.0 (F-39, F-40).
+    // A document starts in its workflow's first status, at version 1.0 (F-34, F-35).
     final workflow = documentWorkflowAt(ws, path);
     final status = workflow == null ? '' : 'status: ${yamlScalar(workflow.first)}\nversion: "1.0"\n';
     _extra.add(Create(path, '---\n${status}created: $today\nupdated: $today\n---\n\n$text'));
@@ -2292,7 +2220,7 @@ views:
     final n = ws.notes[e.path];
     if (n == null) return _problem('not-found', 'no note ${e.path}', e.path);
     const editable = {NoteKind.document, NoteKind.projectReadme, NoteKind.podReadme, NoteKind.milestone};
-    if (!editable.contains(n.kind) && _podOfTemplate(e.path) == null) {
+    if (!editable.contains(n.kind) && !_isTemplate(e.path)) {
       return _problem('not-editable', '${e.path} is not a document, README or milestone', e.path);
     }
     if (e.baseHash != null && e.baseHash != n.hash) {
@@ -2323,7 +2251,7 @@ views:
   String _fromTemplate(IssueTemplate t) {
     final n = parseNote(t.path, '---\n${_templateFrontmatter(t)}---\n${t.body}');
     final text = (removeField(n, 'schema') as TextOk).text;
-    // Criteria in a template are examples (F-9): a new issue starts with none; its real criteria are added after.
+    // Criteria in a template are examples (F-8): a new issue starts with none; its real criteria are added after.
     final withoutCriteria = parseNote(t.path, text);
     final drop = {
       for (final c in withoutCriteria.criteria)
@@ -2383,9 +2311,9 @@ updated: YYYY-MM-DD
     final parent = n.string('parent');
     final p = parent == null ? null : ws.index.resolveIssue(parent, podKey);
     return formatHeaderLine(
-      milestoneLink: m == null ? null : pathLink(m.note.path, m.title),
+      milestoneLink: m == null ? null : milestoneLinkFor(m),
       priorityName: _priorityNames[priority.clamp(0, 4)],
-      parentLink: p == null ? parent : issueLink(p.id, p.title),
+      parentLink: p == null ? parent : issueLink(p.id),
       epic: n.string('type') == 'epic',
     );
   }
@@ -2471,7 +2399,7 @@ updated: YYYY-MM-DD
           if (p.type != IssueType.epic) {
             return TextRefused(_problem('parent-not-epic', '${p.id} is not an epic', i.path));
           }
-          value = issueLink(p.id, p.title);
+          value = issueLink(p.id);
         }
       case 'type':
         if (value != 'issue' && value != 'epic') {
@@ -2488,7 +2416,7 @@ updated: YYYY-MM-DD
       final b = ws.index.resolveIssue(item, i.podKey);
       if (b == null) return TextRefused(_problem('not-found', 'no issue $item in ${pod.key}', i.path));
       if (add && b.id == i.id) return TextRefused(_problem('blocked-by-self', 'an issue cannot block itself', i.path));
-      value = issueLink(b.id, b.title);
+      value = issueLink(b.id);
       if (!add) {
         // Remove whichever written form points at it.
         final written = n.list(key).where((raw) => ws.index.resolveIssue(raw, i.podKey)?.id == b.id).firstOrNull;
@@ -2845,9 +2773,8 @@ String nextIssueId(Workspace ws, String podKey, {Iterable<String> taken = const 
   var max = 0;
   for (final id in [
     for (final i in ws.issues.values) ...[i.id, ...i.aliases],
-    for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) n.path.split('/').last.split(' ').first,
-    for (final path in ws.unparsed.where((p) => kindForPath(p) == NoteKind.issue))
-      path.split('/').last.split(' ').first,
+    for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) _idOf(n.path),
+    for (final path in ws.unparsed.where((p) => kindForPath(p) == NoteKind.issue)) _idOf(path),
     ...taken,
   ]) {
     final m = re.firstMatch(id);
@@ -2855,3 +2782,9 @@ String nextIssueId(Workspace ws, String podKey, {Iterable<String> taken = const 
   }
   return '$podKey-${(max + 1).toString().padLeft(3, '0')}';
 }
+
+/// The ID a file is named by (F-11, F-27): its name without `.md`.
+String _idOf(String path) => path.substring(path.lastIndexOf('/') + 1, path.length - 3);
+
+/// The link to milestone [m] as header lines write it (F-21, F-31): `[[<project>-M<n>|M<n>]]`.
+String milestoneLinkFor(Milestone m) => '[[${_idOf(m.note.path)}|${m.id}]]';

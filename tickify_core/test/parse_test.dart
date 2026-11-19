@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:test/test.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-const issuePath = 'T/Projects/P-T-001 X/Issues/T-004 Parse body.md';
+const issuePath = 'Pods/T/Projects/P-T-001/Issues/T-004.md';
 
 String issue({String frontmatter = '', String body = ''}) =>
     '''---
@@ -38,23 +38,30 @@ $body## Acceptance criteria
 ''';
 
 void main() {
-  group('kinds from location and type (F-1, F-3, F-5, F-7, F-9, F-27)', () {
+  group('kinds from location and type (F-1, F-3, F-5, F-6, F-8, F-27)', () {
     test('locations', () {
       expect(kindForPath('README.md'), NoteKind.workspaceReadme);
-      expect(kindForPath('T/README.md'), NoteKind.podReadme);
-      expect(kindForPath('T/Projects/P-T-001 X/README.md'), NoteKind.projectReadme);
-      expect(kindForPath('T/Projects/P-T-001 X/Issues/T-001 A.md'), NoteKind.issue);
-      expect(kindForPath('T/Triage/T-002 B.md'), NoteKind.issue);
-      expect(kindForPath('T/Projects/P-T-001 X/Milestones/M1 A.md'), NoteKind.milestone);
-      expect(kindForPath('T/Projects/P-T-001 X/Templates/Issue.md'), NoteKind.template);
-      expect(kindForPath('T/Projects/P-T-001 X/Board.base'), NoteKind.board);
-      expect(kindForPath('T/Projects/P-T-001 X/_Library/PRD.md'), NoteKind.document);
-      expect(kindForPath('T/Projects/P-T-001 X/Notes.md'), NoteKind.document);
+      expect(kindForPath('Pods/T/README.md'), NoteKind.podReadme);
+      expect(kindForPath('Pods/T/Projects/P-T-001/README.md'), NoteKind.projectReadme);
+      expect(kindForPath('Pods/T/Projects/P-T-001/Issues/T-001.md'), NoteKind.issue);
+      expect(kindForPath('Pods/T/Issues/T-002.md'), NoteKind.issue);
+      expect(kindForPath('Pods/T/Projects/P-T-001/Milestones/P-T-001-M1.md'), NoteKind.milestone);
+      expect(kindForPath('.templates/Issue.md'), NoteKind.template);
+      expect(kindForPath('.templates/Documents/Spec.md'), NoteKind.template);
+      expect(kindForPath('Library/README.md'), NoteKind.document);
+      expect(kindForPath('Pods/T/Library/Notes/Plan.md'), NoteKind.document);
+      expect(kindForPath('Pods/T/Projects/P-T-001/Library/PRD.md'), NoteKind.document);
+      // Markdown where the layout places none (F-3).
+      expect(kindForPath('Pods/T/Projects/P-T-001/Notes.md'), NoteKind.other);
+      expect(kindForPath('Pods/T/Issues/Sub/T-003.md'), NoteKind.other);
+      expect(kindForPath('Stray.md'), NoteKind.other);
+      expect(kindForPath('T/README.md'), NoteKind.other);
     });
-    test('a README without the matching type is a document', () {
-      expect(parseNote('README.md', '---\ntype: workspace\nformat: 1\n---\n').kind, NoteKind.workspaceReadme);
-      expect(parseNote('README.md', '# Just a readme\n').kind, NoteKind.document);
-      expect(parseNote('T/README.md', '---\ntype: project\n---\n').kind, NoteKind.document);
+    test('a README without the matching type is not one', () {
+      expect(parseNote('README.md', '---\ntype: workspace\nformat: 2\n---\n').kind, NoteKind.workspaceReadme);
+      expect(parseNote('README.md', '# Just a readme\n').kind, NoteKind.other);
+      expect(parseNote('Pods/T/README.md', '---\ntype: project\n---\n').kind, NoteKind.other);
+      expect(parseNote('Pods/T/README.md', '---\ntype: pod\n---\n').kind, NoteKind.podReadme);
     });
   });
 
@@ -160,20 +167,20 @@ void main() {
       expect(n.sections.map((s) => s.name), ['Acceptance criteria']);
       expect(n.criteria.single.text, 'real');
     });
-    test('## Tickets reads as ## Issues; the epic list links are collected (F-26, F-36)', () {
-      final n = parseNote(issuePath, '# T-1 A\n\n## Tickets\n1. [[T-2 B]]\n2. [[T-3 C]]\n');
-      expect((n.sections.single.name, n.sections.single.alias), ('Issues', true));
-      expect(n.listLinks, ['[[T-2 B]]', '[[T-3 C]]']);
+    test('the epic list links are collected (F-26)', () {
+      final n = parseNote(issuePath, '# T-1 A\n\n## Issues\n1. [[T-2]]\n2. [[T-3]]\n');
+      expect((n.sections.single.name, n.sections.single.alias), ('Issues', false));
+      expect(n.listLinks, ['[[T-2]]', '[[T-3]]']);
     });
   });
 
-  group('templates and text shape (F-9, F-33)', () {
-    test('template placeholders are not problems (F-9)', () {
-      final n = parseNote('T/Projects/P/Templates/Issue.md', '---\nid: T-000\n---\n\n## Log\n- YYYY-MM-DD: created.\n');
+  group('templates and text shape (F-8, F-36)', () {
+    test('template placeholders are not problems (F-8)', () {
+      final n = parseNote('.templates/Issue.md', '---\nid: T-000\n---\n\n## Log\n- YYYY-MM-DD: created.\n');
       expect(n.kind, NoteKind.template);
       expect(n.problems, isEmpty);
     });
-    test('CRLF and a missing final newline are detected and the text kept (F-33)', () {
+    test('CRLF and a missing final newline are detected and the text kept (F-36)', () {
       final crlf = issue().replaceAll('\n', '\r\n').trimRight();
       final n = parseNote(issuePath, crlf);
       expect((n.crlf, n.finalNewline, n.text == crlf), (true, false, true));
@@ -183,21 +190,21 @@ void main() {
     });
   });
 
-  group('vault-v1 fixtures', () {
-    final root = '${Directory.current.path}/../fixtures/vault-v1';
+  group('vault-v2 fixtures', () {
+    final root = '${Directory.current.path}/../fixtures/vault-v2';
     late final Map<String, String> texts;
     setUpAll(() async {
       final fs = LocalFs(root);
       texts = {
         for (final e in await fs.list())
-          if (isNoteOrBoard(e.path)) e.path: (await fs.read(e.path))!,
+          if (e.path.endsWith('.md')) e.path: (await fs.read(e.path))!,
       };
     });
 
     test('every fixture note parses with no problems', () {
       final problems = [for (final e in texts.entries) ...parseNote(e.key, e.value).problems];
       expect(problems, isEmpty);
-      expect(texts.length, 48); // 42 notes + 3 templates + 3 boards (EXPECTED.md)
+      expect(texts.length, 43); // 42 notes + the issue template
     });
 
     test('parseNote never throws: 1,000 mutations of every fixture note', () {

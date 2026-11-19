@@ -14,7 +14,7 @@ String summary(Workspace ws) {
   }
   for (final p in ws.projects.values.toList()..sort((a, b) => a.id.compareTo(b.id))) {
     b.writeln(
-      'project ${p.id} ${p.folder} ${p.status} ${p.milestones.keys} ${p.boardPath} '
+      'project ${p.id} ${p.folder} ${p.status} ${p.milestones.keys} '
       '${p.template?.properties.map((s) => '${s.key}:${s.type.name}')}',
     );
   }
@@ -32,7 +32,7 @@ String summary(Workspace ws) {
 }
 
 void main() {
-  final root = '${Directory.current.path}/../fixtures/vault-v1';
+  final root = '${Directory.current.path}/../fixtures/vault-v2';
   late Map<String, String> files;
   late Workspace ws;
   setUpAll(() async {
@@ -41,7 +41,7 @@ void main() {
     ws = await loadWorkspace(fs);
   });
 
-  group('vault-v1 matches EXPECTED-vault-v1.md', () {
+  group('vault-v2 matches EXPECTED-vault-v2.md', () {
     test('counts', () {
       expect(ws.info.writable, isTrue);
       expect(ws.pods.keys.toSet(), {'ORB', 'HAR'});
@@ -50,7 +50,8 @@ void main() {
       expect(ws.issuesWhere(project: 'P-ORB-001').length, 13);
       expect(ws.issuesWhere(project: 'P-ORB-002').length, 4);
       expect(ws.issuesWhere(project: 'P-HAR-001').length, 10);
-      expect(ws.issues.values.where((i) => i.inTriage).map((i) => i.id), ['ORB-018', 'ORB-019']);
+      expect(ws.issues.values.where((i) => i.projectId == null).map((i) => i.id), ['ORB-018', 'ORB-019']);
+      expect(ws.issues.values.where((i) => i.inTriage).map((i) => i.id), ['ORB-018']); // Triage is a status (F-10)
       expect(ws.issues.values.where((i) => i.type == IssueType.epic).map((i) => i.id).toSet(), {
         'ORB-001',
         'ORB-010',
@@ -60,9 +61,9 @@ void main() {
       });
       expect(ws.projects.values.fold<int>(0, (a, p) => a + p.milestones.length), 5);
       expect(ws.notes.values.where((n) => n.kind == NoteKind.document).length, 2);
-      expect(ws.notes.values.where((n) => n.kind == NoteKind.template).length, 3);
-      expect(ws.otherPaths.where((p) => p.endsWith('Board.base')).length, 3);
-      expect(ws.otherPaths.where((p) => !p.endsWith('Board.base')), ['notes.txt']);
+      expect(ws.notes.values.where((n) => n.kind == NoteKind.template).length, 1);
+      expect(ws.issueTemplate?.properties.map((s) => s.key), containsAll(['risk', 'reviewers', 'tdp_ids']));
+      expect(ws.otherPaths, ['notes.txt']);
       expect(ws.problems, isEmpty);
     });
     test('blocks', () {
@@ -146,10 +147,10 @@ void main() {
         (false, 'not a TickifyAI workspace: no README.md with type: workspace'),
       );
     });
-    test('format 2', () {
-      final w = buildWorkspace({...files, 'README.md': files['README.md']!.replaceFirst('format: 1', 'format: 2')});
+    test('a newer format', () {
+      final w = buildWorkspace({...files, 'README.md': files['README.md']!.replaceFirst('format: 2', 'format: 3')});
       expect(w.info.writable, isFalse);
-      expect(w.info.notWritableReason, 'format 2 is newer than this TickifyAI supports (1): update TickifyAI');
+      expect(w.info.notWritableReason, 'format 3 is newer than this TickifyAI supports (2): update TickifyAI');
       expect(w.problems.map((p) => p.code).toSet(), {'pod-format-mismatch'});
     });
   });

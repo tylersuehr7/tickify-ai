@@ -1,1 +1,1 @@
-Lint/Triage/LNT-004 Idea.md:6 triage-milestone
+Pods/LNT/Issues/LNT-004.md:6 triage-milestone

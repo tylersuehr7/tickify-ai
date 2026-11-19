@@ -1,7 +1,7 @@
 ---
 type: workspace
 title: "Lint base"
-format: 1
+format: 2
 ---
 
 # Lint base
