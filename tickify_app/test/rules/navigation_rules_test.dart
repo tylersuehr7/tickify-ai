@@ -110,4 +110,31 @@ void main() {
     expect(projectInView(ws, const TriageTarget('ORB')), isNull);
     expect(projectInView(ws, const WorkspaceTarget()), isNull);
   });
+
+  test('every view has a path: its folder or file as it is on disk; steps that are views go there', () {
+    expect(viewPath(ws, const WorkspaceTarget()), '');
+    expect(viewPath(ws, const NeedsAttentionTarget()), '');
+    expect(viewPath(ws, const SettingsTarget()), '');
+    expect(viewPath(ws, const AllIssuesTarget()), 'Pods');
+    expect(viewPath(ws, const TriageTarget('ORB')), 'Pods/ORB');
+    expect(viewPath(ws, const PodProjectsTarget('ORB')), 'Pods/ORB/Projects');
+    expect(viewPath(ws, const LibraryTarget()), 'Library');
+    expect(viewPath(ws, const LibraryTarget('HAR')), 'Pods/HAR/Library');
+    expect(viewPath(ws, const ProjectTarget('P-ORB-001')), 'Pods/ORB/Projects/P-ORB-001');
+    expect(viewPath(ws, const IssueTarget('ORB-007')), isNull); // its page shows its file
+
+    String steps(String path) =>
+        pathSteps(ws, path, workspaceName: 'vault').map((s) => '${s.label}${s.target == null ? '' : '*'}').join(' / ');
+    expect(steps(''), 'vault');
+    // IDs, as on disk, never names; the file without .md.
+    expect(
+      steps('Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md'),
+      'Pods / ORB* / Projects* / P-ORB-001* / Issues / ORB-007',
+    );
+    expect(steps('Pods/ORB/Library/Vision.md'), 'Pods / ORB* / Library* / Vision');
+    expect(steps('Library/Notes/Plan.md'), 'Library* / Notes / Plan');
+    expect(steps('Pods/ORB/Projects'), 'Pods / ORB* / Projects');
+    final toProject = pathSteps(ws, 'Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md', workspaceName: 'v')[3];
+    expect(toProject.target, const ProjectTarget('P-ORB-001'));
+  });
 }

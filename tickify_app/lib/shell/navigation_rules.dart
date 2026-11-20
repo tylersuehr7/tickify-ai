@@ -226,26 +226,48 @@ String? linkTitle(Workspace ws, String target) {
   return null;
 }
 
-/// The words for each folder of [path] and the file itself, for a breadcrumb: pods and projects by their names
-/// (their folders are IDs, F-3), the `Pods` and `Projects` folders left out.
-List<String> pathCrumbs(Workspace? ws, String path) {
+/// The folder or file a view is about, workspace-relative, for its path bar: `''` (the workspace's own folder) for
+/// the views that are about all of it. Null for an issue, a document and a milestone, whose pages show their file.
+String? viewPath(Workspace ws, NavTarget at) => switch (at) {
+  WorkspaceTarget() || NeedsAttentionTarget() || AgentsTarget() || SettingsTarget() || ProblemsTarget() => '',
+  AllTriageTarget() || AllIssuesTarget() => podsFolder,
+  TriageTarget(:final pod) || PodIssuesTarget(:final pod) => ws.pod(pod)?.folder ?? '',
+  PodProjectsTarget(:final pod) => ws.pod(pod) == null ? '' : '${ws.pod(pod)!.folder}/Projects',
+  LibraryTarget(pod: null) => libraryFolder,
+  LibraryTarget(pod: final pod?) => ws.pod(pod) == null ? libraryFolder : podLibrary(ws.pod(pod)!),
+  ProjectTarget(:final project) => ws.project(project)?.folder ?? '',
+  IssueTarget() || DocTarget() || MilestoneTarget() => null,
+};
+
+/// The steps of a path bar for [path] (workspace-relative): the workspace's folder ([workspaceName]) when [path] is
+/// it, else each folder of the path and the file, by the names they have on disk (IDs, format/v2.md F-3; a file
+/// without `.md`). A step that is a view of its own says which, to go there.
+List<({String label, NavTarget? target})> pathSteps(Workspace? ws, String path, {required String workspaceName}) {
+  if (path.isEmpty) return [(label: workspaceName, target: null)];
   final parts = path.split('/');
-  final out = <String>[];
-  for (var i = 0; i < parts.length; i++) {
-    final part = parts[i], last = i == parts.length - 1;
-    if (i == 0 && part == podsFolder && parts.length > 1) continue;
-    if (i == 1 && parts[0] == podsFolder && !last) {
-      out.add(ws?.pod(part)?.name ?? part);
-    } else if (i == 2 && parts[0] == podsFolder && part == 'Projects' && !last) {
-      continue;
-    } else if (i == 3 && parts[0] == podsFolder && parts[2] == 'Projects' && !last) {
-      final p = ws?.project(part);
-      out.add(p == null ? part : '${p.id} ${p.title}');
-    } else {
-      out.add(last && part.endsWith('.md') ? part.substring(0, part.length - 3) : part);
-    }
-  }
-  return out;
+  return [
+    for (var i = 0; i < parts.length; i++)
+      (
+        label: i == parts.length - 1 && parts[i].endsWith('.md')
+            ? parts[i].substring(0, parts[i].length - 3)
+            : parts[i],
+        target: i == parts.length - 1 || ws == null ? null : _viewOfFolder(ws, parts.sublist(0, i + 1)),
+      ),
+  ];
+}
+
+/// The view that shows the folder [parts] name, if one does.
+NavTarget? _viewOfFolder(Workspace ws, List<String> parts) {
+  if (parts.length == 1) return parts[0] == libraryFolder ? const LibraryTarget() : null;
+  if (parts[0] != podsFolder || ws.pod(parts[1]) == null) return null;
+  final pod = parts[1];
+  return switch (parts) {
+    [_, _] => PodIssuesTarget(pod),
+    [_, _, 'Projects'] => PodProjectsTarget(pod),
+    [_, _, 'Library'] => LibraryTarget(pod),
+    [_, _, 'Projects', final project] when ws.project(project) != null => ProjectTarget(project),
+    _ => null,
+  };
 }
 
 /// How many documents the combined Library shows (its sidebar row's count): the workspace's own, the pods' with

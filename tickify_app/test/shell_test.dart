@@ -113,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pod-here-ORB')), findsOneWidget);
     expect(find.descendant(of: pod('ORB'), matching: find.text('2')), findsNothing);
-    // Under the pointer, + sits at the far right, where the rows' counts end.
+    // Under the pointer, the new-thing button sits at the far right, where the rows' counts end.
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: tester.getCenter(find.text('Harbor')));
     await tester.pumpAndSettle();
@@ -122,6 +122,11 @@ void main() {
       find.descendant(of: find.byKey(const ValueKey('sidebar-1')), matching: find.text('3')),
     ); // Needs attention's count
     expect(plus.right, closeTo(count.right + 2, 2.5));
+    // It is the compose mark (a square with a pencil), not the + that makes a pod.
+    await expectLater(
+      find.byKey(const ValueKey('pod-new-HAR')),
+      matchesGoldenFile('goldens/sidebar_pod_compose_dark.png'),
+    );
     await gesture.removePointer();
     expect(nav.current, const PodProjectsTarget('ORB')); // folding goes nowhere
   });

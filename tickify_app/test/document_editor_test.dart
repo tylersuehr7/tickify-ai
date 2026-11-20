@@ -363,7 +363,8 @@ void main() {
       expect(clipboard, startsWith('# Plan\n\n## Goals\n'));
       expect(clipboard, endsWith('Something for later.'));
 
-      // Beside the breadcrumb: the file's full path on disk.
+      // Beside the breadcrumb: the file's full path on disk (once the notice over the bar has gone).
+      await tester.pump(const Duration(seconds: 5));
       await tester.tap(key('copy-path'));
       await tester.pumpAndSettle();
       expect(clipboard, '${c.root}/$path');

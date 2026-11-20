@@ -224,6 +224,8 @@ void main() {
       await tester.pumpAndSettle();
       const tpl = '.templates/Documents/RFC.md';
       expect(find.byKey(const ValueKey('template-$tpl')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('template-rename-$tpl')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('template-rename-$tpl')));
       await tester.pumpAndSettle();
       await tester.enterText(

@@ -19,6 +19,7 @@ import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import '../shell/shell_scope.dart';
+import '../shell/view_path_bar.dart';
 import 'milestone_rules.dart';
 import 'status_glyphs.dart';
 
@@ -126,16 +127,7 @@ class _MilestonePageState extends State<MilestonePage> {
                     query: IssueQuery(project: p.id, milestone: m.id),
                   ),
           ),
-          PathBar(
-            path: m.note.path,
-            crumbs: [
-              (label: ws.pod(p.podKey)?.name ?? p.podKey, onTap: null),
-              (label: 'Projects', onTap: () => nav.go(PodProjectsTarget(p.podKey))),
-              (label: '${p.id} ${p.title}', onTap: () => nav.go(ProjectTarget(p.id))),
-              (label: m.title, onTap: null),
-            ],
-            onCopyPath: () => repository.copyPath(m.note.path),
-          ),
+          ViewPathBar(repository: repository, nav: nav, path: m.note.path),
         ],
       );
     },

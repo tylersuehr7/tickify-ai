@@ -181,36 +181,31 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('an issue\'s breadcrumb is where it lives in the app: a Triage issue moved to Backlog is in Issues', (
-    tester,
-  ) async {
+  testWidgets('an issue\'s breadcrumb is its path on disk, by IDs; the steps that are views go there', (tester) async {
     final ws = copyFixture();
     temps.add(ws);
     final (:c, :nav) = await boot(tester, open: ws);
-    unawaited(c.apply(const SetPodList('ORB', 'statuses', defaultPodStatuses)));
-    await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('Triage'));
-    unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Triage')));
-    await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Triage');
     Finder crumb(String label) => find.descendant(of: key('path-crumbs'), matching: key('crumb-$label'));
 
-    nav.go(const IssueTarget('ORB-018'));
+    nav.go(const IssueTarget('ORB-018')); // in no project
     await tester.pumpAndSettle();
-    expect(crumb('Orbit'), findsOneWidget);
-    expect(crumb('Triage'), findsOneWidget);
-    unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Backlog')));
-    await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Backlog');
-    expect(crumb('Triage'), findsNothing, reason: 'past the Triage status, the issue is in Issues');
-    expect(crumb('Issues'), findsOneWidget);
-    await tester.tap(crumb('Issues'));
+    for (final step in ['Pods', 'ORB', 'Issues', 'ORB-018']) {
+      expect(crumb(step), findsOneWidget, reason: step);
+    }
+    expect(find.descendant(of: key('path-crumbs'), matching: find.textContaining('Orbit')), findsNothing);
+    await tester.tap(crumb('ORB'));
     await tester.pumpAndSettle();
     expect(nav.current, const PodIssuesTarget('ORB'));
 
-    await tester.pump(const Duration(seconds: 5)); // the toast, which sits over the bar, goes
     nav.go(const IssueTarget('ORB-007'));
     await tester.pumpAndSettle();
-    final p = c.workspace!.project('P-ORB-001')!;
-    expect(crumb('Projects'), findsOneWidget);
-    await tester.tap(crumb('${p.id} ${p.title}'));
+    expect(crumb('ORB-007'), findsOneWidget);
+    await tester.tap(crumb('Projects'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const PodProjectsTarget('ORB'));
+    nav.go(const IssueTarget('ORB-007'));
+    await tester.pumpAndSettle();
+    await tester.tap(crumb('P-ORB-001'));
     await tester.pumpAndSettle();
     expect(nav.current, const ProjectTarget('P-ORB-001'));
     await tester.pump(const Duration(seconds: 5));

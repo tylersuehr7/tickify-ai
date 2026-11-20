@@ -33,6 +33,7 @@ import 'shell_scope.dart';
 import 'shell_view_model.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
+import 'view_path_bar.dart';
 import 'workspace_menu.dart';
 
 /// The app shell: the sidebar and the main area, with whatever is open over them (dialogs, menus, pickers, the
@@ -417,6 +418,11 @@ class _ShellState extends State<Shell> {
                                 ),
                               ),
                             ),
+                            // Where the view is on disk. A project, an issue, a document and a milestone show
+                            // their own (with what their pages add to it).
+                            if (nav.current is! ProjectTarget)
+                              if (viewPath(repository.workspace!, nav.current) case final path?)
+                                ViewPathBar(repository: repository, nav: nav, path: path),
                           ],
                         ),
                       ),

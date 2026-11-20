@@ -15,6 +15,7 @@ import '../library/library_page.dart';
 import '../library/library_view_model.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
+import '../shell/view_path_bar.dart';
 import 'milestones_view.dart';
 import 'status_glyphs.dart';
 import 'status_pickers.dart';
@@ -228,6 +229,8 @@ class _ProjectPageState extends State<ProjectPage> {
                 ),
               },
             ),
+            // The Overview's editor shows its file's path; the other tabs, the project's folder.
+            if (tab != ProjectTab.overview) ViewPathBar(repository: repository, nav: nav, path: p.folder),
           ],
         );
       },

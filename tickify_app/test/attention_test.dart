@@ -183,12 +183,30 @@ void main() {
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
       expect(within('path-bar', find.text('Saved')), findsOneWidget);
       final crumbs = crumbsText();
-      expect(crumbs, 'Orbit  ›  Library  ›  Vision');
+      expect(crumbs, 'Pods  ›  ORB  ›  Library  ›  Vision'); // as on disk: IDs, not names
+      expect(find.byKey(const ValueKey('copy-path')), findsOneWidget);
 
       nav.openProject('P-ORB-001');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
-      expect(crumbsText(), endsWith('README'));
+      expect(crumbsText(), 'Pods  ›  ORB  ›  Projects  ›  P-ORB-001  ›  README'); // its Overview: that file
+
+      // Every view has one, with the copy button: the views about the whole workspace show its folder.
+      for (final (target, path) in <(NavTarget, String?)>[
+        (const WorkspaceTarget(), null),
+        (const NeedsAttentionTarget(), null),
+        (const SettingsTarget(), null),
+        (const AllIssuesTarget(), 'Pods'),
+        (const PodIssuesTarget('ORB'), 'Pods  ›  ORB'),
+        (const PodProjectsTarget('ORB'), 'Pods  ›  ORB  ›  Projects'),
+        (const LibraryTarget(), 'Library'),
+        (const LibraryTarget('ORB'), 'Pods  ›  ORB  ›  Library'),
+      ]) {
+        await at(target);
+        expect(find.byKey(const ValueKey('path-bar')), findsOneWidget, reason: '$target');
+        expect(find.byKey(const ValueKey('copy-path')), findsOneWidget, reason: '$target');
+        expect(crumbsText(), path ?? ws.split('/').last, reason: '$target');
+      }
     });
   });
 

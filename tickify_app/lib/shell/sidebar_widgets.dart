@@ -29,7 +29,7 @@ class _GearPainter extends CustomPainter {
   bool shouldRepaint(_GearPainter old) => old.color != color;
 }
 
-enum _Glyph { plus }
+enum _Glyph { plus, compose }
 
 /// A back or forward arrow in the strip beside the window buttons; dimmed when there is nowhere to go.
 class _ArrowButton extends StatefulWidget {
@@ -100,6 +100,35 @@ class _ActionGlyph extends CustomPainter {
       case _Glyph.plus:
         canvas.drawLine(Offset(c.dx, 2), Offset(c.dx, w - 2), paint);
         canvas.drawLine(Offset(2, c.dy), Offset(w - 2, c.dy), paint);
+      case _Glyph.compose:
+        // A square with its top right corner open, and a pencil coming in through it: make something new here.
+        paint
+          ..strokeWidth = 1.3
+          ..strokeJoin = StrokeJoin.round;
+        final u = w / 14;
+        canvas.drawPath(
+          Path()
+            ..moveTo(7 * u, 2.5 * u)
+            ..lineTo(3.5 * u, 2.5 * u)
+            ..arcToPoint(Offset(2 * u, 4 * u), radius: Radius.circular(1.5 * u), clockwise: false)
+            ..lineTo(2 * u, 10.5 * u)
+            ..arcToPoint(Offset(3.5 * u, 12 * u), radius: Radius.circular(1.5 * u), clockwise: false)
+            ..lineTo(10 * u, 12 * u)
+            ..arcToPoint(Offset(11.5 * u, 10.5 * u), radius: Radius.circular(1.5 * u), clockwise: false)
+            ..lineTo(11.5 * u, 7 * u),
+          paint,
+        );
+        // The pencil: its body from the corner down to its point, and the short stroke of the point resting.
+        canvas.drawPath(
+          Path()
+            ..moveTo(10.2 * u, 1.9 * u)
+            ..lineTo(12.1 * u, 3.8 * u)
+            ..lineTo(7.2 * u, 8.7 * u)
+            ..lineTo(5 * u, 9 * u)
+            ..lineTo(5.3 * u, 6.8 * u)
+            ..close(),
+          paint,
+        );
     }
   }
 
@@ -153,7 +182,7 @@ class _SidebarRowState extends State<_SidebarRow> {
           height: 30,
           margin: EdgeInsets.only(left: widget.inPod ? _podRowInset : 0),
           padding: EdgeInsets.only(
-            left: widget.inPod ? _glyphX + 14 + ThemeTokens.s3 - _podRowInset : ThemeTokens.s3 + e.depth * 14,
+            left: widget.inPod ? _glyphX + 14 + ThemeTokens.s3 - _podRowInset : _glyphX + (e.depth - 1) * 14,
             right: ThemeTokens.s3,
           ),
           decoration: BoxDecoration(
@@ -197,7 +226,7 @@ class _SidebarRowState extends State<_SidebarRow> {
 
 /// Where the workspace rows' glyphs start; a pod's mark (4 wider) is centred on the same column, its name starts where
 /// theirs do.
-const _glyphX = ThemeTokens.s3 + 14.0;
+const _glyphX = ThemeTokens.s3;
 
 /// Where a pod's mark starts.
 const _markX = _glyphX - 2;
@@ -619,7 +648,7 @@ class _PodHeaderState extends State<_PodHeader> {
                           padding: const EdgeInsets.all(2),
                           child: SizedBox.square(
                             dimension: 14,
-                            child: CustomPaint(painter: _ActionGlyph(_Glyph.plus, t.textDim)),
+                            child: CustomPaint(painter: _ActionGlyph(_Glyph.compose, t.textDim)),
                           ),
                         ),
                       ),

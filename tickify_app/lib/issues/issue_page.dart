@@ -15,8 +15,8 @@ import '../document_editor/backlinks.dart';
 import '../document_editor/embeds.dart';
 import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
-import '../shell/navigation_rules.dart';
 import '../shell/shell_scope.dart';
+import '../shell/view_path_bar.dart';
 import 'issue_rules.dart';
 
 part 'issue_body.dart';
@@ -243,28 +243,12 @@ class IssuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _columns(context, t, ws, i)),
-        PathBar(path: i.path, crumbs: _crumbs(ws, i), onCopyPath: () => repository.copyPath(i.path)),
+        ViewPathBar(repository: repository, nav: nav, path: i.path),
       ],
     );
   }
 
   /// Where the issue is in the app (not its file's folders: a Triage-folder issue moved to Backlog is in Issues).
-  List<Crumb> _crumbs(Workspace ws, Issue i) {
-    final pod = ws.pod(i.podKey);
-    final project = i.projectId == null ? null : ws.project(i.projectId!);
-    final section = issueSection(ws, i);
-    return [
-      (label: pod?.name ?? i.podKey, onTap: null),
-      switch (section) {
-        TriageTarget() => (label: 'Triage', onTap: () => nav.go(section)),
-        PodIssuesTarget() => (label: 'Issues', onTap: () => nav.go(section)),
-        _ => (label: 'Projects', onTap: () => nav.go(section)),
-      },
-      if (project != null) (label: '${project.id} ${project.title}', onTap: () => nav.go(ProjectTarget(project.id))),
-      (label: '${i.id} ${i.title}', onTap: null),
-    ];
-  }
-
   Widget _columns(BuildContext context, ThemeTokens t, Workspace ws, Issue i) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
