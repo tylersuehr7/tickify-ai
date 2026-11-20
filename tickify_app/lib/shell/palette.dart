@@ -320,7 +320,7 @@ List<PaletteItem> Function(String) paletteCommands(
   void Function(String issue)? move,
   void Function(NewKind kind)? create,
   VoidCallback? shortcuts,
-  void Function(String title, String text, {PromptKind kind})? prompt,
+  void Function(String title, String text)? prompt,
   void Function(String root)? switchWorkspace,
   VoidCallback? openWorkspace,
   VoidCallback? createWorkspace,
@@ -354,14 +354,6 @@ List<PaletteItem> Function(String) paletteCommands(
           () => prompt('${issue.id} ${issue.title}', issuePrompt(ws, issue, root: c.root)),
           detail: 'copy a prompt for an agent',
           id: 'ai-prompt',
-        ),
-      if (prompt != null)
-        PaletteItem(
-          'Commands',
-          'Write ${issue.id} with AI',
-          () => prompt('${issue.id} ${issue.title}', issueDraftPrompt(ws, issue, root: c.root), kind: PromptKind.draft),
-          detail: 'a prompt for an agent to draft it',
-          id: 'write-with-ai',
         ),
       PaletteItem('Commands', 'Copy file path of ${issue.id}', () => copyText(abs(issue.path)), id: 'copy-path'),
       if (move != null)

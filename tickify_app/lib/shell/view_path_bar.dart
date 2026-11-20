@@ -18,7 +18,15 @@ class ViewPathBar extends StatelessWidget {
     required this.path,
     this.state,
     this.actions = const [],
+    this.view,
+    this.targets = const {},
   });
+
+  /// One more step after the path: the view itself, when it is not a folder (a pod's Triage).
+  final String? view;
+
+  /// Where a folder of the path leads, when the page knows better than the folder says (by its path).
+  final Map<String, NavTarget> targets;
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -41,7 +49,13 @@ class ViewPathBar extends StatelessWidget {
     state: state,
     actions: actions,
     crumbs: [
-      for (final s in pathSteps(repository.workspace, path, workspaceName: p.basename(repository.root ?? '')))
+      for (final s in pathSteps(
+        repository.workspace,
+        path,
+        workspaceName: p.basename(repository.root ?? ''),
+        view: view,
+        targets: targets,
+      ))
         (label: s.label, onTap: s.target == null ? null : () => nav.go(s.target!)),
     ],
     onCopyPath: () => repository.copyPath(path),

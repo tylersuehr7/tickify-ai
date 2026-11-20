@@ -16,7 +16,7 @@ import 'package:tickify_core/tickify_core.dart';
 import 'support/fixture.dart';
 
 /// A pod's Issues view, filters only where they mean something, editable issue sections, milestone statuses,
-/// Settings' layout and footer, Write with AI, and no platform-specific words.
+/// Settings' layout and footer, and no platform-specific words.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -262,46 +262,27 @@ void main() {
     });
   });
 
-  group('write with AI', () {
-    testWidgets('issues, milestones and project overviews have it; it opens a drafting prompt', (tester) async {
-      final (:c, :nav, :ws) = await boot(tester);
-      Future<String> open() async {
-        await tester.tap(find.byKey(const ValueKey('write-with-ai')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('prompt')), findsOneWidget);
-        final text = (tester.widget(within('prompt-text', find.byType(Text))) as Text).data!;
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pumpAndSettle();
-        return text;
-      }
-
-      nav.go(const IssueTarget('ORB-007'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('ai-prompt')), findsOneWidget, reason: 'next to the work prompt');
-      await tester.tap(find.byKey(const ValueKey('write-with-ai')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Write with AI · ORB-007 Lint'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      final issue = await open();
-      expect(issue, startsWith('Write up issue ORB-007 "Lint"'));
-      expect(issue, contains('tickify add-criterion ORB-007'));
-      expect(issue, contains('`## Description`'));
-
-      nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-Overview'))); // where its text is, as a project's
-      await tester.pumpAndSettle();
-      expect(await open(), startsWith('Write up milestone M1'));
-
-      nav.go(const ProjectTarget('P-ORB-001'));
-      nav.setTab('P-ORB-001', ProjectTab.overview);
-      await tester.pumpAndSettle();
-      expect(await open(), startsWith('Write the overview of project P-ORB-001'));
-    });
+  testWidgets('issues, milestones and project overviews offer Build with AI, and no prompt to write them', (
+    tester,
+  ) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    nav.go(const IssueTarget('ORB-007'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-prompt')), findsOneWidget);
+    expect(find.text('Write with AI'), findsNothing);
+    nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-prompt')), findsOneWidget); // on its Issues tab
+    await tester.tap(find.byKey(const ValueKey('tab-Overview')));
+    await tester.pumpAndSettle();
+    expect(find.text('Write with AI'), findsNothing);
+    nav.go(const ProjectTarget('P-ORB-001'));
+    nav.setTab('P-ORB-001', ProjectTab.overview);
+    await tester.pumpAndSettle();
+    expect(find.text('Write with AI'), findsNothing);
   });
 
-  testWidgets('goldens: a pod\'s Issues, editing the Description, Write with AI, the foot of Settings', (tester) async {
+  testWidgets('goldens: a pod\'s Issues, editing the Description, the foot of Settings', (tester) async {
     final (:c, :nav, :ws) = await boot(tester, fixedName: 'tks_golden_issues_view');
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
     nav.go(const PodIssuesTarget('ORB'));
@@ -312,11 +293,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('section-edit-Description')));
     await tester.pumpAndSettle();
     await golden('section_edit_dark');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('write-with-ai')));
-    await tester.pumpAndSettle();
-    await golden('write_with_ai_dark');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(2000, 1100);

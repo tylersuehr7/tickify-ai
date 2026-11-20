@@ -79,18 +79,6 @@ class IssuePage extends StatelessWidget {
           TText(i.id, kind: TextKind.mono),
           if (i.type == IssueType.epic) ...[const SizedBox(width: ThemeTokens.s3), const TChip('epic')],
           const Spacer(),
-          if (!peek) ...[
-            AiPromptButton(
-              title: '${i.id} ${i.title}',
-              kind: PromptKind.draft,
-              build: () => issueDraftPrompt(
-                repository.workspace ?? ws,
-                repository.workspace?.issue(i.id) ?? i,
-                root: repository.root,
-              ),
-            ),
-            const SizedBox(width: ThemeTokens.s2),
-          ],
           if (!peek)
             AiPromptButton(
               title: '${i.id} ${i.title}',
@@ -243,7 +231,15 @@ class IssuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _columns(context, t, ws, i)),
-        ViewPathBar(repository: repository, nav: nav, path: i.path),
+        ViewPathBar(
+          repository: repository,
+          nav: nav,
+          path: i.path,
+          // An issue with no project that is in Triage came from there: its folder's step leads back to it.
+          targets: i.projectId == null && i.inTriage
+              ? {i.path.substring(0, i.path.lastIndexOf('/')): TriageTarget(i.podKey)}
+              : const {},
+        ),
       ],
     );
   }

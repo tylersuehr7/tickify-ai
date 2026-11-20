@@ -1,9 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../ai/prompt_dialog.dart';
-import '../ai/prompts.dart';
-import '../common/markdown/prose_style.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -19,6 +16,7 @@ import '../shell/view_path_bar.dart';
 import 'milestones_view.dart';
 import 'status_glyphs.dart';
 import 'status_pickers.dart';
+import 'title_button.dart';
 
 /// A project's page: its facts (status and target date, both editable), then tabs. **Overview** is the project's
 /// README as an editable Markdown document (the requirements), **Issues** the list and board, **Milestones** where
@@ -82,14 +80,7 @@ class _ProjectPageState extends State<ProjectPage> {
         final commands = ShellCommands.of(context);
         final writable = ws.info.writable;
         final action = switch (tab) {
-          ProjectTab.overview => AiPromptButton(
-            title: '${p.id} ${p.title}',
-            kind: PromptKind.draft,
-            build: () {
-              final now = repository.workspace, latest = now?.project(p.id);
-              return projectDraftPrompt(now ?? ws, latest ?? p, root: repository.root);
-            },
-          ),
+          ProjectTab.overview => const SizedBox.shrink(),
           ProjectTab.issues => TButton(
             'New issue',
             kind: ButtonKind.primary,
@@ -132,7 +123,20 @@ class _ProjectPageState extends State<ProjectPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        NoteTitle(p.title, maxLines: 2),
+                        // Its name is its README's: a click changes it there, and nothing moves.
+                        TitleButton(
+                          p.title,
+                          key: const ValueKey('project-rename'),
+                          onRename: writable && commands != null
+                              ? () => commands.pick(
+                                  nameSpec(
+                                    title: 'Rename ${p.id}',
+                                    current: p.title,
+                                    apply: (name) => repository.apply(SetProjectProperty(p.id, 'title', name)),
+                                  ),
+                                )
+                              : null,
+                        ),
                         const SizedBox(height: ThemeTokens.s1),
                         TText('${ws.pod(p.podKey)?.name ?? p.podKey} · ${p.id}', kind: TextKind.dim),
                         if (p.labels.isNotEmpty ||
@@ -159,10 +163,10 @@ class _ProjectPageState extends State<ProjectPage> {
                     key: const ValueKey('project-facts'),
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      ValueButton(
+                      StatusButton(
                         key: const ValueKey('project-status'),
-                        label: projectStatus(p),
-                        leading: StatusIcon(statusGlyphFor(projectStatus(p))),
+                        status: projectStatus(p),
+                        glyph: statusGlyphFor(projectStatus(p)),
                         onTap: writable ? () => commands?.pick(projectStatusSpec(repository, p)) : null,
                       ),
                       const SizedBox(height: ThemeTokens.s1),

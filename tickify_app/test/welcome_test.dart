@@ -193,7 +193,18 @@ void main() {
       expect(crumb(step), findsOneWidget, reason: step);
     }
     expect(find.descendant(of: key('path-crumbs'), matching: find.textContaining('Orbit')), findsNothing);
+    // It is in Triage, so its folder's step leads back there; from Triage, the pod's step leads to its Issues.
+    await tester.tap(crumb('Issues'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const TriageTarget('ORB'));
+    expect(crumb('Triage'), findsOneWidget);
     await tester.tap(crumb('ORB'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const PodIssuesTarget('ORB'));
+    expect(crumb('Issues'), findsOneWidget);
+    nav.go(const IssueTarget('ORB-019')); // in no project, past Triage
+    await tester.pumpAndSettle();
+    await tester.tap(crumb('Issues'));
     await tester.pumpAndSettle();
     expect(nav.current, const PodIssuesTarget('ORB'));
 

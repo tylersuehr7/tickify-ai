@@ -239,11 +239,27 @@ String? viewPath(Workspace ws, NavTarget at) => switch (at) {
   IssueTarget() || DocTarget() || MilestoneTarget() => null,
 };
 
+/// The view of [at] that is not a folder of its own, as the last step of its path bar: a pod's (or every pod's)
+/// Triage and Issues, which show issues from several folders. Null for the views whose path says it all.
+String? viewStep(NavTarget at) => switch (at) {
+  TriageTarget() || AllTriageTarget() => 'Triage',
+  PodIssuesTarget() || AllIssuesTarget() => 'Issues',
+  _ => null,
+};
+
 /// The steps of a path bar for [path] (workspace-relative): the workspace's folder ([workspaceName]) when [path] is
 /// it, else each folder of the path and the file, by the names they have on disk (IDs, format/v2.md F-3; a file
-/// without `.md`). A step that is a view of its own says which, to go there.
-List<({String label, NavTarget? target})> pathSteps(Workspace? ws, String path, {required String workspaceName}) {
-  if (path.isEmpty) return [(label: workspaceName, target: null)];
+/// without `.md`). A step that is a view of its own says which, to go there; [targets] says so for folders the
+/// page knows better (an issue in Triage: its `Issues` folder leads back to Triage). [view] is one more step, after
+/// the path: the view itself, when it is not a folder ([viewStep]).
+List<({String label, NavTarget? target})> pathSteps(
+  Workspace? ws,
+  String path, {
+  required String workspaceName,
+  String? view,
+  Map<String, NavTarget> targets = const {},
+}) {
+  if (path.isEmpty) return [(label: workspaceName, target: null), if (view != null) (label: view, target: null)];
   final parts = path.split('/');
   return [
     for (var i = 0; i < parts.length; i++)
@@ -251,8 +267,11 @@ List<({String label, NavTarget? target})> pathSteps(Workspace? ws, String path, 
         label: i == parts.length - 1 && parts[i].endsWith('.md')
             ? parts[i].substring(0, parts[i].length - 3)
             : parts[i],
-        target: i == parts.length - 1 || ws == null ? null : _viewOfFolder(ws, parts.sublist(0, i + 1)),
+        target: (i == parts.length - 1 && view == null) || ws == null
+            ? null
+            : targets[parts.sublist(0, i + 1).join('/')] ?? _viewOfFolder(ws, parts.sublist(0, i + 1)),
       ),
+    if (view != null) (label: view, target: null),
   ];
 }
 
@@ -263,9 +282,11 @@ NavTarget? _viewOfFolder(Workspace ws, List<String> parts) {
   final pod = parts[1];
   return switch (parts) {
     [_, _] => PodIssuesTarget(pod),
+    [_, _, 'Issues'] => PodIssuesTarget(pod),
     [_, _, 'Projects'] => PodProjectsTarget(pod),
     [_, _, 'Library'] => LibraryTarget(pod),
-    [_, _, 'Projects', final project] when ws.project(project) != null => ProjectTarget(project),
+    [_, _, 'Projects', final project] ||
+    [_, _, 'Projects', final project, 'Issues'] when ws.project(project) != null => ProjectTarget(project),
     _ => null,
   };
 }

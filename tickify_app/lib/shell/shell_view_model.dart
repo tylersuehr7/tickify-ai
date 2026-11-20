@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
-import '../ai/prompts.dart';
 import '../common/picker.dart';
 import '../data/platform.dart';
 import '../data/workspace_repository.dart';
@@ -154,16 +153,13 @@ final class InitWorkspaceOverlay extends ShellOverlay {
 /// An AI prompt to read and copy.
 final class PromptOverlay extends ShellOverlay {
   /// Creates the overlay.
-  const PromptOverlay(this.title, this.text, this.kind);
+  const PromptOverlay(this.title, this.text);
 
   /// What it is for.
   final String title;
 
   /// The prompt.
   final String text;
-
-  /// Work the item, or write it.
-  final PromptKind kind;
 }
 
 /// What the shell does: keeps the sidebar's keyboard highlight, opens and closes the one thing shown over the pages
@@ -496,8 +492,7 @@ class ShellViewModel extends ChangeNotifier {
   }
 
   /// Shows an AI prompt to copy.
-  void showPrompt(String title, String text, {PromptKind kind = PromptKind.work}) =>
-      show(PromptOverlay(title, text, kind));
+  void showPrompt(String title, String text) => show(PromptOverlay(title, text));
 
   /// Copies the shown prompt (⌘↵ in its dialog) and closes it.
   void copyPrompt() {

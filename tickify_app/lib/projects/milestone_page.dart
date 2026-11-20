@@ -5,7 +5,6 @@ import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/markdown/prose_section.dart';
-import '../common/markdown/prose_style.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
@@ -22,6 +21,7 @@ import '../shell/shell_scope.dart';
 import '../shell/view_path_bar.dart';
 import 'milestone_rules.dart';
 import 'status_glyphs.dart';
+import 'title_button.dart';
 
 part 'milestone_overview.dart';
 
@@ -93,11 +93,7 @@ class _MilestonePageState extends State<MilestonePage> {
             trailing: Padding(
               padding: const EdgeInsets.symmetric(vertical: ThemeTokens.s2),
               child: _overview
-                  ? AiPromptButton(
-                      title: m.title,
-                      kind: PromptKind.draft,
-                      build: () => milestoneDraftPrompt(ws, p, m, root: repository.root),
-                    )
+                  ? const SizedBox.shrink()
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -143,7 +139,6 @@ class _MilestonePageState extends State<MilestonePage> {
     final progress = milestoneProgress(ws, p, m.id);
     final date = m.note.string('target_date');
     final late = milestoneOverdue(date, status, repository.clock.today());
-    final title = NoteTitle(m.title, maxLines: 2);
     return Padding(
       padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s5 + 4, ThemeTokens.s6, ThemeTokens.s4),
       child: Row(
@@ -153,24 +148,20 @@ class _MilestonePageState extends State<MilestonePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // A click on the name renames it, as an issue's title.
-                if (writable)
-                  MouseRegion(
-                    cursor: SystemMouseCursors.text,
-                    child: GestureDetector(
-                      key: const ValueKey('milestone-rename'),
-                      onTap: () => commands?.pick(
-                        nameSpec(
-                          title: 'Rename ${m.id}',
-                          current: milestoneName(m),
-                          apply: (n) => repository.apply(RenameMilestone(p.id, m.id, n)),
-                        ),
-                      ),
-                      child: title,
-                    ),
-                  )
-                else
-                  title,
+                // A click on the name renames it.
+                TitleButton(
+                  m.title,
+                  key: const ValueKey('milestone-rename'),
+                  onRename: writable && commands != null
+                      ? () => commands.pick(
+                          nameSpec(
+                            title: 'Rename ${m.id}',
+                            current: milestoneName(m),
+                            apply: (n) => repository.apply(RenameMilestone(p.id, m.id, n)),
+                          ),
+                        )
+                      : null,
+                ),
                 const SizedBox(height: ThemeTokens.s1),
                 Row(
                   children: [

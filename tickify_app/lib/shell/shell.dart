@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
-import '../ai/prompts.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
@@ -249,12 +248,11 @@ class _ShellState extends State<Shell> {
       ),
       NewThingOverlay() => const SizedBox.shrink(),
       PickerOverlay(:final spec) => Picker(key: ObjectKey(spec), spec: spec, refresh: repository, onClose: _vm.close),
-      PromptOverlay(:final title, :final text, :final kind) => PromptDialog(
+      PromptOverlay(:final title, :final text) => PromptDialog(
         key: const ValueKey('prompt'),
         repository: repository,
         title: title,
         text: text,
-        kind: kind,
         onClose: _vm.close,
       ),
       InitWorkspaceOverlay() => InitWorkspaceDialog(
@@ -300,8 +298,7 @@ class _ShellState extends State<Shell> {
                 openSearch: () => _afterPalette(() => _vm.openPalette(PaletteMode.search)),
                 move: (id) => _afterPalette(() => _vm.editProperty(id, 'move')),
                 create: (kind) => _afterPalette(() => _vm.startNew(kind)),
-                prompt: (title, text, {kind = PromptKind.work}) =>
-                    _afterPalette(() => _vm.showPrompt(title, text, kind: kind)),
+                prompt: (title, text) => _afterPalette(() => _vm.showPrompt(title, text)),
                 shortcuts: () => _afterPalette(() => _vm.show(const ShortcutsOverlay())),
                 switchWorkspace: (root) => _afterPalette(() => _vm.switchWorkspace(root)),
                 openWorkspace: () => _afterPalette(_vm.pickAndOpenWorkspace),
@@ -422,7 +419,7 @@ class _ShellState extends State<Shell> {
                             // their own (with what their pages add to it).
                             if (nav.current is! ProjectTarget)
                               if (viewPath(repository.workspace!, nav.current) case final path?)
-                                ViewPathBar(repository: repository, nav: nav, path: path),
+                                ViewPathBar(repository: repository, nav: nav, path: path, view: viewStep(nav.current)),
                           ],
                         ),
                       ),

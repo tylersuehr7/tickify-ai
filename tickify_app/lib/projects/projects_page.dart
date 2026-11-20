@@ -8,6 +8,7 @@ import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
 import '../shell/shell_scope.dart';
 import 'status_glyphs.dart';
+import 'status_pickers.dart';
 
 /// A pod's projects (PRD UX-1): filterable by status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
@@ -162,6 +163,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
                             progress: projectProgress(ws, p),
                             selected: k == _sel,
                             onOpen: () => widget.nav.openProject(p.id),
+                            // Its status is a button, as an issue's is in its list: a click picks another.
+                            onStatus: ws.info.writable && commands != null
+                                ? () => commands.pick(projectStatusSpec(widget.repository, p))
+                                : null,
                           ),
                       ],
                     ),
@@ -173,7 +178,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 }
 
-const _idWidth = 92.0, _progressWidth = 150.0, _dateWidth = 92.0;
+const _idWidth = 92.0, _statusWidth = 136.0, _progressWidth = 150.0, _dateWidth = 92.0;
 
 class _ColumnHeads extends StatelessWidget {
   const _ColumnHeads();
@@ -185,12 +190,18 @@ class _ColumnHeads extends StatelessWidget {
       key: const ValueKey('project-columns'),
       padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s4 + ThemeTokens.s4 + ThemeTokens.s2),
       children: [
-        const SizedBox(width: 14 + ThemeTokens.s4),
         SizedBox(
           width: _idWidth,
           child: Text('ID', style: style),
         ),
         Expanded(child: Text('Project', style: style)),
+        SizedBox(
+          width: _statusWidth,
+          child: Padding(
+            padding: const EdgeInsets.only(left: ThemeTokens.s3),
+            child: Text('Status', style: style),
+          ),
+        ),
         SizedBox(
           width: _progressWidth,
           child: Text('Progress', style: style),
@@ -205,7 +216,16 @@ class _ColumnHeads extends StatelessWidget {
 }
 
 class _ProjectRow extends StatefulWidget {
-  const _ProjectRow({required this.project, required this.progress, required this.selected, required this.onOpen});
+  const _ProjectRow({
+    required this.project,
+    required this.progress,
+    required this.selected,
+    required this.onOpen,
+    required this.onStatus,
+  });
+
+  /// Picks another status; null where it can't be changed.
+  final VoidCallback? onStatus;
   final Project project;
   final ({int done, int total}) progress;
   final bool selected;
@@ -241,8 +261,6 @@ class _ProjectRowState extends State<_ProjectRow> {
           ),
           child: Row(
             children: [
-              StatusIcon(statusGlyphFor(projectStatus(p))),
-              const SizedBox(width: ThemeTokens.s4),
               SizedBox(
                 width: _idWidth,
                 child: TText(p.id, kind: TextKind.mono),
@@ -253,6 +271,18 @@ class _ProjectRowState extends State<_ProjectRow> {
                     Flexible(child: TText(p.title, color: dim ? t.textDim : null)),
                     for (final l in p.labels.take(3)) ...[const SizedBox(width: ThemeTokens.s2), TChip(l)],
                   ],
+                ),
+              ),
+              SizedBox(
+                width: _statusWidth,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StatusButton(
+                    key: ValueKey('project-status-${p.id}'),
+                    status: projectStatus(p),
+                    glyph: statusGlyphFor(projectStatus(p)),
+                    onTap: widget.onStatus,
+                  ),
                 ),
               ),
               SizedBox(

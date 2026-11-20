@@ -332,6 +332,55 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('the Projects list has a Status column: its button picks another, and does not open the project', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const PodProjectsTarget('ORB'));
+      await tester.pumpAndSettle();
+      final button = find.byKey(const ValueKey('project-status-P-ORB-002'));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('project-columns')), matching: find.text('Status')),
+        findsOneWidget,
+      );
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(nav.current, const PodProjectsTarget('ORB')); // still the list
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.text('Live')));
+      await until(tester, () => c.workspace!.project('P-ORB-002')!.status == 'Live');
+      expect(File('$ws/Pods/ORB/Projects/P-ORB-002/README.md').readAsStringSync(), contains('status: Live'));
+      // A click elsewhere on the row still opens it.
+      await tester.tap(find.text('Docs'));
+      await tester.pumpAndSettle();
+      expect(nav.current, isA<ProjectTarget>());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a project is renamed from its title: only its README changes, and nothing moves', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const ProjectTarget('P-ORB-001'));
+      await tester.pumpAndSettle();
+      final before = Directory('$ws/Pods/ORB/Projects/P-ORB-001').listSync(recursive: true).map((e) => e.path).toSet();
+      await tester.tap(find.byKey(const ValueKey('project-rename')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        'Engine two',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(tester, () => c.workspace!.project('P-ORB-001')!.title == 'Engine two');
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('project-rename')), matching: find.text('Engine two')),
+        findsOneWidget,
+      );
+      final readme = File('$ws/Pods/ORB/Projects/P-ORB-001/README.md').readAsStringSync();
+      expect(readme, contains('title: "Engine two"'));
+      expect(readme, contains('\n# P-ORB-001 Engine two\n'));
+      expect(Directory('$ws/Pods/ORB/Projects/P-ORB-001').listSync(recursive: true).map((e) => e.path).toSet(), before);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('the target date is typed in, checked, and can be cleared', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const ProjectTarget('P-ORB-001'));

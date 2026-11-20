@@ -134,6 +134,29 @@ void main() {
     }
   });
 
+  test('renaming a project changes its README alone: the title and the heading that carries it; no file moves', () {
+    const path = 'Pods/ORB/Projects/P-ORB-001/README.md';
+    final after = run(const SetProjectProperty('P-ORB-001', 'title', '  Engine   two '));
+    expect(
+      {
+        for (final e in after.entries)
+          if (files[e.key] != e.value) e.key,
+      },
+      {path},
+    );
+    expect(after.keys.toSet(), files.keys.toSet());
+    final p = buildWorkspace(after).project('P-ORB-001')!;
+    expect((p.title, p.readme.h1), ('Engine two', 'P-ORB-001 Engine two'));
+    expect(problemsAt(after, 'Pods/ORB/Projects/P-ORB-001'), problemsAt(files, 'Pods/ORB/Projects/P-ORB-001'));
+    final empty = plan(
+      buildWorkspace(files),
+      const SetProjectProperty('P-ORB-001', 'title', '  '),
+      const Human('Tyler'),
+      clock,
+    );
+    expect((empty as Rejected).problem.code, 'title-empty');
+  });
+
   test('a project\'s status is edited in its README and nothing else changes', () {
     final path = 'Pods/ORB/Projects/P-ORB-002/README.md';
     final after = run(const SetProjectProperty('P-ORB-002', 'status', 'Live'));

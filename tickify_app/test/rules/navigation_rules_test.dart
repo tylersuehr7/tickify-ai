@@ -129,12 +129,36 @@ void main() {
     // IDs, as on disk, never names; the file without .md.
     expect(
       steps('Pods/ORB/Projects/P-ORB-001/Issues/ORB-007.md'),
-      'Pods / ORB* / Projects* / P-ORB-001* / Issues / ORB-007',
+      'Pods / ORB* / Projects* / P-ORB-001* / Issues* / ORB-007',
     );
     expect(steps('Pods/ORB/Library/Vision.md'), 'Pods / ORB* / Library* / Vision');
     expect(steps('Library/Notes/Plan.md'), 'Library* / Notes / Plan');
     expect(steps('Pods/ORB/Projects'), 'Pods / ORB* / Projects');
     final toProject = pathSteps(ws, 'Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md', workspaceName: 'v')[3];
     expect(toProject.target, const ProjectTarget('P-ORB-001'));
+    // An issue's Issues folder is a step too: its pod's Issues, its project, or Triage when the page says so.
+    expect(steps('Pods/ORB/Issues/ORB-019.md'), 'Pods / ORB* / Issues* / ORB-019');
+    expect(pathSteps(ws, 'Pods/ORB/Issues/ORB-019.md', workspaceName: 'v')[2].target, const PodIssuesTarget('ORB'));
+    expect(
+      pathSteps(
+        ws,
+        'Pods/ORB/Issues/ORB-018.md',
+        workspaceName: 'v',
+        targets: const {'Pods/ORB/Issues': TriageTarget('ORB')},
+      )[2].target,
+      const TriageTarget('ORB'),
+    );
+    // Triage and Issues are views, not folders: one more step after their pod's path.
+    expect(viewStep(const TriageTarget('ORB')), 'Triage');
+    expect(viewStep(const AllIssuesTarget()), 'Issues');
+    expect(viewStep(const PodProjectsTarget('ORB')), isNull);
+    String withView(String path, String view) => pathSteps(
+      ws,
+      path,
+      workspaceName: 'vault',
+      view: view,
+    ).map((s) => '${s.label}${s.target == null ? '' : '*'}').join(' / ');
+    expect(withView('Pods/ORB', 'Triage'), 'Pods / ORB* / Triage');
+    expect(withView('Pods', 'Issues'), 'Pods / Issues');
   });
 }

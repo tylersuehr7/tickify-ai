@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../ai/prompts.dart';
 import '../common/picker.dart';
 
 /// Lets the main view take keys before the shell: a list registers its handler here while it is shown, so J/K/Enter
@@ -76,7 +75,7 @@ class ShellCommands extends InheritedWidget {
   final VoidCallback? initWorkspace;
 
   /// Shows an AI prompt ([text]) for [title], to copy.
-  final void Function(String title, String text, {PromptKind kind}) showPrompt;
+  final void Function(String title, String text) showPrompt;
 
   /// Opens property [key]'s picker for [issue] (S, P, L… from the keyboard; a click on the property).
   final void Function(String issue, String key) editProperty;

@@ -320,8 +320,8 @@ String noteBodyText(Note n) {
   return text.split('\n').skip(end + 1).join('\n');
 }
 
-/// Sets `status`, `target_date` or `labels` of [project] (F-6), in its README. A `target_date` of null clears it.
-/// Everything else about a project is set when it is created.
+/// Sets `title`, `status`, `target_date` or `labels` of [project] (F-6), in its README (a new title is also put in
+/// the README's heading when that carries the old one). A `target_date` of null clears it.
 final class SetProjectProperty extends Edit {
   /// Creates the edit.
   const SetProjectProperty(this.project, this.key, this.value);
@@ -329,7 +329,7 @@ final class SetProjectProperty extends Edit {
   /// Project ID.
   final String project;
 
-  /// `status`, `target_date` or `labels`.
+  /// `title`, `status`, `target_date` or `labels`.
   final String key;
 
   /// One of the pod's project statuses, a `YYYY-MM-DD` date (or null), or a list of the pod's project labels.
@@ -1304,6 +1304,21 @@ class _Planner {
     final p = ws.project(e.project);
     if (p == null) return _problem('not-found', 'no project ${e.project}', '');
     final pod = ws.pod(p.podKey)!;
+    if (e.key == 'title') {
+      // Its name is only here and in the README's heading (F-6): no folder, file or link carries it.
+      final title = e.value is String ? (e.value! as String).replaceAll(RegExp(r'\s+'), ' ').trim() : '';
+      if (title.isEmpty) return _problem('title-empty', 'a project needs a title', p.readme.path);
+      final path = p.readme.path;
+      final problem = _setNoteField(path, 'title', title, _projectOrder);
+      if (problem != null) return problem;
+      final n = parseNote(path, _texts[path]!);
+      if (n.h1 == '${p.id} ${p.title}') {
+        final h1 = setH1(n, '${p.id} $title');
+        if (h1 is TextRefused) return h1.problem;
+        _texts[path] = (h1 as TextOk).text;
+      }
+      return null;
+    }
     if (e.key == 'labels') {
       final labels = e.value is List ? (e.value! as List).map((x) => '$x').toList() : null;
       if (labels == null) return _problem('not-settable', 'labels is a list', p.readme.path);
