@@ -54,7 +54,7 @@ const covered = {
   'edits/criterion-add-epic-exit': 'acceptance_test',
   'edits/status-leaving-in-progress-releases-claim': 'acceptance_test',
   'edits/no-op-writes-nothing': 'acceptance_test (the picker sends nothing)',
-  'edits/section-set-why': 'issues_view_test (Why edited in place)',
+  'edits/section-set-description': 'issues_view_test (the Description edited in place)',
   'moves/rename-case-only': 'acceptance_test',
   'moves/rename-sanitized-filename': 'acceptance_test', 'moves/rename-same-filename-no-move': 'acceptance_test',
   'moves/rename-epic-rewrites-children': 'acceptance_test',
@@ -75,7 +75,8 @@ const excluded = {
   'edits/label-unknown-rejected': 'pickers offer pod labels only',
   'edits/milestone-unknown-rejected': 'picker offers project milestones only',
   'edits/parent-not-epic-rejected': 'picker offers epics only',
-  'edits/section-set-scope-emptied': 'same writer as section-set-why; clearing the field sends the empty text',
+  'edits/section-set-scope-emptied':
+      'same writer as section-set-description; issue_sections_test (emptied, the section goes)',
   'edits/section-criteria-rejected': 'criteria sections are drawn as criteria, never as prose to edit',
   'edits/section-log-rejected': 'the Log is the Activity composer, never prose to edit',
   'edits/section-heading-rejected': 'the core refuses it; the field shows the refusal like any rejected edit',

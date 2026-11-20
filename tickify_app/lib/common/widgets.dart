@@ -15,6 +15,7 @@ export 'widgets/panels.dart';
 export 'widgets/path_bar.dart';
 export 'widgets/pod_mark.dart';
 export 'widgets/row_menu.dart';
+export 'widgets/status_button.dart';
 export 'widgets/status_icons.dart';
 export 'widgets/tabs.dart';
 export 'widgets/text.dart';

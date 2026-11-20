@@ -45,7 +45,7 @@ String _workflow(String id, String? root) {
 4. For each criterion you meet: `tickify check $id <n>$ws`.
 5. Once, at the end: `tickify log $id "<what changed, numbers, what is left>"$ws`.
 6. Done: `tickify set $id status "In Review"$ws`. Never set Done: a human does that.
-7. Blocked on a decision? `tickify log` the question, `tickify set $id waiting_on +<lead>$ws`, and stop there.''';
+7. Blocked on a decision? `tickify log` the question, `tickify set $id waiting_on +Human$ws`, and stop there.''';
 }
 
 /// A prompt for an AI agent to work issue [i]: what it is, everything it references, and how to work it. Paths are
@@ -122,7 +122,7 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
       ..writeln()
       ..writeln('## Log so far (latest last)');
     for (final e in log.skip(log.length > 6 ? log.length - 6 : 0)) {
-      out.writeln('- ${e.date}${e.author == null ? '' : ' (${e.author})'}: ${e.text}');
+      out.writeln('- ${e.date}${e.time == null ? '' : ' ${e.time}'} (${logAuthor(ws, e)}): ${e.text}');
     }
   }
   out
@@ -174,7 +174,9 @@ String milestonePrompt(Workspace ws, Project project, Milestone m, {String? root
     ..writeln('2. Work it as its own file says: `tickify show <ID>$ws0`, tests first, `tickify check <ID> <n>` per')
     ..writeln('   criterion met, one `tickify log <ID> "..."` at the end, then `tickify set <ID> status "In Review"`.')
     ..writeln('3. Repeat until `tickify next` has nothing left. Never set Done: a human does that.')
-    ..writeln('4. Blocked on a decision? Log the question, set `waiting_on`, and move to the next issue.');
+    ..writeln(
+      '4. Blocked on a decision? Log the question, `tickify set <ID> waiting_on +Human`, and move to the next issue.',
+    );
   return out.toString().trim();
 }
 
@@ -198,7 +200,6 @@ String _section(Note n, String name) {
 
 /// What a well-written section of each common name holds.
 const _sectionGuide = {
-  'Why': 'the problem, who has it and what it costs them, and why it matters now (2-4 sentences)',
   'Scope': 'a short list of what is in: the behaviour to build, concretely',
   'Out of scope': 'what a reader might assume is included but is not, so nobody builds it',
   'Notes': 'constraints, edge cases, prior decisions and pointers a builder needs (or leave it empty)',
@@ -218,10 +219,29 @@ const _sectionGuide = {
   'Open Decisions': 'a checklist (`- [ ]`) of open questions; tick (`- [x]`) the decided ones and note the decision',
 };
 
-/// What to write under [heading]; a leading emoji (`👀 Background`) does not change it.
-String _guide(String heading) =>
-    _sectionGuide[heading.replaceFirst(RegExp(r'^[^A-Za-z0-9]+'), '')] ??
-    'what the heading asks for, briefly and concretely';
+/// What an issue's own sections hold (FORMAT F-22), where it differs from [_sectionGuide].
+const _issueSectionGuide = {
+  'Description':
+      'what this is and why it matters: the problem, who has it and what it costs them, and why now '
+      '(2-4 sentences)',
+  'Docs': 'links to what a builder should read first: [[wikilinks]] to documents, specs and issues',
+  'Findings': 'what the research turned up: facts, numbers and sources, most important first',
+  'Open questions': 'what was discovered and is not decided yet, one question a line, with the options you see',
+};
+
+/// An issue's optional prose sections, in the order the file keeps them.
+final _optionalProse = [
+  for (final s in optionalIssueSections)
+    if (s != 'Acceptance criteria') s,
+];
+
+/// What to write under [heading] ([issue]: of an issue); a leading emoji (`👀 Background`) does not change it.
+String _guide(String heading, {bool issue = false}) {
+  final name = heading.replaceFirst(RegExp(r'^[^A-Za-z0-9]+'), '');
+  return (issue ? _issueSectionGuide[name] : null) ??
+      _sectionGuide[name] ??
+      'what the heading asks for, briefly and concretely';
+}
 
 /// The headings of a project overview to write under, as typed (`# 👀 Background`, `## Problem`): its `#` and `##`
 /// lines after the title, outside code blocks.
@@ -253,7 +273,8 @@ String _draftRules(String? root) {
 - Finish with `tickify lint$ws`: it must report no problems.''';
 }
 
-/// "Write with AI" for issue [i]: a prompt for an agent to draft its Why, Scope… and acceptance criteria from what it
+/// "Write with AI" for issue [i]: a prompt for an agent to draft its Description, the optional sections that help
+/// (Scope, Findings…) and acceptance criteria from what it
 /// references (project, milestone, epic, neighbours), in its file.
 String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
   final pod = ws.pod(i.podKey);
@@ -278,7 +299,9 @@ String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
   final out = StringBuffer()
     ..writeln('Write up issue ${i.id} "${i.title}" in $where, tracked in a TickifyAI workspace (an Obsidian vault of')
     ..writeln('Markdown files${root == null ? '' : ' at $root'}). Draft its content in its file so that an engineer or')
-    ..writeln('an agent can pick it up cold: why it matters, what is in and out, and how we will know it is done.')
+    ..writeln(
+      'an agent can pick it up cold: what it is and why it matters, what is in and out, and how we will know it is done.',
+    )
     ..writeln()
     ..writeln('## The issue')
     ..writeln('File: ${_abs(root, i.path)}')
@@ -320,13 +343,45 @@ String issueDraftPrompt(Workspace ws, Issue i, {String? root}) {
     ..writeln()
     ..writeln('## What to write')
     ..writeln('Edit ${_abs(root, i.path)} in place:');
+  final described = descriptionSection(n)?.name;
+  final epic = i.type == IssueType.epic;
+  if (described == null && !epic) {
+    out.writeln('- `## Description` (add it, first): ${_guide('Description', issue: true)}.');
+  }
   for (final s in prose) {
-    out.writeln('- `## $s`: ${_guide(s)}.');
+    out.writeln(
+      s == 'Why' && described == 'Why'
+          ? '- `## Description` (rename its `## Why` heading): ${_guide('Description', issue: true)}.'
+          : '- `## $s`: ${_guide(s, issue: !epic)}.',
+    );
+  }
+  final missing = epic
+      ? const <String>[]
+      : [
+          for (final s in _optionalProse)
+            if (!prose.contains(s)) s,
+        ];
+  if (missing.isNotEmpty) {
+    out
+      ..writeln('- Optional sections, only where they help (leave out the ones that would be empty). After the')
+      ..writeln('  Description, in this order: ${optionalIssueSections.join(', ')}.');
+    for (final s in missing) {
+      out.writeln('  - `## $s`: ${_guide(s, issue: true)}.');
+    }
   }
   final criteria = n.criteria;
+  final hasCriteria = n.sections.any((s) => s.name == 'Acceptance criteria' || s.name == 'Exit criteria');
   out
-    ..writeln('- Acceptance criteria: 3-7, each one observable, testable outcome (not a task), added one by one with')
-    ..writeln('  `tickify add-criterion ${i.id} "<criterion>"$wsArg`.');
+    ..writeln(
+      '- Acceptance criteria${hasCriteria ? '' : ' (optional: for work with a testable outcome)'}: 3-7, each one '
+      'observable, testable outcome',
+    )
+    ..writeln('  (not a task), added one by one with `tickify add-criterion ${i.id} "<criterion>"$wsArg`.');
+  if (!hasCriteria) {
+    out.writeln(
+      '  The file has no `## Acceptance criteria` yet: add that heading in its place first (the CLI adds to it).',
+    );
+  }
   if (criteria.isNotEmpty) {
     out.writeln('  It has these already; keep them and add only what is missing:');
     for (final c in criteria) {

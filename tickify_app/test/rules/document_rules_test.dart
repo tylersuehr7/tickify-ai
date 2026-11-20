@@ -25,7 +25,7 @@ void main() {
   test('a note\'s body for reading leaves out the frontmatter, the H1, the header line and the Log', () {
     final body = noteBody(ws.issue('ORB-007')!.note);
     expect(body, startsWith('Free prose'));
-    expect(body, contains('## Why'));
+    expect(body, contains('## Description'));
     expect(body, isNot(contains('# ORB-007 Lint')));
     expect(body, isNot(contains('**Milestone:**')));
     expect(body, isNot(contains('- 2026-11-04: created.'))); // the Log (a fenced example of one stays: it is prose)

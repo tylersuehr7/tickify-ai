@@ -200,7 +200,7 @@ void main() {
     await until(tester, () => shown(tester, notes) == 'Approved');
     expect(
       File('$ws/$notes').readAsStringSync(),
-      startsWith('---\nstatus: Approved\nversion: "1.0"\ncreated: 2026-11-12\n'),
+      startsWith('---\nstatus: Approved\nversion: "1.0"\ncreated: 2026-11-12T10:00:00+00:00\n'),
     );
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/project_library_status_dark.png'));
 

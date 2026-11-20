@@ -80,7 +80,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: find.byKey(const ValueKey('activity')), matching: find.text('2026-11-01')),
+      find.descendant(of: find.byKey(const ValueKey('activity')), matching: find.text('Nov 1, 2026')),
       findsOneWidget,
     );
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/issue_dark.png'));
@@ -112,7 +112,8 @@ void main() {
     final activity = find.byKey(const ValueKey('activity'));
     expect(find.descendant(of: activity, matching: find.text('⚙ agent')), findsOneWidget);
     expect(find.descendant(of: activity, matching: find.text('session orb-m0-2')), findsOneWidget);
-    expect(find.descendant(of: activity, matching: find.text('Tyler')), findsOneWidget); // no author: the lead
+    expect(find.descendant(of: activity, matching: find.text('Human')), findsOneWidget); // no author: a person
+    expect(find.descendant(of: activity, matching: find.text('Tyler')), findsNothing); // never by name
   });
 
   testWidgets('Space peeks the selected issue beside the list; J follows; Esc closes', (tester) async {

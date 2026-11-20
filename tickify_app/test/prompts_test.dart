@@ -74,9 +74,20 @@ void main() {
       final prompt = issueDraftPrompt(ws, i, root: root);
       expect(prompt, startsWith('Write up issue ORB-007 "Lint"'));
       expect(prompt, contains('File: $root/${i.path}'));
-      for (final s in ['Why', 'Scope', 'Notes']) {
+      for (final s in ['Description', 'Scope', 'Notes']) {
         expect(prompt, contains('`## $s`:'), reason: s);
       }
+      expect(prompt, contains('`## Description`: what this is and why it matters')); // an issue's, not a milestone's
+      // The optional sections it does not have, offered in the file's order; the ones it has are not offered twice.
+      final optional = prompt.indexOf('- Optional sections, only where they help');
+      expect(optional, greaterThan(0));
+      var last = optional;
+      for (final s in ['Out of scope', 'Docs', 'Findings', 'Open questions']) {
+        final at = prompt.indexOf('  - `## $s`:');
+        expect(at, greaterThan(last), reason: s);
+        last = at;
+      }
+      expect(prompt, isNot(contains('  - `## Scope`:')));
       expect(prompt, isNot(contains('`## Acceptance criteria`')));
       expect(prompt, isNot(contains('`## Log`')));
       expect(prompt, contains('tickify add-criterion ORB-007 "<criterion>" --workspace "$root"'));
@@ -87,6 +98,29 @@ void main() {
       final other = ws.index.workOrder(ws.project('P-ORB-001')!, milestone: i.milestone).firstWhere((x) => x != i);
       expect(prompt, contains('- ${other.id} ${other.title} (${other.status})'));
       expect(prompt, contains('tickify lint --workspace "$root"'));
+    });
+
+    test('an old `## Why` is drafted as the Description; an issue without criteria is told they are optional', () {
+      final i = ws.issue('ORB-007')!;
+      final path = i.path;
+      final text = i.note.text
+          .replaceFirst('## Description', '## Why')
+          .replaceFirst(RegExp(r'## Acceptance criteria\n[\s\S]*?(?=\n## )'), '');
+      final old = buildWorkspace({for (final n in ws.notes.values) n.path: n.path == path ? text : n.text});
+      final prompt = issueDraftPrompt(old, old.issue('ORB-007')!, root: root);
+      expect(prompt, contains('- `## Description` (rename its `## Why` heading): what this is and why it matters'));
+      expect(prompt, isNot(contains('`## Why`:')));
+      expect(prompt, contains('- Acceptance criteria (optional: for work with a testable outcome): 3-7'));
+      expect(prompt, contains('The file has no `## Acceptance criteria` yet'));
+    });
+
+    test('prompts tell an agent to wait on Human, and show who wrote a Log line as Human or the agent', () {
+      final prompt = issuePrompt(ws, ws.issue('ORB-003')!, root: root);
+      expect(prompt, contains('`tickify set ORB-003 waiting_on +Human --workspace "$root"`'));
+      expect(prompt, contains('- 2026-11-03 (Human): created.'));
+      expect(prompt, contains('- 2026-11-05 (agent): both criteria green; In Review.'));
+      final p = ws.project('P-ORB-001')!;
+      expect(milestonePrompt(ws, p, p.milestones['M1']!, root: root), contains('waiting_on +Human'));
     });
 
     test('a project draft writes its README under its headings, from its documents, milestones and issues', () {

@@ -143,7 +143,7 @@ void main() {
     await tester.tap(key('group-by'));
     await tester.pumpAndSettle();
     expect(find.text('Pod'), findsOneWidget);
-    await tester.tap(find.text('Status'));
+    await tester.tap(find.text('Status').first); // the menu's (the list has a Status column too)
     await tester.pumpAndSettle();
     expect(find.text('Group: Status'), findsOneWidget);
     // The view remembers its grouping.

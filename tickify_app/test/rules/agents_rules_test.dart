@@ -14,7 +14,7 @@ void main() {
   final now = DateTime.parse('2026-11-10T12:00:00-05:00');
 
   test('live claims, newest first; expired ones, still held, are stalled', () {
-    final o = agentsOverview(ws, now, me: 'Tyler');
+    final o = agentsOverview(ws, now);
     expect([for (final c in o.working) c.issue.id], ['ORB-015', 'ORB-004']);
     expect([for (final c in o.stalled) c.issue.id], ['ORB-011', 'HAR-004']);
     final c = o.working.first;
@@ -24,16 +24,16 @@ void main() {
     expect(liveClaimCount(ws, now), 2);
   });
 
-  test('what waits on you: open issues listing you, with the question', () {
-    final o = agentsOverview(ws, now, me: 'Tyler');
+  test('what waits on Human: open issues with a waiting_on, with the question', () {
+    final o = agentsOverview(ws, now);
     final w = o.waiting.singleWhere((w) => w.issue.id == 'ORB-005');
     expect(w.lastLog?.text, 'Question for Tyler: case-insensitive fallback?');
-    expect(agentsOverview(ws, now, me: 'Nobody').waiting, isEmpty);
-    expect(agentsOverview(ws, now).waiting, isEmpty);
+    // Whoever the person is: nothing is compared to a name.
+    expect([for (final w in o.waiting) w.issue.waitingOn], everyElement([waitingOnHuman]));
   });
 
   test('activity: agents\' Log lines from the last week, newest first, named by their session\'s claim', () {
-    final o = agentsOverview(ws, now, me: 'Tyler');
+    final o = agentsOverview(ws, now);
     expect(
       [for (final a in o.activity) (a.issue.id, a.entry.date)],
       [('ORB-015', '2026-11-10'), ('HAR-003', '2026-11-06'), ('ORB-005', '2026-11-06'), ('ORB-003', '2026-11-05')],

@@ -83,7 +83,7 @@ void main() {
       expect(ids(p.copyWith(ready: true)), ['ORB-007', 'ORB-011', 'ORB-013']);
       expect(ids(p.copyWith(blocked: true)), ['ORB-006', 'ORB-010', 'ORB-012']); // ORB-010 (epic) waits on ORB-001
       expect(ids(p.copyWith(claimed: true)), ['ORB-004']);
-      expect(ids(p.copyWith(waitingOn: 'Tyler')), ['ORB-005']);
+      expect(ids(p.copyWith(waiting: true)), ['ORB-005']);
       expect(ids(p.copyWith(text: 'WRITER')), ['ORB-010', 'ORB-011', 'ORB-012']); // ORB-010 is titled Writers
     });
   });

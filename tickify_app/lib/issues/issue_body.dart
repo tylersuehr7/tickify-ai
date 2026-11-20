@@ -1,7 +1,8 @@
-// The issue page's body: criteria, prose sections you edit in place, the Activity log, the title editor.
+// The issue page's body: criteria, Add section, the Activity log, the title editor.
 part of 'issue_page.dart';
 
-/// The Log as Activity (UX-5): date, author (an agent badge for agents), session, text.
+/// The Log as Activity (UX-5): when (the date, with the time when the line has one), who (Human, or an agent's
+/// badge), session, text.
 class _Activity extends StatelessWidget {
   const _Activity({required this.ws, required this.issue, this.onLink, this.linkable, this.onLog});
   final Workspace ws;
@@ -13,7 +14,6 @@ class _Activity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    final pod = ws.pod(issue.podKey);
     final log = issue.note.log;
     return Column(
       key: const ValueKey('activity'),
@@ -32,8 +32,8 @@ class _Activity extends StatelessWidget {
                   spacing: ThemeTokens.s3,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    TText(e.date, kind: TextKind.small),
-                    _author(t, pod, e.author),
+                    TText(dateTimeText(e.date, time: e.time) ?? e.date, kind: TextKind.small),
+                    _author(t, logAuthor(ws, e)),
                     if (e.session != null) TChip('session ${e.session}'),
                   ],
                 ),
@@ -48,20 +48,68 @@ class _Activity extends StatelessWidget {
     );
   }
 
-  Widget _author(ThemeTokens t, Pod? pod, String? author) {
-    final who = author ?? pod?.lead ?? 'lead';
-    final agent = author == 'agent' || (pod?.agents.contains(author) ?? false);
-    return TChip(agent ? '⚙ $who' : who, color: agent ? t.info : null);
-  }
+  /// A person is "Human", whoever it was; an agent has its name and a mark.
+  Widget _author(ThemeTokens t, String who) => who == waitingOnHuman ? TChip(who) : TChip('⚙ $who', color: t.info);
+}
+
+/// "Add section": a quiet button under an issue's sections, with a menu of the optional ones it does not have yet.
+class _AddSection extends StatefulWidget {
+  const _AddSection({required this.sections, required this.onAdd});
+  final List<String> sections;
+  final ValueChanged<String> onAdd;
+
+  @override
+  State<_AddSection> createState() => _AddSectionState();
+}
+
+class _AddSectionState extends State<_AddSection> with RowMenuHost {
+  @override
+  Widget build(BuildContext context) => withRowMenu(
+    id: 'add-section-menu',
+    width: 400,
+    child: Padding(
+      padding: const EdgeInsets.only(top: ThemeTokens.s3, bottom: ThemeTokens.s2),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        // The label lines up with the text above; the hover wash reaches past it.
+        child: Transform.translate(
+          offset: const Offset(-ThemeTokens.s4, 0),
+          child: Builder(
+            builder: (context) => TButton(
+              '+ Add section',
+              key: const ValueKey('add-section'),
+              kind: ButtonKind.ghost,
+              onPressed: () => showRowMenu(rowMenuUnder(context), [
+                for (final s in widget.sections)
+                  MenuItem('add-section-$s', s, closingRowMenu(() => widget.onAdd(s)), detail: sectionHints[s]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A criteria section (PRD ED-3, ED-9): a click toggles a criterion (that line only); the field appends one.
 class _Criteria extends StatelessWidget {
-  const _Criteria({required this.repository, required this.issue, required this.section, required this.addField});
+  const _Criteria({
+    required this.repository,
+    required this.issue,
+    required this.section,
+    required this.addField,
+    this.adding = false,
+    this.onSettled,
+  });
   final WorkspaceRepository repository;
   final Issue issue;
   final String section;
   final bool addField;
+
+  /// The section was just added and the file does not have it yet: the field has the cursor, and the section goes
+  /// again ([onSettled]) when the field is left empty.
+  final bool adding;
+  final VoidCallback? onSettled;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +154,12 @@ class _Criteria extends StatelessWidget {
             child: _SubmitField(
               key: const ValueKey('add-criterion'),
               placeholder: 'Add a criterion…',
-              onSubmit: (text) => repository.apply(AddCriterion(issue.id, text)),
+              autofocus: adding,
+              onLeftEmpty: adding ? onSettled : null,
+              onSubmit: (text) async {
+                await repository.apply(AddCriterion(issue.id, text));
+                if (adding) onSettled?.call();
+              },
             ),
           ),
       ],
@@ -116,9 +169,21 @@ class _Criteria extends StatelessWidget {
 
 /// A one-line field that submits on Enter, clears, and keeps focus (the Log composer, add criterion).
 class _SubmitField extends StatefulWidget {
-  const _SubmitField({super.key, required this.placeholder, required this.onSubmit});
+  const _SubmitField({
+    super.key,
+    required this.placeholder,
+    required this.onSubmit,
+    this.autofocus = false,
+    this.onLeftEmpty,
+  });
   final String placeholder;
   final ValueChanged<String> onSubmit;
+
+  /// Takes the cursor when shown.
+  final bool autofocus;
+
+  /// The field lost the cursor with nothing typed.
+  final VoidCallback? onLeftEmpty;
 
   @override
   State<_SubmitField> createState() => _SubmitFieldState();
@@ -127,6 +192,20 @@ class _SubmitField extends StatefulWidget {
 class _SubmitFieldState extends State<_SubmitField> {
   final _text = TextEditingController();
   final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _text.text.trim().isEmpty) widget.onLeftEmpty?.call();
+    });
+    if (widget.autofocus) {
+      // The shell holds focus; take it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+  }
 
   @override
   void dispose() {

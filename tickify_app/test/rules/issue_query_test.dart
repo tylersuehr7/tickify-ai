@@ -50,4 +50,14 @@ void main() {
     expect(cols.every((c) => c.known), isTrue);
     expect(cols.expand((c) => c.issues).map((i) => i.podKey).toSet(), {'HAR', 'ORB'});
   });
+
+  test('waiting: every issue with a waiting_on, whoever it names; none of the others', () {
+    final waiting = issues(listRows(ws, const IssueQuery(waiting: true, groupBy: GroupBy.none), now));
+    expect(waiting, isNotEmpty);
+    expect(waiting.map((i) => i.id).toSet(), {
+      for (final i in ws.issues.values)
+        if (i.waitingOn.isNotEmpty) i.id,
+    });
+    expect(waiting.map((i) => i.id), contains('ORB-005'));
+  });
 }

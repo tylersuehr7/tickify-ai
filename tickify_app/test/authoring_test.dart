@@ -239,6 +239,7 @@ void main() {
 
   testWidgets('a pod\'s Library lists its documents; New document makes one to write in', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
+    c.clock = Clock.fixed(DateTime.utc(2026, 11, 19, 15)); // created and updated carry the time (F-19)
     nav.go(const LibraryTarget('ORB'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-Pods/ORB/Library/Vision.md')), findsOneWidget);
@@ -256,8 +257,8 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester, () => c.workspace!.notes.containsKey('Pods/ORB/Library/Launch plan.md'));
     const path = 'Pods/ORB/Library/Launch plan.md';
-    final today = Clock.system().today();
-    final head =
+    const today = '2026-11-19T15:00:00+00:00';
+    const head =
         '---\nstatus: Draft\nversion: "1.0"\ncreated: $today\nupdated: $today\n---\n\n'; // dated, a Draft at 1.0
     expect(File('$ws/$path').readAsStringSync(), '$head# Launch plan\n');
     expect(nav.current, const DocTarget(path));

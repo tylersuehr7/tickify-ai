@@ -88,7 +88,7 @@ final class AgentsOverview {
   /// Expired claims nobody released (the agent stopped): the oldest first.
   final List<AgentClaim> stalled;
 
-  /// Open issues waiting on you, the most recently updated first.
+  /// Open issues waiting on a person (`waiting_on: Human`), the most recently updated first.
   final List<WaitingIssue> waiting;
 
   /// How many issues are In Review.
@@ -128,8 +128,8 @@ String? agentOf(LogEntry entry, Set<String> agents, Map<String, String> sessionA
   return null;
 }
 
-/// What the Agents view shows for [ws] at [now], for [me] (whose `waiting_on` counts as "waiting on you").
-AgentsOverview agentsOverview(Workspace ws, DateTime now, {String? me}) {
+/// What the Agents view shows for [ws] at [now]. An issue with any `waiting_on` waits on a person (`Human`).
+AgentsOverview agentsOverview(Workspace ws, DateTime now) {
   final agents = knownAgents(ws);
   final working = <AgentClaim>[], stalled = <AgentClaim>[], waiting = <WaitingIssue>[];
   // Session → agent, for Log lines that say only `agent`: from the claims, and from lines that name both.
@@ -160,7 +160,7 @@ AgentsOverview agentsOverview(Workspace ws, DateTime now, {String? me}) {
       );
       (row.live ? working : stalled).add(row);
     }
-    if (me != null && i.waitingOn.contains(me) && !_closed.contains(i.status)) {
+    if (i.waitingOn.isNotEmpty && !_closed.contains(i.status)) {
       waiting.add(WaitingIssue(i, log.lastOrNull));
     }
   }

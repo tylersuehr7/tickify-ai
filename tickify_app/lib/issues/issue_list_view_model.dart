@@ -53,7 +53,7 @@ class IssueListViewModel extends ChangeNotifier {
   /// The view's last query (or its own, without closed issues); without the filter chips, none of their filters.
   static IssueQuery _startingQuery(Nav nav, String viewKey, IssueQuery query, {required bool filters}) {
     final q = nav.memory.queries[viewKey] ?? query.copyWith(hideClosed: true);
-    return filters ? q : q.copyWith(ready: false, blocked: false, claimed: false, clearWaiting: true);
+    return filters ? q : q.copyWith(ready: false, blocked: false, claimed: false, waiting: false);
   }
 
   // The rows are computed once per workspace and query, not on every rebuild (a selection change rebuilds the list).
@@ -93,7 +93,7 @@ class IssueListViewModel extends ChangeNotifier {
         ready: false,
         blocked: false,
         claimed: false,
-        clearWaiting: true,
+        waiting: false,
         hideClosed: false,
         triageStatusOnly: false,
         groupBy: GroupBy.none,

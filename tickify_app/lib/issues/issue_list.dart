@@ -12,6 +12,7 @@ import 'board.dart';
 import 'issue_list_view_model.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
+import 'issue_rules.dart';
 
 part 'issue_list_row.dart';
 
@@ -68,7 +69,7 @@ class IssueList extends StatefulWidget {
   /// What an empty list shows (an issues scene when null).
   final Widget? empty;
 
-  /// Whether the bar has the state filters (Ready, Blocked, Claimed, Show closed, Waiting on me). Views that are a
+  /// Whether the bar has the state filters (Ready, Blocked, Claimed, Show closed, Waiting on Human). Views that are a
   /// filter already (Triage, Needs attention) leave them out.
   final bool filters;
 
@@ -150,7 +151,6 @@ class _IssueListState extends State<IssueList> {
               query: q,
               filters: widget.filters,
               byPod: widget.showPod,
-              me: ws.pods.values.firstOrNull?.lead,
               onChanged: _vm.setQuery,
               shown: _vm.shown,
               selected: selection.marked.length,
@@ -175,7 +175,7 @@ class _IssueListState extends State<IssueList> {
             else
               Expanded(
                 child: rows.isEmpty
-                    ? widget.empty ?? _EmptyIssues(filtered: q.ready || q.blocked || q.claimed || q.waitingOn != null)
+                    ? widget.empty ?? _EmptyIssues(filtered: q.ready || q.blocked || q.claimed || q.waiting)
                     : ListView.builder(
                         controller: _vm.scroll,
                         itemExtent: ThemeTokens.rowHeight,
@@ -252,7 +252,6 @@ class _FilterBar extends StatelessWidget {
   const _FilterBar({
     required this.query,
     required this.filters,
-    required this.me,
     required this.onChanged,
     this.byPod = false,
     required this.shown,
@@ -261,7 +260,6 @@ class _FilterBar extends StatelessWidget {
   });
   final IssueQuery query;
   final bool filters, byPod;
-  final String? me;
   final ValueChanged<IssueQuery> onChanged;
   final int shown;
   final int selected;
@@ -281,12 +279,7 @@ class _FilterBar extends StatelessWidget {
               toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
               toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
               toggle('Show closed', !query.hideClosed, () => query.copyWith(hideClosed: !query.hideClosed)),
-              if (me != null)
-                toggle(
-                  'Waiting on me',
-                  query.waitingOn == me,
-                  () => query.waitingOn == me ? query.copyWith(clearWaiting: true) : query.copyWith(waitingOn: me),
-                ),
+              toggle('Waiting on Human', query.waiting, () => query.copyWith(waiting: !query.waiting)),
             ]
           : null,
       count: '$shown ${shown == 1 ? 'issue' : 'issues'}',

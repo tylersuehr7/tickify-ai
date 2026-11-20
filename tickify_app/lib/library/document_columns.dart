@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../common/dates.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
-import '../documents/document_status.dart';
+import '../documents/document_rules.dart';
 import 'document_entries.dart';
 
 /// The widths of the columns.
@@ -99,10 +99,11 @@ class DocumentColumns extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: d?.status == null
                   ? null
-                  : DocumentStatusButton(
+                  : StatusButton(
                       key: ValueKey('${keyPrefix}status-$path'),
                       status: d!.status!,
-                      isFinal: d.isFinal,
+                      glyph: documentGlyphFor(d.status!),
+                      semanticLabel: 'Status: ${d.status}${d.isFinal ? ', final, so read-only' : ''}',
                       onTap: onStatus,
                     ),
             ),

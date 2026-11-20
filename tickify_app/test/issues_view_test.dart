@@ -140,25 +140,25 @@ void main() {
   });
 
   group('issue sections', () {
-    testWidgets('Why is edited in place: only that section is written; Esc puts it back', (tester) async {
+    testWidgets('the Description is edited in place: only that section is written; Esc puts it back', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const IssueTarget('ORB-007'));
       await tester.pumpAndSettle();
       final path = '$ws/${c.workspace!.issue('ORB-007')!.path}';
       final before = File(path).readAsStringSync();
-      await tester.tap(find.byKey(const ValueKey('section-edit-Why')));
+      await tester.tap(find.byKey(const ValueKey('section-edit-Description')));
       await tester.pumpAndSettle();
-      final editor = within('section-editor-Why', find.byType(EditableText));
+      final editor = within('section-editor-Description', find.byType(EditableText));
       expect(editor, findsOneWidget);
       expect(tester.widget<EditableText>(editor).controller.text, 'Lint is needed.');
       // Esc: nothing written.
       await tester.enterText(editor, 'Not this.');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('section-editor-Why')), findsNothing);
+      expect(find.byKey(const ValueKey('section-editor-Description')), findsNothing);
       expect(File(path).readAsStringSync(), before);
       // ⌘↵ saves.
-      await tester.tap(find.byKey(const ValueKey('section-edit-Why')));
+      await tester.tap(find.byKey(const ValueKey('section-edit-Description')));
       await tester.pumpAndSettle();
       await tester.enterText(editor, 'Drift goes unnoticed.\n\nLint finds it.');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -166,11 +166,11 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await until(tester, () => c.workspace!.issue('ORB-007')!.note.text.contains('Lint finds it.'));
       final after = File(path).readAsStringSync();
-      expect(after, contains('## Why\nDrift goes unnoticed.\n\nLint finds it.\n\n## Scope\n'));
+      expect(after, contains('## Description\nDrift goes unnoticed.\n\nLint finds it.\n\n## Scope\n'));
       expect(after.replaceAll(RegExp(r'updated: \S+'), ''), isNot(contains('Lint is needed.')));
       // Everything else is as it was.
       String rest(String s) =>
-          s.replaceAll(RegExp(r'updated: \S+'), '').replaceAll(RegExp(r'## Why\n[\s\S]*?(?=## Scope)'), '');
+          s.replaceAll(RegExp(r'updated: \S+'), '').replaceAll(RegExp(r'## Description\n[\s\S]*?(?=## Scope)'), '');
       expect(rest(after), rest(before));
       expect(find.text('Lint finds it.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
@@ -286,7 +286,7 @@ void main() {
       final issue = await open();
       expect(issue, startsWith('Write up issue ORB-007 "Lint"'));
       expect(issue, contains('tickify add-criterion ORB-007'));
-      expect(issue, contains('`## Why`'));
+      expect(issue, contains('`## Description`'));
 
       nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
       await tester.pumpAndSettle();
@@ -301,7 +301,7 @@ void main() {
     });
   });
 
-  testWidgets('goldens: a pod\'s Issues, editing Why, Write with AI, the foot of Settings', (tester) async {
+  testWidgets('goldens: a pod\'s Issues, editing the Description, Write with AI, the foot of Settings', (tester) async {
     final (:c, :nav, :ws) = await boot(tester, fixedName: 'tks_golden_issues_view');
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
     nav.go(const PodIssuesTarget('ORB'));
@@ -309,7 +309,7 @@ void main() {
     await golden('pod_issues_dark');
     nav.go(const IssueTarget('ORB-007'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('section-edit-Why')));
+    await tester.tap(find.byKey(const ValueKey('section-edit-Description')));
     await tester.pumpAndSettle();
     await golden('section_edit_dark');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

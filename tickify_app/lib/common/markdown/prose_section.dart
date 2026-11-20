@@ -5,9 +5,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'prose_style.dart';
 
-/// A prose section of a note (an issue's Why or Scope, a milestone's Description): its heading, then its text
-/// rendered, and on click its Markdown to edit in place. ⌘↵ or leaving the field saves ([onSave] gets the new text,
-/// and writes only that section); Esc puts it back.
+/// A prose section of a note (an issue's Description or Scope, a milestone's Description): its heading, then its
+/// text rendered, and on click its Markdown to edit in place. ⌘↵ or leaving the field saves ([onSave] gets the new
+/// text, and writes only that section); Esc puts it back.
 class ProseSection extends StatefulWidget {
   /// Creates the section.
   const ProseSection({
@@ -18,6 +18,9 @@ class ProseSection extends StatefulWidget {
     required this.render,
     required this.onSave,
     this.placeholder,
+    this.startEditing = false,
+    this.removeWhenEmpty = false,
+    this.onCancel,
   });
 
   /// The section's name, shown as its heading.
@@ -38,6 +41,16 @@ class ProseSection extends StatefulWidget {
   /// What an empty, editable section says; "Add" and the heading when null.
   final String? placeholder;
 
+  /// Opens it to edit as soon as it is shown: a section just added.
+  final bool startEditing;
+
+  /// Left empty, [onSave] is called (with empty text) even when it was empty before: a section that goes when it
+  /// has no text.
+  final bool removeWhenEmpty;
+
+  /// Esc: the edit was dropped.
+  final VoidCallback? onCancel;
+
   @override
   State<ProseSection> createState() => _ProseSectionState();
 }
@@ -53,7 +66,17 @@ class _ProseSectionState extends State<ProseSection> {
     _focus.addListener(() {
       if (!_focus.hasFocus && _editing) _finish(save: true);
     });
+    if (widget.startEditing && widget.writable) {
+      _text.text = widget.text.trim();
+      _editing = true;
+      _takeFocus();
+    }
   }
+
+  // The shell holds focus; take it once the field is there.
+  void _takeFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _focus.requestFocus();
+  });
 
   @override
   void dispose() {
@@ -66,16 +89,15 @@ class _ProseSectionState extends State<ProseSection> {
     _text.text = widget.text.trim();
     _text.selection = TextSelection.collapsed(offset: _text.text.length);
     setState(() => _editing = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    _takeFocus();
   }
 
   void _finish({required bool save}) {
     if (!_editing) return;
     setState(() => _editing = false);
     final next = _text.text.trim();
-    if (save && next != widget.text.trim()) widget.onSave(next);
+    if (save && (next != widget.text.trim() || (next.isEmpty && widget.removeWhenEmpty))) widget.onSave(next);
+    if (!save) widget.onCancel?.call();
     // Back to the shell's keys (J/K, Esc).
     if (_focus.hasFocus) Focus.maybeOf(context, createDependency: false)?.requestFocus();
   }

@@ -17,6 +17,9 @@ class IssueSelection extends ChangeNotifier {
   /// The issue whose title is being edited inline (E), if any.
   final editingTitle = ValueNotifier<String?>(null);
 
+  /// The optional section being added to an issue (Add section), before the file has it.
+  final addingSection = ValueNotifier<({String issue, String section})?>(null);
+
   /// Puts the cursor on [id] (null clears it).
   void select(String? id) {
     current = id;
@@ -52,6 +55,7 @@ class IssueSelection extends ChangeNotifier {
     marked.clear();
     _anchor = null;
     editingTitle.value = null;
+    addingSection.value = null;
     notifyListeners();
   }
 
@@ -74,6 +78,7 @@ class IssueSelection extends ChangeNotifier {
   @override
   void dispose() {
     editingTitle.dispose();
+    addingSection.dispose();
     super.dispose();
   }
 }

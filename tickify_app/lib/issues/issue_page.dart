@@ -4,8 +4,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
 import '../ai/prompts.dart';
+import '../common/dates.dart';
 import '../common/markdown/markdown_view.dart';
-import '../common/markdown/note_body.dart';
 import '../common/markdown/prose_section.dart';
 import '../common/markdown/prose_style.dart';
 import '../common/theme.dart';
@@ -16,7 +16,8 @@ import '../document_editor/embeds.dart';
 import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
-import 'issue_pickers.dart';
+import '../shell/shell_scope.dart';
+import 'issue_rules.dart';
 
 part 'issue_body.dart';
 part 'issue_properties.dart';
@@ -59,7 +60,7 @@ class IssuePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: repository,
+    listenable: Listenable.merge([repository, nav.selection.addingSection]),
     builder: (context, _) {
       final ws = repository.workspace;
       final i = ws?.issue(id);
@@ -129,49 +130,82 @@ class IssuePage extends StatelessWidget {
   );
 
   Widget _main(BuildContext context, Workspace ws, Issue i) {
-    final body = noteBody(i.note);
-    final sections = splitSections(body);
+    final writable = ws.info.writable && !peek;
+    final adding = nav.selection.addingSection;
+    final pending = writable && adding.value?.issue == i.id ? adding.value!.section : null;
+    final blocks = issueBlocks(i, adding: pending);
     // The add field goes under the first section new criteria go to (a note may repeat the heading).
-    final addAt = sections.indexWhere((s) => s.$1 == _addSection(i));
+    final addAt = blocks.indexWhere((b) => b.heading == _addSection(i));
+    // The section being added is in the file, or was left empty: it is no longer "being added".
+    void settled(String section) {
+      if (adding.value == (issue: i.id, section: section)) adding.value = null;
+    }
+
+    Widget render(String markdown) => MarkdownView(
+      markdown,
+      onLink: (t) => _followLink(ws, i, t),
+      linkable: (t) => _linkTarget(ws, i, t) != null,
+      embed: noteEmbeds(repository, nav, fromPath: i.path),
+      codeBlock: diagramBlocks,
+    );
+    final missing = writable ? addableSections(i) : const <String>[];
+    final addSection = _AddSection(
+      sections: missing,
+      onAdd: (section) => adding.value = (issue: i.id, section: section),
+    );
+    final addSectionAfter = blocks.indexWhere((b) => b.heading == 'Description' || b.heading == 'Why');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (k, (heading, text)) in sections.indexed)
-          if (heading != null && _criteriaSections(i).contains(heading)) ...[
-            MarkdownView('## $heading'),
-            _Criteria(repository: repository, issue: i, section: heading, addField: k == addAt),
-            if (withoutCriteria(text).trim().isNotEmpty)
-              MarkdownView(
-                withoutCriteria(text),
-                onLink: (t) => _followLink(ws, i, t),
-                linkable: (t) => _linkTarget(ws, i, t) != null,
-                embed: noteEmbeds(repository, nav, fromPath: i.path),
-                codeBlock: diagramBlocks,
-              ),
-          ] else if (heading != null && !_fixedSections.contains(heading))
-            // Why, Scope, Out of scope, Notes…: click to edit in place (just that section is written).
-            ProseSection(
-              key: ValueKey('section-${i.id}-$heading'),
-              onSave: (text) => repository.apply(SetSection(i.id, heading, text)),
-              heading: heading,
-              text: text,
-              writable: ws.info.writable && !peek,
-              render: (md) => MarkdownView(
-                md,
-                onLink: (t) => _followLink(ws, i, t),
-                linkable: (t) => _linkTarget(ws, i, t) != null,
-                embed: noteEmbeds(repository, nav, fromPath: i.path),
-                codeBlock: diagramBlocks,
-              ),
-            )
-          else if ('${heading ?? ''}$text'.trim().isNotEmpty)
-            MarkdownView(
-              heading == null ? text : '## $heading\n$text',
-              onLink: (t) => _followLink(ws, i, t),
-              linkable: (t) => _linkTarget(ws, i, t) != null,
-              embed: noteEmbeds(repository, nav, fromPath: i.path),
-              codeBlock: diagramBlocks,
-            ),
+        // A section that comes or goes moves what is below it, instead of jumping.
+        AnimatedSize(
+          key: ValueKey('sections-${i.id}'),
+          duration: ThemeTokens.quick,
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (k, (:heading, :text, :inFile)) in blocks.indexed) ...[
+                if (heading != null && _criteriaSections(i).contains(heading)) ...[
+                  MarkdownView('## $heading'),
+                  _Criteria(
+                    repository: repository,
+                    issue: i,
+                    section: heading,
+                    addField: k == addAt && writable,
+                    adding: !inFile,
+                    onSettled: () => settled(heading),
+                  ),
+                  if (withoutCriteria(text).trim().isNotEmpty) render(withoutCriteria(text)),
+                ] else if (heading != null && !_fixedSections.contains(heading)) ...[
+                  // Description, Scope, Findings, Notes…: click to edit in place (just that section is written).
+                  if (inFile || writable)
+                    ProseSection(
+                      key: ValueKey('section-${i.id}-$heading'),
+                      heading: heading,
+                      text: text,
+                      writable: writable,
+                      placeholder: sectionPlaceholders[heading],
+                      startEditing: !inFile && heading == pending,
+                      // An optional section with no text goes, heading and all.
+                      removeWhenEmpty: optionalIssueSections.contains(heading),
+                      onCancel: () => settled(heading),
+                      onSave: (text) async {
+                        if (inFile || text.isNotEmpty) await repository.apply(SetSection(i.id, heading, text));
+                        settled(heading);
+                      },
+                      render: render,
+                    ),
+                ] else if ('${heading ?? ''}$text'.trim().isNotEmpty)
+                  render(heading == null ? text : '## $heading\n$text'),
+                // Add section sits right under the Description, above whatever sections the issue has.
+                if (k == addSectionAfter && missing.isNotEmpty) addSection,
+              ],
+              if (addSectionAfter < 0 && missing.isNotEmpty) addSection,
+            ],
+          ),
+        ),
         _Relations(ws: ws, issue: i, onOpen: _open),
         Backlinks(repository: repository, nav: nav, path: i.path),
         const SizedBox(height: ThemeTokens.s5),

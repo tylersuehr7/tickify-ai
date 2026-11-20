@@ -41,7 +41,7 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('Set milestone', 'M'),
       ('Blocked by…', 'B'),
       ('Set parent epic', '⇧P'),
-      ('Waiting on…', 'W'),
+      ('Waiting on Human', 'W'),
       ('Rename', 'E'),
       ('Peek at the selected issue', 'space'),
       ('Select / extend selection', 'X / ⇧X'),

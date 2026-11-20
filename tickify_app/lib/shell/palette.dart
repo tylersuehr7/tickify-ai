@@ -12,6 +12,7 @@ import '../data/platform.dart';
 import '../data/search_index.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/export.dart';
+import '../issues/issue_rules.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
 import 'new_menu.dart';
@@ -366,6 +367,16 @@ List<PaletteItem> Function(String) paletteCommands(
       if (move != null)
         PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
       PaletteItem('Commands', 'Show ${issue.id} in its folder', () => showInFolder(abs(issue.path)), id: 'reveal'),
+      // On its page: the optional sections it does not have yet (the page's Add section).
+      if (nav.current is IssueTarget && ws.info.writable)
+        for (final s in addableSections(issue))
+          PaletteItem(
+            'Commands',
+            'Add ${s.toLowerCase()} to ${issue.id}',
+            () => nav.selection.addingSection.value = (issue: issue.id, section: s),
+            detail: sectionHints[s],
+            id: 'add-section-$s',
+          ),
     ],
     if (create != null) ...[
       PaletteItem('Create', 'New issue', () => create(NewKind.issue), detail: 'C', id: 'new-issue'),

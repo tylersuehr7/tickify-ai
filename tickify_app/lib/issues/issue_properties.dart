@@ -1,12 +1,21 @@
 // The issue page's side panel: its properties, and its relations to other issues.
 part of 'issue_page.dart';
 
+/// The issue's properties: each one's name, then its value. A value that can change is a button ([PropertyButton],
+/// the Status column's kind) that opens its picker; in a read-only workspace they are plain. [compact] (the peek
+/// panel) is the first few, side by side.
 class _Properties extends StatelessWidget {
   const _Properties({required this.ws, required this.issue, required this.onOpen, this.compact = false});
   final Workspace ws;
   final Issue issue;
   final ValueChanged<String> onOpen;
   final bool compact;
+
+  /// The names' column, and a row's least height (a button's, with room to breathe).
+  static const _nameWidth = 80.0, _rowHeight = 28.0;
+
+  /// How far a button's value sits inside it (its border and padding): plain values start there too.
+  static const _valueInset = ThemeTokens.s2 + 1;
 
   @override
   Widget build(BuildContext context) {
@@ -16,100 +25,136 @@ class _Properties extends StatelessWidget {
     final project = i.projectId == null ? null : ws.project(i.projectId!);
     final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey, fromPath: i.path);
     final live = isClaimLive(ws, i, DateTime.now());
-    String show(Object? v) => switch (v) {
-      final List<Object?> l => l.join(', '),
-      null => '—',
-      _ => '$v',
-    };
     final blockers = ws.index.blockers(i);
     final template = project?.template?.properties ?? const <PropertySpec>[];
     final extraKeys = <String>{for (final p in template) p.key, for (final k in n.fields.keys) k}
       ..removeAll(_shownKeys);
-    // (label, property key it edits or null, value)
-    final rows = <(String, String?, Widget)>[
+    final commands = ShellCommands.of(context);
+    VoidCallback? edit(String key) =>
+        ws.info.writable && commands != null ? () => commands.editProperty(i.id, key) : null;
+    // A changeable value: what it shows now, or a quiet prompt ([none]) when nothing is set.
+    Widget button(
+      String key, {
+      String? label,
+      String none = 'None',
+      Widget? leading,
+      Widget? child,
+      Color? color,
+      int maxLines = 1,
+    }) => PropertyButton(
+      key: ValueKey('edit-$key'),
+      label: child == null ? (label ?? none) : null,
+      empty: child == null && label == null,
+      leading: label == null && child == null ? null : leading,
+      color: color,
+      maxLines: maxLines,
+      strong: true,
+      onTap: edit(key),
+      child: child,
+    );
+    Widget plain(String text, {Color? color, Key? key}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _valueInset, vertical: 3),
+      child: Text(
+        key: key,
+        text,
+        style: t.small.copyWith(fontSize: 12, color: color ?? t.textDim),
+      ),
+    );
+    // (name, value)
+    final rows = <(String, Widget)>[
       (
         'Status',
-        'status',
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StatusIcon(i.status),
-            const SizedBox(width: ThemeTokens.s3),
-            TText(i.status),
-          ],
-        ),
+        StatusButton(key: const ValueKey('edit-status'), status: i.status, strong: true, onTap: edit('status')),
       ),
       (
         'Priority',
-        'priority',
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PriorityIcon(i.priority),
-            const SizedBox(width: ThemeTokens.s3),
-            TText(i.priority >= 0 && i.priority < 5 ? _priorityNames[i.priority] : '${i.priority}'),
-          ],
+        button(
+          'priority',
+          label: i.priority == 0
+              ? null
+              : (i.priority > 0 && i.priority < 5 ? _priorityNames[i.priority] : '${i.priority}'),
+          none: _priorityNames[0],
+          leading: PriorityIcon(i.priority),
         ),
       ),
-      if (project != null) ('Project', 'move', TText('${project.id} ${project.title}')),
-      if (project == null) ('Project', 'move', const TText('None', kind: TextKind.dim)),
+      ('Project', button('move', label: project == null ? null : '${project.id} ${project.title}', maxLines: 2)),
       (
         'Milestone',
-        'milestone',
-        TText(i.milestone == null ? '—' : project?.milestones[i.milestone]?.title ?? i.milestone!),
+        button('milestone', label: i.milestone == null ? null : project?.milestones[i.milestone]?.title ?? i.milestone),
       ),
       (
         'Labels',
-        'labels',
-        i.labels.isEmpty
-            ? const TText('—')
-            : Wrap(spacing: ThemeTokens.s2, runSpacing: ThemeTokens.s2, children: [for (final l in i.labels) TChip(l)]),
+        button(
+          'labels',
+          none: 'Add…',
+          child: i.labels.isEmpty
+              ? null
+              : Wrap(
+                  spacing: ThemeTokens.s2,
+                  runSpacing: ThemeTokens.s2,
+                  children: [for (final l in i.labels) TChip(l)],
+                ),
+        ),
       ),
       (
         'Parent',
-        'parent',
-        i.parent == null
-            ? const TText('—')
-            : parent == null
-            ? TText(i.parent!, color: t.danger)
-            : TText('${parent.id} ${parent.title}', maxLines: 2),
+        button(
+          'parent',
+          label: i.parent == null ? null : (parent == null ? i.parent! : '${parent.id} ${parent.title}'),
+          leading: parent == null ? null : StatusIcon(parent.status),
+          color: i.parent != null && parent == null ? t.danger : null,
+          maxLines: 2,
+        ),
       ),
-      ('Blocked by', 'blocked_by', TText(blockers.isEmpty ? '—' : blockers.map((b) => b.id).join(', '), maxLines: 2)),
+      (
+        'Blocked by',
+        button('blocked_by', label: blockers.isEmpty ? null : blockers.map((b) => b.id).join(', '), maxLines: 2),
+      ),
       (
         'Waiting on',
-        'waiting_on',
-        TText(i.waitingOn.isEmpty ? '—' : i.waitingOn.join(', '), color: i.waitingOn.isEmpty ? null : t.warning),
+        button(
+          'waiting_on',
+          label: i.waitingOn.isEmpty ? null : waitingOnHuman,
+          leading: PersonIcon(color: t.warning),
+          color: t.warning,
+        ),
       ),
       if (i.claim != null)
         (
           'Claim',
-          null,
-          TText(
-            '${i.claim!.by} · ${i.claim!.atRaw}${live ? '' : ' (stale)'}',
-            color: live ? t.accent : t.textDim,
-            maxLines: null,
+          plain('${i.claim!.by} · ${i.claim!.atRaw}${live ? '' : ' (stale)'}', color: live ? t.accent : t.textDim),
+        ),
+      for (final key in extraKeys)
+        (
+          key,
+          button(
+            key,
+            label: switch (n[key]) {
+              null => null,
+              final List<Object?> l => l.isEmpty ? null : l.join(', '),
+              final v => '$v',
+            },
+            none: propertyKind(ws, i, key) == PropertyKind.list ? 'Add…' : 'None',
+            maxLines: 3,
           ),
         ),
-      for (final key in extraKeys) (key, key, TText(n.fields.containsKey(key) ? show(n[key]) : '—', maxLines: null)),
-      ('Created', null, TText(n.string('created') ?? '—')),
-      ('Updated', null, TText(n.string('updated') ?? '—')),
+      ('Created', plain(dateTimeText(n.string('created')) ?? '—', key: const ValueKey('issue-created'))),
+      ('Updated', plain(dateTimeText(n.string('updated')) ?? '—', key: const ValueKey('issue-updated'))),
     ];
-    Widget value(String? key, Widget w) => key == null ? w : editable(context, i.id, key, w);
     if (compact) {
       return Wrap(
-        spacing: ThemeTokens.s5,
-        runSpacing: ThemeTokens.s3,
+        spacing: ThemeTokens.s4,
+        runSpacing: ThemeTokens.s2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final (label, key, w) in rows.take(5))
-            value(
-              key,
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TText('$label ', kind: TextKind.small),
-                  w,
-                ],
-              ),
+          for (final (name, value) in rows.take(5))
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TText(name, kind: TextKind.small),
+                const SizedBox(width: ThemeTokens.s1),
+                Flexible(child: value),
+              ],
             ),
         ],
       );
@@ -117,19 +162,27 @@ class _Properties extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (label, key, w) in rows)
+        for (final (name, value) in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: ThemeTokens.s4),
-            child: value(
-              key,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TText(label, kind: TextKind.small),
-                  const SizedBox(height: ThemeTokens.s2),
-                  w,
-                ],
-              ),
+            padding: const EdgeInsets.only(bottom: ThemeTokens.s1),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: _nameWidth,
+                  height: _rowHeight,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TText(name, kind: TextKind.small),
+                  ),
+                ),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: _rowHeight),
+                    child: Align(alignment: Alignment.centerLeft, child: value),
+                  ),
+                ),
+              ],
             ),
           ),
       ],

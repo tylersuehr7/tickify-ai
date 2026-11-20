@@ -102,8 +102,8 @@ void main() {
       ('label-remove-last', 'ORB-007', 'L', 'core'),
       ('blocker-add-by-id', 'ORB-008', 'B', 'ORB-007'),
       ('blocker-remove-by-id', 'ORB-007', 'B', 'ORB-002'),
-      ('waiting-on-add', 'ORB-007', 'W', 'Sam'),
-      ('waiting-on-remove', 'ORB-005', 'W', 'Tyler'),
+      ('waiting-on-add', 'ORB-007', 'W', 'Human'),
+      ('waiting-on-remove', 'ORB-005', 'W', 'None'),
     ];
     final recorded = <String, Edit>{};
     for (final (name, issue, key, text) in cases) {

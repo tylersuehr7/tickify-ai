@@ -1,11 +1,9 @@
-import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../common/dates.dart';
 import '../common/picker.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import '../shell/shell_scope.dart';
 import 'issue_rules.dart';
 
 /// The pickers the keyboard table opens (PRD ED-1, UX-9): key → property.
@@ -137,19 +135,21 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         choose: (it) => toggle(it.id, (i) => blockers(i).contains(it.id)),
       );
     case 'waiting_on':
+      // A person or nobody: which person is not kept (`waiting_on: Human`).
+      bool waits(Issue i) => i.waitingOn.isNotEmpty;
       return PickerSpec(
         title: 'Waiting on · $title',
-        multi: true,
         items: () => [
-          for (final p in {...?pod?.members, ...?pod?.agents, for (final i in cur()) ...i.waitingOn})
-            PickerItem(
-              p,
-              p,
-              detail: (pod?.agents.contains(p) ?? false) ? 'agent' : null,
-              checked: all((i) => i.waitingOn.contains(p)),
-            ),
+          PickerItem('none', 'None', checked: all((i) => !waits(i))),
+          PickerItem(waitingOnHuman, waitingOnHuman, leading: const PersonIcon(), checked: all(waits)),
         ],
-        choose: (it) => toggle(it.id, (i) => i.waitingOn.contains(it.id)),
+        choose: (it) => run([
+          for (final i in cur())
+            if (it.id == 'none' && waits(i))
+              RemoveFromList(i.id, key, waitingOnHuman)
+            else if (it.id != 'none' && !waits(i))
+              AddToList(i.id, key, waitingOnHuman),
+        ]),
       );
   }
   if (many) return refuse('$key can be edited on one issue at a time');
@@ -238,16 +238,4 @@ PickerSpec? _templateProperty(WorkspaceRepository c, Issue i, String key) {
         freeText: apply,
       );
   }
-}
-
-/// Wraps [child] so a click opens [key]'s picker for [issue] (through the shell's [ShellCommands]).
-Widget editable(BuildContext context, String issue, String key, Widget child) {
-  final commands = ShellCommands.of(context);
-  if (commands == null) return child;
-  return GestureDetector(
-    key: ValueKey('edit-$key'),
-    behavior: HitTestBehavior.opaque,
-    onTap: () => commands.editProperty(issue, key),
-    child: MouseRegion(cursor: SystemMouseCursors.click, child: child),
-  );
 }

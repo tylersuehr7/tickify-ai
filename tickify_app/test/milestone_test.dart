@@ -164,7 +164,7 @@ void main() {
       File('$ws/$m0').readAsStringSync(),
       // That section, and `updated` (today, on the test clock); the rest byte for byte.
       before
-          .replaceFirst('updated: 2026-11-10', 'updated: 2026-11-15')
+          .replaceFirst('updated: 2026-11-10', 'updated: 2026-11-15T12:00:00+00:00')
           .replaceFirst('The foundations milestone of Engine.', 'Lay the **foundations**.\n\n- parser\n- writer'),
     );
     expect(find.byKey(const ValueKey('section-editor-Description')), findsNothing);

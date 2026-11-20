@@ -319,7 +319,7 @@ class _ClaimRow extends StatelessWidget {
   }
 }
 
-/// An issue waiting on you, with what was asked.
+/// An issue waiting on a person, with what was asked.
 class _WaitingRow extends StatelessWidget {
   const _WaitingRow(this.waiting, {required this.now, required this.onOpen});
   final WaitingIssue waiting;

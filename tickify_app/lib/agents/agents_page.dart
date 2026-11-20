@@ -13,7 +13,7 @@ import 'agents_rules.dart';
 
 part 'agents_rows.dart';
 
-/// The Agents view: who is working on what right now, what is waiting on you, claims that have gone quiet, and what
+/// The Agents view: who is working on what right now, what is waiting on a person, claims that have gone quiet, and what
 /// agents have written in their Logs this week. Read from the issues themselves; it follows the files live (the
 /// watcher) and keeps its clocks current.
 class AgentsPage extends StatefulWidget {
@@ -58,7 +58,7 @@ class _AgentsPageState extends State<AgentsPage> {
       final ws = c.workspace;
       if (ws == null) return const SizedBox.shrink();
       final now = c.clock.now();
-      final o = agentsOverview(ws, now, me: c.me);
+      final o = agentsOverview(ws, now);
       final writable = ws.info.writable;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,7 +67,7 @@ class _AgentsPageState extends State<AgentsPage> {
             title: 'Agents',
             subtitle: [
               '${o.working.length} working',
-              if (o.waiting.isNotEmpty) '${o.waiting.length} waiting on you',
+              if (o.waiting.isNotEmpty) '${o.waiting.length} waiting on Human',
               if (o.stalled.isNotEmpty) '${o.stalled.length} stalled',
             ].join(' · '),
             actions: [
@@ -104,7 +104,7 @@ class _AgentsPageState extends State<AgentsPage> {
                               if (o.waiting.isNotEmpty)
                                 _Section(
                                   id: 'waiting',
-                                  title: 'Waiting on you',
+                                  title: 'Waiting on Human',
                                   count: o.waiting.length,
                                   color: TickifyTheme.of(context).warning,
                                   children: [

@@ -28,7 +28,8 @@ void main() {
   });
 
   // A pod document starts in Draft, at 1.0 (F-34, F-35).
-  const head = '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\n';
+  const head =
+      '---\nstatus: Draft\nversion: "1.0"\ncreated: 2026-11-11T12:00:00+00:00\nupdated: 2026-11-11T12:00:00+00:00\n---\n\n';
   const path = 'Pods/ORB/Library/Plan.md';
 
   /// A document [body] (under its `# Plan` heading) in a fresh workspace, and an editor on it.

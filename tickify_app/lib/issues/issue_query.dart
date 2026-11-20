@@ -41,7 +41,7 @@ class IssueQuery {
     this.ready = false,
     this.blocked = false,
     this.claimed = false,
-    this.waitingOn,
+    this.waiting = false,
     this.board = false,
     this.hideClosed = false,
     this.triageStatusOnly = false,
@@ -90,18 +90,17 @@ class IssueQuery {
   /// Only claimed issues.
   final bool claimed;
 
-  /// Only issues waiting on this member.
-  final String? waitingOn;
+  /// Only issues waiting on a person (`waiting_on: Human`, whoever that is).
+  final bool waiting;
 
-  /// A copy with some fields changed (pass [clearWaiting] to drop [waitingOn]).
+  /// A copy with some fields changed.
   IssueQuery copyWith({
     GroupBy? groupBy,
     String? text,
     bool? ready,
     bool? blocked,
     bool? claimed,
-    String? waitingOn,
-    bool clearWaiting = false,
+    bool? waiting,
     bool? board,
     bool? hideClosed,
     bool? triageStatusOnly,
@@ -116,7 +115,7 @@ class IssueQuery {
     ready: ready ?? this.ready,
     blocked: blocked ?? this.blocked,
     claimed: claimed ?? this.claimed,
-    waitingOn: clearWaiting ? null : (waitingOn ?? this.waitingOn),
+    waiting: waiting ?? this.waiting,
     board: board ?? this.board,
     hideClosed: hideClosed ?? this.hideClosed,
     triageStatusOnly: triageStatusOnly ?? this.triageStatusOnly,
@@ -197,7 +196,7 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           (!q.ready || isReady(ws, i, now)) &&
           (!q.blocked || isBlocked(ws, i)) &&
           (!q.claimed || isClaimLive(ws, i, now)) &&
-          (q.waitingOn == null || i.waitingOn.contains(q.waitingOn)) &&
+          (!q.waiting || i.waitingOn.isNotEmpty) &&
           (!q.hideClosed || !closedStatuses.contains(i.status)) &&
           (!q.triageStatusOnly || i.status == 'Triage' || !(ws.pod(i.podKey)?.statuses.contains('Triage') ?? false)) &&
           (q.statuses == null || q.statuses!.contains(i.status)) &&
