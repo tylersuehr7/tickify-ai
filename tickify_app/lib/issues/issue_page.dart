@@ -161,7 +161,7 @@ class IssuePage extends StatelessWidget {
                     repository: repository,
                     issue: i,
                     section: heading,
-                    addField: k == addAt && writable,
+                    addField: k == addAt && writable && i.type != IssueType.epic,
                     adding: !inFile,
                     onSettled: () => settled(heading),
                   ),
@@ -176,8 +176,8 @@ class IssuePage extends StatelessWidget {
                       writable: writable,
                       placeholder: sectionPlaceholders[heading],
                       startEditing: !inFile && heading == pending,
-                      // An optional section with no text goes, heading and all.
-                      removeWhenEmpty: optionalIssueSections.contains(heading),
+                      // An optional section with no text goes, heading and all (as an epic's old Exit criteria).
+                      removeWhenEmpty: optionalIssueSections.contains(heading) || heading == 'Exit criteria',
                       onCancel: () => settled(heading),
                       onSave: (text) async {
                         if (inFile || text.isNotEmpty) await repository.apply(SetSection(i.id, heading, text));
@@ -211,10 +211,14 @@ class IssuePage extends StatelessWidget {
   /// Sections that are not prose to edit: an epic's issue list (an embed).
   static const _fixedSections = {'Issues'};
 
-  /// Sections drawn as criteria (clickable boxes, an add field): those holding criteria, plus the one new criteria go to.
-  static Set<String> _criteriaSections(Issue i) => {for (final c in i.note.criteria) c.section, _addSection(i)};
+  /// Sections drawn as criteria (clickable boxes, an add field): those holding criteria, plus the one new criteria
+  /// go to. An epic has none of its own (F-26): it is finished when its issues are.
+  static Set<String> _criteriaSections(Issue i) => {
+    for (final c in i.note.criteria) c.section,
+    if (i.type != IssueType.epic) _addSection(i),
+  };
 
-  static String _addSection(Issue i) => i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria';
+  static String _addSection(Issue i) => 'Acceptance criteria';
 
   Issue? _linkTarget(Workspace ws, Issue from, String target) =>
       ws.index.resolveIssue(target, from.podKey, fromPath: from.path);

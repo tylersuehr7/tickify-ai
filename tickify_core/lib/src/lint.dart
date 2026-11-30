@@ -250,6 +250,20 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     }
   }
 
+  // An epic has no criteria of its own (F-26).
+  if (i.type == IssueType.epic) {
+    final exit = n.sections.where((s) => s.name == 'Exit criteria').firstOrNull;
+    if (exit != null) {
+      add(
+        'epic-exit-criteria',
+        'an epic has no exit criteria: it is finished when its issues are',
+        i.path,
+        line: exit.line,
+        severity: Severity.warning,
+      );
+    }
+  }
+
   // Criteria and evidence.
   final open = n.criteria.where((c) => !c.checked).toList();
   if (i.status == 'In Review' && open.isNotEmpty) {
@@ -386,6 +400,8 @@ Edit? _fixFor(Workspace ws, Problem p) {
       return SetTitle(issue.id, issue.title);
     case 'header-line-missing' || 'header-line-mismatch' || 'updated-stale' when issue != null:
       return Touch(issue.id);
+    case 'epic-exit-criteria' when issue != null:
+      return RetireExitCriteria(issue.id);
     case 'yaml-unquoted-link' when issue != null:
       return RequoteField(issue.id, p.message.substring(0, p.message.indexOf(':')));
     case 'claim-stale' || 'claim-invalid' || 'claim-incomplete' when issue != null:

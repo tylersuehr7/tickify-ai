@@ -4,5 +4,6 @@
     "type": "AddCriterion",
     "issue": "ORB-010",
     "text": "Goldens for every writer."
-  }
+  },
+  "expect": "epic-criteria"
 }

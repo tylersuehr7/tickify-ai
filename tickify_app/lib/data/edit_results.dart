@@ -32,6 +32,7 @@ String describeEdit(Edit edit) => switch (edit) {
   ToggleCriterion(:final issue, :final index, :final checked) =>
     '${checked ? 'Checked' : 'Unchecked'} criterion ${index + 1} of $issue',
   AddCriterion(:final issue) => 'Criterion added to $issue',
+  RetireExitCriteria(:final issue) => 'Exit criteria removed from $issue',
   AppendLog(:final issue) => 'Log line added to $issue',
   CreateIssue(:final pod, :final title) => 'Created "$title" in $pod',
   CreatePod(:final name) => 'Created pod $name',

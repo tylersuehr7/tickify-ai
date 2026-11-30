@@ -5,6 +5,7 @@
 library;
 
 import 'links.dart';
+import 'sections.dart';
 
 /// Why a workspace can't be converted as it is.
 final class MigrationError implements Exception {
@@ -426,6 +427,8 @@ Migration migrateV1ToV2(
               RegExp(r'^(- \d{4}-\d{2}-\d{2}) \(([^,)]+)\):', multiLine: true),
               (m) => members.contains(m[2]!.trim()) ? '${m[1]} (Human):' : m[0]!,
             );
+        // An epic has no exit criteria (F-26): what they said beyond its list of issues goes under its Goal.
+        if (f.string('type') == 'epic') text = withoutExitCriteria(text);
         if (triage && f.string('status') != 'Triage') {
           if (!hadTriage.contains(id.split('-').first) && f.string('status') == 'Backlog') {
             // Its team had no Triage status: Backlog in Triage/ was how an issue nobody had looked at was kept.

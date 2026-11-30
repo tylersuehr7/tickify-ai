@@ -7,7 +7,7 @@ import 'problem.dart';
 final _logLine = RegExp(r'^- (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?(?: \(([^,)]+)(?:, session ([^)]+))?\))?: (.*)$');
 final _criterion = RegExp(r'^- \[([ xX])\] (.*)$');
 final _wikilink = RegExp(r'!?\[\[([^\]]+)\]\]');
-const _criteriaSections = {'Acceptance criteria', 'Exit criteria'};
+const _criteriaSections = {'Acceptance criteria'};
 
 /// The name of a library folder (format/v2.md F-36): the workspace's own documents at the top (`Library`), a pod's
 /// in its folder (`Pods/<ID>/Library`), a project's in its (`Pods/<ID>/Projects/<P>/Library`).

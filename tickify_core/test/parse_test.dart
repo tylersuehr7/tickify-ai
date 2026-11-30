@@ -141,8 +141,7 @@ void main() {
       expect(n.criteria.map((c) => (c.checked, c.text, c.line, c.endLine, c.section)), [
         (false, 'One\nmore of one\n- [ ] nested is continuation', 3, 5, 'Acceptance criteria'),
         (true, 'Two', 6, 6, 'Acceptance criteria'),
-        (true, 'Three', 10, 10, 'Exit criteria'),
-      ]);
+      ]); // `## Exit criteria` holds none: an epic has no criteria (F-26)
     });
     test('Log lines by the F-24 grammar', () {
       final n = parseNote(

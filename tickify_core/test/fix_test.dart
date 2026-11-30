@@ -42,6 +42,7 @@ const fixable = {
   'link-case': 'link-case',
   'link-unresolved': 'link-unresolved-renamed',
   'status-required-missing': 'status-required-missing',
+  'epic-exit-criteria': 'epic-exit-criteria',
 };
 
 void main() {

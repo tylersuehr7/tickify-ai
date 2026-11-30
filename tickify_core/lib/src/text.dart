@@ -271,7 +271,7 @@ TextResult toggleCriterion(Note note, int index, bool checked) {
   return TextOk(l.text);
 }
 
-/// Appends `- [ ] text` after the last criterion in [section] (`Acceptance criteria` or `Exit criteria`), or under
+/// Appends `- [ ] text` after the last criterion in [section] (`Acceptance criteria`), or under
 /// the heading when the section has none. Refuses (`no-section`) when the section is missing.
 TextResult addCriterion(Note note, String text, {String section = 'Acceptance criteria'}) {
   final s = note.sections.where((x) => x.name == section).firstOrNull;
@@ -282,7 +282,7 @@ TextResult addCriterion(Note note, String text, {String section = 'Acceptance cr
   return TextOk(l.text);
 }
 
-const _criteriaSectionNames = {'Acceptance criteria', 'Exit criteria'};
+const _criteriaSectionNames = {'Acceptance criteria'};
 
 /// Replaces the lines of section `## [section]` (up to the next `##` heading) with [text] (F-22). A blank line after
 /// the heading, and one before the next heading, are kept as the section had them. Criteria sections and `Log` are
@@ -297,7 +297,8 @@ TextResult setSectionText(Note note, String section, String text) {
   // A note from before version 2 has its description under `## Why`: written, it is `## Description`.
   final renames = k < 0 && section == 'Description' ? note.sections.indexWhere((x) => x.name == 'Why') : -1;
   if (renames >= 0) k = renames;
-  final optional = optionalIssueSections.contains(section);
+  // Optional sections come and go with their text; so does an epic's old `## Exit criteria`, which only ever goes.
+  final optional = optionalIssueSections.contains(section) || (k >= 0 && section == 'Exit criteria');
   if (k < 0 && !optional && section != 'Description') {
     return _refuse(note, 'no-section', 'the note has no ## $section');
   }

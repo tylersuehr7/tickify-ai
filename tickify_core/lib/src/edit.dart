@@ -6,6 +6,7 @@ import 'note.dart';
 import 'parse.dart';
 import 'problem.dart';
 import 'rules.dart';
+import 'sections.dart';
 import 'text.dart';
 import 'workspace.dart';
 
@@ -117,7 +118,8 @@ final class ToggleCriterion extends Edit {
   final bool checked;
 }
 
-/// Appends a criterion (to `Exit criteria` for an epic).
+/// Appends an acceptance criterion. Refused for an epic (`epic-criteria`): it has none, it is finished when its
+/// issues are (F-26).
 final class AddCriterion extends Edit {
   /// Creates the edit.
   const AddCriterion(this.issue, this.text);
@@ -644,6 +646,16 @@ final class Touch extends Edit {
   final String issue;
 }
 
+/// Removes the `## Exit criteria` section of the epic [issue] (the fix for `epic-exit-criteria`): what it said that
+/// its list of issues doesn't is kept, as plain lines under its Goal (`withoutExitCriteria`).
+final class RetireExitCriteria extends Edit {
+  /// Creates the edit.
+  const RetireExitCriteria(this.issue);
+
+  /// Issue ID.
+  final String issue;
+}
+
 /// Rewrites [issue]'s frontmatter [key] in TickifyAI's form (the fix for `yaml-unquoted-link`).
 final class RequoteField extends Edit {
   /// Creates the edit.
@@ -891,8 +903,18 @@ class _Planner {
       case AddCriterion(:final issue, :final text):
         return _onIssue(
           issue,
-          (i, n) => addCriterion(n, text, section: i.type == IssueType.epic ? 'Exit criteria' : 'Acceptance criteria'),
+          (i, n) => i.type == IssueType.epic
+              ? TextRefused(
+                  _problem(
+                    'epic-criteria',
+                    '${i.id} is an epic: it has no criteria, it is finished when its issues are',
+                    i.path,
+                  ),
+                )
+              : addCriterion(n, text),
         );
+      case RetireExitCriteria(:final issue):
+        return _onIssue(issue, (i, n) => TextOk(withoutExitCriteria(n.text, children: {...ws.index.children(i.id)})));
       case SetSection(:final issue, :final section, :final text):
         return _onIssue(issue, (i, n) => setSectionText(n, section, text));
       case AppendLog(:final issue, :final text):

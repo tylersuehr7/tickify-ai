@@ -99,7 +99,7 @@ const sectionPlaceholders = {'Description': 'What this is, and why it matters'};
 const criteriaSectionCanBeAdded = false;
 
 /// The optional sections [i] does not have yet, in their order (FORMAT F-22): what Add section offers. None for an
-/// epic, whose sections are its own (Goal, Exit criteria, Issues).
+/// epic, whose sections are its own (Goal, Issues).
 List<String> addableSections(Issue i, {bool criteria = criteriaSectionCanBeAdded}) {
   if (i.type == IssueType.epic) return const [];
   final has = {for (final s in i.note.sections) s.name};

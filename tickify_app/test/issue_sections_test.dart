@@ -245,6 +245,29 @@ void main() {
     expect(key('add-section'), findsNothing);
   });
 
+  testWidgets('an epic has no criteria: no Exit criteria to add to; an old section is prose that goes when emptied', (
+    tester,
+  ) async {
+    const epic = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-010.md';
+    await pumpIssue(tester, id: 'ORB-010');
+    expect(find.text('Exit criteria'), findsNothing);
+    expect(find.text('Acceptance criteria'), findsNothing);
+    expect(find.byKey(const ValueKey('add-criterion')), findsNothing);
+    expect(find.byKey(const ValueKey('add-section')), findsNothing);
+
+    // An epic written before: its section shows as the prose it is, with no boxes and no add field.
+    final f = File('$ws/$epic');
+    f.writeAsStringSync(
+      f.readAsStringSync().replaceFirst('## Issues', '## Exit criteria\n- [ ] All shipped.\n\n## Issues'),
+    );
+    await tester.runAsync(() => c.reload());
+    await tester.pumpAndSettle();
+    expect(find.text('Exit criteria'), findsOneWidget);
+    expect(find.byKey(const ValueKey('criterion-0')), findsNothing);
+    expect(find.byKey(const ValueKey('add-criterion')), findsNothing);
+    expect(c.workspace!.issue('ORB-010')!.note.criteria, isEmpty);
+  });
+
   testWidgets('Activity: a person is Human; a line with a time shows it, an older one its date alone', (tester) async {
     await pumpIssue(tester, id: 'ORB-003');
     final activity = key('activity');

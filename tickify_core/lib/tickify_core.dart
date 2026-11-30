@@ -15,5 +15,6 @@ export 'src/note.dart';
 export 'src/parse.dart';
 export 'src/problem.dart';
 export 'src/rules.dart';
+export 'src/sections.dart';
 export 'src/text.dart';
 export 'src/workspace.dart';

@@ -290,7 +290,7 @@ class AddCriterionCommand extends TickifyCommand {
   @override
   final name = 'add-criterion';
   @override
-  final description = 'Append an acceptance criterion (exit criterion for an epic).';
+  final description = 'Append an acceptance criterion (an epic has none: it is finished when its issues are).';
   @override
   final invocation = 'tickify add-criterion <ID> "<text>"';
 

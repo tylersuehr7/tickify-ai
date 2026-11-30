@@ -45,6 +45,7 @@ Version 2 also drops customization that went unused: templates and issue propert
 | Templates | `<Team>/Templates/` and `<project>/Templates/` | one `.templates/` at the workspace root |
 | Issue properties | per project (its `Templates/Issue.md`) | one set for the workspace |
 | Media | any non-Markdown file, anywhere | only in `Media/`, one folder for the workspace |
+| Epics | Goal, Exit criteria (criteria), Issues | Goal and Issues; no criteria: an epic is finished when its issues are |
 | Issue sections | Why, Scope, Out of scope, Acceptance criteria, Log | Description and Log; Scope, Out of scope, Docs, Acceptance criteria, Findings and Open questions are optional |
 | People | named: `waiting_on` lists members; a Log line by a member carries their name | `Human`, whoever it is: `waiting_on` is `Human` or empty; a Log line by a person is `(Human)` |
 | `created`, `updated` | dates | date-times with the local offset; a date alone still reads |
@@ -102,6 +103,8 @@ One command (`tickify migrate`, and a button in the app), run on a copy first, u
 5. Every non-Markdown file a note shows moves to `Media/`, renamed where two share a name.
    In issues and the issue template `## Why` becomes `## Description`; a `waiting_on` that names anyone becomes
    `Human`; a Log line by a member becomes `(Human)`. Dates are left as they are: times start with the next edit.
+   An epic's `## Exit criteria` is removed: criteria that only link to its own issues are dropped, every other
+   line is kept as a plain list item at the end of its `## Goal`.
 6. Every `Board.base` and every recurring template moves to `.trash/`; each milestone's `## Issues` section is
    removed when it holds only the board embed. `type: ticket` becomes `type: issue`, and `## Tickets`
    `## Issues`.
