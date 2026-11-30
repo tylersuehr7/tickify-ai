@@ -185,6 +185,7 @@ void main() {
     testWidgets('no problems: the all-clear illustration, not a bare line', (tester) async {
       final dir = Directory.systemTemp.createTempSync('tks_clean_').path;
       File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Clean"\nformat: 2\n---\n\n# Clean\n');
+      File('$dir/$agentGuidePath').writeAsStringSync(withAgentGuide(null));
       final (:c, :nav, :ws) = await boot(tester, workspace: dir);
       await tester.runAsync(() async {
         await c.apply(const CreatePod('CLN', 'Clean'));

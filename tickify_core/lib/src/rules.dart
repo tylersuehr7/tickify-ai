@@ -85,6 +85,27 @@ Issue? nextIssue(Workspace ws, Project project, {String? milestone, required Dat
   return null;
 }
 
+/// The first ready issue of [pod]: its issues in no project first (most urgent first, no priority last, then by
+/// number), then each of its projects in ID order, in that project's work order ([nextIssue]). Epics are never
+/// returned. Null if nothing is ready.
+Issue? nextIssueInPod(Workspace ws, Pod pod, {required DateTime now}) {
+  final loose =
+      ws.issues.values.where((i) => i.podKey == pod.key && i.projectId == null && i.type != IssueType.epic).toList()
+        ..sort((a, b) {
+          final pa = a.priority == 0 ? 5 : a.priority, pb = b.priority == 0 ? 5 : b.priority;
+          return pa != pb ? pa.compareTo(pb) : a.number.compareTo(b.number);
+        });
+  for (final i in loose) {
+    if (isReady(ws, i, now)) return i;
+  }
+  final projects = ws.projects.values.where((p) => p.podKey == pod.key).toList()..sort((a, b) => a.id.compareTo(b.id));
+  for (final p in projects) {
+    final i = nextIssue(ws, p, now: now);
+    if (i != null) return i;
+  }
+  return null;
+}
+
 /// Whether [actor] may set [issue]'s status to [status] (PRD AG-4): the status must be one of the pod's; agents may
 /// not set `agent_forbidden_statuses`; agents may set `In Review` only when every criterion is checked. The lead and
 /// other humans may do both.

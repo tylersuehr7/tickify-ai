@@ -1,4 +1,5 @@
 .templates/Issue.md starts from P-HAR-001's template
+AGENTS.md added: how agents work in this workspace
 Harbor/Projects/P-HAR-001 Portal/Board.base moved to the trash
 Issue template of P-ORB-001 merged into .templates/Issue.md; the file is in the trash
 Issue template of P-ORB-002 merged into .templates/Issue.md; the file is in the trash

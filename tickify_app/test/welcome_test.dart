@@ -33,6 +33,7 @@ void main() {
     if (fixed && dir.existsSync()) dir.deleteSync(recursive: true);
     dir.createSync();
     File('${dir.path}/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Side Projects"\nformat: 2\n---\n');
+    File('${dir.path}/$agentGuidePath').writeAsStringSync(withAgentGuide(null)); // as a workspace made here has
     temps.add(dir.path);
     return dir.resolveSymbolicLinksSync();
   }

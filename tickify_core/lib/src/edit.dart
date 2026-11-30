@@ -1,3 +1,4 @@
+import 'agent_guide.dart';
 import 'format.dart';
 import 'io.dart';
 import 'links.dart';
@@ -419,7 +420,7 @@ final class SetPodList extends Edit {
 }
 
 /// Makes the opened folder a TickifyAI workspace (F-1): `type: workspace` and `format` in its `README.md`, which is
-/// created when there is none. Nothing else changes. Refused for a folder that is a workspace already, one with a
+/// created when there is none, and the guide for agents (`AGENTS.md`, F-39). Nothing else changes. Refused for a folder that is a workspace already, one with a
 /// newer format, or whose README is another kind of note.
 final class InitWorkspace extends Edit {
   /// Creates the edit.
@@ -644,6 +645,14 @@ final class Touch extends Edit {
 
   /// Issue ID.
   final String issue;
+}
+
+/// Writes the workspace's guide for agents (F-39): `AGENTS.md` at the root, made when there is none, its block
+/// replaced with the current one otherwise. What the owner wrote outside the block stays (the fix for
+/// `agent-guide-missing` and `agent-guide-outdated`).
+final class WriteAgentGuide extends Edit {
+  /// Creates the edit.
+  const WriteAgentGuide();
 }
 
 /// Removes the `## Exit criteria` section of the epic [issue] (the fix for `epic-exit-criteria`): what it said that
@@ -954,7 +963,9 @@ class _Planner {
       case SetPodList():
         return _setPodList(edit);
       case InitWorkspace():
-        return _initWorkspace(edit);
+        return _initWorkspace(edit) ?? _writeAgentGuide();
+      case WriteAgentGuide():
+        return _requireWritable() ?? _writeAgentGuide();
       case SetProjectProperty():
         return _setProjectProperty(edit);
       case SetMilestoneProperty():
@@ -1706,6 +1717,18 @@ class _Planner {
     }
     _originals.putIfAbsent('README.md', () => n.text);
     _texts['README.md'] = text;
+    return null;
+  }
+
+  /// `AGENTS.md` with the current block (F-39).
+  Problem? _writeAgentGuide() {
+    final n = ws.notes[agentGuidePath];
+    if (n == null) {
+      _extra.add(Create(agentGuidePath, withAgentGuide(null)));
+      return null;
+    }
+    _originals.putIfAbsent(agentGuidePath, () => n.text);
+    _texts[agentGuidePath] = withAgentGuide(_texts[agentGuidePath] ?? n.text);
     return null;
   }
 

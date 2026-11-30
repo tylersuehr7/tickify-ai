@@ -43,6 +43,8 @@ const fixable = {
   'link-unresolved': 'link-unresolved-renamed',
   'status-required-missing': 'status-required-missing',
   'epic-exit-criteria': 'epic-exit-criteria',
+  'agent-guide-missing': 'agent-guide-missing',
+  'agent-guide-outdated': 'agent-guide-outdated',
 };
 
 void main() {

@@ -47,11 +47,11 @@ void main() {
     final c = WorkspaceRepository(supportDir: support);
     await c.open(ws);
     expect(c.error, isNull);
-    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (43, 0)); // 42 notes + .templates/Issue.md
+    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (44, 0)); // 42 notes, .templates/Issue.md and AGENTS.md
     expect(summary(c.workspace!), summary(direct));
     final c2 = WorkspaceRepository(supportDir: support);
     await c2.open(ws);
-    expect((c2.lastLoad!.parsed, c2.lastLoad!.cached), (0, 43));
+    expect((c2.lastLoad!.parsed, c2.lastLoad!.cached), (0, 44));
     expect(summary(c2.workspace!), summary(direct));
     expect(c2.recents.last(), c.root);
   });
@@ -64,7 +64,7 @@ void main() {
     File('$ws/Pods/ORB/Library/New.md').writeAsStringSync('# New\n');
     File('$ws/Pods/ORB/Library/Vision.md').deleteSync();
     await c.reload();
-    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (2, 41));
+    expect((c.lastLoad!.parsed, c.lastLoad!.cached), (2, 42));
     expect(c.workspace!.issue('ORB-007')!.status, 'In Progress');
     expect(summary(c.workspace!), summary(await loadWorkspace(LocalFs(ws))));
   });

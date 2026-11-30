@@ -1,3 +1,4 @@
+import 'agent_guide.dart';
 import 'edit.dart';
 import 'links.dart';
 import 'model.dart';
@@ -113,6 +114,26 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       if (name != '${project.id}-${m.id}.md') {
         add('id-mismatch', 'a milestone\'s file is <project>-<id>.md: ${project.id}-${m.id}.md', m.note.path);
       }
+    }
+  }
+  // The guide for agents (F-39): there, and saying what this TickifyAI says.
+  if (ws.info.writable) {
+    final version = agentGuideVersionIn(ws.notes[agentGuidePath]?.text ?? '');
+    if (version == null) {
+      add(
+        'agent-guide-missing',
+        'no guide for agents: $agentGuidePath says how to work in this workspace',
+        agentGuidePath,
+        severity: Severity.warning,
+      );
+    } else if (version < agentGuideVersion) {
+      add(
+        'agent-guide-outdated',
+        'the guide for agents is from an older TickifyAI',
+        agentGuidePath,
+        line: 0,
+        severity: Severity.warning,
+      );
     }
   }
   // Markdown where the layout places none (F-3).
@@ -400,6 +421,8 @@ Edit? _fixFor(Workspace ws, Problem p) {
       return SetTitle(issue.id, issue.title);
     case 'header-line-missing' || 'header-line-mismatch' || 'updated-stale' when issue != null:
       return Touch(issue.id);
+    case 'agent-guide-missing' || 'agent-guide-outdated':
+      return const WriteAgentGuide();
     case 'epic-exit-criteria' when issue != null:
       return RetireExitCriteria(issue.id);
     case 'yaml-unquoted-link' when issue != null:

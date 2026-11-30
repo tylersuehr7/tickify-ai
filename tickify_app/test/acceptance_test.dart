@@ -50,8 +50,10 @@ const covered = {
   'fixes/link-unresolved-renamed': 'actions_test', 'fixes/triage-milestone': 'actions_test',
   'fixes/updated-stale': 'actions_test', 'fixes/yaml-unquoted-link': 'actions_test',
   'fixes/status-required-missing': 'actions_test',
+  'fixes/epic-exit-criteria': 'actions_test',
+  'fixes/agent-guide-missing': 'actions_test',
+  'fixes/agent-guide-outdated': 'actions_test',
   // This file.
-  'edits/criterion-add-epic-exit': 'acceptance_test',
   'edits/status-leaving-in-progress-releases-claim': 'acceptance_test',
   'edits/no-op-writes-nothing': 'acceptance_test (the picker sends nothing)',
   'edits/section-set-description': 'issues_view_test (the Description edited in place)',
@@ -85,6 +87,7 @@ const excluded = {
   'moves/move-parent-not-epic-rejected': 'move dialog offers epics only',
   'moves/move-unknown-milestone-rejected': 'move dialog offers target milestones only',
   'moves/rename-empty-rejected': 'an empty title is ignored by the editor',
+  'edits/criterion-add-epic-rejected': 'an epic\'s page has no field to add a criterion',
   'creates/create-empty-title-rejected': 'the dialog asks for a title first',
   'creates/create-parent-not-epic-rejected': 'the dialog has no parent field',
   'creates/create-unknown-label-rejected': 'the dialog offers pod labels only',
@@ -108,7 +111,7 @@ void main() {
     expect({...covered.keys, ...excluded.keys}.difference(all), isEmpty, reason: 'goldens that no longer exist');
   });
 
-  testWidgets('the remaining rows through the UI: epic exit criterion, leaving In Progress, renames, a no-op', (
+  testWidgets('the remaining rows through the UI: no criteria on an epic, leaving In Progress, renames, a no-op', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1600, 1200);
@@ -166,9 +169,9 @@ void main() {
     }
 
     final recorded = <String, Edit>{};
+    // criterion-add-epic-rejected: an epic's page has nowhere to add a criterion.
     await at('ORB-010');
-    await submit(const ValueKey('add-criterion'), 'Goldens for every writer.');
-    recorded['edits/criterion-add-epic-exit'] = rec.edits.single;
+    expect(find.byKey(const ValueKey('add-criterion')), findsNothing);
     await status('ORB-015', 'In Review');
     recorded['edits/status-leaving-in-progress-releases-claim'] = rec.edits.single;
     await status('ORB-007', 'Todo'); // already Todo

@@ -45,6 +45,7 @@ Version 2 also drops customization that went unused: templates and issue propert
 | Templates | `<Team>/Templates/` and `<project>/Templates/` | one `.templates/` at the workspace root |
 | Issue properties | per project (its `Templates/Issue.md`) | one set for the workspace |
 | Media | any non-Markdown file, anywhere | only in `Media/`, one folder for the workspace |
+| Guide for agents | none | `AGENTS.md` at the root: a block TickifyAI writes, then the owner's own rules |
 | Epics | Goal, Exit criteria (criteria), Issues | Goal and Issues; no criteria: an epic is finished when its issues are |
 | Issue sections | Why, Scope, Out of scope, Acceptance criteria, Log | Description and Log; Scope, Out of scope, Docs, Acceptance criteria, Findings and Open questions are optional |
 | People | named: `waiting_on` lists members; a Log line by a member carries their name | `Human`, whoever it is: `waiting_on` is `Human` or empty; a Log line by a person is `(Human)` |
@@ -109,4 +110,5 @@ One command (`tickify migrate`, and a button in the app), run on a copy first, u
    removed when it holds only the board embed. `type: ticket` becomes `type: issue`, and `## Tickets`
    `## Issues`.
 7. Every link is rewritten to its version 2 form (v2 F-31).
-8. `format: 2` is written last, so an interrupted conversion is still a version 1 workspace.
+8. `AGENTS.md` is added (v2 F-39); one that is there already keeps its text, below the block.
+9. `format: 2` is written last, so an interrupted conversion is still a version 1 workspace.

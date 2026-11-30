@@ -63,7 +63,11 @@ void main() {
       'members:\n  - Tyler\n---\n\n# ORB\n',
     );
     expect(m.texts['README.md'], '---\ntype: workspace\nformat: 2\n---\n');
-    expect(m.report, ['Pods/ORB/README.md: added the Triage, Canceled statuses']);
+    expect(m.report, [
+      'AGENTS.md added: how agents work in this workspace',
+      'Pods/ORB/README.md: added the Triage, Canceled statuses',
+    ]);
+    expect(agentGuideVersionIn(m.texts['AGENTS.md']!), agentGuideVersion);
   });
 
   test('issues and milestones are named by their IDs; links lose their titles', () {

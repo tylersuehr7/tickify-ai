@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:tickify_core/tickify_core.dart';
 
 import 'cli.dart';
@@ -53,9 +56,9 @@ class NewCommand extends TickifyCommand {
   /// Creates the command.
   NewCommand() {
     argParser
-      ..addOption('project', help: 'Project ID; omit with --triage.')
-      ..addFlag('triage', negatable: false, help: 'Create it outside any project, in Triage (needs --pod).')
-      ..addOption('pod', help: 'Pod key (implied by --project).')
+      ..addOption('project', help: 'Project ID; omit for an issue in no project.')
+      ..addFlag('triage', negatable: false, help: 'Create it outside any project, in Triage (the same as --pod alone).')
+      ..addOption('pod', help: 'Pod key: with no --project, the issue goes in no project and starts in Triage.')
       ..addOption('milestone', help: 'Milestone in the project.')
       ..addOption('priority', help: '0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.')
       ..addOption('status', help: 'Initial status (default Backlog).')
@@ -70,7 +73,7 @@ class NewCommand extends TickifyCommand {
   @override
   final description = 'Create an issue from the project template, with the pod\'s next ID.';
   @override
-  final invocation = 'tickify new "<title>" (--project P-KEY-### [--milestone M1] | --triage --pod KEY) [options]';
+  final invocation = 'tickify new "<title>" (--project P-KEY-### [--milestone M1] | --pod KEY) [options]';
 
   @override
   Future<int> run() async {
@@ -80,7 +83,8 @@ class NewCommand extends TickifyCommand {
     final projectId = a['project'] as String?;
     // A full load: the next ID must account for old IDs kept in `aliases` on issues in any pod (F-12).
     final ws = await c.load();
-    if ((projectId == null) == !(a['triage'] as bool)) usageException('give --project or --triage');
+    if (projectId != null && (a['triage'] as bool)) usageException('give --project or --triage, not both');
+    if (projectId == null && a['pod'] == null) usageException('give --project, or --pod for an issue in no project');
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && project == null) throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound);
     final pod = project?.podKey ?? (a['pod'] as String? ?? (throw UsageError('--triage needs --pod')));
@@ -307,6 +311,50 @@ class AddCriterionCommand extends TickifyCommand {
   }
 }
 
+/// `tickify section <ID> "<Section>" "<text>"`.
+class SectionCommand extends TickifyCommand {
+  /// Creates the command.
+  SectionCommand() {
+    argParser.addOption('file', help: 'Read the text from this file (- for standard input) instead.');
+  }
+
+  @override
+  final name = 'section';
+  @override
+  final description =
+      'Write a section of an issue\'s body (Description, Scope, Findings…): an optional one is added in its place '
+      'when first written, and removed when its text is empty.';
+  @override
+  final invocation = 'tickify section <ID> "<Section>" ("<text>" | --file <path>)';
+
+  @override
+  Future<int> run() async {
+    final c = await ctx();
+    final rest = argResults!.rest;
+    final file = argResults!['file'] as String?;
+    if (rest.length != (file == null ? 3 : 2)) {
+      usageException('section takes an issue ID, the section\'s name, and its text or --file');
+    }
+    final id = rest[0], section = rest[1];
+    final String text;
+    if (file == null) {
+      text = rest[2];
+    } else if (file == '-') {
+      text = await stdin.transform(utf8.decoder).join();
+    } else {
+      final f = File(file);
+      if (!f.existsSync()) throw CliError('NOT_FOUND', 'no file $file', Exit.notFound);
+      text = f.readAsStringSync();
+    }
+    final ws = await c.loadFor(issues: {id});
+    _issue(ws, id);
+    return runEdit(c, ws, SetSection(id, section, text), (after, plan) {
+      final has = after.issue(id)!.note.sections.any((s) => s.name == section);
+      return ({'id': id, 'section': section, 'present': has}, '$id ## $section ${has ? 'written' : 'removed'}');
+    });
+  }
+}
+
 /// `tickify claim <ID>` and `tickify release <ID>`.
 class ClaimCommand extends TickifyCommand {
   /// Creates `claim` or, with [release], `release`.
@@ -343,8 +391,9 @@ class NextCommand extends TickifyCommand {
   /// Creates the command.
   NextCommand() {
     argParser
-      ..addOption('project', mandatory: true, help: 'Project ID.')
-      ..addOption('milestone', help: 'Only this milestone (default: milestones in order).')
+      ..addOption('project', help: 'Project ID.')
+      ..addOption('pod', help: 'Pod key: its issues in no project first, then each of its projects in turn.')
+      ..addOption('milestone', help: 'Only this milestone of --project (default: milestones in order).')
       ..addFlag('claim', negatable: false, help: 'Claim it in the same call.');
   }
 
@@ -352,19 +401,30 @@ class NextCommand extends TickifyCommand {
   final name = 'next';
   @override
   final description = 'The first ready issue in work order (PRD AG-3); with --claim, claim it.';
+  @override
+  final invocation = 'tickify next (--project P-KEY-### [--milestone M1] | --pod KEY) [--claim]';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final a = argResults!;
-    final projectId = a['project'] as String;
-    Future<Workspace> load() => c.loadFor(projects: {projectId}, bodies: false);
+    final projectId = a['project'] as String?, podKey = a['pod'] as String?;
+    if ((projectId == null) == (podKey == null)) usageException('give --project or --pod');
+    if (podKey != null && a['milestone'] != null) usageException('--milestone goes with --project');
+    Future<Workspace> load() =>
+        projectId == null ? c.loadFor(pods: {podKey!}, bodies: false) : c.loadFor(projects: {projectId}, bodies: false);
     var ws = await load();
     for (var attempt = 0; attempt < 10; attempt++) {
-      final project = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
-      final i = nextIssue(ws, project, milestone: a['milestone'] as String?, now: c.clock.now());
+      final Issue? i;
+      if (projectId != null) {
+        final project = ws.project(projectId) ?? (throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound));
+        i = nextIssue(ws, project, milestone: a['milestone'] as String?, now: c.clock.now());
+      } else {
+        final pod = ws.pod(podKey!) ?? (throw CliError('NOT_FOUND', 'no pod $podKey', Exit.notFound));
+        i = nextIssueInPod(ws, pod, now: c.clock.now());
+      }
       if (i == null) {
-        c.ok(null, 'nothing ready in $projectId${a['milestone'] == null ? '' : ' ${a['milestone']}'}');
+        c.ok(null, 'nothing ready in ${projectId ?? podKey}${a['milestone'] == null ? '' : ' ${a['milestone']}'}');
         return Exit.ok;
       }
       if (!(a['claim'] as bool) || c.dryRun) {
@@ -399,6 +459,7 @@ List<TickifyCommand> writeCommands() => [
   LogCommand(),
   CheckCommand(),
   AddCriterionCommand(),
+  SectionCommand(),
   ClaimCommand(),
   ClaimCommand(release: true),
   NextCommand(),

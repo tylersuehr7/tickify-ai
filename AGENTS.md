@@ -59,7 +59,8 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 4 conflict, 5 workspace.
 
 1. Pick and claim: `tickify next --project P-TAI-001 [--milestone M<N>] --claim` (work order; skips blocked, claimed and
-   waiting issues), then `tickify set <ID> status "In Progress"`.
+   waiting issues; `--pod <KEY>` instead takes the pod's own issues first, then its projects'), then
+   `tickify set <ID> status "In Progress"`.
 2. Read it: `tickify show <ID>` (criteria are numbered; the Log has earlier sessions' state).
 3. Tests first, then the smallest implementation; `tool/check` green.
 4. Evidence: `tickify check <ID> <n>` per criterion met, `tickify log <ID> "<what changed, numbers, what's left>"` once per
@@ -70,7 +71,12 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
    option if work can continue, and say so. Design decisions are Tyler's.
 7. Before ending the session: `tickify lint` must report no problems (fix with `tickify lint --fix` where offered).
 
-Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]`,
+Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]` (or
+`--pod <KEY>` for an issue in no project, which starts in Triage),
+`tickify section <ID> "<Section>" ("<text>" | --file <path>)` (writes a prose section: Description, Scope,
+Findings…; an optional one is added when first written and removed when emptied),
+`tickify guide [--write]` (prints the guide for agents; `--write` puts it in the workspace's `AGENTS.md`, format/v2.md
+F-39),
 `tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
 `tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--pod <KEY> | --project <P-ID>]` (the workspace's
 Library, `Library/`, a pod's, `Pods/<ID>/Library/`, or a project's, `<project>/Library/`; trash goes to `.trash/`),
@@ -79,4 +85,5 @@ Library, `Library/`, a pod's, `Pods/<ID>/Library/`, or a project's, `<project>/L
 status such as Approved: Tyler does).
 `tickify migrate [--to <folder> | --in-place] [--dry-run]` converts a format 1 workspace to format 2 (by default into
 a copy beside it, `<workspace>-v2`; the original is left as it is).
-Prose sections (Why, Scope) are still edited by hand; keep the file in format v2 (`format/v2.md`).
+Prose sections can also be edited by hand; keep the file in format v2 (`format/v2.md`). An epic has no criteria:
+it is finished when its issues are.

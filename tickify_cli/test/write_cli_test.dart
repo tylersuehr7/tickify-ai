@@ -49,6 +49,70 @@ void main() {
     expect((await tickify(['new', 'x', '--json'], cwd: ws)).exit, 1); // neither --project nor --triage
   });
 
+  test('new --pod alone makes an issue in no project; next --pod finds the pod\'s first ready issue', () async {
+    final t = await tickify(['new', 'Idea: sync', '--pod', 'ORB', '--json'], cwd: ws);
+    expect(data(t)['path'], 'Pods/ORB/Issues/ORB-021.md');
+    expect((await load()).issue('ORB-021')!.status, 'Triage');
+    expect((await tickify(['new', 'x', '--pod', 'ORB', '--project', 'P-ORB-001', '--triage'], cwd: ws)).exit, 1);
+    // The pod's own ready issues come before any project's (the new one is in Triage: not ready).
+    expect(data(await tickify(['next', '--pod', 'ORB', '--json'], cwd: ws))['id'], 'ORB-019');
+    // Without one, the first ready issue of its projects, in ID order.
+    await tickify(['set', 'ORB-019', 'status', 'Backlog', '--as', 'Tyler'], cwd: ws);
+    final expected = nextIssue(await load(), (await load()).project('P-ORB-001')!, now: testClock.now());
+    expect(data(await tickify(['next', '--pod', 'ORB', '--json'], cwd: ws))['id'], expected!.id);
+    await tickify(['set', 'ORB-021', 'status', 'Todo', '--as', 'Tyler'], cwd: ws);
+    final own = await tickify(['next', '--pod', 'ORB', '--claim', '--json'], cwd: ws, env: agent);
+    expect((data(own)['id'], data(own)['claimed_by']), ('ORB-021', 'claude/tai-m3-1'));
+    expect((await tickify(['next', '--json'], cwd: ws)).exit, 1); // neither --project nor --pod
+    expect((error(await tickify(['next', '--pod', 'NOPE', '--json'], cwd: ws))['code']), 'NOT_FOUND');
+  });
+
+  test('section: writes a section, adds an optional one in its place, removes it when emptied', () async {
+    const path = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md';
+    String file() => File('$ws/$path').readAsStringSync();
+    final r = await tickify(
+      ['section', 'ORB-008', 'Findings', 'Two parsers disagree.\n\n- yaml\n- ours', '--json'],
+      cwd: ws,
+      env: agent,
+    );
+    expect(r.exit, 0, reason: r.out);
+    expect(data(r), {'id': 'ORB-008', 'section': 'Findings', 'present': true});
+    expect(file(), contains('## Findings\nTwo parsers disagree.\n\n- yaml\n- ours\n'));
+    expect(file().indexOf('## Findings'), lessThan(file().indexOf('## Log')));
+    // From a file.
+    final text = File('$ws/../findings-${ws.split('/').last}.md')..writeAsStringSync('From a file.\n');
+    addTearDown(text.deleteSync);
+    await tickify(['section', 'ORB-008', 'Findings', '--file', text.path], cwd: ws, env: agent);
+    expect(file(), contains('## Findings\nFrom a file.\n'));
+    // Emptied: the optional section goes.
+    final gone = await tickify(['section', 'ORB-008', 'Findings', '', '--json'], cwd: ws, env: agent);
+    expect(data(gone)['present'], isFalse);
+    expect(file(), isNot(contains('## Findings')));
+    // The Log and criteria have their own commands.
+    final log = await tickify(['section', 'ORB-008', 'Log', 'x', '--json'], cwd: ws);
+    expect((log.exit, error(log)['code']), (3, 'NOT_EDITABLE'));
+    expect((await tickify(['section', 'ORB-008', 'Findings'], cwd: ws)).exit, 1);
+  });
+
+  test('guide prints the guide; --write makes AGENTS.md and keeps what its owner wrote', () async {
+    final printed = await tickify(['guide']);
+    expect(printed.out.trim(), agentGuideBlock());
+    final f = File('$ws/AGENTS.md')..writeAsStringSync('# Ours\n\nBe kind.\n');
+    final dry = await tickify(['guide', '--write', '--dry-run'], cwd: ws);
+    expect(dry.out, contains('+# Working in this workspace'));
+    expect(f.readAsStringSync(), '# Ours\n\nBe kind.\n');
+    final w = await tickify(['guide', '--write', '--json'], cwd: ws);
+    expect(data(w), {'path': 'AGENTS.md', 'version': agentGuideVersion, 'changed': true});
+    expect(f.readAsStringSync(), '${agentGuideBlock()}\n\n# Ours\n\nBe kind.\n');
+    expect(data(await tickify(['guide', '--write', '--json'], cwd: ws))['changed'], isFalse);
+    // A workspace without one: lint says so, and its fix writes it.
+    f.deleteSync();
+    final lint = await tickify(['lint', '--json'], cwd: ws);
+    expect([for (final p in data(lint)['problems']! as List) (p as Map)['code']], contains('agent-guide-missing'));
+    await tickify(['lint', '--fix'], cwd: ws);
+    expect(f.readAsStringSync(), withAgentGuide(null));
+  });
+
   test('set: scalars, lists, parent by ID, title renames, null clears', () async {
     for (final args in [
       ['ORB-007', 'status', 'In Progress'],

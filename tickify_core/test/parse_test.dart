@@ -203,7 +203,7 @@ void main() {
     test('every fixture note parses with no problems', () {
       final problems = [for (final e in texts.entries) ...parseNote(e.key, e.value).problems];
       expect(problems, isEmpty);
-      expect(texts.length, 43); // 42 notes + the issue template
+      expect(texts.length, 44); // 42 notes, the issue template and the guide for agents
     });
 
     test('parseNote never throws: 1,000 mutations of every fixture note', () {

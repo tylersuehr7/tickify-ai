@@ -4,6 +4,7 @@
 /// model, so it keeps working when the model only knows version 2.
 library;
 
+import 'agent_guide.dart';
 import 'links.dart';
 import 'sections.dart';
 
@@ -34,9 +35,11 @@ final class Migration {
   /// Lines for the person: what went to the trash, what was renamed, what to look at.
   final List<String> report;
 
-  /// [files] (path → text, version 1) after this conversion.
+  /// [files] (path → text, version 1) after this conversion, with the files it adds.
   Map<String, String> applyTo(Map<String, String> files) => {
     for (final e in files.entries) moves[e.key] ?? e.key: texts[moves[e.key] ?? e.key] ?? e.value,
+    for (final e in texts.entries)
+      if (!files.containsKey(e.key) && !moves.containsValue(e.key)) e.key: e.value,
   };
 }
 
@@ -442,6 +445,14 @@ Migration migrateV1ToV2(
         if (e.key == 'README.md') text = _Front.of(text).set('format', '2').text;
     }
     if (text != e.value) texts[to] = text;
+  }
+  // The guide for agents (F-39), keeping what an AGENTS.md there already says.
+  final guide = withAgentGuide(notes[agentGuidePath]);
+  if (guide != notes[agentGuidePath]) {
+    texts[agentGuidePath] = guide;
+    report.add(
+      '$agentGuidePath ${notes.containsKey(agentGuidePath) ? 'now starts with' : 'added:'} how agents work in this workspace',
+    );
   }
   return Migration(moves, texts, report..sort());
 }

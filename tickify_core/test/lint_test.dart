@@ -29,6 +29,12 @@ Map<String, String> overlay(String dir) {
 String format(Problem p) => '${p.path}${p.line == null ? '' : ':${p.line! + 1}'} ${p.code}';
 
 void main() {
+  test('the base workspace has the current guide for agents (UPDATE_GOLDENS=1 rewrites it)', () {
+    final f = File('$fixtures/lint/_base/$agentGuidePath');
+    if (Platform.environment['UPDATE_GOLDENS'] == '1') f.writeAsStringSync(withAgentGuide(null));
+    expect(f.readAsStringSync(), withAgentGuide(null));
+  });
+
   test('the base workspace lints clean', () {
     expect(lint(buildWorkspace(overlay('/nonexistent')), now: now).map(format), isEmpty);
   });

@@ -34,6 +34,9 @@ const fixable = {
   'link-case': 'link-case',
   'link-unresolved': 'link-unresolved-renamed',
   'status-required-missing': 'status-required-missing',
+  'epic-exit-criteria': 'epic-exit-criteria',
+  'agent-guide-missing': 'agent-guide-missing',
+  'agent-guide-outdated': 'agent-guide-outdated',
 };
 
 /// Writes the lint fixture for [source] (the _base tree plus the fail overlay) into a new folder.

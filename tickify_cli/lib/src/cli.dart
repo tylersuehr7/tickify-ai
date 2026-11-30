@@ -245,7 +245,67 @@ List<Command<int>> commands() => [
   DocCommand(),
   LibraryCommand(),
   MigrateCommand(),
+  GuideCommand(),
 ];
+
+/// `tickify guide`: how agents work in a workspace (F-39).
+class GuideCommand extends TickifyCommand {
+  /// Creates the command.
+  GuideCommand() {
+    argParser.addFlag('write', negatable: false, help: 'Write it to AGENTS.md: made, or its block brought up to date.');
+  }
+
+  @override
+  final name = 'guide';
+  @override
+  final description =
+      'Print the guide for agents: how to work in a TickifyAI workspace. With --write, put it in the '
+      'workspace\'s AGENTS.md (what you wrote there outside its block stays).';
+  @override
+  final invocation = 'tickify guide [--write]';
+
+  @override
+  Future<int> run() async {
+    final r = runner! as _Runner;
+    if (!(argResults!['write'] as bool)) {
+      // No workspace needed: the guide says nothing about any one of them.
+      if (globalResults!['json'] as bool) {
+        r.out.writeln(
+          jsonEncode({
+            'v': 1,
+            'ok': true,
+            'data': {'version': agentGuideVersion, 'text': agentGuideBlock()},
+          }),
+        );
+      } else {
+        r.out.writeln(agentGuideBlock());
+      }
+      return Exit.ok;
+    }
+    final c = await ctx();
+    final ws = await c.load();
+    if (c.dryRun) {
+      final planned = plan(ws, const WriteAgentGuide(), c.actor, c.clock);
+      if (planned is Rejected) throw CliError.fromProblem(planned.problem);
+      final diff = planDiff(ws, (planned as Planned).plan);
+      c.ok({'dry_run': true, 'path': agentGuidePath, 'diff': diff}, diff.isEmpty ? 'no change' : diff.trimRight());
+      return Exit.ok;
+    }
+    switch (await apply(c.fs, ws, const WriteAgentGuide(), c.actor, clock: c.clock)) {
+      case Applied(:final plan):
+        c.ok({
+          'path': agentGuidePath,
+          'version': agentGuideVersion,
+          'changed': plan.changes.isNotEmpty,
+        }, plan.changes.isEmpty ? '$agentGuidePath is up to date' : '$agentGuidePath written');
+        return Exit.ok;
+      case Conflict(:final path):
+        throw CliError('CONFLICT', '$path changed while it was written; run it again', Exit.conflict, path: path);
+      case Rejected(:final problem):
+        throw CliError.fromProblem(problem);
+    }
+  }
+}
 
 /// `tickify version`.
 class VersionCommand extends TickifyCommand {
