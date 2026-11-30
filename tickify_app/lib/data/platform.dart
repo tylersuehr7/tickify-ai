@@ -147,6 +147,47 @@ Future<void> Function(String html, String path) printPdf = (html, path) async {
   await _export.invokeMethod('pdf', {'html': html, 'path': path});
 };
 
+const _window = MethodChannel('tickify/window');
+
+/// Opens another window of the app (replaced in tests): on [workspace] (a folder) at the page [at] names
+/// (`encodeTarget`), or as the app starts when neither is given. macOS makes it through the `tickify/window` channel
+/// in `MainFlutterWindow.swift`; each window runs on its own, and they meet in the workspace's files.
+Future<void> Function({String? workspace, String? at}) openWindow = ({workspace, at}) async {
+  try {
+    await _window.invokeMethod('new', {'workspace': ?workspace, 'at': ?at});
+  } on MissingPluginException {
+    // Not a platform with windows of this kind.
+  }
+};
+
+/// Closes this window (replaced in tests).
+Future<void> Function() closeWindow = () async {
+  try {
+    await _window.invokeMethod('close');
+  } on MissingPluginException {
+    // Nothing to close.
+  }
+};
+
+/// What the menu bar asks of this window: `newTab`, `closeTab`, `newWindow` (File › New Tab…). macOS sends them
+/// through the `tickify/window` channel.
+Stream<String> get windowCommands {
+  if (!_windowListening) {
+    _windowListening = true;
+    _window.setMethodCallHandler((call) async {
+      if (call.method == 'command' && call.arguments is String) _windowCommands.add(call.arguments as String);
+      return null;
+    });
+  }
+  return _windowCommands.stream;
+}
+
+final _windowCommands = StreamController<String>.broadcast();
+var _windowListening = false;
+
+/// For tests: as if the menu bar asked for [command].
+void debugWindowCommand(String command) => _windowCommands.add(command);
+
 /// Asks for an image file to insert; its path (replaced in tests).
 Future<String?> Function() pickImage = () async => (await openFile(
   acceptedTypeGroups: const [

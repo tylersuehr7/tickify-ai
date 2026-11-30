@@ -10,6 +10,7 @@ import '../common/markdown/markdown_view.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
+import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/export.dart';
 import '../document_editor/history_dialog.dart';
@@ -32,6 +33,7 @@ import 'shell_scope.dart';
 import 'shell_view_model.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
+import 'tab_strip.dart';
 import 'view_path_bar.dart';
 import 'workspace_menu.dart';
 
@@ -65,7 +67,11 @@ class _ShellState extends State<Shell> {
     super.initState();
     _listen();
     FocusManager.instance.addListener(_focusDropped);
+    _commands = windowCommands.listen((command) => _vm.onWindowCommand(command));
   }
+
+  /// What the menu bar asks of this window (File › New Tab…).
+  late final StreamSubscription<String> _commands;
 
   /// A widget that had the keyboard went away (a menu or field that closed), leaving it with the window itself:
   /// take it back, or the next shortcut would go nowhere.
@@ -100,6 +106,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusDropped);
+    unawaited(_commands.cancel());
     _unlisten(widget.nav);
     _vm.dispose();
     _focus.dispose();
@@ -143,11 +150,21 @@ class _ShellState extends State<Shell> {
     final t = TickifyTheme.of(context);
     final repository = widget.repository, nav = widget.nav;
     return Listener(
-      // The mouse's back and forward buttons.
       onPointerDown: (e) {
+        // The mouse's back and forward buttons.
         if (e.buttons & kBackMouseButton != 0) nav.back();
         if (e.buttons & kForwardMouseButton != 0) nav.forward();
+        // A ⌘-click opens where it goes in a new tab, behind this page (nothing under the pointer goes anywhere
+        // before the button comes up, and this is told first).
+        nav.opensInNewTab =
+            e.buttons == kPrimaryMouseButton &&
+            HardwareKeyboard.instance.isMetaPressed &&
+            _vm.overlay == null &&
+            repository.workspace != null;
       },
+      // The click is over once what it tapped has heard of it (taps are told after this).
+      onPointerUp: (_) => scheduleMicrotask(() => nav.opensInNewTab = false),
+      onPointerCancel: (_) => nav.opensInNewTab = false,
       child: Focus(
         focusNode: _focus,
         autofocus: true,
@@ -307,6 +324,7 @@ class _ShellState extends State<Shell> {
                 document: _vm.documentInView,
                 showHistory: (path) => _afterPalette(() => _vm.showHistory(path)),
                 export: (path, format) => _afterPalette(() => _vm.export(path, format)),
+                newWindow: () => _afterPalette(_vm.newWindow),
               ),
         onClose: _vm.close,
       ),
@@ -394,6 +412,15 @@ class _ShellState extends State<Shell> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (nav.tabs.length > 1)
+                              TabStrip(
+                                titles: [for (final at in nav.tabs) tabTitle(repository.workspace, at)],
+                                ids: [for (var k = 0; k < nav.tabs.length; k++) nav.tabId(k)],
+                                active: nav.activeTab,
+                                onSelect: nav.selectTab,
+                                onClose: nav.closeTab,
+                                onNew: nav.newTab,
+                              ),
                             SearchBar(onTap: () => _vm.openPalette(PaletteMode.commands)),
                             if (repository.workspace!.info case WorkspaceInfo(
                               writable: false,
@@ -410,7 +437,8 @@ class _ShellState extends State<Shell> {
                               child: LinkTitles(
                                 titleOf: (target) => linkTitle(repository.workspace!, target),
                                 child: KeyedSubtree(
-                                  key: ValueKey(nav.current),
+                                  // A tab's page is its own, even when another tab shows the same one.
+                                  key: ValueKey((nav.activeTabId, nav.current)),
                                   child: widget.main(context, nav.current),
                                 ),
                               ),

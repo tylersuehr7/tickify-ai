@@ -4,17 +4,72 @@ import WebKit
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    // The first window's Dart side gets what the app was started with (`--workspace=<folder> --at=<page>`).
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = Array(CommandLine.arguments.dropFirst())
+    attach(FlutterViewController(project: project), beside: nil)
+    FileMenu.shared.install()
+    super.awakeFromNib()
+  }
+
+  /// The windows opened after the first (File › New Window), kept while they are open.
+  private static var others: [MainFlutterWindow] = []
+
+  /// Opens another window: its own Flutter engine, started with [arguments] (the Dart `main` reads them: the
+  /// workspace to open and the page to show). It is placed a step down and right of [beside]. The windows share
+  /// nothing but the files they read and write.
+  static func open(arguments: [String], beside: NSWindow?) {
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = arguments
+    let window = MainFlutterWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1440, height: 920),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.attach(FlutterViewController(project: project), beside: beside)
+    others.append(window)
+    var closing: NSObjectProtocol?
+    closing = NotificationCenter.default.addObserver(
+      forName: NSWindow.willCloseNotification, object: window, queue: .main
+    ) { [weak window] _ in
+      if let closing { NotificationCenter.default.removeObserver(closing) }
+      // Let the close finish, then let go of the window: its Flutter engine stops with it.
+      DispatchQueue.main.async {
+        window?.contentViewController = nil
+        others.removeAll { $0 === window }
+      }
+    }
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  /// Asks this window's Dart side to do what the menu bar asked: `newTab`, `closeTab`, `newWindow`.
+  func send(command: String) {
+    windows?.invokeMethod("command", arguments: command)
+  }
+
+  private var windows: FlutterMethodChannel?
+
+  /// Puts [flutterViewController] in the window and sets the window up: its size and place, its look, and the
+  /// channels its Dart side calls.
+  private func attach(_ flutterViewController: FlutterViewController, beside: NSWindow?) {
     self.contentViewController = flutterViewController
 
     // Room for a sidebar, a list with its columns and a peek panel, and dialogs with long content: 1440x920 (or 90%
     // of a smaller screen), centred; it can't be made smaller than 1120x720, where layouts start to wrap and clip.
+    // Another window takes the size of the one it was opened from, a step down and to the right of it.
     let minimum = NSSize(width: 1120, height: 720)
-    let visible = (self.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 920)
-    let width = min(1440, max(minimum.width, visible.width * 0.9))
-    let height = min(920, max(minimum.height, visible.height * 0.9))
-    let frame = NSRect(
-      x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
+    let visible = (beside?.screen ?? self.screen ?? NSScreen.main)?.visibleFrame
+      ?? NSRect(x: 0, y: 0, width: 1440, height: 920)
+    var frame: NSRect
+    if let beside {
+      frame = beside.frame.offsetBy(dx: 28, dy: -28)
+      if frame.maxX > visible.maxX || frame.minY < visible.minY {
+        frame.origin = NSPoint(x: visible.minX, y: visible.maxY - frame.height)
+      }
+    } else {
+      let width = min(1440, max(minimum.width, visible.width * 0.9))
+      let height = min(920, max(minimum.height, visible.height * 0.9))
+      frame = NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
+    }
     self.setFrame(frame, display: true)
     self.minSize = minimum
 
@@ -73,7 +128,27 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
-    super.awakeFromNib()
+    // `tickify/window` (lib/data/platform.dart): another window, and closing this one. The menu bar's File items
+    // go the other way, as `command`.
+    let windows = FlutterMethodChannel(
+      name: "tickify/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    windows.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "new":
+        let args = call.arguments as? [String: Any] ?? [:]
+        var arguments = ["--new-window"]
+        if let workspace = args["workspace"] as? String { arguments.append("--workspace=\(workspace)") }
+        if let at = args["at"] as? String { arguments.append("--at=\(at)") }
+        MainFlutterWindow.open(arguments: arguments, beside: self)
+        result(nil)
+      case "close":
+        // Answer first: closing the window lets go of the engine the answer travels on.
+        result(nil)
+        self?.performClose(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+    self.windows = windows
   }
 
   private var pasteboard: FlutterMethodChannel?
@@ -296,3 +371,55 @@ final class PdfPrinter: NSObject, WKNavigationDelegate {
   }
 }
 
+/// The File menu: New Tab, New Window, Close Tab. Each asks the window in front (its Dart side decides: ⌘W closes
+/// the window when it has one tab). Flutter hears these keys first while a window has the keyboard; the menu is how
+/// they are found, and what answers when nothing else does.
+final class FileMenu: NSObject {
+  static let shared = FileMenu()
+  private var installed = false
+
+  func install() {
+    // The menu bar comes from the same nib as the first window: wait until it is in place.
+    DispatchQueue.main.async {
+      guard !self.installed, let bar = NSApp.mainMenu else { return }
+      self.installed = true
+      let menu = NSMenu(title: "File")
+      self.add("New Tab", #selector(self.newTab(_:)), "t", [.command], to: menu)
+      self.add("New Window", #selector(self.newWindow(_:)), "n", [.command, .shift], to: menu)
+      menu.addItem(.separator())
+      self.add("Close Tab", #selector(self.closeTab(_:)), "w", [.command], to: menu)
+      let item = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+      item.submenu = menu
+      bar.insertItem(item, at: min(1, bar.numberOfItems))
+    }
+  }
+
+  private func add(
+    _ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags, to menu: NSMenu
+  ) {
+    let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+    item.keyEquivalentModifierMask = modifiers
+    item.target = self
+    menu.addItem(item)
+  }
+
+  /// The window the menu acts on: the one with the keyboard, else the one in front.
+  private var front: MainFlutterWindow? {
+    (NSApp.keyWindow ?? NSApp.mainWindow) as? MainFlutterWindow
+      ?? NSApp.orderedWindows.lazy.compactMap { $0 as? MainFlutterWindow }.first { $0.isVisible }
+  }
+
+  @objc func newTab(_ sender: Any?) { front?.send(command: "newTab") }
+
+  @objc func closeTab(_ sender: Any?) {
+    if let front { front.send(command: "closeTab") } else { NSApp.keyWindow?.performClose(sender) }
+  }
+
+  @objc func newWindow(_ sender: Any?) {
+    if let front {
+      front.send(command: "newWindow")
+    } else {
+      MainFlutterWindow.open(arguments: ["--new-window"], beside: nil)
+    }
+  }
+}

@@ -328,6 +328,7 @@ List<PaletteItem> Function(String) paletteCommands(
   String? document,
   void Function(String path)? showHistory,
   void Function(String path, ExportFormat format)? export,
+  VoidCallback? newWindow,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -403,6 +404,10 @@ List<PaletteItem> Function(String) paletteCommands(
             id: 'export-${format.extension}',
           ),
     ],
+    PaletteItem('Window', 'Open a new tab', nav.newTab, detail: '⌘T', id: 'new-tab'),
+    if (nav.tabs.length > 1)
+      PaletteItem('Window', 'Close this tab', () => nav.closeTab(nav.activeTab), detail: '⌘W', id: 'close-tab'),
+    if (newWindow != null) PaletteItem('Window', 'Open a new window', newWindow, detail: '⇧⌘N', id: 'new-window'),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
     if (switchWorkspace != null)
       for (final r in c.recents.roots())

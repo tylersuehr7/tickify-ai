@@ -117,7 +117,20 @@ class _IssueListState extends State<IssueList> {
     return _vm.onKey(key, shift: hw.isShiftPressed, meta: hw.isMetaPressed);
   }
 
-  void _click(String id) => _vm.click(id, shift: HardwareKeyboard.instance.isShiftPressed);
+  void _click(String id) {
+    // A ⌘-click opens the issue in a tab behind this page (once: a double click is two of them).
+    if (HardwareKeyboard.instance.isMetaPressed) {
+      final target = IssueTarget(id);
+      if (!widget.nav.tabs.contains(target)) widget.nav.newTab(target: target, activate: false);
+      return;
+    }
+    _vm.click(id, shift: HardwareKeyboard.instance.isShiftPressed);
+  }
+
+  /// A double click opens the issue here (with ⌘ it went to a tab already).
+  void _open(String id) {
+    if (!HardwareKeyboard.instance.isMetaPressed) widget.nav.go(IssueTarget(id));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +179,7 @@ class _IssueListState extends State<IssueList> {
                   selected: selection.current,
                   checked: selection.marked,
                   onSelect: _click,
-                  onOpen: (id) => widget.nav.go(IssueTarget(id)),
+                  onOpen: _open,
                   onDrop: ws.info.writable
                       ? (id, status) => widget.repository.apply(SetProperty(id, 'status', status))
                       : null,
@@ -188,7 +201,7 @@ class _IssueListState extends State<IssueList> {
                             selected: r.issue.id == selection.current,
                             checked: selection.marked.contains(r.issue.id),
                             onTap: () => _click(r.issue.id),
-                            onOpen: () => widget.nav.go(IssueTarget(r.issue.id)),
+                            onOpen: () => _open(r.issue.id),
                             showCreated: widget.showCreated,
                             showPod: widget.showPod,
                           ),

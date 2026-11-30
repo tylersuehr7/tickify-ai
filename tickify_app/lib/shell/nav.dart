@@ -211,15 +211,78 @@ final class DocTarget extends NavTarget {
   String toString() => 'DocTarget($path)';
 }
 
-/// The session's UI state: where the main area points (with history: Esc goes back), which issues are selected, and
-/// what each view remembers. Nothing here touches files; the workspace itself is the repository's.
+/// One tab: where it points, and where its Back and Forward go.
+class _Tab {
+  _Tab(this.id, this.current);
+  final int id;
+  NavTarget current;
+  final history = <NavTarget>[];
+  final forward = <NavTarget>[];
+}
+
+/// The session's UI state: the tabs (each one where the main area points when it is shown, with history: Esc goes
+/// back), which issues are selected, and what each view remembers. Nothing here touches files; the workspace itself
+/// is the repository's.
 class Nav extends ChangeNotifier {
   /// Says that something in [memory] others show changed (the Library's toggles, which the sidebar counts by).
   void memoryChanged() => notifyListeners();
 
-  /// Where the main area points.
-  NavTarget current = const WorkspaceTarget();
-  final _history = <NavTarget>[];
+  final _open = [_Tab(0, const WorkspaceTarget())];
+  var _active = 0;
+  var _nextTabId = 1;
+
+  _Tab get _tab => _open[_active];
+
+  /// Where the main area points: the page of the tab shown.
+  NavTarget get current => _tab.current;
+
+  /// The page of each tab, in order. There is always one.
+  List<NavTarget> get tabs => [for (final t in _open) t.current];
+
+  /// Which of [tabs] is shown.
+  int get activeTab => _active;
+
+  /// What tab [k] is, whatever its place or page: it stays the same while the tab is open.
+  int tabId(int k) => _open[k].id;
+
+  /// [tabId] of the tab shown.
+  int get activeTabId => _tab.id;
+
+  /// Whether the next [go] opens a tab instead of leaving the page: set while a click that asks for one (⌘) is
+  /// under way, and used up by the first place that click goes.
+  bool opensInNewTab = false;
+
+  /// Opens a tab on [target] (the page shown, when none is given). It is shown at once, beside the current tab;
+  /// with [activate] false it opens behind, after the last tab, and the page stays as it is.
+  void newTab({NavTarget? target, bool activate = true}) {
+    final tab = _Tab(_nextTabId++, target ?? current);
+    if (activate) {
+      _open.insert(_active + 1, tab);
+      _active++;
+    } else {
+      _open.add(tab);
+    }
+    notifyListeners();
+  }
+
+  /// Closes tab [k]. Closing the tab shown shows the one that takes its place (the one before it, at the end). The
+  /// last tab does not close.
+  void closeTab(int k) {
+    if (_open.length < 2 || k < 0 || k >= _open.length) return;
+    _open.removeAt(k);
+    if (k < _active || _active >= _open.length) _active--;
+    notifyListeners();
+  }
+
+  /// Shows tab [k].
+  void selectTab(int k) {
+    if (k < 0 || k >= _open.length || k == _active) return;
+    _active = k;
+    notifyListeners();
+  }
+
+  /// Shows the tab [delta] places on, going round at the ends.
+  void cycleTab(int delta) => selectTab((_active + delta) % _open.length);
 
   /// The issue under the cursor and the ones marked for a bulk edit.
   final selection = IssueSelection();
@@ -249,19 +312,21 @@ class Nav extends ChangeNotifier {
   void openProject(String project, {ProjectTab tab = ProjectTab.overview}) {
     _tabs[project] = tab;
     final target = ProjectTarget(project);
-    if (target == current) {
+    if (target == current && !opensInNewTab) {
       notifyListeners();
     } else {
       go(target);
     }
   }
 
-  /// Starts over at Home with nothing remembered: no history, no selection, no filters, scroll positions or tabs.
-  /// For when another workspace opens, or this one closes.
+  /// Starts over at Home with nothing remembered: one tab, no history, no selection, no filters, scroll positions
+  /// or tabs. For when another workspace opens, or this one closes.
   void reset() {
-    current = const WorkspaceTarget();
-    _history.clear();
-    _forward.clear();
+    _open
+      ..clear()
+      ..add(_Tab(_nextTabId++, const WorkspaceTarget()));
+    _active = 0;
+    opensInNewTab = false;
     _tabs.clear();
     selection.clear();
     memory.clear();
@@ -269,49 +334,58 @@ class Nav extends ChangeNotifier {
   }
 
   /// Whether [back] has somewhere to go.
-  bool get canGoBack => _history.isNotEmpty;
+  bool get canGoBack => _tab.history.isNotEmpty;
 
-  /// Points every place that shows a moved note at its new path ([moves]: old path to new): the open page, and what
-  /// back and forward go to.
+  /// Points every place that shows a moved note at its new path ([moves]: old path to new): the open pages, and
+  /// what back and forward go to, in every tab.
   void followMoves(Map<String, String> moves) {
     NavTarget follow(NavTarget t) => t is DocTarget && moves[t.path] != null ? DocTarget(moves[t.path]!) : t;
-    final before = current;
-    current = follow(current);
-    for (final list in [_history, _forward]) {
-      for (var k = 0; k < list.length; k++) {
-        list[k] = follow(list[k]);
+    var changed = false;
+    for (final tab in _open) {
+      final before = tab.current;
+      tab.current = follow(tab.current);
+      changed = changed || tab.current != before;
+      for (final list in [tab.history, tab.forward]) {
+        for (var k = 0; k < list.length; k++) {
+          list[k] = follow(list[k]);
+        }
       }
     }
-    if (current != before) notifyListeners();
+    if (changed) notifyListeners();
   }
 
-  final _forward = <NavTarget>[];
-
   /// Whether [forward] has somewhere to go (after going back).
-  bool get canGoForward => _forward.isNotEmpty;
+  bool get canGoForward => _tab.forward.isNotEmpty;
 
   /// Opens [target], remembering where we were. Going somewhere new forgets what [back] had left to go forward to.
+  /// During a click that asks for a new tab ([opensInNewTab]), [target] opens in one instead, behind this page.
   void go(NavTarget target) {
+    if (opensInNewTab) {
+      opensInNewTab = false;
+      return newTab(target: target, activate: false);
+    }
     if (target == current) return;
-    _history.add(current);
-    _forward.clear();
-    current = target;
+    _tab.history.add(current);
+    _tab.forward.clear();
+    _tab.current = target;
     notifyListeners();
   }
 
   /// Returns to the previous target.
   void back() {
-    if (_history.isEmpty) return;
-    _forward.add(current);
-    current = _history.removeLast();
+    final tab = _tab;
+    if (tab.history.isEmpty) return;
+    tab.forward.add(tab.current);
+    tab.current = tab.history.removeLast();
     notifyListeners();
   }
 
   /// Goes to where [back] came from.
   void forward() {
-    if (_forward.isEmpty) return;
-    _history.add(current);
-    current = _forward.removeLast();
+    final tab = _tab;
+    if (tab.forward.isEmpty) return;
+    tab.history.add(tab.current);
+    tab.current = tab.forward.removeLast();
     notifyListeners();
   }
 }

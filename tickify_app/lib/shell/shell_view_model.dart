@@ -174,6 +174,18 @@ class ShellViewModel extends ChangeNotifier {
     nav.addListener(_followNav);
   }
 
+  /// Does what the menu bar's File items ask (they reach the window in front): `newTab`, `closeTab`, `newWindow`.
+  void onWindowCommand(String command) {
+    switch (command) {
+      case 'newTab' when !atStart:
+        nav.newTab();
+      case 'closeTab':
+        atStart ? unawaited(closeWindow()) : closeTabOrWindow();
+      case 'newWindow':
+        newWindow();
+    }
+  }
+
   late final StreamSubscription<Map<String, String>> _moves;
 
   /// The workspace.
@@ -557,7 +569,15 @@ class ShellViewModel extends ChangeNotifier {
         return KeyEventResult.handled;
       default:
     }
-    // The Start view has its own few keys (⌘O, ⌘N, ⌘,); nothing to navigate, nothing to search yet.
+    // The Start view has its own few keys (⌘O, ⌘N, ⌘,); nothing to navigate, nothing to search yet. Windows are
+    // the shell's there too: ⇧⌘N opens another, ⌘W closes this one.
+    if (atStart &&
+        meta &&
+        overlay == null &&
+        (k == LogicalKeyboardKey.keyW || (k == LogicalKeyboardKey.keyN && shift))) {
+      k == LogicalKeyboardKey.keyW ? unawaited(closeWindow()) : newWindow();
+      return KeyEventResult.handled;
+    }
     if (atStart) {
       if (overlay is InitWorkspaceOverlay || overlay is NewThingOverlay || overlay is PickerOverlay) {
         return KeyEventResult.ignored;
@@ -658,9 +678,39 @@ class ShellViewModel extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
+  /// Opens another window on this workspace, at the page shown (TIC-001).
+  void newWindow() {
+    close();
+    final root = repository.root;
+    unawaited(openWindow(workspace: root, at: root == null ? null : encodeTarget(nav.current)));
+  }
+
+  /// ⌘W: closes the tab shown; the window, when it is the only one.
+  void closeTabOrWindow() => nav.tabs.length > 1 ? nav.closeTab(nav.activeTab) : unawaited(closeWindow());
+
   /// The ⌘ shortcuts that are the shell's; false for any other combination.
   bool _onMetaKey(LogicalKeyboardKey k, {required bool shift, required bool typing}) {
+    // ⌘1…⌘8 show that tab, ⌘9 the last one (with two tabs or more).
+    final digit = _digits.indexOf(k);
+    if (digit >= 0) {
+      if (nav.tabs.length < 2) return false;
+      nav.selectTab(digit == 8 ? nav.tabs.length - 1 : digit);
+      return true;
+    }
     switch (k) {
+      case LogicalKeyboardKey.keyN when shift:
+        newWindow();
+      case LogicalKeyboardKey.keyT when !shift:
+        nav.newTab();
+      case LogicalKeyboardKey.keyW when !shift:
+        closeTabOrWindow();
+      // ⇧⌘] and ⇧⌘[: the next and the previous tab.
+      case LogicalKeyboardKey.braceRight:
+      case LogicalKeyboardKey.bracketRight when shift:
+        nav.cycleTab(1);
+      case LogicalKeyboardKey.braceLeft:
+      case LogicalKeyboardKey.bracketLeft when shift:
+        nav.cycleTab(-1);
       case LogicalKeyboardKey.keyN:
         openPalette(PaletteMode.commands, query: 'New ');
       case LogicalKeyboardKey.comma:
@@ -683,6 +733,18 @@ class ShellViewModel extends ChangeNotifier {
     }
     return true;
   }
+
+  static const _digits = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
 
   Issue? get _target {
     final id = targetIssue;

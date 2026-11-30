@@ -302,3 +302,84 @@ int libraryShownCount(Workspace ws, {required bool pods, required bool projects}
   }
   return n;
 }
+
+/// What a tab showing [at] is called: the view's name (with its pod's ID, where there is one view per pod), an
+/// issue's ID and title, a project's or a milestone's title, a document's name.
+String tabTitle(Workspace? ws, NavTarget at) => switch (at) {
+  WorkspaceTarget() => 'Home',
+  NeedsAttentionTarget() => 'Needs attention',
+  AgentsTarget() => 'Agents',
+  ProblemsTarget() => 'Problems',
+  SettingsTarget() => 'Settings',
+  AllTriageTarget() => 'Triage · All pods',
+  AllIssuesTarget() => 'Issues · All pods',
+  TriageTarget(:final pod) => 'Triage · $pod',
+  PodIssuesTarget(:final pod) => 'Issues · $pod',
+  PodProjectsTarget(:final pod) => 'Projects · $pod',
+  LibraryTarget(pod: null) => 'Library',
+  LibraryTarget(pod: final pod?) => 'Library · $pod',
+  ProjectTarget(:final project) => ws?.project(project)?.title ?? project,
+  MilestoneTarget(:final project, :final milestone) =>
+    '$milestone ${ws?.project(project)?.milestones[milestone]?.title ?? project}',
+  IssueTarget(:final issue) => ws?.issue(issue) == null ? issue : '$issue ${ws!.issue(issue)!.title}',
+  DocTarget(:final path) => path.split('/').last.replaceFirst(RegExp(r'\.md$'), ''),
+};
+
+/// [at] as one line of text, to hand to another window (and read back with [decodeTarget]).
+String encodeTarget(NavTarget at) => switch (at) {
+  WorkspaceTarget() => 'home',
+  NeedsAttentionTarget() => 'attention',
+  AgentsTarget() => 'agents',
+  ProblemsTarget() => 'problems',
+  SettingsTarget() => 'settings',
+  AllTriageTarget() => 'all-triage',
+  AllIssuesTarget() => 'all-issues',
+  TriageTarget(:final pod) => 'triage:$pod',
+  PodIssuesTarget(:final pod) => 'issues:$pod',
+  PodProjectsTarget(:final pod) => 'projects:$pod',
+  LibraryTarget(:final pod) => pod == null ? 'library' : 'library:$pod',
+  ProjectTarget(:final project) => 'project:$project',
+  MilestoneTarget(:final project, :final milestone) => 'milestone:$project/$milestone',
+  IssueTarget(:final issue) => 'issue:$issue',
+  DocTarget(:final path) => 'doc:$path',
+};
+
+/// The target [text] names ([encodeTarget]); null when it names none.
+NavTarget? decodeTarget(String text) {
+  final at = text.indexOf(':');
+  final kind = at < 0 ? text : text.substring(0, at), rest = at < 0 ? '' : text.substring(at + 1);
+  if (at >= 0 && rest.isEmpty) return null;
+  return switch (kind) {
+    'home' => const WorkspaceTarget(),
+    'attention' => const NeedsAttentionTarget(),
+    'agents' => const AgentsTarget(),
+    'problems' => const ProblemsTarget(),
+    'settings' => const SettingsTarget(),
+    'all-triage' => const AllTriageTarget(),
+    'all-issues' => const AllIssuesTarget(),
+    'library' => rest.isEmpty ? const LibraryTarget() : LibraryTarget(rest),
+    'triage' when rest.isNotEmpty => TriageTarget(rest),
+    'issues' when rest.isNotEmpty => PodIssuesTarget(rest),
+    'projects' when rest.isNotEmpty => PodProjectsTarget(rest),
+    'project' when rest.isNotEmpty => ProjectTarget(rest),
+    'issue' when rest.isNotEmpty => IssueTarget(rest),
+    'doc' when rest.isNotEmpty => DocTarget(rest),
+    'milestone' when rest.contains('/') => MilestoneTarget(
+      rest.substring(0, rest.lastIndexOf('/')),
+      rest.substring(rest.lastIndexOf('/') + 1),
+    ),
+    _ => null,
+  };
+}
+
+/// Whether [at] is somewhere in [ws]: its pod, project, milestone, issue or note exists. A tab (or a window) asked
+/// to show what is not there shows Home instead.
+bool targetExists(Workspace ws, NavTarget at) => switch (at) {
+  TriageTarget(:final pod) || PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => ws.pod(pod) != null,
+  LibraryTarget(:final pod) => pod == null || ws.pod(pod) != null,
+  ProjectTarget(:final project) => ws.project(project) != null,
+  MilestoneTarget(:final project, :final milestone) => ws.project(project)?.milestones[milestone] != null,
+  IssueTarget(:final issue) => ws.issue(issue) != null,
+  DocTarget(:final path) => ws.notes.containsKey(path),
+  _ => true,
+};

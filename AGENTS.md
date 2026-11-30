@@ -38,13 +38,19 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   full-screen viewer; the editor, issue pages and Share use it.
 - Native macOS pieces live in `macos/Runner/MainFlutterWindow.swift`, each behind a hook in `data/platform.dart` that
   tests replace: clipboard images and file drops (`tickify/pasteboard`), Mermaid drawing with the bundled
-  `assets/mermaid/mermaid.min.js` (`tickify/mermaid`), and PDF printing (`tickify/export`).
+  `assets/mermaid/mermaid.min.js` (`tickify/mermaid`), PDF printing (`tickify/export`), and windows
+  (`tickify/window`: File › New Window opens another window with its own Flutter engine, started with
+  `--workspace=<folder> --at=<page>`, which `main` reads; the windows share nothing but the workspace's files and
+  the support folder. The File menu's New Tab, New Window and Close Tab reach the window in front as `command`).
 - Note history (earlier versions, for the History panel) is kept in the app's support folder, never in the
   workspace: `data/note_history.dart`. Inside a feature: views, a `*_rules.dart` of pure functions (business rules, unit-tested in
   `test/rules/`), and a `*_view_model.dart` (a `ChangeNotifier`) where the screen has state and logic of its own
   (tested in `test/view_models/`). Views take `repository` and `nav` explicitly.
-- `Nav` is the session's UI state: where the main area points, the issue selection (`nav.selection`), and what each
-  view remembers (`nav.memory`). Nothing in it touches files.
+- `Nav` is the session's UI state: the window's tabs (each a page with its own Back and Forward; `nav.current` is
+  the page of the tab shown), the issue selection (`nav.selection`), and what each view remembers (`nav.memory`).
+  Nothing in it touches files. A ⌘-click opens where it goes in a new tab: the shell sets `nav.opensInNewTab` for
+  the length of the click, and the next `nav.go` uses it up. `shell/tab_strip.dart` is the strip, shown with two
+  tabs or more; `tabTitle`, `encodeTarget` and `decodeTarget` are in `shell/navigation_rules.dart`.
 - Where a rule goes: if it is about the workspace itself (statuses, progress, the note format, which edits to
   make) and the CLI could use it, it goes in `tickify_core` (`rules.dart`, `parse.dart`, `edit.dart`). A feature's
   `*_rules.dart` holds only what is about the app: views, navigation targets, glyphs, which editor to show.

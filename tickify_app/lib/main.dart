@@ -13,17 +13,22 @@ import 'data/workspace_watcher.dart';
 import 'home/home_page.dart';
 import 'shell/main_views.dart';
 import 'shell/nav.dart';
+import 'shell/navigation_rules.dart';
 import 'shell/shell.dart';
 
+/// Arguments (the app's own, or another window's from File › New Window): `--workspace=<folder>` opens it,
+/// `--at=<target>` shows that page (`encodeTarget`), and `--new-window` without a workspace starts with none open
+/// rather than the last one.
 /// Env: `TICKIFY_OPEN=<folder>` opens it; `TICKIFY_SUPPORT_DIR` replaces the support folder (cache, prefs).
 /// `TICKIFY_BENCH` modes print `TKS <json>` lines and exit (driven by `tool/bench-app.py`): `1` open timings, `watch`
 /// live reload from real `tickify set`s, `scroll` frame timings, `idle` memory once search and lint have settled.
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final env = Platform.environment;
   final repository = WorkspaceRepository(supportDir: env['TICKIFY_SUPPORT_DIR']);
-  final folder = env['TICKIFY_OPEN'] ?? repository.recents.last();
+  final start = windowStart(args);
+  final folder = start.another ? start.workspace : start.workspace ?? env['TICKIFY_OPEN'] ?? repository.recents.last();
 
   if (env['TICKIFY_BENCH'] == 'watch' && folder != null) {
     unawaited(
@@ -118,6 +123,25 @@ Future<void> main() async {
 
   AppLifecycleListener(onResume: wake, onShow: wake);
   if (folder != null) await repository.open(folder);
+  // Another window opens on the page it was asked for, when the workspace has it.
+  final ws = repository.workspace, at = start.at;
+  if (ws != null && at != null && targetExists(ws, at)) nav.go(at);
+}
+
+/// What a window was started with ([main]'s arguments): whether it is [another] window (not the app's first), the
+/// [workspace] it opens and the page it shows ([at]), when it was given them.
+({bool another, String? workspace, NavTarget? at}) windowStart(List<String> args) {
+  String? value(String name) {
+    final arg = args.where((a) => a.startsWith('--$name=')).firstOrNull;
+    return arg == null || arg.length == name.length + 3 ? null : arg.substring(name.length + 3);
+  }
+
+  final at = value('at');
+  return (
+    another: args.contains('--new-window'),
+    workspace: value('workspace'),
+    at: at == null ? null : decodeTarget(at),
+  );
 }
 
 /// The app as used: shell, a project list on screen, the watcher running, search indexed and lint done; then idle.

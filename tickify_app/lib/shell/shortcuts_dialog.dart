@@ -20,6 +20,17 @@ const shortcutGroups = <(String, List<(String, String)>)>[
     ],
   ),
   (
+    'Tabs and windows',
+    [
+      ('New tab, on the page shown', '⌘T'),
+      ('Open in a new tab', '⌘ click'),
+      ('Next / previous tab', '⇧⌘] / ⇧⌘['),
+      ('Go to a tab (9: the last)', '⌘1 … ⌘9'),
+      ('Close the tab (the window, with one)', '⌘W'),
+      ('New window', '⇧⌘N'),
+    ],
+  ),
+  (
     'Move around',
     [
       ('Next / previous row', 'J / K'),
@@ -96,7 +107,7 @@ class ShortcutsDialog extends StatelessWidget {
                 Expanded(child: TText(label)),
                 for (final (n, k) in keys.split(' ').indexed) ...[
                   if (n > 0) const SizedBox(width: 4),
-                  keys.contains(' ') && (k == '/' || k == 'then') ? Text(k, style: t.small) : TKbd(k),
+                  keys.contains(' ') && (k == '/' || k == 'then' || k == '…') ? Text(k, style: t.small) : TKbd(k),
                 ],
               ],
             ),

@@ -161,4 +161,51 @@ void main() {
     expect(withView('Pods/ORB', 'Triage'), 'Pods / ORB* / Triage');
     expect(withView('Pods', 'Issues'), 'Pods / Issues');
   });
+
+  test('a tab is called by its view (and pod), an issue\'s ID and title, a project\'s title, a document\'s name', () {
+    String title(NavTarget at) => tabTitle(ws, at);
+    expect(title(const WorkspaceTarget()), 'Home');
+    expect(title(const TriageTarget('ORB')), 'Triage · ORB');
+    expect(title(const AllIssuesTarget()), 'Issues · All pods');
+    expect(title(const LibraryTarget()), 'Library');
+    expect(title(const LibraryTarget('HAR')), 'Library · HAR');
+    expect(title(const IssueTarget('ORB-010')), 'ORB-010 Writers');
+    expect(title(const IssueTarget('ORB-999')), 'ORB-999');
+    expect(title(const ProjectTarget('P-ORB-001')), ws.project('P-ORB-001')!.title);
+    expect(title(const MilestoneTarget('P-ORB-001', 'M1')), 'M1 ${ws.project('P-ORB-001')!.milestones['M1']!.title}');
+    expect(title(const DocTarget('Pods/ORB/Library/Vision.md')), 'Vision');
+  });
+
+  test('a target goes to another window as text and comes back the same; what is not there is told apart', () {
+    const all = <NavTarget>[
+      WorkspaceTarget(),
+      NeedsAttentionTarget(),
+      AgentsTarget(),
+      ProblemsTarget(),
+      SettingsTarget(),
+      AllTriageTarget(),
+      AllIssuesTarget(),
+      TriageTarget('ORB'),
+      PodIssuesTarget('ORB'),
+      PodProjectsTarget('HAR'),
+      LibraryTarget(),
+      LibraryTarget('ORB'),
+      ProjectTarget('P-ORB-001'),
+      MilestoneTarget('P-ORB-001', 'M1'),
+      IssueTarget('ORB-007'),
+      DocTarget('Pods/ORB/Library/A folder/Vision: one.md'),
+    ];
+    for (final at in all) {
+      expect(decodeTarget(encodeTarget(at)), at, reason: encodeTarget(at));
+    }
+    expect(decodeTarget('nowhere'), isNull);
+    expect(decodeTarget('issue:'), isNull);
+    expect(decodeTarget('milestone:P-ORB-001'), isNull);
+    expect(targetExists(ws, const IssueTarget('ORB-007')), isTrue);
+    expect(targetExists(ws, const IssueTarget('ORB-999')), isFalse);
+    expect(targetExists(ws, const MilestoneTarget('P-ORB-001', 'M9')), isFalse);
+    expect(targetExists(ws, const DocTarget('Library/Nope.md')), isFalse);
+    expect(targetExists(ws, const LibraryTarget('NOPE')), isFalse);
+    expect(targetExists(ws, const AgentsTarget()), isTrue);
+  });
 }
