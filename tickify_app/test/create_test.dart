@@ -13,6 +13,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final goldens = '${Directory.current.path}/../tickify_core/test/goldens/creates';
 final cli = '${Directory.current.path}/../build/tickify';
@@ -125,7 +126,7 @@ void main() {
     expect(inM0.fields, {'milestone': 'M0'});
 
     // From a view of the whole workspace: no pod, which is a choice like any other (first in the pod picker).
-    await open(const AllIssuesTarget());
+    await open(const WorkspaceIssuesTarget());
     expect(chip('pod', 'No pod'), findsOneWidget);
     expect(chip('project', 'No project'), findsOneWidget);
     await title('Buy a domain');
@@ -163,10 +164,10 @@ void main() {
         await c.open(dir);
         expect(await c.apply(edit), isA<Applied>(), reason: golden);
         expect(filesOf(dir), {...base, ...filesOf('$goldens/$golden/after')}, reason: golden);
-        await c.search?.close();
+        await c.stopBackgroundWork();
       }
-      await rec.search?.close();
     });
+    await stopRepository(tester, rec);
   });
 
   testWidgets('with "No pod" the issue is the workspace\'s own: Issues/NOPOD-001.md, in Triage, and selected', (
@@ -222,7 +223,7 @@ void main() {
     expect(c.notice.value?.text, 'Created NOPOD-001 Buy a domain');
 
     // It is in the workspace's Issues, under "Workspace"; the next one from there is NOPOD-002.
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('row-NOPOD-001')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-place:NOPOD')), findsOneWidget);
@@ -265,6 +266,6 @@ void main() {
         .listSync()
         .map((f) => f.path.split('/').last.split(' ').first);
     expect(files.toSet().length, files.length, reason: 'no two files share an ID');
-    await c.search?.close();
+    await c.stopBackgroundWork();
   });
 }

@@ -13,6 +13,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The Agents view, against real files: live and stalled claims, what waits on you, the Log feed.
 void main() {
@@ -35,6 +36,7 @@ void main() {
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     // Noon in New York on Nov 10: ORB-015 and ORB-004 are live; ORB-011 and HAR-004 have run past their pods' TTLs.
     c.clock = Clock.fixed(DateTime.parse('2026-11-10T17:00:00Z'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -53,15 +55,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 200 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -104,12 +97,12 @@ void main() {
     await tester.ensureVisible(key('agents-release-HAR-004'));
     await tester.pumpAndSettle();
     await tester.tap(key('agents-release-HAR-004'));
-    await until(tester, () => key('agents-claim-HAR-004').evaluate().isEmpty);
+    await pumpUntil(tester, () => key('agents-claim-HAR-004').evaluate().isEmpty);
     expect(file.readAsStringSync(), isNot(contains('claimed_by')));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => key('agents-claim-HAR-004').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('agents-claim-HAR-004').evaluate().isNotEmpty);
     expect(file.readAsStringSync(), contains('claimed_by: claude/har-m1-2'));
     await tester.pump(const Duration(seconds: 31));
   });

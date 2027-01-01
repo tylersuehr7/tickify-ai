@@ -57,7 +57,7 @@ class IssueListViewModel extends ChangeNotifier {
       podIssues: query.podIssues,
       projectIssues: query.projectIssues,
     );
-    return filters ? q : q.copyWith(triage: false, ready: false, blocked: false, claimed: false, waiting: false);
+    return filters ? q : q.unfiltered.copyWith(hideClosed: q.hideClosed);
   }
 
   // The rows are computed once per workspace and query, not on every rebuild (a selection change rebuilds the list).
@@ -69,13 +69,16 @@ class IssueListViewModel extends ChangeNotifier {
 
   void _compute() {
     final ws = repository.workspace;
-    if (ws == null || (_rows != null && _rowsFor == ws)) return;
-    final now = DateTime.now();
-    final all = _rows = listRows(ws, _q, now);
-    _rowsFor = ws;
-    _visible = visibleRows(all, _collapsed);
-    _shown = all.whereType<IssueRow>().length;
-    _triage = filters ? triageCount(ws, query, now) : 0;
+    if (ws == null) return;
+    if (_rows == null || _rowsFor != ws) {
+      final now = repository.clock.now();
+      final all = _rows = listRows(ws, _q, now);
+      _rowsFor = ws;
+      _visible = null;
+      _shown = all.whereType<IssueRow>().length;
+      _triage = filters ? triageCount(ws, query, now) : 0;
+    }
+    _visible ??= visibleRows(_rows!, _collapsed);
   }
 
   /// The rows to show: group headers and issues, in work order, without what is under a folded group.
@@ -115,7 +118,7 @@ class IssueListViewModel extends ChangeNotifier {
   void toggleGroup(String key) {
     final set = nav.memory.collapsedGroups.putIfAbsent(viewKey, () => {});
     set.contains(key) ? set.remove(key) : set.add(key);
-    _rows = null;
+    _visible = null; // the rows are the same; only which of them show
     notifyListeners();
   }
 
@@ -128,12 +131,19 @@ class IssueListViewModel extends ChangeNotifier {
     final ws = repository.workspace;
     if (ws == null) return false;
     if (_hasAny == null || _hasAnyFor != ws) {
-      // Over what the list is over now (Settings › Issues may have changed since the view was made).
-      final everything = _q.unfiltered.copyWith(groupBy: GroupBy.none);
-      _hasAny = listRows(ws, everything, DateTime.now()).any((r) => r is IssueRow);
+      _hasAny = hasIssues(ws, _q, repository.clock.now());
       _hasAnyFor = ws;
     }
     return _hasAny!;
+  }
+
+  /// The quick add made [id]: the cursor goes to it. When a filter that is on leaves it out of the list, a notice
+  /// says so, or the line would seem to have done nothing.
+  void created(String id) {
+    nav.selection.select(id);
+    _compute();
+    final listed = _rows?.any((r) => r is IssueRow && r.issue.id == id) ?? false;
+    if (!listed) repository.notice.value = Notice('Created $id. The filters here hide it.');
   }
 
   /// The issue the peek panel shows, if it is open and the selected issue is in the workspace.

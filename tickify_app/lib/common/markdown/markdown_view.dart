@@ -67,7 +67,7 @@ class LinkTitles extends InheritedWidget {
 /// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere, and shows [preview]'s card
 /// while hovered; one that leads nowhere calls [onCreate] when clicked, if given. An embed (`![[…]]`, or an image
 /// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (OB-6: embedded projects and
-/// milestones as issue lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among the text's tasks.
+/// milestones as issue lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among them.
 class MarkdownView extends StatelessWidget {
   /// Renders [text].
   const MarkdownView(

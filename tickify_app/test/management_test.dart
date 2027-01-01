@@ -16,6 +16,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Navigation and management: back/forward, the pod "+" menu, the new-issue dialog's pod and project, project and
 /// milestone status, dates and names, the Milestones tab, the quick add of an issue list; against real files.
@@ -62,20 +63,14 @@ void main() {
   }
 
   /// Waits (in real time, since writes are real) until [done], then the frames it causes.
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened; last notice: ${lastController?.notice.value?.text}');
-  }
+  Future<void> until(WidgetTester tester, bool Function() done) =>
+      pumpUntil(tester, done, context: () => 'last notice: ${lastController?.notice.value?.text}');
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
 
   /// The sidebar row of [pod]'s header, or (with [to]) the row that goes to [to].
   Finder sidebarRow(WorkspaceRepository c, {String? pod, NavTarget? to}) {
-    final entries = sidebarEntries(c.workspace!);
+    final entries = sidebarEntries(c.workspace!, now: c.clock.now());
     final k = entries.indexWhere((e) => to != null ? e.target == to : e.header && e.pod == pod);
     expect(k, greaterThanOrEqualTo(0), reason: 'a sidebar row for ${to ?? pod}');
     return find.byKey(ValueKey('sidebar-$k'));
@@ -385,7 +380,7 @@ void main() {
       expect(c.notice.value?.text, 'Create a pod first: a project belongs to one');
       expect(find.byKey(const ValueKey('new-project')), findsNothing);
       await tester.pump(const Duration(seconds: 5));
-      await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
+      await stopRepository(tester, c); // the reload's index sync, before teardown removes its folder
     });
   });
 
@@ -691,7 +686,7 @@ void main() {
         expect(inSidebar, findsNothing, reason: gone);
       }
       // After the five tiles, each pod: its header, then Issues, Projects and Library (Triage is no row).
-      final entries = sidebarEntries(c.workspace!);
+      final entries = sidebarEntries(c.workspace!, now: c.clock.now());
       expect(
         [
           for (final e in entries)
@@ -879,7 +874,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.workspace!.info.writable, isFalse);
       expect(find.byKey(const ValueKey('issue-quick-add')), findsNothing);
-      await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
+      await stopRepository(tester, c); // the reload's index sync, before teardown removes its folder
     });
   });
 

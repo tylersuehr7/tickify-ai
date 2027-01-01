@@ -389,9 +389,9 @@ List<PaletteItem> Function(String) paletteCommands(
     PaletteItem(
       'Commands',
       'Issues',
-      () => nav.go(const AllIssuesTarget()),
+      () => nav.go(const WorkspaceIssuesTarget()),
       detail: 'the workspace\'s',
-      id: 'issues-all',
+      id: 'issues-workspace',
     ),
     PaletteItem(
       'Commands',

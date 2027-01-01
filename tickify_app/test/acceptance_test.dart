@@ -17,6 +17,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final goldens = '${Directory.current.path}/../tickify_core/test/goldens';
 
@@ -66,6 +67,7 @@ const covered = {
   'moves/rename-sanitized-filename': 'acceptance_test', 'moves/rename-same-filename-no-move': 'acceptance_test',
   'moves/rename-epic-rewrites-children': 'acceptance_test',
   'moves/move-from-no-pod-to-project': 'acceptance_test',
+  'moves/move-out-of-project-with-parent': 'move_test (the dialog offers the pod\'s own epics with no project)',
   'moves/move-epic-with-issues-to-other-pod-rejected':
       'acceptance_test (the move dialog offers every pod; the core refuses, and nothing is written)',
 };
@@ -85,6 +87,8 @@ const excluded = {
   'edits/label-unknown-rejected': 'pickers offer pod labels only',
   'edits/milestone-unknown-rejected': 'picker offers project milestones only',
   'edits/parent-not-epic-rejected': 'picker offers epics only',
+  'edits/parent-other-project-rejected':
+      'the picker offers the epics of the issue\'s own project only (parentEpics, issue_rules_test)',
   'edits/section-set-scope-emptied':
       'same writer as section-set-description; issue_sections_test (emptied, the section goes)',
   'edits/section-criteria-rejected': 'criteria sections are drawn as criteria, never as prose to edit',
@@ -93,6 +97,9 @@ const excluded = {
   'edits/section-missing-rejected': 'the page only offers sections the issue has',
   'moves/move-project-not-in-pod-rejected': 'a destination in the move dialog is a project with its own pod',
   'moves/move-parent-not-epic-rejected': 'move dialog offers epics only',
+  // The dialog sends the edit of move-to-other-pod-own-issues (move_test). What becomes of a status the new pod
+  // does not have, and of the claim, is the core's; the dialog says it before the move (moveEffect, issue_rules_test).
+  'moves/move-to-other-pod-status-falls-back-releases-claim': 'the core\'s outcome of an edit move_test covers',
   'moves/move-unknown-milestone-rejected': 'move dialog offers target milestones only',
   'moves/rename-empty-rejected': 'an empty title is ignored by the editor',
   'edits/criterion-add-epic-rejected': 'an epic\'s page has no field to add a criterion',
@@ -105,6 +112,7 @@ const excluded = {
   // creating, with the pickers.
   'creates/create-in-project': 'parent, blocked_by and status aren\'t dialog fields',
   'creates/create-epic': 'type isn\'t a dialog field',
+  'creates/create-in-no-project-with-parent': 'parent isn\'t a dialog field',
   'creates/create-template-with-schema': 'parent and template fields aren\'t dialog fields',
   'creates/create-in-no-pod-second': 'blocked_by isn\'t a dialog field (the next NOPOD number is the core\'s)',
 };
@@ -198,8 +206,8 @@ void main() {
       recorded[golden] = rec.edits.single;
     }
 
+    await stopRepository(tester, rec);
     await tester.runAsync(() async {
-      await rec.search?.close();
       final base = filesOf(temp(copyFixture));
       for (final MapEntry(key: golden, value: edit) in recorded.entries) {
         final dir = temp(copyFixture);
@@ -216,7 +224,7 @@ void main() {
         }
         expected.addAll(filesOf('$goldens/$golden/after'));
         expect(filesOf(dir), expected, reason: golden);
-        await c.search?.close();
+        await c.stopBackgroundWork();
       }
     });
   });
@@ -311,8 +319,8 @@ void main() {
     expect(where('To: Harbor · No project'), findsOneWidget);
     final epic = await move();
 
+    await stopRepository(tester, rec);
     await tester.runAsync(() async {
-      await rec.search?.close();
       Future<(ApplyResult, String)> applyFor(String golden, Edit edit) async {
         final dir = temp(() => workspaceOf(golden));
         final c = WorkspaceRepository(supportDir: temp(() => Directory.systemTemp.createTempSync('tks_support_').path))
@@ -320,7 +328,7 @@ void main() {
           ..lintDelay = const Duration(hours: 1);
         await c.open(dir);
         final r = await c.apply(edit);
-        await c.search?.close();
+        await c.stopBackgroundWork();
         return (r, dir);
       }
 

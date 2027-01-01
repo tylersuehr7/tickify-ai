@@ -1,10 +1,137 @@
 #!/usr/bin/env bash
-# Format, analyze and test every package, including the TD-2 boundary test. Run before every review.
-set -euo pipefail
+# The gate: format, analyze and test every package, the boundary tests included. It must pass before an issue goes
+# to In Review. Every step runs even after one fails; the end lists each step, how long it took and whether it passed.
+#
+#   tool/check          the full gate
+#   tool/check --fast   while working: format and analyze, then only the quick tests of the packages a change touches
+#                       (what differs from HEAD, untracked files included). It says what it left out.
+set -uo pipefail
 cd "$(dirname "$0")/.."
-echo "== pub get";  dart pub get >/dev/null
-echo "== format";   dart format --output=none --set-exit-if-changed tickify_core tickify_cli tickify_app/lib tickify_app/test
-echo "== analyze";  dart analyze --fatal-infos tickify_core tickify_cli tickify_app
-for p in tickify_core/ tickify_cli/; do echo "== test $p"; (cd "$p" && dart test --reporter failures-only); done
-echo "== test tickify_app/"; (cd tickify_app && flutter test --reporter failures-only)
-echo "== check: all green"
+
+fast=0
+case "${1:-}" in
+  '') ;;
+  --fast) fast=1 ;;
+  -h | --help) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 0 ;;
+  *) echo "usage: tool/check [--fast]" >&2; exit 1 ;;
+esac
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Steps: each runs whatever happened before it, and is remembered for the summary.
+
+names=() results=() seconds=()
+
+now() { perl -MTime::HiRes=time -e 'printf "%.1f\n", time' 2>/dev/null || date +%s; }
+
+step() { # step <name> <command> [args…]
+  local name="$1" result=PASS start
+  shift
+  echo "== $name"
+  start=$(now)
+  "$@" || result=FAIL
+  names+=("$name") results+=("$result")
+  seconds+=("$(awk -v a="$start" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }')")
+}
+
+in_dir() { (cd "$1" && shift && "$@"); } # in_dir <folder> <command> [args…]
+pub_get() { dart pub get >/dev/null; }
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Which tests --fast runs: those of the packages the change touches. A change to tickify_core is a change to
+# everything built on it; so is one to the fixtures or the workspace's pubspec. Notes (*.md) outside fixtures/ change
+# no test.
+
+core=1 cli=1 app=1
+app_tests=(test/rules test/view_models test/boundary_test.dart)
+app_changed=0
+skipped=()
+
+if [ "$fast" = 1 ] && git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  changed=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } |
+    awk '/^fixtures\// || !/\.md$/' | sort -u)
+  touches() { grep -qE "$1" <<<"$changed"; }
+  core=0 cli=0 app=0
+  if touches '^(tickify_core/|fixtures/|pubspec\.(yaml|lock)$|analysis_options\.yaml$)'; then core=1 cli=1 app=1; fi
+  if touches '^tickify_cli/'; then cli=1; fi
+  if touches '^tickify_app/'; then app=1; fi
+  while IFS= read -r file; do
+    case "$file" in
+      tickify_app/test/rules/* | tickify_app/test/view_models/* | tickify_app/test/boundary_test.dart) ;;
+      tickify_app/test/*_test.dart)
+        if [ -f "$file" ]; then app_tests+=("${file#tickify_app/}") app_changed=$((app_changed + 1)); fi ;;
+    esac
+  done <<<"$changed"
+fi
+
+# ----------------------------------------------------------------------------------------------------------------------
+
+step 'pub get' pub_get
+step 'format' dart format --output=none --set-exit-if-changed \
+  tickify_core tickify_cli tickify_app/lib tickify_app/test tickify_app/tool tool/gen_vault.dart
+step 'analyze' dart analyze --fatal-infos tickify_core tickify_cli tickify_app tool/gen_vault.dart
+
+if [ "$fast" = 0 ]; then
+  step 'test tickify_core' in_dir tickify_core dart test --reporter failures-only
+  step 'test tickify_cli' in_dir tickify_cli dart test --reporter failures-only
+  step 'test tickify_app' in_dir tickify_app flutter test --reporter failures-only
+else
+  if [ "$core" = 1 ]; then
+    step 'test tickify_core (without the race tests)' \
+      in_dir tickify_core dart test --exclude-tags race --reporter failures-only
+    skipped+=('tickify_core: the two tests that race several processes (tag `race`, about 20 s)')
+  else
+    skipped+=('tickify_core: every test (nothing under tickify_core/ or fixtures/ changed)')
+  fi
+  if [ "$cli" = 1 ]; then
+    step 'test tickify_cli' in_dir tickify_cli dart test --reporter failures-only
+  else
+    skipped+=('tickify_cli: every test (nothing under tickify_cli/ or tickify_core/ changed)')
+  fi
+  if [ "$app" = 1 ]; then
+    step "test tickify_app (rules, view models, boundary, $app_changed changed test files)" \
+      in_dir tickify_app flutter test --reporter failures-only "${app_tests[@]}"
+    skipped+=("tickify_app: the widget tests and goldens in test/ that did not change themselves")
+  else
+    skipped+=('tickify_app: every test (nothing under tickify_app/ or tickify_core/ changed)')
+  fi
+fi
+
+# ----------------------------------------------------------------------------------------------------------------------
+
+echo "== summary"
+failed=''
+for i in "${!names[@]}"; do
+  printf '%s %7ss  %s\n' "${results[$i]}" "${seconds[$i]}" "${names[$i]}"
+  if [ "${results[$i]}" = FAIL ]; then failed="${failed:+$failed; }${names[$i]}"; fi
+done
+
+if [ "$fast" = 1 ]; then
+  echo "== --fast left out"
+  printf '  %s\n' "${skipped[@]}"
+  echo "  The full tool/check is still what must pass before an issue goes to In Review."
+fi
+
+# A `tickify` on the PATH built from another commit does not behave as this checkout's code does. Only a note: the
+# check is of the code, not of what is installed.
+cli_on_path=$(command -v tickify 2>/dev/null || true)
+head=$(git rev-parse HEAD 2>/dev/null || true)
+if [ -n "$cli_on_path" ] && [ -n "$head" ]; then
+  built=$(tickify version --json 2>/dev/null |
+    sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\).*/\1/p' | head -1)
+  if [ -L "$cli_on_path" ]; then # tool/install-cli's link to build/tickify; otherwise tool/install-app's copy
+    rebuild='rebuild it with tool/build-cli'
+  else
+    rebuild='install it again with tool/install-app (or tool/build-cli, then tool/install-cli)'
+  fi
+  if [ -z "$built" ]; then
+    echo "note: the tickify on your PATH ($cli_on_path) was built before builds recorded their commit: $rebuild."
+  elif [[ "$head" != "$built"* ]]; then
+    echo "note: the tickify on your PATH ($cli_on_path) was built from ${built:0:7}; HEAD is ${head:0:7}: $rebuild."
+  fi
+fi
+
+if [ -n "$failed" ]; then
+  echo "== check: FAILED ($failed)"
+  exit 1
+fi
+if [ "$fast" = 1 ]; then echo "== check --fast: green (not the full gate)"; else echo "== check: all green"; fi

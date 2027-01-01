@@ -40,6 +40,9 @@ class _MoveDialogState extends State<MoveDialog> {
   String? get _project => _to?.project;
   Project? get _target => _project == null ? null : _ws.project(_project!);
 
+  /// The epics it can have as its parent where it goes: the project's, or with no project the pod's own.
+  List<Issue> get _epics => _to == null ? const [] : [...parentEpics(_ws, pod: _to!.pod, project: _project)];
+
   @override
   void initState() {
     super.initState();
@@ -106,7 +109,7 @@ class _MoveDialogState extends State<MoveDialog> {
     title: 'Parent epic',
     items: () => [
       PickerItem('none', 'No parent', checked: _parent == null),
-      for (final e in _ws.issues.values.where((e) => e.projectId == _project && e.type == IssueType.epic))
+      for (final e in _epics)
         PickerItem(e.id, '${e.id} ${e.title}', leading: StatusIcon(e.status), checked: _parent == e.id),
     ],
     choose: (it) => setState(() => _parent = it.id == 'none' ? null : it.id),
@@ -221,7 +224,7 @@ class _MoveDialogState extends State<MoveDialog> {
                         'parent',
                         parent == null ? 'No parent' : '${parent.id} ${parent.title}',
                         _parentSpec,
-                        enabled: _target != null,
+                        enabled: _epics.isNotEmpty,
                       ),
                     ],
                   ),

@@ -12,6 +12,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final now = DateTime.parse('2026-11-10T12:00:00-05:00'); // EXPECTED-vault-v2.md's NOW
 
@@ -92,6 +93,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav();
     await tester.pumpWidget(

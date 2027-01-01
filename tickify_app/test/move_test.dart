@@ -14,6 +14,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final goldens = '${Directory.current.path}/../tickify_core/test/goldens';
 
@@ -61,7 +62,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    addTearDown(() => tester.runAsync(() async => rec.search?.close()));
+    addTearDown(() => stopRepository(tester, rec));
     return (rec, nav);
   }
 
@@ -77,8 +78,33 @@ void main() {
       ..lintDelay = const Duration(hours: 1);
     await c.open(dir);
     final r = await c.apply(edit);
-    await c.search?.close();
+    await c.stopBackgroundWork();
     return (r, dir);
+  }
+
+  /// Chooses [text] in the picker of the move dialog's [chip] (`where`, `milestone`, `parent`).
+  Future<void> pickInDialog(WidgetTester tester, String chip, String text) async {
+    await tester.tap(find.byKey(ValueKey('move-$chip')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+      text,
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+  }
+
+  /// Presses Move in the dialog and closes it; returns the edit it sent to [rec].
+  Future<Edit> sendMove(WidgetTester tester, Recorder rec) async {
+    rec.edits.clear();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(rec.edits, hasLength(1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // the recorder refused it, so the dialog is still open
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('move')), findsNothing);
+    return rec.edits.single;
   }
 
   Future<void> drag(WidgetTester tester, String card, String column) async {
@@ -116,32 +142,13 @@ void main() {
   testWidgets('the move dialog (sidebar and palette) makes the M2 move goldens', (tester) async {
     final ws = temp(copyFixture);
     final (rec, nav) = await pumpShell(tester, ws, const IssueTarget('ORB-008'));
-    Future<void> pick(String chip, String text) async {
-      await tester.tap(find.byKey(ValueKey('move-$chip')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
-        text,
-      );
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-    }
+    Future<void> pick(String chip, String text) => pickInDialog(tester, chip, text);
 
     String effect() => tester
         .widget<Text>(find.descendant(of: find.byKey(const ValueKey('move-effect')), matching: find.byType(Text)).first)
         .data!;
 
-    Future<Edit> move() async {
-      rec.edits.clear();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(rec.edits, hasLength(1));
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape); // the recorder refused it, so the dialog is still open
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('move')), findsNothing);
-      return rec.edits.single;
-    }
+    Future<Edit> move() => sendMove(tester, rec);
 
     // ORB-008 to another project, from the sidebar's Project row.
     await tester.tap(find.byKey(const ValueKey('edit-move')));
@@ -236,6 +243,34 @@ void main() {
         }
         expect(filesOf(dir), expected, reason: golden);
       }
+    });
+  });
+
+  testWidgets('out of its project, with an epic of the pod\'s own as its parent (the golden)', (tester) async {
+    const golden = 'move-out-of-project-with-parent';
+    final j = jsonDecode(File('$goldens/moves/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
+    // The fixture has no epic outside a project: the golden brings one.
+    String withEpic() {
+      final dir = copyFixture();
+      (j['files']! as Map).forEach((path, text) => File('$dir/$path').writeAsStringSync(text as String));
+      return dir;
+    }
+
+    final (rec, _) = await pumpShell(tester, temp(withEpic), const IssueTarget('ORB-008'));
+    await tester.tap(find.byKey(const ValueKey('edit-move')));
+    await tester.pumpAndSettle();
+    await pickInDialog(tester, 'where', 'No project');
+    await pickInDialog(tester, 'parent', 'ORB-021');
+    final edit = await sendMove(tester, rec) as MoveIssue;
+    expect((edit.toPod, edit.toProject, edit.parent), ('ORB', null, 'ORB-021'));
+    await tester.runAsync(() async {
+      final (r, dir) = await applyFor(edit, withEpic, now: j['now']! as String);
+      expect(r, isA<Applied>());
+      final expected = {...filesOf(temp(withEpic)), ...filesOf('$goldens/moves/$golden/after')};
+      for (final m in (r as Applied).plan.changes.whereType<Move>()) {
+        expected.remove(m.from);
+      }
+      expect(filesOf(dir), expected);
     });
   });
 

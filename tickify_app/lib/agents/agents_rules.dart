@@ -107,8 +107,6 @@ const activityDays = 7;
 /// The most activity lines shown.
 const activityLimit = 60;
 
-const _closed = {'Done', 'Canceled'};
-
 /// `<agent>/<session>` split; a claim without a `/` is all agent.
 ({String agent, String? session}) splitClaim(String by) {
   final at = by.indexOf('/');
@@ -121,7 +119,8 @@ Set<String> knownAgents(Workspace ws) => {
 };
 
 /// Who wrote [entry], if an agent did: an author that is a listed agent, or the word `agent` (named after the
-/// session's claim or another line of the session says who, else `agent`). Null for a person's line (a member, or no author: the lead).
+/// session's claim or another line of the session says who, else `agent`). Null for a person's line (a member, or no
+/// author: the lead).
 String? agentOf(LogEntry entry, Set<String> agents, Map<String, String> sessionAgents) {
   final a = entry.author;
   if (a == null) return null;
@@ -148,7 +147,7 @@ AgentsOverview agentsOverview(Workspace ws, DateTime now) {
   for (final i in ws.issues.values) {
     final log = i.note.log;
     final c = i.claim;
-    if (c != null && !_closed.contains(i.status)) {
+    if (c != null && !i.isClosed) {
       final (:agent, :session) = splitClaim(c.by);
       final row = AgentClaim(
         issue: i,
@@ -162,7 +161,7 @@ AgentsOverview agentsOverview(Workspace ws, DateTime now) {
       );
       (row.live ? working : stalled).add(row);
     }
-    if (i.waitingOn.isNotEmpty && !_closed.contains(i.status)) {
+    if (i.waitingOn.isNotEmpty && !i.isClosed) {
       waiting.add(WaitingIssue(i, log.lastOrNull));
     }
   }
@@ -220,4 +219,4 @@ String elapsed(DateTime since, DateTime now) {
 
 /// The sidebar's count for Agents: claims live right now.
 int liveClaimCount(Workspace ws, DateTime now) =>
-    ws.issues.values.where((i) => !_closed.contains(i.status) && isClaimLive(ws, i, now)).length;
+    ws.issues.values.where((i) => !i.isClosed && isClaimLive(ws, i, now)).length;

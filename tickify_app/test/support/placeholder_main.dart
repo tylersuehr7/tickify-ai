@@ -9,7 +9,7 @@ Widget placeholderMain(BuildContext context, NavTarget target) {
   final label = switch (target) {
     WorkspaceTarget() => 'Workspace',
     PodIssuesTarget(:final pod) => '$pod · Issues',
-    AllIssuesTarget() => 'Workspace · Issues',
+    WorkspaceIssuesTarget() => 'Workspace · Issues',
     PodProjectsTarget(:final pod) => '$pod · Projects',
     LibraryTarget(pod: final pod?) => '$pod · Library',
     LibraryTarget() => 'Library',

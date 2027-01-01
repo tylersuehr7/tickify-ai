@@ -14,6 +14,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_app/shell/tab_strip.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Tabs and windows (TIC-001): several pages kept open in one window, and another window on the same workspace.
 void main() {
@@ -39,6 +40,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;

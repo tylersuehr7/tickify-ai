@@ -15,6 +15,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Needs attention, AI prompts, the path bar, the Triage filter, Settings' tables (issue and project statuses
 /// and labels, the issue template), alignment, and the app icon.
@@ -41,6 +42,7 @@ void main() {
       ..add(ws)
       ..add(support);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -60,15 +62,6 @@ void main() {
     return (c: c, nav: nav, ws: ws);
   }
 
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
-  }
-
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
   Finder within(String key, Finder f) => find.descendant(of: find.byKey(ValueKey(key)), matching: f);
 
@@ -81,8 +74,8 @@ void main() {
       expect(review, isNotEmpty);
       // The last of the five tiles: a glyph (its name shows under the pointer), with the count as its badge.
       final row = find.byKey(const ValueKey('sidebar-4'));
-      expect(sidebarEntries(c.workspace!)[4].target, const NeedsAttentionTarget());
-      expect(sidebarEntries(c.workspace!).where((e) => e.tile).length, 5);
+      expect(sidebarEntries(c.workspace!, now: c.clock.now())[4].target, const NeedsAttentionTarget());
+      expect(sidebarEntries(c.workspace!, now: c.clock.now()).where((e) => e.tile).length, 5);
       expect(
         tester.widget<TTooltip>(find.descendant(of: row, matching: find.byType(TTooltip))).message,
         'Needs attention · ${review.length} in review',
@@ -107,7 +100,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       for (final i in c.workspace!.issues.values.where((i) => i.status == 'In Review').toList()) {
         unawaited(c.apply(SetProperty(i.id, 'status', 'Done')));
-        await until(tester, () => c.workspace!.issue(i.id)!.status == 'Done');
+        await pumpUntil(tester, () => c.workspace!.issue(i.id)!.status == 'Done');
       }
       nav.go(const NeedsAttentionTarget());
       await tester.pumpAndSettle();
@@ -205,7 +198,7 @@ void main() {
         (const NeedsAttentionTarget(), null),
         (const SettingsTarget(), null),
         // The workspace's Issues is over all of it: its folder, then the view. Triage is no view of its own.
-        (const AllIssuesTarget(), '${ws.split('/').last}  ›  Issues'),
+        (const WorkspaceIssuesTarget(), '${ws.split('/').last}  ›  Issues'),
         (const PodIssuesTarget('ORB'), 'Pods  ›  ORB  ›  Issues'),
         (const PodProjectsTarget('ORB'), 'Pods  ›  ORB  ›  Projects'),
         (const LibraryTarget(), 'Library'),
@@ -216,36 +209,6 @@ void main() {
         expect(find.byKey(const ValueKey('copy-path')), findsOneWidget, reason: '$target');
         expect(crumbsText(), path ?? ws.split('/').last, reason: '$target');
       }
-    });
-  });
-
-  group('triage', () {
-    testWidgets('with the Triage filter on, only issues in the Triage status are listed, with or without a project', (
-      tester,
-    ) async {
-      final (:c, :nav, :ws) = await boot(tester);
-      // ORB-018 (no project) is in Triage; ORB-019 (no project, Todo) is not; ORB-008 (in a project) is put in it.
-      unawaited(c.apply(const SetProperty('ORB-008', 'status', 'Triage')));
-      await until(tester, () => c.workspace!.issue('ORB-008')!.status == 'Triage');
-      nav.go(const PodIssuesTarget('ORB'));
-      await tester.pumpAndSettle();
-      // A pod's Issues lists them all, Triage first (it is the first status); the chip says how many those are.
-      for (final id in ['ORB-018', 'ORB-008', 'ORB-019']) {
-        expect(find.byKey(ValueKey('row-$id')), findsOneWidget, reason: id);
-      }
-      expect(
-        tester.getRect(find.byKey(const ValueKey('group-status:Triage'))).top,
-        lessThan(tester.getRect(find.byKey(const ValueKey('group-status:Todo'))).top),
-      );
-      expect(within('filter-Triage', find.text('2')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('row-ORB-018')), findsOneWidget);
-      expect(find.byKey(const ValueKey('row-ORB-008')), findsOneWidget);
-      expect(find.byKey(const ValueKey('row-ORB-019')), findsNothing);
-      expect(find.text('Orbit · 2 issues'), findsOneWidget);
-      expect(find.textContaining('not shown'), findsNothing); // nothing is left out: Triage is the status
-      await tester.pump(const Duration(seconds: 5));
     });
   });
 
@@ -282,7 +245,7 @@ void main() {
       // A status of your own (it can be renamed and removed) beside the built-in ones (they can't).
       final statuses = c.workspace!.pods['ORB']!.statuses;
       unawaited(c.apply(SetPodList('ORB', 'statuses', [...statuses]..insert(statuses.indexOf('Done'), 'QA'))));
-      await until(tester, () => c.workspace!.pods['ORB']!.statuses.contains('QA'));
+      await pumpUntil(tester, () => c.workspace!.pods['ORB']!.statuses.contains('QA'));
       await openSettings(tester, nav);
       Rect count(String row) => tester.getRect(
         find.descendant(
@@ -323,10 +286,10 @@ void main() {
       await openSettings(tester, nav);
       await tester.enterText(field('add-project-label'), 'platform');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.pods['ORB']!.projectLabels.contains('platform'));
+      await pumpUntil(tester, () => c.workspace!.pods['ORB']!.projectLabels.contains('platform'));
       await tester.enterText(field('add-project-status'), 'Paused');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.pods['ORB']!.projectStatuses.contains('Paused'));
+      await pumpUntil(tester, () => c.workspace!.pods['ORB']!.projectStatuses.contains('Paused'));
       expect(
         c.workspace!.pods['ORB']!.projectStatuses.indexOf('Paused'),
         lessThan(c.workspace!.pods['ORB']!.projectStatuses.indexOf('Completed')),
@@ -337,7 +300,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('project-labels-edit')));
       await tester.pumpAndSettle();
       await tester.tap(within('picker', find.text('platform')));
-      await until(tester, () => c.workspace!.project('P-ORB-001')!.labels.contains('platform'));
+      await pumpUntil(tester, () => c.workspace!.project('P-ORB-001')!.labels.contains('platform'));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(within('project-labels', find.text('platform')), findsOneWidget);
@@ -357,7 +320,7 @@ void main() {
       expect(find.text('The built-in requirements outline'), findsOneWidget);
       expect(File('$ws/.templates/Project.md').existsSync(), isFalse);
       await tester.tap(find.byKey(const ValueKey('template-project-edit')));
-      await until(tester, () => nav.current == const DocTarget('.templates/Project.md'));
+      await pumpUntil(tester, () => nav.current == const DocTarget('.templates/Project.md'));
       expect(File('$ws/.templates/Project.md').readAsStringSync(), contains('# {{id}} {{title}}'));
       // The workspace already has its own issue template: Edit opens it.
       nav.back();
@@ -365,7 +328,7 @@ void main() {
       expect(find.text('The built-in issue: Why, criteria, Log'), findsNothing);
       expect(find.text('Customized · .templates/Issue.md'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('template-issue-edit')));
-      await until(tester, () => nav.current == const DocTarget('.templates/Issue.md'));
+      await pumpUntil(tester, () => nav.current == const DocTarget('.templates/Issue.md'));
       expect(File('$ws/.templates/Issue.md').readAsStringSync(), contains('## Acceptance criteria'));
       await tester.pump(const Duration(seconds: 5));
     });

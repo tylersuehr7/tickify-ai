@@ -4,8 +4,9 @@ import 'package:flutter/widgets.dart';
 
 import '../theme.dart';
 
-/// Says what [child] is when the pointer rests on it: a small label below it (above, when there is no room). For
-/// controls that are a glyph alone. Where there is no overlay to draw on, [child] is shown as it is.
+/// Says what [child] is when the pointer rests on it: a small label below it (above, when there is no room), its
+/// left edge on the control's. For controls that are a glyph alone, away from the window's right edge (the label
+/// is not moved sideways to fit). Where there is no overlay to draw on, [child] is shown as it is.
 class TTooltip extends StatefulWidget {
   /// Creates the tooltip.
   const TTooltip({super.key, required this.message, required this.child, this.shortcut});
@@ -64,7 +65,8 @@ class _TTooltipState extends State<TTooltip> {
           child: OverlayPortal(
             controller: _portal,
             overlayChildBuilder: (context) {
-              // Below the control, its left edge on the control's; kept inside the window.
+              // Below the control, its left edge on the control's; above it when the window has no room below. It is
+              // not moved sideways: a control near the window's right edge would need that first.
               final box = this.context.findRenderObject() as RenderBox?;
               final screen = MediaQuery.sizeOf(context);
               final origin = box == null || !box.attached ? Offset.zero : box.localToGlobal(Offset.zero);

@@ -85,11 +85,13 @@ const backgroundPresets = [
 ];
 
 /// The app's own preferences (not the workspace's): appearance, accent, background, a finish once found, the
-/// editor's text, what the Library and the workspace's Issues show and whether the sidebar is folded, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
+/// editor's text, what the Library and the workspace's Issues show and whether the sidebar is folded, kept in
+/// `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
   AppSettings({this.file}) {
     _load();
+    _saved = _toJson();
   }
 
   /// The settings file.
@@ -211,38 +213,61 @@ class AppSettings extends ChangeNotifier {
     _changed();
   }
 
+  /// The preferences as the file has them.
+  Map<String, Object?> _toJson() => {
+    'appearance': _mode.name,
+    'accent': _accent.id,
+    'background': _background.id,
+    if (_prose != ProseStyle.standard) 'editor': _prose.toJson(),
+    if (_finishesUnlocked) 'finishes': true,
+    if (_finish != null) 'finish': _finish!.id,
+    if (!_libraryShowsPods) 'library_pods': false,
+    if (_libraryShowsProjects) 'library_projects': true,
+    if (!_issuesShowPods) 'issues_pods': false,
+    if (!_issuesShowProjects) 'issues_projects': false,
+    if (_sidebarCollapsed) 'sidebar_collapsed': true,
+  };
+
+  /// The preferences as they were when last read or saved here: what differs from them now is what changed here.
+  late Map<String, Object?> _saved;
+
   void _changed() {
     notifyListeners();
     final f = file;
     if (f == null) return;
     try {
-      File(f)
+      // Every window keeps its preferences in this one file. Only what changed here is written, over what the file
+      // has now: folding the sidebar in one window does not undo the accent picked in another.
+      final mine = _toJson(), file = File(f);
+      final onDisk = _read(file); // null when there is none yet, or it is damaged: then all of it is written
+      if (onDisk != null) {
+        for (final key in {...mine.keys, ..._saved.keys}) {
+          if (jsonEncode(mine[key]) == jsonEncode(_saved[key])) continue;
+          mine.containsKey(key) ? onDisk[key] = mine[key] : onDisk.remove(key);
+        }
+      }
+      file
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(
-          jsonEncode({
-            'appearance': _mode.name,
-            'accent': _accent.id,
-            'background': _background.id,
-            if (_prose != ProseStyle.standard) 'editor': _prose.toJson(),
-            if (_finishesUnlocked) 'finishes': true,
-            if (_finish != null) 'finish': _finish!.id,
-            if (!_libraryShowsPods) 'library_pods': false,
-            if (_libraryShowsProjects) 'library_projects': true,
-            if (!_issuesShowPods) 'issues_pods': false,
-            if (!_issuesShowProjects) 'issues_projects': false,
-            if (_sidebarCollapsed) 'sidebar_collapsed': true,
-          }),
-        );
+        ..writeAsStringSync(jsonEncode(onDisk ?? mine));
+      _saved = mine;
     } on Object {
       // A preference that cannot be saved still applies for this run.
     }
   }
 
+  static Map<String, Object?>? _read(File file) {
+    try {
+      return jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    } on Object {
+      return null;
+    }
+  }
+
   void _load() {
     final f = file;
-    if (f == null || !File(f).existsSync()) return;
+    final j = f == null ? null : _read(File(f));
+    if (j == null) return; // no file, or a damaged one: defaults
     try {
-      final j = jsonDecode(File(f).readAsStringSync()) as Map<String, Object?>;
       _mode = AppearanceMode.values.asNameMap()[j['appearance']] ?? _mode;
       _accent = accentPresets.where((a) => a.id == j['accent']).firstOrNull ?? _accent;
       _background = backgroundPresets.where((b) => b.id == j['background']).firstOrNull ?? _background;
@@ -255,7 +280,7 @@ class AppSettings extends ChangeNotifier {
       _issuesShowProjects = j['issues_projects'] != false;
       _sidebarCollapsed = j['sidebar_collapsed'] == true;
     } on Object {
-      // A damaged file means defaults.
+      // A value of the wrong kind: what was read before it stays, the rest are defaults.
     }
   }
 }

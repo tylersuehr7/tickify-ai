@@ -100,9 +100,6 @@ class Sidebar extends StatelessWidget {
       );
     }
     if (tiles.isNotEmpty) out.add(_TileRow(tiles: tiles));
-    while (k < entries.length && entries[k].pod == null) {
-      out.add(row(k++));
-    }
     if (k < entries.length) {
       out.add(
         _SectionLabel(

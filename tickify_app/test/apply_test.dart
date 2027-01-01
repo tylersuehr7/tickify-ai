@@ -12,6 +12,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 const lintId = 'ORB-007';
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
@@ -28,7 +29,7 @@ void main() {
       ..lintDelay = const Duration(hours: 1); // keep background lint out of the way
   });
   tearDown(() async {
-    await c.search?.close();
+    await c.stopBackgroundWork();
     Directory(ws).deleteSync(recursive: true);
     support.deleteSync(recursive: true);
   });
@@ -162,7 +163,7 @@ void main() {
     expect(find.text('Redid: x'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     expect(find.byKey(const ValueKey('notice')), findsNothing);
-    await tester.runAsync(() async => rec.search?.close());
+    await stopRepository(tester, rec);
   });
 }
 

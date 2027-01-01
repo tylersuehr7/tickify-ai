@@ -57,11 +57,8 @@ class NewCommand extends TickifyCommand {
   NewCommand() {
     argParser
       ..addOption('project', help: 'Project ID; omit for an issue in no project.')
-      ..addFlag(
-        'triage',
-        negatable: false,
-        help: 'Create it outside any project, in Triage (the same as no --project).',
-      )
+      // Accepted for scripts written when Triage was a place; it is what leaving --project out already does.
+      ..addFlag('triage', negatable: false, hide: true, help: 'The same as no --project.')
       ..addOption(
         'pod',
         help:
@@ -111,7 +108,7 @@ class NewCommand extends TickifyCommand {
     };
     return runEdit(c, ws, CreateIssue(pod, title, project: projectId, fields: fields), (after, plan) {
       final path = plan.changes.whereType<Create>().single.path;
-      final id = path.substring(path.lastIndexOf('/') + 1, path.length - 3);
+      final id = idOfPath(path);
       return ({'id': id, 'path': path}, 'created $id ($path)');
     });
   }
@@ -134,7 +131,7 @@ class SetCommand extends TickifyCommand {
   final name = 'set';
   @override
   final description =
-      'Set a property; for lists, +item adds and -item removes. `title` renames the file. `null` clears.';
+      'Set a property; for lists, +item adds and -item removes. `title` changes the H1 too. `null` clears.';
   @override
   final invocation = 'tickify set <ID> <key> <value|+item|-item|null>';
 
@@ -147,9 +144,9 @@ class SetCommand extends TickifyCommand {
         : raw.startsWith(removalMark)
         ? raw.substring(removalMark.length)
         : raw;
-    // A rename rewrites links anywhere, so it loads everything; other edits need the issue and what it names.
-    final (scoped, id) = await c.loadIssue(given, and: {if (key == 'blocked_by' || key == 'parent') referenced});
-    final ws = key == 'title' ? await c.load() : scoped;
+    // The issue and what the edit names. A new title too: a file is named by its ID (F-11), so no link changes.
+    final names = (key == 'blocked_by' || key == 'parent') && raw != 'null';
+    final (ws, id) = await c.loadIssue(given, and: {if (names) referenced});
     final i = _issue(ws, id);
     final template = i.projectId == null ? null : ws.project(i.projectId!)?.template;
     final isList = _listKeys.contains(key) || template?[key]?.type == PropertyType.list || i.note[key] is List;
@@ -196,7 +193,10 @@ class MoveCommand extends TickifyCommand {
       ..addFlag('no-pod', negatable: false, help: 'Move it out of every pod, to the workspace\'s own issues.')
       ..addFlag('triage', negatable: false, help: 'Move it out of its project, to its pod\'s own issues.')
       ..addOption('milestone', help: 'Milestone in the target project.')
-      ..addOption('parent', help: 'Epic in the target project.');
+      ..addOption(
+        'parent',
+        help: 'Epic where it goes: in the target project, or one of the pod\'s own with no project.',
+      );
   }
 
   @override
@@ -207,7 +207,7 @@ class MoveCommand extends TickifyCommand {
       'another pod it gets that pod\'s next ID (links to it follow, and the old ID still finds it).';
   @override
   final invocation =
-      'tickify move <ID> (--project P-KEY-### [--milestone M1] [--parent ID] | --pod KEY | --no-pod | --triage)';
+      'tickify move <ID> (--project P-KEY-### [--milestone M1] | --pod KEY | --no-pod | --triage) [--parent ID]';
 
   @override
   Future<int> run() async {
@@ -230,7 +230,7 @@ class MoveCommand extends TickifyCommand {
     return runEdit(c, ws, edit, (after, plan) {
       // In another pod it has a new ID (F-12): the file it moved to is named by it.
       final to = plan.changes.whereType<Move>().firstOrNull?.path ?? from;
-      final now = to.substring(to.lastIndexOf('/') + 1, to.length - 3);
+      final now = idOfPath(to);
       return (
         {'id': now, 'was': ?(now == id ? null : id), 'from': from, 'to': to},
         '${now == id ? id : '$id → $now'} → $to',

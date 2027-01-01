@@ -10,6 +10,7 @@ import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// "Linked from" on documents and issues: who mentions this note, with the line that does.
 void main() {
@@ -30,6 +31,7 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;

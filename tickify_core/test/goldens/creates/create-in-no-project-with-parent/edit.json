@@ -1,0 +1,14 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Pods/ORB/Issues/ORB-021.md": "---\nid: ORB-021\ntitle: \"Themes\"\ntype: epic\nstatus: Todo\npriority: 3\nlabels: []\nblocked_by: []\nwaiting_on: []\nestimate:\ncreated: 2026-11-10\nupdated: 2026-11-10\n---\n\n# ORB-021 Themes\n\n**Priority:** Medium \u00b7 **Epic**\n\n## Goal\nThe pod's own work on themes, in no project.\n\n## Issues\n\n## Log\n- 2026-11-10: created.\n"
+  },
+  "edit": {
+    "type": "CreateIssue",
+    "pod": "ORB",
+    "title": "Idea: light theme",
+    "fields": {
+      "parent": "ORB-021"
+    }
+  }
+}

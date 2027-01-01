@@ -15,6 +15,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Sharing a note as a page (HTML, or a PDF printed from it), and its earlier versions.
 void main() {
@@ -53,6 +54,7 @@ void main() {
       await c.searchSynced;
     }
 
+    addTearDown(tester == null ? c.stopBackgroundWork : () => stopRepository(tester, c));
     tester == null ? await open() : await tester.runAsync(open);
     return (c: c, ws: ws);
   }
@@ -104,15 +106,6 @@ void main() {
     return c;
   }
 
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 200 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
-  }
-
   Finder key(String k) => find.byKey(ValueKey(k));
 
   testWidgets('Share › Export as HTML writes the page where you pick; Export as PDF prints the same page', (
@@ -138,14 +131,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(key('share-menu'), findsOneWidget);
     await tester.tap(key('export-html'));
-    await until(tester, () => c.notice.value?.text == 'Exported Plan.html');
+    await pumpUntil(tester, () => c.notice.value?.text == 'Exported Plan.html');
     expect(suggested, 'Plan.html');
     expect(scales, [2]); // drawn sharper, for print
     expect(File('$out/Plan.html').readAsStringSync(), contains('<h1>Plan</h1>'));
     await tester.tap(key('share-button'));
     await tester.pumpAndSettle();
     await tester.tap(key('export-pdf'));
-    await until(tester, () => printed != null);
+    await pumpUntil(tester, () => printed != null);
     expect(printed, contains('<h1>Plan</h1>'));
     expect(c.notice.value?.text, 'Exported Plan.pdf');
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
@@ -167,7 +160,7 @@ void main() {
     expect(find.textContaining('Changes since this version: +1 −1 lines'), findsOneWidget);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/history_dark.png'));
     await tester.tap(find.text('Restore this version'));
-    await until(tester, () => c.workspace!.notes[path]!.text.contains('Intro with **bold**'));
+    await pumpUntil(tester, () => c.workspace!.notes[path]!.text.contains('Intro with **bold**'));
     expect(key('history'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });

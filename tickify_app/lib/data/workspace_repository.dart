@@ -10,10 +10,14 @@ import 'package:tickify_core/tickify_core.dart' as core show apply;
 import 'edit_results.dart';
 import 'lint_runner.dart';
 import 'note_history.dart';
+import 'notice.dart';
 import 'platform.dart';
 import 'recent_workspaces.dart';
 import 'search_index.dart';
 import 'workspace_loader.dart';
+
+// What the repository tells its listeners: whoever reads `notice` and `conflict` gets the types with them.
+export 'notice.dart';
 
 /// The open workspace and every change made to it (TDP TD-10): the snapshot, loaded in a background isolate through
 /// the cache (TD-12); edits applied through core `apply`, with undo and redo; lint results; and the search index.
@@ -44,14 +48,16 @@ class WorkspaceRepository extends ChangeNotifier {
 
   /// Copies the full path on disk of the note at [path] (workspace-relative), and says so.
   Future<void> copyPath(String path) async {
-    final r = root;
-    if (r == null) return;
-    await copyText(p.join(r, path));
+    if (root == null) return;
+    await copyText(p.join(root!, path));
     notice.value = const Notice('Copied the path');
   }
 
   /// The current snapshot.
   Workspace? workspace;
+
+  /// What the open workspace is called: its title, else its folder's name ('' with none open).
+  String get workspaceName => workspace?.info.title ?? p.basename(root ?? '');
 
   /// How the last load went.
   LoadStats? lastLoad;
@@ -76,7 +82,7 @@ class WorkspaceRepository extends ChangeNotifier {
 
   /// Opens [folder]: loads it in a background isolate (cache-backed) and remembers it.
   Future<void> open(String folder) async {
-    // Resolve symlinks: FSEvents reports real paths (e.g. /private/var for /var), and the watcher compares against root.
+    // Resolve symlinks: FSEvents reports real paths (/private/var for /var), and the watcher compares against root.
     final abs = p.normalize(p.absolute(folder));
     final r = Directory(abs).existsSync() ? Directory(abs).resolveSymbolicLinksSync() : abs;
     loading = true;
@@ -106,9 +112,7 @@ class WorkspaceRepository extends ChangeNotifier {
   }
 
   /// Loads the current workspace again (cache-backed).
-  Future<void> reload() async {
-    if (root != null) await open(root!);
-  }
+  Future<void> reload() async => root == null ? null : open(root!);
 
   /// Makes a new workspace in [folder] (created when missing; it may already hold notes) titled after its name, and
   /// opens it. A folder that is a workspace already is just opened. Returns why not, or null when it worked.
@@ -278,6 +282,10 @@ class WorkspaceRepository extends ChangeNotifier {
   /// Completes when the search index has caught up with the last [open] or [replace].
   Future<void> searchSynced = Future.value();
 
+  /// Stops lint and closes the search index, waiting for what was running: after this nothing of the repository
+  /// reads the workspace or writes the support folder. Whatever deletes either (a test) waits for it first.
+  Future<void> stopBackgroundWork() => _lint.stop().then((_) => search?.close());
+
   @override
   void dispose() {
     _lint.dispose();
@@ -345,7 +353,7 @@ class WorkspaceRepository extends ChangeNotifier {
           _undo.add(_Step(plan.inverse, _written(plan), describeEdit(edit), editSubjects(edit)));
           _redo.clear();
         }
-        if (announce) _say(describeEdit(edit));
+        if (announce) _say(describeApplied(edit, plan));
       case Rejected(:final problem):
         _refuse(problem);
       case Conflict():
@@ -500,28 +508,4 @@ class _Step {
   final Map<String, String> written;
   final String label;
   final Set<String> subjects; // the notes it is about, which stay where they are (editSubjects)
-}
-
-/// A [Conflict] and the edit that ran into it.
-class PendingConflict {
-  /// Creates the pending conflict.
-  const PendingConflict(this.conflict, this.edit);
-
-  /// Which key, both values.
-  final Conflict conflict;
-
-  /// What I asked for (re-applied on Keep mine).
-  final Edit edit;
-}
-
-/// Something to tell after an edit.
-class Notice {
-  /// Creates a notice.
-  const Notice(this.text, {this.error = false});
-
-  /// What happened.
-  final String text;
-
-  /// Whether it is a refusal or failure.
-  final bool error;
 }

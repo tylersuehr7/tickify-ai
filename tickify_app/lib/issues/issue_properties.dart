@@ -5,9 +5,16 @@ part of 'issue_page.dart';
 /// the Status column's kind) that opens its picker; in a read-only workspace they are plain. [compact] (the peek
 /// panel) is the first few, side by side.
 class _Properties extends StatelessWidget {
-  const _Properties({required this.ws, required this.issue, required this.onOpen, this.compact = false});
+  const _Properties({
+    required this.ws,
+    required this.issue,
+    required this.now,
+    required this.onOpen,
+    this.compact = false,
+  });
   final Workspace ws;
   final Issue issue;
+  final DateTime now;
   final ValueChanged<String> onOpen;
   final bool compact;
 
@@ -24,7 +31,7 @@ class _Properties extends StatelessWidget {
     final n = i.note;
     final project = i.projectId == null ? null : ws.project(i.projectId!);
     final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!);
-    final live = isClaimLive(ws, i, DateTime.now());
+    final live = isClaimLive(ws, i, now);
     final blockers = ws.index.blockers(i);
     final template = project?.template?.properties ?? const <PropertySpec>[];
     final extraKeys = <String>{for (final p in template) p.key, for (final k in n.fields.keys) k}

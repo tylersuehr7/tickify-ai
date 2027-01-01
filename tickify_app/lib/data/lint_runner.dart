@@ -26,6 +26,7 @@ class LintRunner {
   String? _root;
   var _run = 0;
   Completer<void>? _done;
+  Future<void> _inFlight = Future.value();
 
   /// Completes when the run that was pending at the time of the call is in.
   Future<void> get ready => _done?.future ?? Future.value();
@@ -38,8 +39,10 @@ class LintRunner {
     final done = _done!;
     _timer = Timer(immediately ? Duration.zero : delay, () async {
       final run = ++_run;
+      final work = _lintInIsolate(root, cachePathFor(root, baseDir: supportDir), now());
+      _inFlight = Future.wait([_inFlight, work.then((_) {}, onError: (_) {})]);
       try {
-        final problems = await _lintInIsolate(root, cachePathFor(root, baseDir: supportDir), now());
+        final problems = await work;
         if (run == _run && _root == root) onProblems(problems);
       } on Object catch (e) {
         if (Directory(root).existsSync()) debugPrint('lint failed: $e');
@@ -54,6 +57,13 @@ class LintRunner {
     _root = null;
     _run++;
     if (_done case final done? when !done.isCompleted) done.complete();
+  }
+
+  /// Drops the pending run and waits for the ones in flight: a run that was dropped still reads the workspace and
+  /// writes its cache until it ends. After this nothing of the runner touches either.
+  Future<void> stop() {
+    cancel();
+    return _inFlight;
   }
 
   /// Stops any pending run.

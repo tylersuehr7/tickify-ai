@@ -206,8 +206,8 @@ void main() {
     // On Home: no pod is current.
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyI);
-    expect(nav.current, const AllIssuesTarget());
-    expect(vm.entries[vm.highlight].target, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
+    expect(vm.entries[vm.highlight].target, const WorkspaceIssuesTarget());
     // P and D have no view over the workspace: the first pod's, as before.
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyP);
@@ -237,7 +237,7 @@ void main() {
     ]);
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyI);
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     Directory('$ws/Pods/ORB').deleteSync(recursive: true);
     await repository.open(ws);
     expect(vm.entries.map((e) => e.label), ['Home', 'Issues', 'Library', 'Agents', 'Needs attention']);
@@ -253,12 +253,13 @@ void main() {
   test('⌘\\ folds the sidebar away and brings it back; folded, its keys do nothing and the choice is kept', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
-    final kept = <bool>[];
-    vm.onSidebarCollapsed = kept.add;
+    // It is a preference: the session's memory has it, and says so (the shell keeps what changes there).
+    var said = 0;
+    nav.addListener(() => said++);
     expect(vm.sidebarCollapsed, isFalse);
     expect(vm.onKey(LogicalKeyboardKey.backslash, meta: true, shift: false, typing: false), KeyEventResult.handled);
     expect((vm.sidebarCollapsed, nav.memory.sidebarCollapsed), (true, true));
-    expect(kept, [true]);
+    expect(said, 1);
     // Nothing to move a highlight on.
     final at = vm.highlight;
     expect(press(vm, LogicalKeyboardKey.keyJ), KeyEventResult.ignored);
@@ -267,10 +268,11 @@ void main() {
     // Going places still works: G then I.
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyI);
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
+    final before = said;
     vm.toggleSidebar();
-    expect(vm.sidebarCollapsed, isFalse);
-    expect(kept, [true, false]);
+    expect((vm.sidebarCollapsed, nav.memory.sidebarCollapsed), (false, false));
+    expect(said, before + 1);
     expect(press(vm, LogicalKeyboardKey.keyJ), KeyEventResult.handled);
     vm.dispose();
   });

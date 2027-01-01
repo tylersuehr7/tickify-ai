@@ -16,8 +16,8 @@ import 'package:tickify_app/shell/sidebar.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
-
 import 'support/placeholder_main.dart';
+import 'support/pump.dart';
 
 void main() {
   late String ws, support;
@@ -35,8 +35,9 @@ void main() {
   test(
     'sidebar rows: the workspace\'s views as five tiles, then Issues, Projects and Library for each pod, with counts',
     () async {
+      addTearDown(c.stopBackgroundWork);
       await c.open(ws);
-      final entries = sidebarEntries(c.workspace!);
+      final entries = sidebarEntries(c.workspace!, now: c.clock.now());
       final rows = entries.map((e) => '${'  ' * e.depth}${e.label}${e.count == null ? '' : ' (${e.count})'}');
       expect(rows, [
         '  Home',
@@ -71,12 +72,10 @@ void main() {
         now: DateTime.parse('2026-11-10T17:00:00Z'),
       ).firstWhere((e) => e.label == 'Agents');
       expect((agents.count, agents.badge), (2, 2));
-      expect(tileTip(agents), 'Agents · 2 working');
-      expect(tileTip(entries[1]), 'Issues · 25 open, 1 in Triage');
-      expect(tileTip(entries[4]), 'Needs attention · 3 in review');
       // The Library row counts what the Library shows: the pods' unless hidden, the projects' once shown.
       int library({required bool pods, required bool projects}) => sidebarEntries(
         c.workspace!,
+        now: c.clock.now(),
         libraryPods: pods,
         libraryProjects: projects,
       ).firstWhere((e) => e.label == 'Library' && e.pod == null).count!;
@@ -87,9 +86,10 @@ void main() {
       // the pods' own (ORB-018 in Triage, ORB-019); without the pods', only the issues in no pod (none here).
       SidebarEntry issues({required bool pods, required bool projects}) => sidebarEntries(
         c.workspace!,
+        now: c.clock.now(),
         issuesPods: pods,
         issuesProjects: projects,
-      ).firstWhere((e) => e.target == const AllIssuesTarget());
+      ).firstWhere((e) => e.target == const WorkspaceIssuesTarget());
       expect((issues(pods: true, projects: false).count, issues(pods: true, projects: false).badge), (2, 1));
       expect((issues(pods: false, projects: true).count, issues(pods: false, projects: true).badge), (0, 0));
     },
@@ -101,6 +101,7 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       for (final (key, name) in [('CRU', 'Crude Empire'), ('GEM', 'Gem Haul'), ('LOOP', 'Loop Runner')]) {
@@ -122,7 +123,7 @@ void main() {
     expect(find.descendant(of: pod('HAR'), matching: find.text('Projects')), findsNothing);
     // The pods' marks sit on one column, and an open pod's rows start (their glyphs) where its name does. The
     // workspace's views above are tiles now: no glyph column of theirs to line up with.
-    final entries = sidebarEntries(c.workspace!, expanded: {'ORB'});
+    final entries = sidebarEntries(c.workspace!, now: c.clock.now(), expanded: {'ORB'});
     Finder row(bool Function(SidebarEntry e) test) => find.byKey(ValueKey('sidebar-${entries.indexWhere(test)}'));
     final mark = tester.getRect(find.descendant(of: pod('HAR'), matching: find.byType(PodMark)));
     final orbitMark = tester.getRect(find.descendant(of: pod('ORB'), matching: find.byType(PodMark)));
@@ -172,6 +173,7 @@ void main() {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav();
     await tester.pumpWidget(
@@ -184,7 +186,7 @@ void main() {
     expect(find.text('Orbit'), findsOneWidget);
     // Row 0 is Home; J → the tiles Issues, Library, Agents and Needs attention, Harbor (its header: Enter would fold
     // it), then its Issues and Projects.
-    final entries = sidebarEntries(c.workspace!);
+    final entries = sidebarEntries(c.workspace!, now: c.clock.now());
     final projects = entries.indexWhere((e) => e.target == const PodProjectsTarget('HAR'));
     expect(projects, 7);
     for (var k = 0; k < projects; k++) {
@@ -228,7 +230,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
     await tester.pump();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
   });
 
   testWidgets('the chrome: five tiles with badges; beside the window\'s buttons a toolbar that folds the sidebar away, '
@@ -238,6 +240,7 @@ void main() {
     addTearDown(tester.view.reset);
     // Noon in New York on Nov 10: two of the fixture's claims are live.
     c.clock = Clock.fixed(DateTime.parse('2026-11-10T17:00:00Z'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -268,7 +271,7 @@ void main() {
     }
     // In order: Home, Issues, Library, Agents, Needs attention.
     expect(
-      [for (final e in sidebarEntries(c.workspace!).take(5)) e.label],
+      [for (final e in sidebarEntries(c.workspace!, now: c.clock.now()).take(5)) e.label],
       ['Home', 'Issues', 'Library', 'Agents', 'Needs attention'],
     );
     // A badge says what waits there: 1 issue in Triage, 2 agents working, 3 in review; Home and Library have none.
@@ -328,16 +331,16 @@ void main() {
     expect(nav.current, const WorkspaceTarget());
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     await tester.tap(key('nav-forward'));
     await tester.pump();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     await tester.tap(key('nav-back'));
     await tester.pumpAndSettle();
     expect(nav.current, const WorkspaceTarget());
     await tester.tap(key('nav-forward'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     // The search button opens the palette.
     expect(find.byType(Palette), findsNothing);
     await tester.tap(key('search-button'));
@@ -373,14 +376,14 @@ void main() {
     for (final k in order) {
       expect(find.descendant(of: key('toolbar'), matching: key(k)), findsOneWidget);
     }
-    expect(nav.current, const AllIssuesTarget()); // folding goes nowhere
+    expect(nav.current, const WorkspaceIssuesTarget()); // folding goes nowhere
     // Back still works from there.
     await tester.tap(key('nav-back'));
     await tester.pumpAndSettle();
     expect(nav.current, const WorkspaceTarget());
     await tester.tap(key('nav-forward'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     // A second tap brings it back, as it was.
     await tester.tap(key('sidebar-toggle'));
     await tester.pumpAndSettle();

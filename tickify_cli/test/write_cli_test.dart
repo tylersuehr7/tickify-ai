@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -88,7 +89,42 @@ void main() {
     // One place at a time.
     expect((await tickify(['move', 'NOPOD-002', '--pod', 'ORB', '--no-pod', '--json'], cwd: ws)).exit, 1);
     expect((await tickify(['move', 'NOPOD-002', '--json'], cwd: ws)).exit, 1);
-    expect(error(await tickify(['move', 'ORB-010', '--pod', 'HAR', '--json'], cwd: ws))['code'], isNotNull);
+    expect(error(await tickify(['move', 'ORB-010', '--pod', 'HAR', '--json'], cwd: ws))['code'], 'EPIC_HAS_ISSUES');
+  });
+
+  test('new --triage is still accepted (it is what leaving --project out does) and is not in the help', () async {
+    final r = await tickify(['new', 'From an old script', '--pod', 'ORB', '--triage', '--json'], cwd: ws);
+    expect(data(r)['path'], 'Pods/ORB/Issues/ORB-021.md');
+    expect((await tickify(['new', 'Nope', '--project', 'P-ORB-001', '--triage', '--json'], cwd: ws)).exit, 1);
+    // Help is printed, not written to the command's output.
+    Future<String> help(String command) async {
+      final lines = <String>[];
+      await runZoned(
+        () => tickify([command, '--help']),
+        zoneSpecification: ZoneSpecification(print: (_, _, _, line) => lines.add(line)),
+      );
+      return lines.join('\n');
+    }
+
+    expect(await help('new'), contains('--project'));
+    expect(await help('new'), isNot(contains('--triage')));
+    // Moving out of a project is still `move --triage`: that one does something.
+    expect(await help('move'), contains('--triage'));
+  });
+
+  test('set title: one scoped load is enough, and gives what a full load gives', () async {
+    final scoped = await tickify(['set', 'ORB-003', 'title', 'Parse YAML', '--json', '--dry-run'], cwd: ws);
+    final whole = await tickify(
+      ['set', 'ORB-003', 'title', 'Parse YAML', '--json', '--dry-run'],
+      cwd: ws,
+      env: {'TICKIFY_FULL_LOAD': '1'},
+    );
+    expect(scoped.exit, 0, reason: scoped.out);
+    expect(scoped.out, whole.out);
+    // By an old ID too (HAR-009 was ORB-020).
+    final old = await tickify(['set', 'ORB-020', 'title', 'Renamed', '--json'], cwd: ws);
+    expect(data(old)['id'], 'HAR-009');
+    expect((await load()).issue('HAR-009')!.title, 'Renamed');
   });
 
   test('new --pod alone makes an issue in no project; next --pod finds the pod\'s first ready issue', () async {

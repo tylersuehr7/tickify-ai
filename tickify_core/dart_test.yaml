@@ -1,0 +1,5 @@
+# `race`: the tests that start several processes against one workspace (about 20 s of the suite's 22).
+# `tool/check --fast` leaves them out (--exclude-tags race); the full `tool/check` runs them.
+tags:
+  race:
+    timeout: 5m

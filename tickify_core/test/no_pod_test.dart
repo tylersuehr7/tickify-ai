@@ -54,9 +54,70 @@ void main() {
   List<String> problems(Workspace ws) => [for (final p in lint(ws, now: clock.now())) '$p'];
 
   group('the workspace\'s own issues', () {
-    test('a note in the root Issues folder is an issue; one deeper is not', () {
+    test('a note in the root Issues folder named like an issue ID is an issue; one deeper is not', () {
       expect(kindForPath('Issues/NOPOD-001.md'), NoteKind.issue);
+      expect(kindForPath('Issues/ORB-1234.md'), NoteKind.issue);
       expect(kindForPath('Issues/Old/NOPOD-001.md'), isNot(NoteKind.issue));
+      expect(idOfPath('Issues/NOPOD-001.md'), 'NOPOD-001');
+      expect(idOfPath('Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md'), 'P-ORB-001-M1');
+    });
+
+    test('other Markdown there was there before issues were: it is misplaced (a warning), never a broken issue', () {
+      // A workspace written before the root `Issues/` meant anything is still valid (format/CHANGELOG.md).
+      for (final path in ['Issues/Notes.md', 'Issues/2026 plan.md', 'Issues/nopod-001.md', 'Issues/Old/NOPOD-001.md']) {
+        expect(kindForPath(path), NoteKind.other, reason: path);
+        final ws = buildWorkspace({...files, path: '# Notes\n\nFrom before.\n'});
+        expect(ws.issues.keys, buildWorkspace(files).issues.keys, reason: path);
+        final added = [
+          for (final p in lint(ws, now: clock.now()))
+            if (p.path == path) (p.code, p.severity),
+        ];
+        expect(added, [('file-misplaced', Severity.warning)], reason: path);
+        expect(nextIssueId(ws, noPodKey), 'NOPOD-001', reason: path);
+      }
+      // In a pod's folder the layout was always the pod's: loose Markdown there is still an error.
+      final inPod = buildWorkspace({...files, 'Pods/ORB/Notes.md': '# Notes\n'});
+      expect(
+        [
+          for (final p in lint(inPod, now: clock.now()))
+            if (p.path == 'Pods/ORB/Notes.md') (p.code, p.severity),
+        ],
+        [('file-misplaced', Severity.error)],
+      );
+    });
+
+    test('an ID says which pod an issue is in: one with another pod\'s prefix is a problem (a warning)', () {
+      final orb = files['Pods/ORB/Issues/ORB-018.md']!;
+      final ws = buildWorkspace({
+        ...withOwn(),
+        'Pods/ORB/Issues/NOPOD-002.md': _own.trimLeft().replaceAll('NOPOD-001', 'NOPOD-002'),
+        'Issues/ORB-030.md': orb.replaceAll('ORB-018', 'ORB-030'),
+        'Pods/HAR/Issues/ORB-031.md': orb.replaceAll('ORB-018', 'ORB-031'),
+      });
+      final found = {
+        for (final p in lint(ws, now: clock.now()))
+          if (p.code == 'issue-id-other-pod') p.path: (p.severity, p.message),
+      };
+      expect(found, {
+        'Pods/ORB/Issues/NOPOD-002.md': (
+          Severity.warning,
+          'NOPOD-002 is not one of ORB\'s IDs (ORB-###): `tickify move` gives an issue its new pod\'s next ID',
+        ),
+        'Issues/ORB-030.md': (
+          Severity.warning,
+          'ORB-030 is not one of the workspace\'s IDs (NOPOD-###): `tickify move` gives an issue its new pod\'s next ID',
+        ),
+        'Pods/HAR/Issues/ORB-031.md': (
+          Severity.warning,
+          'ORB-031 is not one of HAR\'s IDs (HAR-###): `tickify move` gives an issue its new pod\'s next ID',
+        ),
+      });
+      // They are still issues, where their files are.
+      expect((ws.issue('ORB-030')!.podKey, ws.issue('NOPOD-002')!.podKey), (noPodKey, 'ORB'));
+      expect(
+        lint(buildWorkspace(withOwn()), now: clock.now()).map((p) => p.code),
+        isNot(contains('issue-id-other-pod')),
+      );
     });
 
     test('it is in no pod: its owner is the workspace, which is not one of the pods', () {
@@ -131,7 +192,15 @@ void main() {
     test('a project needs a pod', () {
       final ws = buildWorkspace(files);
       expect(refused(ws, const CreateIssue(noPodKey, 'Nope', project: 'P-ORB-001')).code, 'not-found');
-      expect(refused(ws, const CreateProject(noPodKey, 'Nope')).code, isNotNull);
+      expect(refused(ws, const CreateProject(noPodKey, 'Nope')).code, 'pod-required');
+      expect(
+        refused(ws, const CreateIssue(noPodKey, 'Nope', project: 'P-ORB-001')).message,
+        'an issue in no pod has no project: P-ORB-001',
+      );
+      expect(
+        refused(ws, const MoveIssue('ORB-008', toPod: noPodKey, toProject: 'P-ORB-001')).message,
+        'an issue in no pod has no project: P-ORB-001',
+      );
     });
 
     test('its statuses and labels are set in the workspace README; it has no project lists', () {
@@ -160,9 +229,91 @@ void main() {
       expect(refused(ws, const SetPodList(noPodKey, 'project_statuses', ['Planned'])).code, 'not-settable');
     });
 
+    test('the workspace Library\'s document statuses are not a pod\'s lists', () {
+      final ws = buildWorkspace(files);
+      for (final key in ['document_statuses', 'document_final_statuses']) {
+        expect(refused(ws, SetPodList(noPodKey, key, const ['Draft'])).code, 'not-settable', reason: key);
+      }
+      // Only a pod has documents of its own to count or rename.
+      expect(podDocuments(ws, ws.noPod), isEmpty);
+      expect(podDocuments(ws, ws.pod('ORB')!), isNotEmpty);
+    });
+
+    test('messages call it the workspace, never NOPOD', () {
+      final ws = buildWorkspace(withOwn());
+      expect(ws.noPod.possessive, "the workspace's");
+      expect(ws.pod('ORB')!.possessive, "ORB's");
+      expect(
+        refused(ws, const SetProperty('NOPOD-001', 'status', 'Shipping')).message,
+        startsWith('"Shipping" is not one of the workspace\'s statuses: '),
+      );
+      expect(
+        refused(ws, const SetProperty('ORB-008', 'status', 'Shipping')).message,
+        startsWith('"Shipping" is not one of ORB\'s statuses: '),
+      );
+      expect(
+        refused(ws, const AddToList('NOPOD-001', 'labels', 'home')).message,
+        '"home" is not one of the workspace\'s labels',
+      );
+      expect(
+        refused(
+          ws,
+          const CreateIssue(
+            noPodKey,
+            'Nope',
+            fields: {
+              'labels': ['home'],
+            },
+          ),
+        ).message,
+        '"home" is not one of the workspace\'s labels',
+      );
+      expect(
+        refused(ws, const CreateIssue(noPodKey, 'Nope', fields: {'status': 'Shipping'})).message,
+        '"Shipping" is not one of the workspace\'s statuses',
+      );
+      expect(
+        refused(ws, const SetPodList(noPodKey, 'labels', ['errand'], renames: {'home': 'errand'})).message,
+        '"home" is not one of the workspace\'s labels',
+      );
+      final odd = buildWorkspace(
+        withOwn(_own.replaceFirst('status: Todo', 'status: Shipping').replaceFirst('labels: []', 'labels:\n  - home')),
+      );
+      expect(
+        [
+          for (final p in lint(odd, now: clock.now()))
+            if (p.path == 'Issues/NOPOD-001.md') p.message,
+        ],
+        ['"Shipping" is not one of the workspace\'s statuses', '"home" is not one of the workspace\'s labels'],
+      );
+    });
+
+    test('an issue in no project has no milestone, and its epic is one in no project too', () {
+      final ws = buildWorkspace(withOwn());
+      final milestone = refused(ws, const SetProperty('NOPOD-001', 'milestone', 'M1'));
+      expect(
+        (milestone.code, milestone.message),
+        ('milestone-unknown', 'M1 is not a milestone: an issue in no project has none'),
+      );
+      final moved = refused(ws, const MoveIssue('ORB-008', toPod: 'ORB', milestone: 'M1'));
+      expect((moved.code, moved.message), (milestone.code, milestone.message));
+      final created = refused(ws, const CreateIssue('ORB', 'Nope', fields: {'milestone': 'M1'}));
+      expect((created.code, created.message), (milestone.code, milestone.message));
+      const message = 'no epic ORB-010 for an issue in no project';
+      expect(refused(ws, const MoveIssue('ORB-008', toPod: 'ORB', parent: 'ORB-010')).message, message);
+      expect(refused(ws, const CreateIssue('ORB', 'Nope', fields: {'parent': 'ORB-010'})).message, message);
+      expect(refused(ws, const SetProperty('ORB-018', 'parent', 'ORB-010')).message, message);
+    });
+
     test('a status the workspace does not have is a problem, as in a pod', () {
       final ws = buildWorkspace(withOwn(_own.replaceFirst('status: Todo', 'status: Shipping')));
-      expect(problems(ws).where((p) => p.contains('NOPOD-001')), isNotEmpty);
+      expect(
+        [
+          for (final p in lint(ws, now: clock.now()))
+            if (p.path == 'Issues/NOPOD-001.md') p.code,
+        ],
+        ['status-unknown'],
+      );
     });
 
     test('loading one pod\'s issues can be the workspace\'s own', () async {
@@ -195,12 +346,50 @@ void main() {
       final p = planned(ws, const AddToList('HAR-001', 'blocked_by', 'NOPOD-001'));
       final after = buildWorkspace(applyInMemory(withOwn(), p.changes));
       expect(after.index.blockers(after.issue('HAR-001')!).map((b) => b.id), contains('NOPOD-001'));
-      expect(refused(ws, const AddToList('HAR-001', 'blocked_by', 'ZZZ-404')).code, isNotNull);
+      expect(refused(ws, const AddToList('HAR-001', 'blocked_by', 'ZZZ-404')).code, 'not-found');
     });
 
-    test('a parent epic stays in the issue\'s own pod', () {
+    test('a parent is an epic of the issue\'s own project, as for a new or a moved issue', () {
       final ws = buildWorkspace(withOwn());
-      expect(refused(ws, const SetProperty('HAR-001', 'parent', 'ORB-010')).code, isNotNull);
+      // Another pod's epic, and another project's in the same pod.
+      final otherPod = refused(ws, const SetProperty('HAR-002', 'parent', 'ORB-010'));
+      expect((otherPod.code, otherPod.message), ('not-found', 'no epic ORB-010 in P-HAR-001'));
+      final otherProject = refused(ws, const SetProperty('ORB-008', 'parent', 'ORB-014'));
+      expect((otherProject.code, otherProject.message), ('not-found', 'no epic ORB-014 in P-ORB-001'));
+      expect(refused(ws, const SetProperty('ORB-008', 'parent', 'ZZZ-404')).code, 'not-found');
+      // An issue in no project: a project's epic is not its, an epic in no project of its pod is.
+      expect(refused(ws, const SetProperty('ORB-018', 'parent', 'ORB-010')).code, 'not-found');
+      const loose = 'Pods/ORB/Issues/ORB-019.md';
+      final epic = {...files, loose: files[loose]!.replaceFirst('type: issue', 'type: epic')};
+      final p = planned(buildWorkspace(epic), const SetProperty('ORB-018', 'parent', 'ORB-019'));
+      expect(buildWorkspace(applyInMemory(epic, p.changes)).issue('ORB-018')!.parent, '[[ORB-019]]');
+      // A new issue and a moved one take the same epic: the three writers agree.
+      Workspace after(Map<String, String> before, Edit edit) =>
+          buildWorkspace(applyInMemory(before, planned(buildWorkspace(before), edit).changes));
+      final created = after(epic, const CreateIssue('ORB', 'A child', fields: {'parent': 'ORB-019'}));
+      expect(created.issues.values.singleWhere((i) => i.title == 'A child').parent, '[[ORB-019]]');
+      final moved = after(epic, const MoveIssue('ORB-008', toPod: 'ORB', parent: 'ORB-019'));
+      expect((moved.issue('ORB-008')!.projectId, moved.issue('ORB-008')!.parent), (null, '[[ORB-019]]'));
+      expect(lint(moved, now: clock.now()).where((p) => p.path.endsWith('ORB-008.md')), isEmpty);
+      // In no pod it is an epic in no pod, the workspace in the pod's place (F-10).
+      final own = withOwn(
+        _own.replaceFirst('type: issue', 'type: epic').replaceFirst('**High**', '**High** · **Epic**'),
+      );
+      final ownChild = after(own, const CreateIssue(noPodKey, 'Its child', fields: {'parent': 'NOPOD-001'}));
+      expect(ownChild.issue('NOPOD-002')!.parent, '[[NOPOD-001]]');
+      final toOwn = after(own, const MoveIssue('ORB-018', toPod: noPodKey, parent: 'NOPOD-001'));
+      expect(toOwn.issue('NOPOD-002')!.parent, '[[NOPOD-001]]');
+      // Another pod's own epic is not an epic of the place it goes to.
+      expect(
+        refused(buildWorkspace(epic), const MoveIssue('HAR-002', toPod: 'HAR', parent: 'ORB-019')).code,
+        'not-found',
+      );
+      expect(
+        refused(buildWorkspace(own), const CreateIssue('ORB', 'Nope', fields: {'parent': 'NOPOD-001'})).code,
+        'not-found',
+      );
+      // Its own project's epic, as before.
+      planned(ws, const SetProperty('ORB-008', 'parent', 'ORB-010'));
       final orb = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md';
       final crossed = buildWorkspace({...files, orb: files[orb]!.replaceFirst('[[ORB-001]]', '[[HAR-006]]')});
       expect(lint(crossed, now: clock.now()).map((p) => p.code), contains('parent-other-pod'));
@@ -242,6 +431,47 @@ void main() {
       expect((moved.status, moved.projectId, moved.milestone), ('Triage', null, null));
       expect(moved.labels, isEmpty);
       expect(moved.path, 'Pods/HAR/Issues/HAR-011.md');
+    });
+
+    test('podMoveEffect says what the new pod lacks, and the move does exactly that', () {
+      final ws = buildWorkspace(files);
+      final claimed = ws.issue('ORB-011')!; // Todo, M1, core, under ORB-010, claimed
+      final kept = podMoveEffect(claimed, ws.pod('HAR')!);
+      expect((kept.status, kept.fallsBackToTriage, kept.releasesClaim), ('Todo', false, false));
+      expect((kept.clearsMilestone, kept.clearsParent), (true, true));
+      expect(kept.labels, [
+        for (final l in claimed.labels)
+          if (ws.pod('HAR')!.labels.contains(l)) l,
+      ]);
+      expect([...kept.labels, ...kept.lostLabels], unorderedEquals(claimed.labels));
+      final given = podMoveEffect(claimed, ws.pod('HAR')!, milestone: 'M1', parent: 'HAR-006');
+      expect((given.clearsMilestone, given.clearsParent), (false, false));
+      final own = podMoveEffect(claimed, ws.noPod);
+      expect((own.status, own.fallsBackToTriage), ('Todo', false));
+      expect(own.labels, isEmpty);
+      expect(own.lostLabels, claimed.labels);
+    });
+
+    test('a status that falls back to Triage takes the claim with it, as leaving In Progress does', () {
+      const path = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-011.md';
+      final own = {
+        ...files,
+        'Pods/ORB/README.md': files['Pods/ORB/README.md']!.replaceFirst('statuses:\n', 'statuses:\n  - Shipping\n'),
+        path: files[path]!.replaceFirst('status: Todo', 'status: Shipping'),
+      };
+      final ws = buildWorkspace(own);
+      expect(ws.issue('ORB-011')!.claim, isNotNull);
+      final effect = podMoveEffect(ws.issue('ORB-011')!, ws.pod('HAR')!);
+      expect((effect.status, effect.fallsBackToTriage, effect.releasesClaim), ('Triage', true, true));
+      final after = buildWorkspace(applyInMemory(own, planned(ws, const MoveIssue('ORB-011', toPod: 'HAR')).changes));
+      final moved = after.issue('HAR-011')!;
+      expect((moved.status, moved.claim), ('Triage', null));
+      expect(moved.note.fields.keys, isNot(anyOf(contains('claimed_by'), contains('claimed_at'))));
+      // A status the new pod has keeps its claim: nothing about who is working on it changed.
+      final keeps = buildWorkspace(
+        applyInMemory(files, planned(buildWorkspace(files), const MoveIssue('ORB-011', toPod: 'HAR')).changes),
+      );
+      expect(keeps.issue('HAR-011')!.claim?.by, 'claude/orb-m1-1');
     });
 
     test('to no pod and back: a new ID each way, both old ones kept as aliases', () {

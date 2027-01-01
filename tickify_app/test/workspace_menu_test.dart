@@ -14,6 +14,7 @@ import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The workspace menu on the sidebar's workspace name: switch to a recent workspace, or close this one.
 void main() {
@@ -36,6 +37,7 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, other, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(other);
       await c.open(ws);
@@ -62,21 +64,12 @@ void main() {
     );
   }
 
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 200 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
-  }
-
   /// Waits for the search index and lint of a workspace the UI opened. (Their futures belong to the test's fake-async
   /// zone, so they are polled, not awaited in runAsync.)
   Future<void> settle(WidgetTester tester, WorkspaceRepository c) async {
     var done = false;
     unawaited(Future.wait([c.searchSynced, c.problemsReady]).then((_) => done = true));
-    await until(tester, () => done);
+    await pumpUntil(tester, () => done);
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -138,7 +131,7 @@ void main() {
     await tester.tap(key('workspace-button'));
     await tester.pumpAndSettle();
     await tester.tap(key('switch-$other'));
-    await until(tester, () => c.root == other && !c.loading);
+    await pumpUntil(tester, () => c.root == other && !c.loading);
     expect(nav.current, const WorkspaceTarget());
     expect(key('workspace-menu'), findsNothing);
     await settle(tester, c);
@@ -158,7 +151,7 @@ void main() {
 
     // Reopening it from Recent lands on its Home.
     await tester.tap(key('recent-$ws'));
-    await until(tester, () => c.root == ws && !c.loading);
+    await pumpUntil(tester, () => c.root == ws && !c.loading);
     expect(key('start'), findsNothing);
     expect(nav.current, const WorkspaceTarget());
     await settle(tester, c);

@@ -35,7 +35,7 @@ String describeEdit(Edit edit) => switch (edit) {
   WriteAgentGuide() => 'AGENTS.md written: the guide for agents',
   RetireExitCriteria(:final issue) => 'Exit criteria removed from $issue',
   AppendLog(:final issue) => 'Log line added to $issue',
-  CreateIssue(:final pod, :final title) => 'Created "$title" in $pod',
+  CreateIssue(:final pod, :final title) => pod == noPodKey ? 'Created "$title"' : 'Created "$title" in $pod',
   CreatePod(:final name) => 'Created pod $name',
   CreateProject(:final title) => 'Created project $title',
   CreateDocument(:final title) => 'Created document $title',
@@ -70,6 +70,23 @@ String describeEdit(Edit edit) => switch (edit) {
   Batch(:final edits) => '${edits.length} changes',
   _ => 'Edit',
 };
+
+/// What to say once [edit] is written as [plan]: [describeEdit], with what only the plan knows: the ID a new issue
+/// got, and the one an issue has after a move to another pod ("ORB-008 moved: now HAR-011").
+String describeApplied(Edit edit, Plan plan) {
+  switch (edit) {
+    case CreateIssue(:final title):
+      final created = plan.changes.whereType<Create>().firstOrNull;
+      if (created != null) return 'Created ${idOfPath(created.path)} $title';
+    case MoveIssue():
+      for (final m in plan.changes.whereType<Move>()) {
+        final was = idOfPath(m.from), now = idOfPath(m.path);
+        if (was != now) return '$was moved: now $now';
+      }
+    default:
+  }
+  return describeEdit(edit);
+}
 
 /// The notes [edit] is about that stay at their paths: on such a note's own page, ⌘Z may take it back (a status, a
 /// new version). Empty for everything else.

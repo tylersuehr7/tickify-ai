@@ -12,6 +12,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 void main() {
   late String ws;
@@ -46,6 +47,7 @@ void main() {
         .whereType<File>()
         .firstWhere((f) => f.path.endsWith('/ORB-008.md'));
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
     nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';

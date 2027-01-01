@@ -9,6 +9,7 @@ class IssueRowView extends StatelessWidget {
     super.key,
     required this.ws,
     required this.issue,
+    required this.now,
     required this.selected,
     this.checked = false,
     this.onTap,
@@ -35,6 +36,9 @@ class IssueRowView extends StatelessWidget {
 
   /// The issue.
   final Issue issue;
+
+  /// The time (the repository's clock): a date of another year than its says which.
+  final DateTime now;
 
   /// Whether it is selected.
   final bool selected;
@@ -157,8 +161,10 @@ class IssueRowView extends StatelessWidget {
                           key: ValueKey('created-${i.id}'),
                           width: _createdWidth,
                           child: Text(
-                            shortDate(parseDate(i.note.string('created')), DateTime.now()) ?? '',
+                            shortDate(parseDate(i.note.string('created')), now) ?? '',
                             textAlign: TextAlign.right,
+                            maxLines: 1,
+                            softWrap: false,
                             style: t.small.copyWith(
                               color: t.textFaint,
                               fontFeatures: const [FontFeature.tabularFigures()],

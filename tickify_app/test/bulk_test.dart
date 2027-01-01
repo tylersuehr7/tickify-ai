@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/data/edit_results.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
-import 'package:tickify_app/issues/issue_query.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
@@ -14,6 +13,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
 
@@ -48,7 +48,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    addTearDown(() => tester.runAsync(() async => rec.search?.close()));
+    addTearDown(() => stopRepository(tester, rec));
     return (rec, nav);
   }
 
@@ -87,7 +87,7 @@ void main() {
     await keys(tester, [LogicalKeyboardKey.keyA], hold: LogicalKeyboardKey.metaLeft);
     // Every issue the list shows (it leaves out Done and Canceled until asked).
     final shown = rec.workspace!.issues.values.where(
-      (i) => i.projectId == 'P-ORB-001' && i.milestone == 'M0' && !closedStatuses.contains(i.status),
+      (i) => i.projectId == 'P-ORB-001' && i.milestone == 'M0' && !i.isClosed,
     );
     expect(nav.selection.marked, hasLength(shown.length));
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/bulk_dark.png'));
@@ -147,8 +147,8 @@ void main() {
         expect(await c.undo(), isA<Applied>());
         expect(filesOf(dir), before);
         expect(c.canUndo, isFalse);
-        await c.search?.close();
-        await one.search?.close();
+        await c.stopBackgroundWork();
+        await one.stopBackgroundWork();
       }
     });
   });
@@ -156,7 +156,7 @@ void main() {
   testWidgets('issues of several pods, selected in the workspace\'s Issues: status, priority and the labels they share '
       'are set as one; a milestone and a parent epic are refused', (tester) async {
     final (rec, nav) = await pumpList(tester);
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('row-HAR-001')));
     await keys(tester, [x]);

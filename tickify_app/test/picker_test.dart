@@ -13,6 +13,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final goldens = '${Directory.current.path}/../tickify_core/test/goldens/edits';
 
@@ -59,7 +60,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    addTearDown(() => tester.runAsync(() async => rec.search?.close()));
+    addTearDown(() => stopRepository(tester, rec));
     return (rec, nav);
   }
 
@@ -136,7 +137,7 @@ void main() {
         final after = Directory('$goldens/$name/after');
         final expected = {...base, ...filesOf(after.path)};
         expect(filesOf(dir), expected, reason: name);
-        await c.search?.close();
+        await c.stopBackgroundWork();
       }
     });
   });
@@ -244,7 +245,7 @@ void main() {
         lint(c.workspace!, now: DateTime.now()).where((p) => p.path == i.path && p.severity == Severity.error),
         isEmpty,
       );
-      await c.search?.close();
+      await c.stopBackgroundWork();
     });
   });
 }

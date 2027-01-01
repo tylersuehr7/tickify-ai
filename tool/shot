@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Draws one page of the app to a PNG, with real text and no window, so a change can be looked at:
+#   tool/shot <page> [--light] [--out file.png] [--size 1400x900] [--scale 2] [--tap <key>]... [--workspace <folder>]
+# <page> is what the app's --at takes: home, issues, issues:ORB, issue:ORB-007, project:P-ORB-001,
+# milestone:P-ORB-001/M1, library, library:ORB, projects:ORB, settings, attention, agents, problems, doc:<path>.
+# --tap clicks a widget by its key before the picture (repeat it for several, in order): sidebar-toggle,
+# filter-Triage, group-by… (grep "ValueKey('" tickify_app/lib). --workspace shows a copy of that folder instead of
+# the fixture (fixtures/vault-v2); the folder itself is never opened. The picture goes to build/shots/ unless --out
+# says where. It shows what Flutter draws: nothing native (window buttons, menus, Mermaid, PDF) and no motion.
+#   tool/shot issues && tool/shot issues --light --tap filter-Triage --out /tmp/triage.png
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ $# -ge 1 ] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1; }
+page="$1"; shift
+theme=dark; out=""; size=1400x900; scale=2; taps=""; workspace=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --light) theme=light ;;
+    --out) out="$2"; shift ;;
+    --size) size="$2"; shift ;;
+    --scale) scale="$2"; shift ;;
+    --tap) taps="${taps:+$taps,}$2"; shift ;;
+    --workspace) workspace="$(cd "$2" && pwd)"; shift ;;
+    *) echo "tool/shot: unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+if [ -z "$out" ]; then
+  name="$(printf '%s' "$page" | tr -c 'A-Za-z0-9._-' '_')"
+  out="$root/build/shots/$name-$theme.png"
+fi
+case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
+mkdir -p "$(dirname "$out")"
+cd "$root/tickify_app"
+if ! log="$(SHOT_AT="$page" SHOT_OUT="$out" SHOT_THEME="$theme" SHOT_SIZE="$size" SHOT_SCALE="$scale" \
+  SHOT_TAPS="$taps" SHOT_WORKSPACE="$workspace" flutter test tool/shot_test.dart 2>&1)"; then
+  printf '%s\n' "$log" | tail -25 >&2
+  exit 1
+fi
+echo "$out"

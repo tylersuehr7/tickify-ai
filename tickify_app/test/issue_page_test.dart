@@ -13,6 +13,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 void main() {
   late String ws;
@@ -42,6 +43,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(at);
     nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';

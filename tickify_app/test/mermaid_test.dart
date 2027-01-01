@@ -17,6 +17,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// ```mermaid blocks: drawn when reading, drawn below their code while editing, and a mistake says what is wrong.
 void main() {
@@ -67,6 +68,7 @@ void main() {
     final support = Directory.systemTemp.createTempSync('tks_support_').path;
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.apply(CreateDocument('Pods/ORB/Library', 'Arch', body: body));

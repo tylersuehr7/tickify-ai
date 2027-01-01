@@ -23,21 +23,25 @@ void main() {
   });
   tearDown(() async {
     await c.problemsReady;
-    await c.search?.close();
+    await c.stopBackgroundWork();
     Directory(ws).deleteSync(recursive: true);
     support.deleteSync(recursive: true);
   });
 
   test('lint runs in the background after open and follows changes on disk', () async {
+    // The fixture's claims go stale with time: lint at the instant its documented problems are for.
+    c.clock = Clock.fixed(fixtureNow);
     await c.open(ws);
     expect(c.problems, isNull);
     await c.problemsReady;
-    final expected = lint(await loadWorkspace(LocalFs(ws)), now: DateTime.now());
+    final expected = lint(await loadWorkspace(LocalFs(ws)), now: fixtureNow);
     expect(
       c.problems!.map((p) => '${p.path}:${p.code}').toList()..sort(),
       expected.map((p) => '${p.path}:${p.code}').toList()..sort(),
     );
-    expect(c.problems, isEmpty); // vault-v2 lints clean
+    // vault-v2 lints with its two documented stale claims, and nothing else.
+    expect(c.problems!.map((p) => p.code).toSet(), {'claim-stale'});
+    expect(c.problems, hasLength(2));
     // An agent writes an unknown status; the watcher calls replace().
     final w = c.workspace!;
     final path = w.issue('ORB-007')!.path;

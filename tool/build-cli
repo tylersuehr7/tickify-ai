@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Release (AOT) build of the tickify CLI → build/tickify.
+# Release (AOT) build of the tickify CLI → build/tickify, or the path given: tool/build-cli [output].
+# The build records the commit it was made from (`tickify version` prints it): HEAD's short hash, with `+dirty`
+# when the tree has changes that are not committed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+out="${1:-build/tickify}"
+commit=$(git rev-parse --short HEAD 2>/dev/null || true)
+if [ -n "$commit" ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then commit="$commit+dirty"; fi
 dart pub get >/dev/null
-mkdir -p build
-dart compile exe tickify_cli/bin/tickify.dart -o build/tickify 2>&1 | tail -1
+mkdir -p "$(dirname "$out")"
+dart compile exe ${commit:+"-Dcommit=$commit"} tickify_cli/bin/tickify.dart -o "$out" 2>&1 | tail -1

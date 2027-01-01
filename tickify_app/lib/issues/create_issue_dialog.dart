@@ -170,12 +170,11 @@ class _CreateDialogState extends State<CreateDialog> {
       setState(() => _error = 'A title is needed');
       return;
     }
-    final pod = _pod;
     if (_busy) return;
     setState(() => _busy = true);
     final r = await widget.repository.apply(
       CreateIssue(
-        pod,
+        _pod,
         title,
         project: _project,
         fields: {
@@ -190,12 +189,9 @@ class _CreateDialogState extends State<CreateDialog> {
     switch (r) {
       case Applied(:final plan):
         final created = plan.changes.whereType<Create>().firstOrNull;
-        final id = created?.path.split('/').last.replaceFirst('.md', '');
+        final id = created == null ? null : idOfPath(created.path);
         widget.onClose();
-        if (id != null) {
-          widget.nav.selection.select(id);
-          widget.repository.notice.value = Notice('Created $id $title');
-        }
+        if (id != null) widget.nav.selection.select(id); // the repository's notice says which ID it got
       case Rejected(:final problem):
         setState(() => _error = problem.message);
       case Conflict():

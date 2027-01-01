@@ -15,6 +15,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Making things from the UI: the New menu, pods, projects, documents, and the Markdown editor, against real files.
 void main() {
@@ -35,7 +36,8 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceRepository(supportDir: support);
+    final c = WorkspaceRepository(supportDir: support)..clock = fixtureClock;
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       // Lint runs in the background and adds the Problems count to the sidebar: wait, so goldens are stable.
@@ -155,7 +157,7 @@ void main() {
     expect(find.byKey(const ValueKey('project-P-ORB-002')), findsOneWidget);
     expect(find.byKey(const ValueKey('project-P-HAR-001')), findsNothing); // another pod's
 
-    // Filtered by status (finding one by name is the search bar's job).
+    // Filtered by status (finding one by name is search's job, ⌘K).
     await tester.runAsync(() => c.apply(const SetProjectProperty('P-ORB-002', 'status', 'Live')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('segment-Live')));
@@ -505,7 +507,10 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
-    final header = sidebarEntries(c.workspace!).indexWhere((e) => e.header && e.pod == 'HAR'); // Harbor's header
+    final header = sidebarEntries(
+      c.workspace!,
+      now: c.clock.now(),
+    ).indexWhere((e) => e.header && e.pod == 'HAR'); // Harbor's header
     await mouse.moveTo(tester.getCenter(find.byKey(ValueKey('sidebar-$header'))));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));

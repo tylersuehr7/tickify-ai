@@ -13,6 +13,7 @@ import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The Start view: what the app shows until a workspace is open.
 void main() {
@@ -38,6 +39,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final c = WorkspaceRepository(supportDir: support ?? temp('tks_support_'))..userName = 'Tyler';
+    addTearDown(() => stopRepository(tester, c));
     if (open != null) await tester.runAsync(() => c.open(open));
     final nav = Nav();
     await tester.pumpWidget(
@@ -52,15 +54,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -86,7 +79,7 @@ void main() {
     pickFolder = () async => ws;
     final (:c, :nav) = await boot(tester, support: support);
     await tester.tap(key('start-open'));
-    await until(tester, () => c.workspace != null && !c.loading);
+    await pumpUntil(tester, () => c.workspace != null && !c.loading);
     expect(key('start'), findsNothing);
     expect(key('sidebar-list'), findsOneWidget);
     expect(key('search-button'), findsOneWidget);
@@ -100,7 +93,7 @@ void main() {
     pickNewFolder = () async => dir;
     final (:c, :nav) = await boot(tester);
     await tester.tap(key('start-create'));
-    await until(tester, () => key('new-pod').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('new-pod').evaluate().isNotEmpty);
     expect(
       File('$dir/README.md').readAsStringSync(),
       startsWith('---\ntype: workspace\ntitle: "Side Projects"\nformat: 2\n'),
@@ -156,12 +149,13 @@ void main() {
     temps.add(ws);
     final support = temp('tks_support_');
     final seed = WorkspaceRepository(supportDir: support);
+    addTearDown(() => stopRepository(tester, seed));
     await tester.runAsync(() => seed.open(ws));
     final root = seed.root!;
     final (:c, :nav) = await boot(tester, support: support);
     expect(key('recent-$root'), findsOneWidget);
     await tester.tap(key('recent-$root'));
-    await until(tester, () => c.workspace != null && !c.loading);
+    await pumpUntil(tester, () => c.workspace != null && !c.loading);
     expect(key('sidebar-list'), findsOneWidget);
     c.recents.forget(root);
     expect(c.recents.roots(), isEmpty);
@@ -171,8 +165,8 @@ void main() {
     final support = temp('tks_support_');
     final plain = temp();
     final c = WorkspaceRepository(supportDir: support);
+    addTearDown(c.stopBackgroundWork); // lint and the search index work in the background: done before the clean-up
     await c.open(plain);
-    await c.searchSynced; // the search index writes in the background: done before the folder is cleaned up
     expect(c.recents.roots(), isEmpty);
     expect(c.recents.last(), plain, reason: 'it still reopens next time');
     final made = p.join(temp(), 'Fresh');

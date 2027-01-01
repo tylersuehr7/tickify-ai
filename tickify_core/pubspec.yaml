@@ -1,5 +1,5 @@
 name: tickify_core
-description: TickifyAI core - parse, link, model, index, rules, lint and edits for format v1 workspaces. Pure Dart (TDP TD-2).
+description: TickifyAI core - parse, link, model, index, rules, lint and edits for format 2 workspaces (format/v2.md), and the migration from format 1. Pure Dart (TDP TD-2).
 publish_to: none
 resolution: workspace
 environment:

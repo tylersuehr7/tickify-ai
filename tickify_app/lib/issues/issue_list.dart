@@ -12,6 +12,7 @@ import 'board.dart';
 import 'issue_list_view_model.dart';
 import 'issue_page.dart';
 import 'issue_query.dart';
+import 'issue_quick_add.dart';
 import 'issue_rules.dart';
 
 part 'issue_list_row.dart';
@@ -27,7 +28,7 @@ class IssueList extends StatefulWidget {
     required this.query,
     required this.viewKey,
     this.title,
-    this.header,
+    this.quickAdd = false,
     this.subtitle,
     this.actions = const [],
     this.empty,
@@ -53,8 +54,9 @@ class IssueList extends StatefulWidget {
   /// A title above the filter bar.
   final String? title;
 
-  /// A row between the filter bar and the issues (the quick add).
-  final Widget? header;
+  /// Whether a "New issue" line sits between the filter bar and the issues: it makes an issue of what [query] is
+  /// over (its project and milestone, its pod, or no pod at all).
+  final bool quickAdd;
 
   /// The line under [title], from the number of issues shown ("Orbit · 4 issues").
   final String Function(int shown)? subtitle;
@@ -128,6 +130,21 @@ class _IssueListState extends State<IssueList> {
     if (!HardwareKeyboard.instance.isMetaPressed) widget.nav.go(IssueTarget(id));
   }
 
+  /// The "New issue" line, when the list has one and its project (if it is a project's) is there.
+  Widget? _quickAdd(Workspace ws) {
+    final q = widget.query;
+    final pod = q.project == null ? q.pod ?? noPodKey : ws.project(q.project!)?.podKey;
+    if (!widget.quickAdd || pod == null) return null;
+    return IssueQuickAdd(
+      key: ValueKey('quick-add-${widget.viewKey}'),
+      repository: widget.repository,
+      pod: pod,
+      project: q.project,
+      milestone: q.milestone,
+      onCreated: _vm.created,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -136,11 +153,13 @@ class _IssueListState extends State<IssueList> {
         final ws = widget.repository.workspace;
         if (ws == null) return const SizedBox.shrink();
         final q = _vm.current, rows = _vm.rows, selection = widget.nav.selection;
-        final workspaceName = ws.info.title ?? widget.repository.root?.split('/').last ?? '';
+        final now = widget.repository.clock.now();
+        final workspaceName = widget.repository.workspaceName;
+        final quickAdd = _quickAdd(ws);
         // Sorting Triage is about what has waited longest: its filter shows when each was created.
         final showCreated = q.triage;
-        // Nothing at all to list: no filters or headings, only what an empty list says (and the header, the quick
-        // add, that makes one).
+        // Nothing at all to list: no filters or headings, only what an empty list says (and the quick add, which
+        // makes one).
         if (!_vm.hasAny) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -149,7 +168,7 @@ class _IssueListState extends State<IssueList> {
                 PageHeader(title: widget.title!, subtitle: widget.subtitle?.call(0), actions: widget.actions),
                 const TDivider(),
               ],
-              ?widget.header,
+              ?quickAdd,
               Expanded(child: widget.empty ?? const _EmptyIssues(filtered: false)),
             ],
           );
@@ -170,13 +189,13 @@ class _IssueListState extends State<IssueList> {
               selected: selection.marked.length,
               onClearSelection: selection.clearMarks,
             ),
-            ?widget.header,
+            ?quickAdd,
             if (!q.board) _ColumnHeads(showCreated: showCreated, showPod: widget.showPod),
             if (q.board)
               Expanded(
                 child: BoardView(
                   ws: ws,
-                  columns: boardColumns(ws, q, DateTime.now()),
+                  columns: boardColumns(ws, q, now),
                   selected: selection.current,
                   checked: selection.marked,
                   onSelect: _click,
@@ -204,6 +223,7 @@ class _IssueListState extends State<IssueList> {
                           final IssueRow r => IssueRowView(
                             ws: ws,
                             issue: r.issue,
+                            now: now,
                             selected: r.issue.id == selection.current,
                             checked: selection.marked.contains(r.issue.id),
                             onTap: () => _click(r.issue.id),
@@ -215,7 +235,7 @@ class _IssueListState extends State<IssueList> {
                         },
                       ),
               ),
-            if (!q.board) _HiddenFooter(ws: ws, query: q, onToggle: _vm.toggleHidden),
+            if (!q.board) _HiddenFooter(ws: ws, query: q, now: now, onToggle: _vm.toggleHidden),
           ],
         );
         final peek = _vm.peeked;
@@ -258,7 +278,7 @@ class _EmptyIssues extends StatelessWidget {
           key: ValueKey('triage-empty'),
           kind: SceneKind.triage,
           title: 'Triage is clear',
-          message: 'Nothing is waiting to be sorted. New issues start in Triage until you give them a status.',
+          message: 'Nothing is waiting to be sorted.',
         )
       : filtered
       ? const EmptyScene(
@@ -307,11 +327,11 @@ class _FilterBar extends StatelessWidget {
         label: label,
         active: on,
         onTap: () => onChanged(next()),
-        // How many are waiting to be sorted: what the Triage page's row in the sidebar used to say.
+        // How many are waiting to be sorted (the Triage chip's).
         trailing: count == 0 ? null : '$count',
       ),
     );
-    // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
+    // Finding an issue by ID or title is search's job (⌘K); this bar narrows by state.
     return ListToolbar(
       filters: filters
           ? [
@@ -424,25 +444,17 @@ class _GroupHeaderState extends State<_GroupHeader> {
 /// Under a list: the closed issues it leaves out ("3 Done · 1 Canceled not shown"), or that it shows them; a click
 /// switches.
 class _HiddenFooter extends StatelessWidget {
-  const _HiddenFooter({required this.ws, required this.query, required this.onToggle});
+  const _HiddenFooter({required this.ws, required this.query, required this.now, required this.onToggle});
   final Workspace ws;
   final IssueQuery query;
+  final DateTime now;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    // What hiding leaves out: the list as if nothing were hidden, less the list with closed issues hidden.
     final hiding = query.hideClosed;
-    final everything = query.copyWith(hideClosed: false, groupBy: GroupBy.none);
-    final kept = {
-      for (final r in listRows(ws, query.copyWith(hideClosed: true, groupBy: GroupBy.none), DateTime.now()))
-        if (r is IssueRow) r.issue.id,
-    };
-    final counts = <String, int>{};
-    for (final r in listRows(ws, everything, DateTime.now())) {
-      if (r is IssueRow && !kept.contains(r.issue.id)) counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
-    }
+    final counts = closedCounts(ws, query, now);
     if (counts.isEmpty) return const SizedBox.shrink();
     final podKey = query.pod ?? ws.project(query.project ?? '')?.podKey;
     final order = {...?ws.pod(podKey ?? '')?.statuses, ...counts.keys};

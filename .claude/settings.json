@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tool/hooks/format_on_edit.py\""
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(tool/check)",
+      "Bash(tool/check *)",
+      "Bash(tool/shot *)",
+      "Bash(dart test *)",
+      "Bash(dart analyze *)",
+      "Bash(dart format *)",
+      "Bash(dart pub get)",
+      "Bash(flutter test *)",
+      "Bash(flutter analyze *)",
+      "Bash(tickify show *)",
+      "Bash(tickify list *)",
+      "Bash(tickify lint *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(ls *)",
+      "Bash(grep *)",
+      "Bash(rg *)"
+    ]
+  }
+}

@@ -86,9 +86,9 @@ Issue? nextIssue(Workspace ws, Project project, {String? milestone, required Dat
   return null;
 }
 
-/// The first ready issue of [pod] (or of the workspace's own, which are in no project): its issues in no project first (most urgent first, no priority last, then by
-/// number), then each of its projects in ID order, in that project's work order ([nextIssue]). Epics are never
-/// returned. Null if nothing is ready.
+/// The first ready issue of [pod] (or of the workspace's own, which are in no project): its issues in no project
+/// first (most urgent first, no priority last, then by number), then each of its projects in ID order, in that
+/// project's work order ([nextIssue]). Epics are never returned. Null if nothing is ready.
 Issue? nextIssueInPod(Workspace ws, Pod pod, {required DateTime now}) {
   final loose =
       ws.issues.values.where((i) => i.podKey == pod.key && i.projectId == null && i.type != IssueType.epic).toList()
@@ -114,7 +114,10 @@ RuleResult checkStatusChange(Workspace ws, Issue issue, String status, Actor act
   final pod = ws.pod(issue.podKey)!;
   Refused refuse(String code, String message) => Refused(Problem(code, message, path: issue.path));
   if (!pod.statuses.contains(status)) {
-    return refuse('rule-status-unknown', '"$status" is not one of ${pod.key}\'s statuses: ${pod.statuses.join(', ')}');
+    return refuse(
+      'rule-status-unknown',
+      '"$status" is not one of ${pod.possessive} statuses: ${pod.statuses.join(', ')}',
+    );
   }
   if (actor is Agent) {
     if (pod.agentForbiddenStatuses.contains(status)) {
@@ -394,7 +397,7 @@ final class DocumentWorkflow {
   String get first => statuses.firstOrNull ?? defaultDocumentStatuses.first;
 
   /// Whose statuses these are, for messages: `ORB's`, `the workspace's`.
-  String get owner => pod == null ? "the workspace's" : "${pod!.key}'s";
+  String get owner => pod?.possessive ?? "the workspace's";
 }
 
 /// The document workflow at [path] (F-34): a pod's for anything in the pod's folder, the workspace's for its
@@ -425,11 +428,10 @@ Iterable<Note> reviewableDocuments(Workspace ws) =>
 /// project's. Null for the workspace Library's documents and for anything that is not a document.
 Pod? documentPod(Workspace ws, Note n) => documentWorkflow(ws, n)?.pod;
 
-/// [pod]'s documents: those [documentPod] gives it. The workspace's own are those of its Library.
-Iterable<Note> podDocuments(Workspace ws, Pod pod) {
-  final inside = pod.isWorkspace ? '$libraryFolder/' : '${pod.folder}/';
-  return ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith(inside));
-}
+/// [pod]'s documents: those [documentPod] gives it. The workspace itself ([Workspace.noPod]) has none: its
+/// Library's documents follow the workspace's own statuses, which are not a pod's.
+Iterable<Note> podDocuments(Workspace ws, Pod pod) =>
+    ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${pod.folder}/'));
 
 /// [n]'s status (F-34): its `status`, or the [workflow]'s first when it has none.
 String documentStatus(DocumentWorkflow workflow, Note n) => n.string('status') ?? workflow.first;

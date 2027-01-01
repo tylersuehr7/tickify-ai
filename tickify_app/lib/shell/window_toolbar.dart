@@ -6,9 +6,9 @@ import '../common/widgets.dart';
 /// The buttons beside the window's own, over the top of the sidebar: the one that folds the sidebar away, Back,
 /// Forward and search. They stay where they are when the sidebar is folded; the canvas then starts below them, and
 /// otherwise runs to the top of the window.
-class Toolbar extends StatelessWidget {
+class WindowToolbar extends StatelessWidget {
   /// Creates the buttons.
-  const Toolbar({
+  const WindowToolbar({
     super.key,
     required this.sidebarCollapsed,
     required this.onToggleSidebar,
@@ -92,9 +92,6 @@ class Toolbar extends StatelessWidget {
   }
 }
 
-/// How long the sidebar takes to fold away or come back.
-const sidebarMotion = Duration(milliseconds: 220);
-
 /// One of the toolbar's buttons: a glyph that says what it is when the pointer rests on it; dimmed, and not a
 /// button, without [onTap].
 class _BarButton extends StatefulWidget {
@@ -140,8 +137,8 @@ class _BarButtonState extends State<_BarButton> {
             label: widget.label,
             child: AnimatedContainer(
               duration: ThemeTokens.quick,
-              width: Toolbar.button,
-              height: Toolbar.button,
+              width: WindowToolbar.button,
+              height: WindowToolbar.button,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: enabled && _hover ? t.hover : const Color(0x00000000),

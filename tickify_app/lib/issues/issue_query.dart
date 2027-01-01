@@ -138,8 +138,10 @@ class IssueQuery {
   bool get filtered => triage || ready || blocked || claimed || waiting;
 }
 
-/// The statuses a list hides until asked (closed work).
-const closedStatuses = {'Done', 'Canceled'};
+/// Whether the workspace's Issues lists [i] ([pods] and [projects] are Settings › Issues): one in no pod always, a
+/// pod's own with [pods], a project's with both (a project's issues show under its pod's).
+bool inWorkspaceIssues(Issue i, {required bool pods, required bool projects}) =>
+    i.podKey == noPodKey || (pods && (i.projectId == null || projects));
 
 /// What [GroupBy] reads as in the Group menu.
 String groupLabel(GroupBy g) => switch (g) {
@@ -201,33 +203,47 @@ bool isBlocked(Workspace ws, Issue i) {
   return blockers.length < i.blockedBy.length || blockers.any((b) => !isResolved(ws, b));
 }
 
+/// The issues [q] is over before any filter: a project's (or one of its milestones') in work order; else a pod's
+/// or the workspace's, in no order.
+Iterable<Issue> _scope(Workspace ws, IssueQuery q) {
+  final project = q.project == null ? null : ws.project(q.project!);
+  if (project != null) return ws.index.workOrder(project, milestone: q.milestone);
+  return ws.issues.values.where(
+    (i) => q.pod == null ? inWorkspaceIssues(i, pods: q.podIssues, projects: q.projectIssues) : i.podKey == q.pod,
+  );
+}
+
+/// Whether an issue passes [q]'s filters at [now].
+bool Function(Issue) _filter(Workspace ws, IssueQuery q, DateTime now) {
+  final text = q.text.trim().toLowerCase();
+  return (i) =>
+      (text.isEmpty || i.id.toLowerCase().contains(text) || i.title.toLowerCase().contains(text)) &&
+      (!q.triage || i.inTriage) &&
+      (!q.ready || isReady(ws, i, now)) &&
+      (!q.blocked || isBlocked(ws, i)) &&
+      (!q.claimed || isClaimLive(ws, i, now)) &&
+      (!q.waiting || i.waitingOn.isNotEmpty) &&
+      (!q.hideClosed || !i.isClosed) &&
+      (q.statuses == null || q.statuses!.contains(i.status));
+}
+
 /// The rows for [q] over [ws] at [now], issues in work order within each group.
 List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
-  final project = q.project == null ? null : ws.project(q.project!);
-  var issues = project != null
-      ? ws.index.workOrder(project, milestone: q.milestone)
-      : (ws.issues.values.where((i) => q.pod == null ? _inScope(q, i) : i.podKey == q.pod).toList()
-          ..sort((a, b) => a.podKey == b.podKey ? a.number.compareTo(b.number) : a.podKey.compareTo(b.podKey)));
-  final text = q.text.trim().toLowerCase();
-  issues = [
-    for (final i in issues)
-      if ((text.isEmpty || i.id.toLowerCase().contains(text) || i.title.toLowerCase().contains(text)) &&
-          (!q.triage || i.inTriage) &&
-          (!q.ready || isReady(ws, i, now)) &&
-          (!q.blocked || isBlocked(ws, i)) &&
-          (!q.claimed || isClaimLive(ws, i, now)) &&
-          (!q.waiting || i.waitingOn.isNotEmpty) &&
-          (!q.hideClosed || !closedStatuses.contains(i.status)) &&
-          (q.statuses == null || q.statuses!.contains(i.status)))
-        i,
-  ];
+  final issues = _scope(ws, q).where(_filter(ws, q, now)).toList();
+  // A project's are in work order already; the rest go by pod, then number.
+  if (ws.project(q.project ?? '') == null) {
+    issues.sort((a, b) => a.podKey == b.podKey ? a.number.compareTo(b.number) : a.podKey.compareTo(b.podKey));
+  }
   if (q.groupBy == GroupBy.none) return [for (final i in issues) IssueRow(i)];
   if (q.groupBy == GroupBy.place) return _placeRows(ws, issues);
   final groups = <String, List<Issue>>{};
   final order = <String, int>{};
   final statusOf = <String, String>{};
   final podOf = <String, String>{};
-  void put(String key, int rank, Issue i, {String? status, String? pod}) {
+  // A group is its label, except a pod's: two pods may share a name, and one may be named as the issues in no pod
+  // are ("Workspace").
+  void put(String label, int rank, Issue i, {String? status, String? pod}) {
+    final key = pod ?? label;
     (groups[key] ??= []).add(i);
     order[key] = rank;
     if (status != null) statusOf[key] = status;
@@ -263,26 +279,24 @@ List<ListRow> listRows(Workspace ws, IssueQuery q, DateTime now) {
           i,
         );
       case GroupBy.pod:
-        // By name, as the sidebar lists pods.
-        put(ws.pod(i.podKey)?.name ?? i.podKey, 0, i, pod: i.podKey);
+        // The issues in no pod first, then the pods by name, as the sidebar and "Pod and project" list them.
+        put(_podName(ws, i.podKey), i.podKey == noPodKey ? 0 : 1, i, pod: i.podKey);
       case GroupBy.place || GroupBy.none:
         break;
     }
   }
+  String label(String key) => podOf.containsKey(key) ? _podName(ws, key) : key;
   final keys = groups.keys.toList()
-    ..sort((a, b) => order[a] != order[b] ? order[a]!.compareTo(order[b]!) : a.compareTo(b));
+    ..sort((a, b) => order[a] != order[b] ? order[a]!.compareTo(order[b]!) : label(a).compareTo(label(b)));
   return [
     for (final k in keys) ...[
-      GroupRow(k, groups[k]!.length, key: '${q.groupBy.name}:$k', status: statusOf[k], pod: podOf[k]),
+      GroupRow(label(k), groups[k]!.length, key: '${q.groupBy.name}:$k', status: statusOf[k], pod: podOf[k]),
       for (final i in groups[k]!) IssueRow(i),
     ],
   ];
 }
 
-/// Whether [i] is in a list over the whole workspace: one in no pod always; a pod's own with [IssueQuery.podIssues];
-/// a project's with [IssueQuery.projectIssues] too (a project's issues show under its pod's).
-bool _inScope(IssueQuery q, Issue i) =>
-    i.podKey == noPodKey || (q.podIssues && (i.projectId == null || q.projectIssues));
+String _podName(Workspace ws, String pod) => ws.pod(pod)?.name ?? pod;
 
 /// [issues] by where they are: those in no pod first ("Workspace"), then each pod by name with its own issues, and
 /// under it each of its projects with theirs.
@@ -291,7 +305,7 @@ List<ListRow> _placeRows(Workspace ws, List<Issue> issues) {
   for (final i in issues) {
     (byPod[i.podKey] ??= []).add(i);
   }
-  String name(String pod) => ws.pod(pod)?.name ?? pod;
+  String name(String pod) => _podName(ws, pod);
   final pods = byPod.keys.toList()
     ..sort((a, b) {
       if (a == noPodKey || b == noPodKey) return a == b ? 0 : (a == noPodKey ? -1 : 1);
@@ -343,7 +357,20 @@ List<ListRow> visibleRows(List<ListRow> rows, Set<String> collapsed) {
 
 /// How many issues the view of [q] has in Triage, whatever else is filtered: what its Triage chip counts.
 int triageCount(Workspace ws, IssueQuery q, DateTime now) =>
-    listRows(ws, q.unfiltered.copyWith(triage: true, groupBy: GroupBy.none), now).length;
+    _scope(ws, q).where(_filter(ws, q.unfiltered.copyWith(triage: true), now)).length;
+
+/// Whether the view of [q] has any issue at all, with every filter off and closed ones shown.
+bool hasIssues(Workspace ws, IssueQuery q, DateTime now) => _scope(ws, q).any(_filter(ws, q.unfiltered, now));
+
+/// The closed issues of the list of [q], counted by status (`{'Done': 3, 'Canceled': 1}`): what it leaves out
+/// while it hides closed issues, and what it shows more of when it does not. The filters that are on still apply.
+Map<String, int> closedCounts(Workspace ws, IssueQuery q, DateTime now) {
+  final counts = <String, int>{};
+  for (final i in _scope(ws, q).where(_filter(ws, q.copyWith(hideClosed: false), now))) {
+    if (i.isClosed) counts[i.status] = (counts[i.status] ?? 0) + 1;
+  }
+  return counts;
+}
 
 /// A board column: a status and its issues in work order. [known] is false for a status outside the pod's list.
 class BoardColumn {
@@ -360,7 +387,8 @@ class BoardColumn {
   final bool known;
 }
 
-/// Board columns for [q] (PRD UX-3): one per pod status in workflow order (every pod's, for a list over all pods), then any unknown statuses (TDP §5).
+/// Board columns for [q] (PRD UX-3): one per pod status in workflow order (every pod's, for a list over all pods), then
+/// any unknown statuses (TDP §5).
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
     for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false), now))

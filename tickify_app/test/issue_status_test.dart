@@ -10,6 +10,7 @@ import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Status as a column of the issue list and the issue page's side panel: values that change are buttons, waiting
 /// on is Human or nothing, Created and Updated show a time when the note has one.
@@ -35,6 +36,7 @@ void main() {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(at);
     await tester.pumpWidget(
@@ -48,14 +50,8 @@ void main() {
   }
 
   /// Waits for [done] (a write is real file I/O), then lets the page follow.
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened (${c.notice.value?.text})');
-  }
+  Future<void> until(WidgetTester tester, bool Function() done) =>
+      pumpUntil(tester, done, context: () => 'last notice: ${c.notice.value?.text}');
 
   /// Chooses [item] in the open picker and waits for [written] in ORB-007's file.
   Future<void> pick(WidgetTester tester, String item, String written, {String id = 'ORB-007'}) async {
@@ -239,6 +235,7 @@ void main() {
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/issues_status_column_dark.png'));
     File('$ws/$orb/ORB-005.md')
         .writeAsStringSync(file('ORB-005').replaceFirst(RegExp(r'updated: .*'), 'updated: 2026-11-19T14:32:05-05:00'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     nav.go(const IssueTarget('ORB-005'));
     await tester.pumpAndSettle();

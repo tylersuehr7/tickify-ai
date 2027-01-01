@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:tickify_core/tickify_core.dart';
 
 import '../agents/agents_page.dart';
 import '../common/widgets.dart';
@@ -8,7 +7,6 @@ import '../documents/document_page.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_page.dart';
 import '../issues/issue_query.dart';
-import '../issues/issue_quick_add.dart';
 import '../library/library_page.dart';
 import '../problems/problems_page.dart';
 import '../projects/milestone_page.dart';
@@ -40,13 +38,13 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
         subtitle: (n) => '${c.workspace?.pod(pod)?.name ?? pod} · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [_NewIssueButton(c)],
         query: IssueQuery(pod: pod),
-        header: IssueQuickAdd(key: ValueKey('quick-add-$pod'), repository: c, nav: nav, pod: pod),
+        quickAdd: true,
       ),
       // The workspace's own issues, then (as Settings › Issues says) each pod's and each project's below them.
-      AllIssuesTarget() => IssueList(
+      WorkspaceIssuesTarget() => IssueList(
         repository: c,
         nav: nav,
-        viewKey: 'issues:*',
+        viewKey: 'issues',
         title: 'Issues',
         subtitle: (n) => 'Workspace · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [_NewIssueButton(c)],
@@ -55,7 +53,7 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
           podIssues: nav.memory.issuesShowPods,
           projectIssues: nav.memory.issuesShowProjects,
         ),
-        header: IssueQuickAdd(key: const ValueKey('quick-add-workspace'), repository: c, nav: nav, pod: noPodKey),
+        quickAdd: true,
         showPod: true,
       ),
       IssueTarget(:final issue) => IssuePage(repository: c, nav: nav, id: issue),

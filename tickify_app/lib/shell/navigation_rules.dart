@@ -4,7 +4,7 @@ library;
 import 'package:tickify_core/tickify_core.dart';
 
 import '../agents/agents_rules.dart';
-
+import '../issues/issue_query.dart';
 import 'nav.dart';
 
 /// One sidebar row.
@@ -20,6 +20,7 @@ class SidebarEntry {
     this.collapsed = false,
     this.tile = false,
     this.badge,
+    this.quietBadge = false,
   });
 
   /// The text.
@@ -51,17 +52,26 @@ class SidebarEntry {
   /// Triage). A tile's [count] is in its tooltip; the badge is what asks to be looked at.
   final int? badge;
 
+  /// Whether [badge] is something to sort rather than something waiting on you (Issues in Triage): drawn as an
+  /// outline, not on the accent.
+  final bool quietBadge;
+
   /// Whether the keyboard stops on it: a row that goes somewhere, or a pod's header (Enter folds it).
   bool get reachable => target != null || (header && pod != null);
 }
 
-/// Whether [i] is open: not Done or Canceled. What an Issues row counts.
-bool isOpenIssue(Issue i) => !const {'Done', 'Canceled'}.contains(i.status);
-
-/// Whether the workspace's Issues lists [i] ([pods] and [projects] are Settings › Issues): one in no pod always, a
-/// pod's own with [pods], a project's with both.
-bool inWorkspaceIssues(Issue i, {required bool pods, required bool projects}) =>
-    i.podKey == noPodKey || (pods && (i.projectId == null || projects));
+/// What the tile [e] says under the pointer: its name, and what it counts.
+String sidebarTileTooltip(SidebarEntry e) {
+  final n = e.count ?? 0, badge = e.badge ?? 0;
+  return switch (e.target) {
+    NeedsAttentionTarget() => n == 0 ? e.label : '${e.label} · $n in review',
+    AgentsTarget() => n == 0 ? e.label : '${e.label} · $n working',
+    LibraryTarget() => n == 0 ? e.label : '${e.label} · $n ${n == 1 ? 'document' : 'documents'}',
+    WorkspaceIssuesTarget() =>
+      n == 0 && badge == 0 ? e.label : '${e.label} · $n open${badge == 0 ? '' : ', $badge in Triage'}',
+    _ => e.label,
+  };
+}
 
 /// The sidebar's rows for [ws] (PRD UX-1): the workspace's views as tiles (Home, Issues, the Library, Agents and
 /// Needs attention: always there, a workspace needs no pod to have issues), then each pod with its Issues, Projects and
@@ -71,26 +81,27 @@ bool inWorkspaceIssues(Issue i, {required bool pods, required bool projects}) =>
 /// list has the filter.
 List<SidebarEntry> sidebarEntries(
   Workspace ws, {
-  DateTime? now,
+  required DateTime now,
   Set<String>? expanded,
   bool libraryPods = true,
   bool libraryProjects = false,
   bool issuesPods = true,
   bool issuesProjects = true,
 }) {
-  final live = liveClaimCount(ws, now ?? DateTime.now());
+  final live = liveClaimCount(ws, now);
   final review = ws.issues.values.where((i) => i.status == 'In Review').length;
   final listed = ws.issues.values.where((i) => inWorkspaceIssues(i, pods: issuesPods, projects: issuesProjects));
   final out = <SidebarEntry>[
     const SidebarEntry('Home', WorkspaceTarget(), depth: 1, tile: true),
     SidebarEntry(
       'Issues',
-      const AllIssuesTarget(),
+      const WorkspaceIssuesTarget(),
       depth: 1,
       tile: true,
       // As the list opens: what is open, of what it shows; and how many of those nobody has sorted yet.
-      count: listed.where(isOpenIssue).length,
+      count: listed.where((i) => !i.isClosed).length,
       badge: listed.where((i) => i.inTriage).length,
+      quietBadge: true,
     ),
     SidebarEntry(
       'Library',
@@ -116,7 +127,7 @@ List<SidebarEntry> sidebarEntries(
         PodIssuesTarget(t.key),
         depth: 1,
         // As the Issues view opens: what is open.
-        count: ws.issues.values.where((i) => i.podKey == t.key && isOpenIssue(i)).length,
+        count: ws.issues.values.where((i) => i.podKey == t.key && !i.isClosed).length,
         pod: t.key,
       ),
     );
@@ -138,11 +149,12 @@ List<SidebarEntry> sidebarEntries(
 /// workspace's Issues when it is in no pod.
 NavTarget issueSection(Workspace ws, Issue i) {
   if (i.projectId != null) return PodProjectsTarget(i.podKey);
-  return i.podKey == noPodKey ? const AllIssuesTarget() : PodIssuesTarget(i.podKey);
+  return i.podKey == noPodKey ? const WorkspaceIssuesTarget() : PodIssuesTarget(i.podKey);
 }
 
 /// The sidebar row a view belongs to: itself when it is a row, else its pod's section (a project, milestone or
-/// project issue → Projects; an issue in no project → Issues; a document → its Library, or Projects for a project's).
+/// project issue → Projects; an issue in no project → Issues; a document → its Library, or Projects for a
+/// project's).
 NavTarget sidebarSection(Workspace? ws, NavTarget at) {
   if (ws == null) return at;
   String? podOfPath(String path) => ws.pods.values.where((t) => path.startsWith('${t.folder}/')).firstOrNull?.key;
@@ -220,7 +232,7 @@ String? linkTitle(Workspace ws, String target) {
 /// the views that are about all of it. Null for an issue, a document and a milestone, whose pages show their file.
 String? viewPath(Workspace ws, NavTarget at) => switch (at) {
   WorkspaceTarget() || NeedsAttentionTarget() || AgentsTarget() || SettingsTarget() || ProblemsTarget() => '',
-  AllIssuesTarget() => '',
+  WorkspaceIssuesTarget() => '',
   PodIssuesTarget(:final pod) => ws.pod(pod)?.folder ?? '',
   PodProjectsTarget(:final pod) => ws.pod(pod) == null ? '' : '${ws.pod(pod)!.folder}/Projects',
   LibraryTarget(pod: null) => libraryFolder,
@@ -232,7 +244,7 @@ String? viewPath(Workspace ws, NavTarget at) => switch (at) {
 /// The view of [at] that is not a folder of its own, as the last step of its path bar: a pod's (or the
 /// workspace's) Issues, which shows issues from several folders. Null for the views whose path says it all.
 String? viewStep(NavTarget at) => switch (at) {
-  PodIssuesTarget() || AllIssuesTarget() => 'Issues',
+  PodIssuesTarget() || WorkspaceIssuesTarget() => 'Issues',
   _ => null,
 };
 
@@ -269,7 +281,7 @@ NavTarget? _viewOfFolder(Workspace ws, List<String> parts) {
   if (parts.length == 1) {
     return switch (parts[0]) {
       libraryFolder => const LibraryTarget(),
-      issuesFolder => const AllIssuesTarget(),
+      issuesFolder => const WorkspaceIssuesTarget(),
       _ => null,
     };
   }
@@ -306,7 +318,7 @@ String tabTitle(Workspace? ws, NavTarget at) => switch (at) {
   AgentsTarget() => 'Agents',
   ProblemsTarget() => 'Problems',
   SettingsTarget() => 'Settings',
-  AllIssuesTarget() => 'Issues',
+  WorkspaceIssuesTarget() => 'Issues',
   PodIssuesTarget(:final pod) => 'Issues · $pod',
   PodProjectsTarget(:final pod) => 'Projects · $pod',
   LibraryTarget(pod: null) => 'Library',
@@ -325,7 +337,7 @@ String encodeTarget(NavTarget at) => switch (at) {
   AgentsTarget() => 'agents',
   ProblemsTarget() => 'problems',
   SettingsTarget() => 'settings',
-  AllIssuesTarget() => 'all-issues',
+  WorkspaceIssuesTarget() => 'issues',
   PodIssuesTarget(:final pod) => 'issues:$pod',
   PodProjectsTarget(:final pod) => 'projects:$pod',
   LibraryTarget(:final pod) => pod == null ? 'library' : 'library:$pod',
@@ -346,10 +358,8 @@ NavTarget? decodeTarget(String text) {
     'agents' => const AgentsTarget(),
     'problems' => const ProblemsTarget(),
     'settings' => const SettingsTarget(),
-    // Triage was a page once: what pointed at one opens the Issues that has its issues now.
-    'all-issues' || 'all-triage' => const AllIssuesTarget(),
     'library' => rest.isEmpty ? const LibraryTarget() : LibraryTarget(rest),
-    'issues' || 'triage' when rest.isNotEmpty => PodIssuesTarget(rest),
+    'issues' => rest.isEmpty ? const WorkspaceIssuesTarget() : PodIssuesTarget(rest),
     'projects' when rest.isNotEmpty => PodProjectsTarget(rest),
     'project' when rest.isNotEmpty => ProjectTarget(rest),
     'issue' when rest.isNotEmpty => IssueTarget(rest),

@@ -48,8 +48,10 @@ abstract interface class VaultFs {
   Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []});
 
   /// Moves [from] to [to], creating folders. A rename that only changes case goes through a temporary name (R-5).
-  /// Throws [StateError] if [to] is a different existing file.
-  Future<void> move(String from, String to);
+  /// Throws [StateError] if [to] is a different existing file or, with [unique], if another file in any of the
+  /// folders [within] has a name starting with [unique] (the issue ID the move gives it is taken, as in
+  /// [createExclusive]).
+  Future<void> move(String from, String to, {String? unique, List<String> within = const []});
 
   /// Deletes [path] if its hash is still [baseHash] (undoing a create). [Written] means deleted.
   Future<WriteOutcome> delete(String path, {required String baseHash});
@@ -236,15 +238,7 @@ final class LocalFs implements VaultFs {
   Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []}) =>
       _locked(() async {
         final f = _file(path);
-        if (unique != null) {
-          for (final folder in within) {
-            final d = Directory(p.joinAll([root, ...folder.split('/')]));
-            if (!await d.exists()) continue;
-            await for (final e in d.list()) {
-              if (p.basename(e.path).startsWith(unique)) return false;
-            }
-          }
-        }
+        if (unique != null && await _nameTaken(unique, within)) return false;
         await f.parent.create(recursive: true);
         try {
           await f.create(exclusive: true);
@@ -255,8 +249,26 @@ final class LocalFs implements VaultFs {
         return true;
       });
 
+  /// Whether a file in one of the folders [within], other than [except], has a name starting with [unique].
+  Future<bool> _nameTaken(String unique, List<String> within, {String? except}) async {
+    final skip = except == null ? null : _file(except).path;
+    for (final folder in within) {
+      final d = _dir(folder);
+      if (!await d.exists()) continue;
+      await for (final e in d.list()) {
+        if (e.path != skip && p.basename(e.path).startsWith(unique)) return true;
+      }
+    }
+    return false;
+  }
+
   @override
-  Future<void> move(String from, String to) => _locked(() => _move(from, to));
+  Future<void> move(String from, String to, {String? unique, List<String> within = const []}) => _locked(() async {
+    if (unique != null && await _nameTaken(unique, within, except: from)) {
+      throw StateError('a file named $unique… already exists');
+    }
+    await _move(from, to);
+  });
 
   @override
   Future<WriteOutcome> delete(String path, {required String baseHash}) => _locked(() async {
@@ -416,13 +428,15 @@ final class MemoryFs implements VaultFs {
   Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []}) async {
     beforeWrite?.call(path);
     if (_files.containsKey(path)) return false;
-    if (unique != null &&
-        _files.keys.any((k) => within.any((w) => k.startsWith('$w/') && k.split('/').last.startsWith(unique)))) {
-      return false;
-    }
+    if (unique != null && _nameTaken(unique, within)) return false;
     _files[path] = text;
     return true;
   }
+
+  /// Whether a file in one of the folders [within], other than [except], has a name starting with [unique].
+  bool _nameTaken(String unique, List<String> within, {String? except}) => _files.keys.any(
+    (k) => k != except && within.contains(p.posix.dirname(k)) && p.posix.basename(k).startsWith(unique),
+  );
 
   @override
   Future<WriteOutcome> delete(String path, {required String baseHash}) async {
@@ -435,10 +449,13 @@ final class MemoryFs implements VaultFs {
   }
 
   @override
-  Future<void> move(String from, String to) async {
+  Future<void> move(String from, String to, {String? unique, List<String> within = const []}) async {
     if (from == to) return;
     final text = _files[from];
     if (text == null) throw StateError('$from does not exist');
+    if (unique != null && _nameTaken(unique, within, except: from)) {
+      throw StateError('a file named $unique… already exists');
+    }
     if (from.toLowerCase() != to.toLowerCase() && _files.containsKey(to)) throw StateError('$to already exists');
     _files
       ..remove(from)

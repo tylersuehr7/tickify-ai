@@ -18,11 +18,15 @@ needs converting.
 
 - **Issues in no pod** (F-10): the workspace has issues of its own, `Issues/NOPOD-###.md` at the root, so a
   workspace needs no pod to have issues. Their statuses and labels are the workspace README's (F-1), with a new
-  pod's defaults. `NOPOD` is no longer a valid pod ID (F-5, `pod-id-reserved`).
+  pod's defaults. `NOPOD` is no longer a valid pod ID (F-5, `pod-id-reserved`). Only a file named like an issue ID
+  is an issue there (F-3): a note that was in a root `Issues/` folder before is not read as a broken issue, only
+  reported as `file-misplaced`, a warning.
 - **Blockers across pods** (F-15): `blocked_by` can name any issue of the workspace. `parent` stays within the
   project (`parent-other-pod`).
-- **Moving to another pod** (F-12) says what happens to what the new pod lacks: the status becomes `Triage`,
-  unknown labels are removed. An epic with issues stays where it is.
+- **Moving to another pod** (F-12) says what happens to what the new pod lacks: the status becomes `Triage`
+  (and a claim goes with it, F-18), unknown labels are removed. An epic with issues stays where it is.
+- New lint: `issue-id-other-pod` (a warning): an issue whose ID does not start with the ID of the pod its file is
+  in (F-11).
 - The guide for agents (F-39) is version 2: it says all of the above.
 
 ## Version 1 → 2

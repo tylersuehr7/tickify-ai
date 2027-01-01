@@ -4,7 +4,8 @@ import 'package:test/test.dart';
 
 import 'support/run.dart';
 
-/// `tickify doc`: documents with a status from the command line (format/v2.md F-34, F-35), on a copy of the fixture. Agents
+/// `tickify doc`: documents with a status from the command line (format/v2.md F-34, F-35), on a copy of the fixture.
+/// Agents
 /// draft and make versions; only a person makes a document final.
 void main() {
   late String ws;

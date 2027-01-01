@@ -1,0 +1,12 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "files": {
+    "Pods/ORB/README.md": "---\ntype: pod\nid: ORB\nname: Orbit\nformat: 2\nstatuses:\n  - Shipping\n  - Triage\n  - Backlog\n  - Todo\n  - In Progress\n  - In Review\n  - Done\n  - Canceled\nresolves_blockers:\n  - In Review\n  - Done\n  - Canceled\nagent_forbidden_statuses:\n  - Done\nclaim_ttl_hours: 8\nlabels:\n  - core\n  - app\n  - docs\nmembers:\n  - Tyler\n  - Sam\nagents:\n  - claude\nupdated: 2026-11-10\n---\n\n# Orbit (ORB)\n\nFixture team.\n",
+    "Pods/ORB/Projects/P-ORB-001/Issues/ORB-011.md": "---\nid: ORB-011\ntitle: \"Frontmatter writer\"\ntype: issue\nstatus: Shipping\nmilestone: M1\npriority: 3\nlabels:\n  - core\nblocked_by: []\nparent: \"[[ORB-010]]\"\nwaiting_on: []\nclaimed_by: claude/orb-m1-1\nclaimed_at: 2026-11-09T12:00:00-05:00\ntdp_ids: []\nestimate:\ncreated: 2026-11-06\nupdated: 2026-11-10\n---\n\n# ORB-011 Frontmatter writer\n\n**Milestone:** [[P-ORB-001-M1|M1]] \u00b7 **Priority:** Medium \u00b7 **Parent:** [[ORB-010]]\n\n## Description\nFrontmatter writer is needed.\n\n## Scope\n- Frontmatter writer.\n\n## Acceptance criteria\n- [ ] Writes the three shapes.\n\n## Log\n- 2026-11-06: created.\n"
+  },
+  "edit": {
+    "type": "MoveIssue",
+    "issue": "ORB-011",
+    "toPod": "HAR"
+  }
+}

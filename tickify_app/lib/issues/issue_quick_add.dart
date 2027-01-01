@@ -4,7 +4,6 @@ import 'package:tickify_core/tickify_core.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
-import '../shell/nav.dart';
 import 'issue_rules.dart';
 
 /// The top row of an issue list: type a title, press Enter, and it is an issue of the list's place, with nothing
@@ -16,17 +15,17 @@ class IssueQuickAdd extends StatefulWidget {
   const IssueQuickAdd({
     super.key,
     required this.repository,
-    required this.nav,
     required this.pod,
     this.project,
     this.milestone,
+    required this.onCreated,
   });
 
   /// The workspace.
   final WorkspaceRepository repository;
 
-  /// Navigation (the new issue is selected).
-  final Nav nav;
+  /// Told the new issue's ID once it is made (the list selects it).
+  final ValueChanged<String> onCreated;
 
   /// Pod key; [noPodKey] for an issue in no pod.
   final String pod;
@@ -82,7 +81,7 @@ class _IssueQuickAddState extends State<IssueQuickAdd> {
     if (r case Applied(:final plan)) {
       _text.clear();
       final created = plan.changes.whereType<Create>().firstOrNull;
-      if (created != null) widget.nav.selection.select(created.path.split('/').last.replaceFirst('.md', ''));
+      if (created != null) widget.onCreated(idOfPath(created.path));
     }
     // A refusal keeps the text; the repository's notice says why.
   }
@@ -93,7 +92,7 @@ class _IssueQuickAddState extends State<IssueQuickAdd> {
     final ws = widget.repository.workspace;
     if (ws == null || !ws.info.writable) return const SizedBox.shrink();
     final focused = _focus.hasFocus;
-    final row = GestureDetector(
+    return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _focus.requestFocus,
       child: MouseRegion(
@@ -139,7 +138,6 @@ class _IssueQuickAddState extends State<IssueQuickAdd> {
         ),
       ),
     );
-    return row;
   }
 }
 

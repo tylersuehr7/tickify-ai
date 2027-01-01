@@ -29,10 +29,7 @@ class _SectionTileState extends State<_SectionTile> with RowMenuHost {
       dimension: 16,
       child: Center(
         child: switch (s.owner) {
-          LibraryOwner.workspace => WorkspaceMark(
-            widget.vm.repository.workspace?.info.title ?? p.basename(widget.vm.repository.root ?? ''),
-            size: 16,
-          ),
+          LibraryOwner.workspace => WorkspaceMark(widget.vm.repository.workspaceName, size: 16),
           LibraryOwner.pod => PodMark(name: s.title, podKey: s.pod ?? '', size: 16),
           LibraryOwner.project => StatusIcon(statusGlyphFor(s.projectStatus ?? '')),
         },

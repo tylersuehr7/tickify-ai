@@ -4,7 +4,8 @@ import 'cli.dart';
 import 'write_commands.dart';
 
 /// `tickify library …`: the workspace's own documents, in folders (format/v2.md F-33), with `--pod <KEY>` that pod's
-/// (`Pods/<ID>/Library`), or with `--project <P-ID>` that project's (`<project>/Library`). Paths are inside the library (the prefix and `.md` may be left off): `tickify library
+/// (`Pods/<ID>/Library`), or with `--project <P-ID>` that project's (`<project>/Library`). Paths are inside the library
+/// (the prefix and `.md` may be left off): `tickify library
 /// new "Plan" --in Notes`, `tickify library mv Notes/Plan Archive`; a full path (`Library/…`, `Pods/ORB/Library/…`)
 /// names another library, so `mv` moves between them.
 class LibraryCommand extends TickifyCommand {

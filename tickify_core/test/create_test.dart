@@ -86,5 +86,5 @@ void main() {
     expect(ids, [for (var n = 21; n < 421; n++) n]); // ORB-021 … ORB-420, no gaps
     final ws = await loadWorkspace(LocalFs(dir.path));
     expect(ws.problems.where((p) => p.code == 'issue-id-duplicate'), isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, tags: 'race');
 }

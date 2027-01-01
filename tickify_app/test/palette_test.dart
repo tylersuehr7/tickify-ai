@@ -23,7 +23,7 @@ void main() {
     c = WorkspaceRepository(supportDir: support.path);
   });
   tearDown(() async {
-    await c.search?.close();
+    await c.stopBackgroundWork();
     Directory(ws).deleteSync(recursive: true);
     support.deleteSync(recursive: true);
   });
@@ -129,14 +129,14 @@ void main() {
     final nav = await pumpShell(tester, const WorkspaceTarget());
     await cmdK(tester);
     await type(tester, 'commands', 'issues');
-    expect(ids(tester), containsAll(['issues-all', 'issues-ORB', 'issues-HAR']));
+    expect(ids(tester), containsAll(['issues-workspace', 'issues-ORB', 'issues-HAR']));
     expect(
       find.descendant(of: find.byKey(const ValueKey('palette-item-issues-ORB')), matching: find.text('Orbit · Issues')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('palette-item-issues-all')));
+    await tester.tap(find.byKey(const ValueKey('palette-item-issues-workspace')));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     // Triage was a place of each pod once: nothing goes there now (the issue in it is still found).
     await cmdK(tester);
     await type(tester, 'commands', 'triage');

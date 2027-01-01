@@ -14,6 +14,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The document editor in the app: live styling, the / and [[ menus, block selection and dragging, folding,
 /// checkboxes, tables, link previews, dropped files and links that make documents. Goldens for each.
@@ -54,6 +55,7 @@ void main() {
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     c.clock = Clock.fixed(DateTime.parse('2026-11-11T12:00:00Z'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.apply(CreateDocument('Pods/ORB/Library', 'Plan', body: text));
@@ -73,15 +75,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 200 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -149,7 +142,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.escape); // selects the block
     await press(tester, LogicalKeyboardKey.escape); // back to reading: the table is a grid
     expect(key('table-7'), findsOneWidget);
-    await until(
+    await pumpUntil(
       tester,
       () => file(ws).endsWith('Something for later.\n\n| Column | Column |\n| --- | --- |\n|  |  |\n'),
     );
@@ -183,9 +176,9 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyC, meta: true);
     expect(clipboard, startsWith('## Goals\n\nShip the'));
     await press(tester, LogicalKeyboardKey.backspace);
-    await until(tester, () => !file(ws).contains('## Goals'));
+    await pumpUntil(tester, () => !file(ws).contains('## Goals'));
     await press(tester, LogicalKeyboardKey.keyZ, meta: true);
-    await until(tester, () => file(ws).contains('## Goals\n\nShip the'));
+    await pumpUntil(tester, () => file(ws).contains('## Goals\n\nShip the'));
   });
 
   testWidgets('a block dragged by its handle drops where the line shows', (tester) async {
@@ -205,7 +198,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
-    await until(tester, () => file(ws).contains('# Plan\n\n## Later\n\n## Goals'));
+    await pumpUntil(tester, () => file(ws).contains('# Plan\n\n## Later\n\n## Goals'));
   });
 
   testWidgets('dragging across blocks selects them (⌘C copies them); within one block, nothing; a click still edits', (
@@ -283,7 +276,7 @@ void main() {
   testWidgets('a click on a task box ticks it in the file', (tester) async {
     final (c: _, nav: _, :ws) = await boot(tester);
     await tester.tap(key('task-0'));
-    await until(tester, () => file(ws).contains('- [x] Draft the spec'));
+    await pumpUntil(tester, () => file(ws).contains('- [x] Draft the spec'));
     expect(file(ws), contains('- [x] Pick a name')); // the rest as it was
   });
 
@@ -296,7 +289,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.tab);
     expect(key('cell-4-2-0'), findsOneWidget); // a new row
     await press(tester, LogicalKeyboardKey.escape);
-    await until(tester, () => file(ws).contains('| Parser | Ada |\n|  |  |'));
+    await pumpUntil(tester, () => file(ws).contains('| Parser | Ada |\n|  |  |'));
   });
 
   testWidgets('a table with long text stays on the page: short columns fit, long ones wrap; a dragged border sizes '
@@ -318,7 +311,7 @@ void main() {
     // page), and the file keeps the widths.
     await tester.drag(key('table-resize-1-0'), const Offset(120, 0));
     await tester.pumpAndSettle();
-    await until(tester, () => file(ws).contains('<!-- column widths: '));
+    await pumpUntil(tester, () => file(ws).contains('<!-- column widths: '));
     expect(at('cell-1-1-0').width, greaterThan(id.width + 80));
     expect(at('cell-1-1-1').width, lessThan(notes.width - 80));
     expect(at('cell-1-1-2').right, closeTo(notes.right + at('cell-1-1-2').width, 2)); // the table's right edge stays
@@ -336,7 +329,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
     await tester.tap(key('table-resize-1-0'));
     await tester.pumpAndSettle();
-    await until(tester, () => !file(ws).contains('column widths'));
+    await pumpUntil(tester, () => !file(ws).contains('column widths'));
     expect(at('cell-1-1-0').width, closeTo(id.width, 1));
   });
 
@@ -403,28 +396,31 @@ void main() {
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/table_menu_dark.png'));
     await tester.tap(key('table-row-above'));
     await tester.pumpAndSettle();
-    await until(tester, () => file(ws).contains('| Part | Owner |\n| --- | --- |\n|  |  |\n| Parser | Tyler |'));
+    await pumpUntil(tester, () => file(ws).contains('| Part | Owner |\n| --- | --- |\n|  |  |\n| Parser | Tyler |'));
     await menu('cell-4-2-1', 'table-row-below'); // below Parser, now row 2
-    await until(tester, () => file(ws).contains('| Parser | Tyler |\n|  |  |\n\n'));
+    await pumpUntil(tester, () => file(ws).contains('| Parser | Tyler |\n|  |  |\n\n'));
     await menu('cell-4-1-0', 'table-row-remove');
-    await until(tester, () => file(ws).contains('| --- | --- |\n| Parser | Tyler |\n|  |  |\n\n'));
+    await pumpUntil(tester, () => file(ws).contains('| --- | --- |\n| Parser | Tyler |\n|  |  |\n\n'));
 
     // Columns: left and right of Owner, then remove Part.
     await menu('cell-4-1-1', 'table-column-left');
-    await until(
+    await pumpUntil(
       tester,
       () => file(ws).contains('| Part | Column | Owner |\n| --- | --- | --- |\n| Parser |  | Tyler |'),
     );
     await menu('cell-4-0-2', 'table-column-right');
-    await until(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
+    await pumpUntil(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
     await menu('cell-4-1-0', 'table-column-remove');
-    await until(tester, () => file(ws).contains('| Column | Owner | Column |\n| --- | --- | --- |\n|  | Tyler |  |'));
+    await pumpUntil(
+      tester,
+      () => file(ws).contains('| Column | Owner | Column |\n| --- | --- | --- |\n|  | Tyler |  |'),
+    );
 
     // ⌘Z puts Part back.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
+    await pumpUntil(tester, () => file(ws).contains('| Part | Column | Owner | Column |'));
 
     // A one-column table keeps its column.
     for (var k = 0; k < 3; k++) {
@@ -454,7 +450,7 @@ void main() {
   testWidgets('a link to a document that does not exist yet makes it when clicked', (tester) async {
     final (:c, :nav, ws: _) = await boot(tester);
     await tester.tap(key('create-link-Roadmap'));
-    await until(tester, () => nav.current == const DocTarget('Pods/ORB/Library/Roadmap.md'));
+    await pumpUntil(tester, () => nav.current == const DocTarget('Pods/ORB/Library/Roadmap.md'));
     expect(c.workspace!.notes.containsKey('Pods/ORB/Library/Roadmap.md'), isTrue);
     await tester.pump(const Duration(seconds: 1)); // lint's wait after the change
   });
@@ -465,7 +461,7 @@ void main() {
       ..writeAsBytesSync([137, 80, 78, 71]); // not a whole image: drawn as "can't show", which is fine here
     temps.add(png.parent.path);
     debugDropFiles([png.path], tester.getTopLeft(key('block-5')) + const Offset(60, 2));
-    await until(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
+    await pumpUntil(tester, () => file(ws).contains('![[diagram.png]]\n\n## Later'));
     expect(File('$ws/Media/diagram.png').existsSync(), isTrue);
   });
 

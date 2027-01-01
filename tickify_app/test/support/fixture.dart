@@ -6,6 +6,14 @@ import 'package:tickify_core/tickify_core.dart';
 
 final _random = Random.secure();
 
+/// The instant the fixture's documented lint problems are for (its two stale claims): tests that lint it fix their
+/// clock here, as the core's lint tests do, so they say the same on any day.
+final fixtureNow = DateTime.parse('2026-11-10T12:00:00-05:00');
+
+/// A clock stopped at [fixtureNow], in the fixture's time zone: a test whose view draws a date, an age or a stale
+/// claim gives its repository this one, or it fails the day the wall clock passes what the fixture expects.
+final fixtureClock = Clock.fixed(fixtureNow, offset: const Duration(hours: -5));
+
 /// Copies the fixture vault to a new temp folder and returns its path. With [fixedName], the folder is
 /// `<systemTemp>/<fixedName>` (replaced if there): for goldens, which draw the path and need it the same every run.
 String copyFixture({String? fixedName}) {

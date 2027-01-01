@@ -11,6 +11,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
 
@@ -26,7 +27,7 @@ void main() {
       ..lintDelay = const Duration(hours: 1);
   });
   tearDown(() async {
-    await c.search?.close();
+    await c.stopBackgroundWork();
     Directory(ws).deleteSync(recursive: true);
     support.deleteSync(recursive: true);
   });
@@ -117,7 +118,7 @@ void main() {
     expect(rec.choices, [true, false, false, true]);
     expect(find.byKey(const ValueKey('conflict')), findsNothing);
     expect(nav.current, const IssueTarget('ORB-007')); // Esc chose, it didn't go back
-    await tester.runAsync(() async => rec.search?.close());
+    await stopRepository(tester, rec);
   });
 }
 

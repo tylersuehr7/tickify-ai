@@ -68,7 +68,7 @@ class IssueSelection extends ChangeNotifier {
 
   /// Drops the issues that are gone (after a reload or an external change) and follows the ones whose ID changed:
   /// [now] is the ID an issue has now ([issueIdNow]), null when it is gone.
-  void keepOnly(String? Function(String id) now) {
+  void follow(String? Function(String id) now) {
     final before = marked.toSet(), cursor = current;
     final kept = {for (final id in marked) ?now(id)};
     marked

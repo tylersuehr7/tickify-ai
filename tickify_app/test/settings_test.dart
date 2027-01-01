@@ -22,6 +22,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Settings (appearance, workflow, about) and making a plain folder a workspace; against real files.
 void main() {
@@ -66,15 +67,6 @@ void main() {
     return (c: c, nav: nav, ws: ws, settings: s);
   }
 
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
-  }
-
   ThemeTokens tokens(WidgetTester tester) => TickifyTheme.of(tester.element(find.byKey(const ValueKey('canvas'))));
 
   Finder pickerInput() =>
@@ -112,6 +104,41 @@ void main() {
     });
   });
 
+  test('two windows keep their preferences in one file: each writes only what changed in it', () {
+    final file = '${temp()}/appearance.json';
+    final first = AppSettings(file: file), second = AppSettings(file: file);
+    first.accent = accentPresets[1];
+    second.sidebarCollapsed = true; // it still has the accent it started with
+    final read = AppSettings(file: file);
+    expect((read.accent.id, read.sidebarCollapsed), (accentPresets[1].id, true));
+    // Back to a default takes its key out of the file, and leaves the other window's alone.
+    first.mode = AppearanceMode.dark;
+    second.sidebarCollapsed = false;
+    final again = AppSettings(file: file);
+    expect((again.accent.id, again.mode, again.sidebarCollapsed), (accentPresets[1].id, AppearanceMode.dark, false));
+    expect(File(file).readAsStringSync(), isNot(contains('sidebar_collapsed')));
+    // A damaged file is replaced by what this window has.
+    File(file).writeAsStringSync('{not json');
+    second.issuesShowProjects = false;
+    final healed = AppSettings(file: file);
+    expect((healed.issuesShowProjects, healed.accent.id), (false, accentPresets.first.id));
+  });
+
+  testWidgets('the sidebar folded away is a preference: ⌘\\ is kept for the next launch', (tester) async {
+    final file = '${temp()}/appearance.json';
+    final s = AppSettings(file: file);
+    final (:c, :nav, :ws, settings: _) = await boot(tester, settings: s);
+    await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+    await tester.pumpAndSettle();
+    expect((nav.memory.sidebarCollapsed, s.sidebarCollapsed), (true, true));
+    expect(AppSettings(file: file).sidebarCollapsed, isTrue);
+    await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+    await tester.pumpAndSettle();
+    expect((nav.memory.sidebarCollapsed, s.sidebarCollapsed), (false, false));
+    expect(AppSettings(file: file).sidebarCollapsed, isFalse);
+    await stopRepository(tester, c);
+  });
+
   testWidgets('Library: which libraries it shows is chosen here, applies at once, and is saved', (tester) async {
     final file = '${temp()}/appearance.json';
     final s = AppSettings(file: file);
@@ -120,6 +147,7 @@ void main() {
     await openSettings(tester);
     int inSidebar() => sidebarEntries(
       c.workspace!,
+      now: c.clock.now(),
       libraryPods: nav.memory.libraryShowsPods,
       libraryProjects: nav.memory.libraryShowsProjects,
     ).firstWhere((e) => e.label == 'Library' && e.pod == null).count!;
@@ -158,7 +186,7 @@ void main() {
     await tester.runAsync(() => c.apply(const CreateIssue(noPodKey, 'Buy a domain')));
     await tester.pumpAndSettle();
     final all = c.workspace!.issues.values;
-    bool open(Issue i) => !const {'Done', 'Canceled'}.contains(i.status);
+    bool open(Issue i) => !i.isClosed;
     final noPod = all.where((i) => i.podKey == noPodKey && open(i)).length;
     final own = all.where((i) => i.podKey != noPodKey && i.projectId == null && open(i)).length;
     expect(noPod, 1);
@@ -168,6 +196,7 @@ void main() {
     // What the sidebar's Issues tile counts: the open issues of those the list shows.
     int inSidebar() => sidebarEntries(
       c.workspace!,
+      now: c.clock.now(),
       issuesPods: nav.memory.issuesShowPods,
       issuesProjects: nav.memory.issuesShowProjects,
     ).firstWhere((e) => e.label == 'Issues' && e.pod == null).count!;
@@ -188,7 +217,7 @@ void main() {
     var next = AppSettings(file: file);
     expect((next.issuesShowPods, next.issuesShowProjects), (true, false));
     // The Issues page follows: a pod's group, no project's.
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-place:$noPodKey')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-place:ORB')), findsOneWidget);
@@ -200,7 +229,7 @@ void main() {
     expect(inSidebar(), noPod); // the issues in no pod alone
     next = AppSettings(file: file);
     expect((next.issuesShowPods, next.issuesShowProjects), (false, false));
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-place:$noPodKey')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-place:ORB')), findsNothing);
@@ -214,7 +243,7 @@ void main() {
     next = AppSettings(file: file);
     expect((next.issuesShowPods, next.issuesShowProjects), (true, true));
     expect(inSidebar(), all.where(open).length);
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('group-place:ORB')), findsOneWidget);
     expect(find.byKey(const ValueKey('group-place:ORB/P-ORB-001')), findsOneWidget);
@@ -411,7 +440,7 @@ void main() {
           'QA',
         );
         await tester.testTextInput.receiveAction(TextInputAction.done);
-        await until(tester, () => c.workspace!.pods['HAR']!.statuses.contains('QA'));
+        await pumpUntil(tester, () => c.workspace!.pods['HAR']!.statuses.contains('QA'));
         expect(c.workspace!.pods['HAR']!.statuses, [
           'Triage',
           'Backlog',
@@ -433,7 +462,7 @@ void main() {
         expect(find.byKey(const ValueKey('remove-In Review')), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('up-QA')));
-        await until(tester, () => c.workspace!.pods['HAR']!.statuses.indexOf('QA') == 4);
+        await pumpUntil(tester, () => c.workspace!.pods['HAR']!.statuses.indexOf('QA') == 4);
 
         await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
         await tester.pumpAndSettle();
@@ -441,12 +470,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(pickerInput(), 'Testing');
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await until(tester, () => c.workspace!.pods['HAR']!.statuses.contains('Testing'));
+        await pumpUntil(tester, () => c.workspace!.pods['HAR']!.statuses.contains('Testing'));
 
         await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-Testing'))));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('remove-Testing')));
-        await until(tester, () => !c.workspace!.pods['HAR']!.statuses.contains('Testing'));
+        await pumpUntil(tester, () => !c.workspace!.pods['HAR']!.statuses.contains('Testing'));
         expect(c.workspace!.pods['HAR']!.statuses, [
           'Triage',
           'Backlog',
@@ -488,7 +517,7 @@ void main() {
       await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('status-QA'))));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('remove-QA')));
-      await until(tester, () => c.notice.value?.text.contains('1 issue is "QA"') ?? false);
+      await pumpUntil(tester, () => c.notice.value?.text.contains('1 issue is "QA"') ?? false);
       expect(c.workspace!.pods['HAR']!.statuses, contains('QA'));
       await tester.pump(const Duration(seconds: 5));
     });
@@ -507,13 +536,13 @@ void main() {
         'perf',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.pods['ORB']!.labels.contains('perf'));
+      await pumpUntil(tester, () => c.workspace!.pods['ORB']!.labels.contains('perf'));
 
       await tester.tap(find.byKey(const ValueKey('rename-label-app')));
       await tester.pumpAndSettle();
       await tester.enterText(pickerInput(), 'ui');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await until(tester, () => c.workspace!.pods['ORB']!.labels.contains('ui'));
+      await pumpUntil(tester, () => c.workspace!.pods['ORB']!.labels.contains('ui'));
       expect(c.workspace!.issues.values.where((i) => i.labels.contains('app') && i.podKey == 'ORB'), isEmpty);
       final tagged = c.workspace!.issues.values.where((i) => i.labels.contains('ui')).length;
       expect(tagged, greaterThan(0));
@@ -524,7 +553,7 @@ void main() {
       final remove = 'Remove it from $tagged issue${tagged == 1 ? '' : 's'}';
       expect(find.text(remove), findsOneWidget);
       await tester.tap(find.text(remove));
-      await until(tester, () => !c.workspace!.pods['ORB']!.labels.contains('ui'));
+      await pumpUntil(tester, () => !c.workspace!.pods['ORB']!.labels.contains('ui'));
       expect(c.workspace!.issues.values.where((i) => i.labels.contains('ui')), isEmpty);
       await tester.pump(const Duration(seconds: 5));
     });
@@ -580,7 +609,7 @@ void main() {
         'QA',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.noPod.statuses.contains('QA'));
+      await pumpUntil(tester, () => c.workspace!.noPod.statuses.contains('QA'));
       expect(c.workspace!.noPod.statuses, [
         'Triage',
         'Backlog',
@@ -599,7 +628,7 @@ void main() {
         'errand',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.noPod.labels.contains('errand'));
+      await pumpUntil(tester, () => c.workspace!.noPod.labels.contains('errand'));
       expect(find.byKey(const ValueKey('label-errand')), findsOneWidget);
       expect(readme.readAsStringSync(), contains('labels:\n  - errand\n'));
       // The workspace's README alone: no pod's workflow changed.
@@ -611,13 +640,13 @@ void main() {
 
       // Renaming the label changes the issue in no pod that has it.
       unawaited(c.apply(const AddToList('$noPodKey-001', 'labels', 'errand')));
-      await until(tester, () => c.workspace!.issue('$noPodKey-001')!.labels.isNotEmpty);
+      await pumpUntil(tester, () => c.workspace!.issue('$noPodKey-001')!.labels.isNotEmpty);
       expect(c.workspace!.issue('$noPodKey-001')!.labels, ['errand']);
       await tester.tap(find.byKey(const ValueKey('rename-label-errand')));
       await tester.pumpAndSettle();
       await tester.enterText(pickerInput(), 'chore');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await until(tester, () => c.workspace!.noPod.labels.contains('chore'));
+      await pumpUntil(tester, () => c.workspace!.noPod.labels.contains('chore'));
       expect(c.workspace!.issue('$noPodKey-001')!.labels, ['chore']);
       expect(readme.readAsStringSync(), contains('labels:\n  - chore\n'));
       await tester.pump(const Duration(seconds: 5));
@@ -693,7 +722,7 @@ void main() {
       expect((tester.widget(title) as EditableText).controller.text, dir.split('/').last); // the folder's name
       await tester.enterText(title, 'Side projects');
       await tester.tap(find.text('Make workspace'));
-      await until(tester, () => find.byKey(const ValueKey('new-pod')).evaluate().isNotEmpty);
+      await pumpUntil(tester, () => find.byKey(const ValueKey('new-pod')).evaluate().isNotEmpty);
       expect(c.workspace!.info.writable, isTrue);
       expect(
         File('$dir/README.md').readAsStringSync(),

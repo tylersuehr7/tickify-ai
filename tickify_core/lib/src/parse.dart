@@ -40,6 +40,12 @@ bool isLibraryPath(String path) => libraryRootOf(path) != null;
 /// Whether [path] is a library itself: the workspace's, a pod's or a project's (F-36).
 bool isLibraryRoot(String path) => libraryRootOf(path) == path;
 
+/// The ID the file at [path] is named by (F-11 an issue's, F-27 a milestone's): its name without `.md`.
+String idOfPath(String path) => path.substring(path.lastIndexOf('/') + 1, path.length - 3);
+
+/// A file named like an issue ID (F-11): `<PodID>-###.md`.
+final _issueFileName = RegExp(r'^[A-Z]{2,6}-\d{3,}\.md$');
+
 /// The [NoteKind] for [path] (format/v2.md F-3), before looking at `type:`.
 NoteKind kindForPath(String path) {
   final parts = path.split('/');
@@ -47,7 +53,11 @@ NoteKind kindForPath(String path) {
   if (parts.first == templatesFolder) return NoteKind.template;
   if (isLibraryPath(path)) return NoteKind.document; // whatever its name (F-32)
   if (parts.length == 1) return name == 'README.md' ? NoteKind.workspaceReadme : NoteKind.other;
-  if (parts.length == 2 && parts.first == issuesFolder) return NoteKind.issue; // in no pod (F-10)
+  // In no pod (F-10). The root `Issues/` meant nothing before the workspace had issues of its own, so only a file
+  // named like an issue ID is one: any other note there is left as it was (lint: `file-misplaced`).
+  if (parts.length == 2 && parts.first == issuesFolder) {
+    return _issueFileName.hasMatch(name) ? NoteKind.issue : NoteKind.other;
+  }
   if (parts.first != podsFolder || parts.length < 3) return NoteKind.other;
   if (parts.length == 3) return name == 'README.md' ? NoteKind.podReadme : NoteKind.other;
   if (parts.length == 4 && parts[2] == 'Issues') return NoteKind.issue;

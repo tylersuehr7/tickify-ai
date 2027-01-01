@@ -38,6 +38,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
   if (podKeys.length > 1 && (key == 'milestone' || key == 'parent')) {
     return refuse('The selected issues are in different pods');
   }
+  final oneProject = ids.every((id) => ws.issue(id)!.projectId == first.projectId);
   final pod = ws.pod(first.podKey);
   List<String> shared(List<String> Function(Pod p) of) => [
     for (final v in pod == null ? const <String>[] : of(pod))
@@ -74,7 +75,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         choose: (it) => set(int.parse(it.id), (i) => i.priority),
       );
     case 'milestone':
-      if (ids.any((id) => ws.issue(id)!.projectId != first.projectId)) {
+      if (!oneProject) {
         return refuse('The selected issues are in different projects, which have different milestones');
       }
       final project = first.projectId == null ? null : ws.project(first.projectId!);
@@ -93,20 +94,20 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         choose: (it) => set(it.id == 'none' ? null : it.id, (i) => i.milestone),
       );
     case 'parent':
+      if (!oneProject) return refuse('The selected issues are in different projects, which have different epics');
       String? parentOf(Issue i) => i.parent == null ? null : ws.index.resolveIssue(i.parent!)?.id ?? i.parent;
       return PickerSpec(
         title: 'Parent epic · $title',
         items: () => [
           PickerItem('none', 'No parent', checked: all((i) => i.parent == null)),
-          for (final e in ws.issues.values.where(
-            (e) => e.podKey == first.podKey && e.type == IssueType.epic && !ids.contains(e.id),
-          ))
-            PickerItem(
-              e.id,
-              '${e.id} ${e.title}',
-              leading: StatusIcon(e.status),
-              checked: all((i) => parentOf(i) == e.id),
-            ),
+          for (final e in parentEpics(ws, pod: first.podKey, project: first.projectId))
+            if (!ids.contains(e.id))
+              PickerItem(
+                e.id,
+                '${e.id} ${e.title}',
+                leading: StatusIcon(e.status),
+                checked: all((i) => parentOf(i) == e.id),
+              ),
         ],
         choose: (it) => set(it.id == 'none' ? null : it.id, parentOf),
       );

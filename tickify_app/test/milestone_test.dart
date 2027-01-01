@@ -15,6 +15,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 void main() {
   late String ws;
@@ -65,6 +66,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     final nav = Nav()..go(at);
     await tester.pumpWidget(
@@ -78,14 +80,8 @@ void main() {
   }
 
   /// Waits (in real time, since writes are real) until [done], then the frames it causes.
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened; last notice: ${c.notice.value?.text}');
-  }
+  Future<void> until(WidgetTester tester, bool Function() done) =>
+      pumpUntil(tester, done, context: () => 'last notice: ${c.notice.value?.text}');
 
   const m0 = 'Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M0.md';
   String text(Finder f) => (f.evaluate().single.widget as TText).text;

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/issues/issue_rules.dart';
 import 'package:tickify_app/shell/nav.dart';
@@ -38,7 +40,13 @@ void main() {
     ));
     // A view of the whole workspace implies no pod: the issue is the workspace's own, to be moved once it is clear
     // where it belongs. It can always be made.
-    for (final at in const [WorkspaceTarget(), AllIssuesTarget(), SettingsTarget(), LibraryTarget(), AgentsTarget()]) {
+    for (final at in const [
+      WorkspaceTarget(),
+      WorkspaceIssuesTarget(),
+      SettingsTarget(),
+      LibraryTarget(),
+      AgentsTarget(),
+    ]) {
       expect(createDefaults(ws, at), (pod: noPodKey, project: null, milestone: null), reason: '$at');
     }
     expect(createDefaults(buildWorkspace(const {}), const WorkspaceTarget()).pod, noPodKey);
@@ -79,6 +87,37 @@ void main() {
     expect(har, contains('The label docs stays behind.'));
     expect(har, isNot(contains('Triage')));
     expect(moveEffect(ws, i, (pod: noPodKey, project: null)), startsWith('In no pod it becomes NOPOD-001.'));
+  });
+
+  test(
+    'a move to a pod without the issue\'s status says it goes back to Triage, and that its claim is released',
+    () async {
+      final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
+      final w = buildWorkspace({
+        for (final e in await fs.list()) e.path: (await fs.read(e.path))!,
+        'Pods/MIN/README.md': '---\ntype: pod\nid: MIN\nname: Minimal\nformat: 2\nstatuses:\n  - Triage\n  - Done\n  - Canceled\n---\n\n# Minimal (MIN)\n',
+      });
+      final claimed = w.issue('ORB-004')!; // In Progress, claimed
+      expect(claimed.claim, isNotNull);
+      expect(
+        moveEffect(w, claimed, (pod: 'MIN', project: null)),
+        contains('Its status becomes Triage: there is no "${claimed.status}" there. Its claim is released.'),
+      );
+      final free = w.issue('ORB-008')!; // Backlog, nobody's
+      final said = moveEffect(w, free, (pod: 'MIN', project: null));
+      expect(said, contains('Its status becomes Triage: there is no "Backlog" there.'));
+      expect(said, isNot(contains('claim')));
+    },
+  );
+
+  test('a parent is an epic of the issue\'s own project; in no project, one of its pod\'s own', () {
+    List<String> epics(String pod, String? project) => [
+      for (final e in parentEpics(ws, pod: pod, project: project)) e.id,
+    ];
+    expect(epics('ORB', 'P-ORB-001'), ['ORB-001', 'ORB-010']);
+    expect(epics('ORB', 'P-ORB-002'), ['ORB-014']);
+    expect(epics('ORB', null), isEmpty); // the fixture's epics are all in projects
+    expect(epics('HAR', 'P-ORB-001'), isEmpty);
   });
 
   test('a template property is edited by its kind, read from its value or the template\'s', () {

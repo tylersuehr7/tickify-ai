@@ -64,9 +64,11 @@ class _SettingsPageState extends State<SettingsPage> {
     final t = TickifyTheme.of(context);
     final settings = AppSettingsScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.repository, _vm]),
+      listenable: Listenable.merge([widget.repository, widget.nav, _vm]),
       builder: (context, _) {
         final ws = widget.repository.workspace;
+        // What the Library and Issues show: the session's memory has it, and the shell keeps it between launches.
+        final memory = widget.nav.memory;
         final pods = _vm.pods, pod = _vm.pod;
         return ListView(
           key: const ValueKey('settings'),
@@ -156,10 +158,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: TSegmented(
                                 key: const ValueKey('settings-library-pods'),
                                 options: const ['Show', 'Hide'],
-                                selected: settings.libraryShowsPods ? 0 : 1,
+                                selected: memory.libraryShowsPods ? 0 : 1,
                                 onSelect: (k) {
-                                  settings.libraryShowsPods = k == 0;
-                                  widget.nav.memory.libraryShowsPods = k == 0;
+                                  memory.libraryShowsPods = k == 0;
                                   widget.nav.memoryChanged();
                                 },
                               ),
@@ -168,7 +169,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Project libraries',
-                            hint: settings.libraryShowsPods
+                            hint: memory.libraryShowsPods
                                 ? 'Each project\'s documents, under its pod\'s.'
                                 : 'Each project\'s documents, under its pod\'s: shown only with pod libraries.',
                             child: Align(
@@ -176,10 +177,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: TSegmented(
                                 key: const ValueKey('settings-library-projects'),
                                 options: const ['Show', 'Hide'],
-                                selected: settings.libraryShowsProjects ? 0 : 1,
+                                selected: memory.libraryShowsProjects ? 0 : 1,
                                 onSelect: (k) {
-                                  settings.libraryShowsProjects = k == 0;
-                                  widget.nav.memory.libraryShowsProjects = k == 0;
+                                  memory.libraryShowsProjects = k == 0;
                                   widget.nav.memoryChanged();
                                 },
                               ),
@@ -202,10 +202,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: TSegmented(
                                 key: const ValueKey('settings-issues-pods'),
                                 options: const ['Show', 'Hide'],
-                                selected: settings.issuesShowPods ? 0 : 1,
+                                selected: memory.issuesShowPods ? 0 : 1,
                                 onSelect: (k) {
-                                  settings.issuesShowPods = k == 0;
-                                  widget.nav.memory.issuesShowPods = k == 0;
+                                  memory.issuesShowPods = k == 0;
                                   widget.nav.memoryChanged();
                                 },
                               ),
@@ -214,7 +213,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           const SizedBox(height: ThemeTokens.s5),
                           _Field(
                             label: 'Project issues',
-                            hint: settings.issuesShowPods
+                            hint: memory.issuesShowPods
                                 ? 'Each project\'s issues, under its pod\'s.'
                                 : 'Each project\'s issues, under its pod\'s: shown only with pod issues.',
                             child: Align(
@@ -222,10 +221,9 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: TSegmented(
                                 key: const ValueKey('settings-issues-projects'),
                                 options: const ['Show', 'Hide'],
-                                selected: settings.issuesShowProjects ? 0 : 1,
+                                selected: memory.issuesShowProjects ? 0 : 1,
                                 onSelect: (k) {
-                                  settings.issuesShowProjects = k == 0;
-                                  widget.nav.memory.issuesShowProjects = k == 0;
+                                  memory.issuesShowProjects = k == 0;
                                   widget.nav.memoryChanged();
                                 },
                               ),
@@ -248,7 +246,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           key: const ValueKey('settings-pod'),
                           label: pod.name,
                           leading: pod.isWorkspace
-                              ? WorkspaceMark(ws.info.title ?? pod.name, size: 16)
+                              ? WorkspaceMark(widget.repository.workspaceName, size: 16)
                               : PodMark(name: pod.name, podKey: pod.key, size: 16),
                           onTap: pods.length < 2
                               ? null
@@ -262,7 +260,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                           x.name,
                                           detail: x.isWorkspace ? 'Issues in no pod' : x.key,
                                           leading: x.isWorkspace
-                                              ? WorkspaceMark(ws.info.title ?? x.name, size: 16)
+                                              ? WorkspaceMark(widget.repository.workspaceName, size: 16)
                                               : PodMark(name: x.name, podKey: x.key, size: 16),
                                           checked: x.key == pod.key,
                                         ),

@@ -99,9 +99,9 @@ final class _Trash extends _Kind {
   const _Trash();
 }
 
-/// The conversion of a version 1 workspace: [notes] is every Markdown file (path → text) and [others] every other
-/// file's path, both without the paths version 1 ignores (names starting with `.`). [now] names what goes to the
-/// trash. [ignored] are the paths version 1 ignores: those inside a team's folder move with it. Throws [MigrationError] when the workspace isn't version 1 or something has no single answer.
+/// Converts a version 1 workspace: [notes] is every Markdown file (path → text), [others] every other file's path,
+/// both without what version 1 ignores (names starting with `.`): those are [ignored], and move with a team's folder
+/// when in one. [now] names the trash. Throws [MigrationError] when it isn't version 1 or has no single answer.
 Migration migrateV1ToV2(
   Map<String, String> notes,
   Iterable<String> others, {

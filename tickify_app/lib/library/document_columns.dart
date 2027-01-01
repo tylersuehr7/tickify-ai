@@ -16,7 +16,8 @@ const documentStatusWidth = 112.0, documentVersionWidth = 64.0, documentDateWidt
 /// Where the status button starts in its column; its icon sits a little further in (the button's own padding).
 const _statusInset = ThemeTokens.s4;
 
-/// The headings, as every list's ([ListColumnHeads]): [name] over the names (which start [nameStart] into a row), then Status, Version, Created, Updated over
+/// The headings, as every list's ([ListColumnHeads]): [name] over the names (which start [nameStart] into a row), then
+/// Status, Version, Created, Updated over
 /// their columns.
 class DocumentColumnHeads extends StatelessWidget {
   /// Creates the headings.

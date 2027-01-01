@@ -74,25 +74,31 @@ String moveDestinationLabel(Workspace ws, MoveDestination d) {
 }
 
 /// What moving [i] to [d] does to it, in a sentence or two: within its pod the ID stays; in another it gets that
-/// pod's next ID (format/v2.md F-12), and what the pod does not have is left behind.
+/// pod's next ID (format/v2.md F-12), and what the pod does not have is left behind (the core's [podMoveEffect]).
 String moveEffect(Workspace ws, Issue i, MoveDestination d) {
   if (d.pod == i.podKey) return 'The ID stays; every link to it is rewritten.';
   final pod = ws.pod(d.pod);
   final where = d.pod == noPodKey ? 'In no pod' : 'In ${pod?.name ?? d.pod}';
   final parts = ['$where it becomes ${nextIssueId(ws, d.pod)}. Links follow, and ${i.id} still finds it.'];
-  if (pod != null && !pod.statuses.contains(i.status)) {
-    parts.add('Its status becomes Triage: there is no "${i.status}" there.');
+  if (pod == null) return parts.single;
+  final effect = podMoveEffect(i, pod);
+  if (effect.fallsBackToTriage) {
+    parts.add(
+      'Its status becomes Triage: there is no "${i.status}" there.'
+      '${effect.releasesClaim ? ' Its claim is released.' : ''}',
+    );
   }
-  final lost = [
-    for (final l in i.labels)
-      if (!(pod?.labels.contains(l) ?? false)) l,
-  ];
-  if (lost.isNotEmpty) {
-    final one = lost.length == 1;
-    parts.add('${one ? 'The label' : 'Labels'} ${lost.join(', ')} ${one ? 'stays' : 'stay'} behind.');
+  if (effect.lostLabels.isNotEmpty) {
+    final one = effect.lostLabels.length == 1;
+    parts.add('${one ? 'The label' : 'Labels'} ${effect.lostLabels.join(', ')} ${one ? 'stays' : 'stay'} behind.');
   }
   return parts.join(' ');
 }
+
+/// The epics an issue of [project] in [pod] can have as its parent (format/v2.md F-15): those of its own project;
+/// for an issue in no project ([project] null), the pod's own epics. The core refuses any other.
+Iterable<Issue> parentEpics(Workspace ws, {required String pod, required String? project}) =>
+    ws.issues.values.where((e) => e.type == IssueType.epic && e.podKey == pod && e.projectId == project);
 
 /// How a template property is edited (PRD ED-1, WS-5): format v1 infers text, number and list from the template;
 /// dates and links are text that looks like one, and list pickers suggest people.
@@ -201,7 +207,7 @@ List<IssueBlock> issueBlocks(Issue i, {String? adding}) {
 /// ID and keeps the old one as an alias (format/v2.md F-12), so it is found by either. Undoing that move takes the new
 /// ID away again: [before], the workspace as it was, still says which ID it had.
 String? issueIdNow(Workspace ws, Workspace? before, String id) {
-  final found = ws.issue(id) ?? ws.index.resolveIssue(id);
+  final found = ws.index.resolveIssue(id);
   if (found != null) return found.id;
   for (final was in before?.issue(id)?.aliases.reversed ?? const <String>[]) {
     if (ws.issue(was) != null) return was;

@@ -14,6 +14,21 @@ import 'write_commands.dart';
 /// CLI version.
 const cliVersion = '0.1.0';
 
+/// The commit this executable was built from: `tool/build-cli` passes `-Dcommit=<short hash>`, with `+dirty` when
+/// the tree had changes that were not committed. Empty when run from source.
+const cliCommit = String.fromEnvironment('commit');
+
+/// What `tickify version` prints: the version, the commit when the build recorded one, and the format.
+String versionLine({String commit = cliCommit}) =>
+    'tickify $cliVersion${commit.isEmpty ? '' : ' $commit'} (format $formatVersion)';
+
+/// What `tickify version --json` gives: `commit` is there only when the build recorded one.
+Map<String, Object?> versionData({String commit = cliCommit}) => {
+  'cli': cliVersion,
+  if (commit.isNotEmpty) 'commit': commit,
+  'format': formatVersion,
+};
+
 /// Exit codes (TDP TD-16).
 abstract final class Exit {
   /// Success.
@@ -110,13 +125,11 @@ final class Ctx {
 
   /// Loads what a command on the issue [id] needs, and gives the ID the issue has now: [id], or its new one when
   /// [id] is one it had before it changed pods (F-12 keeps it as an alias), so an old ID still works.
-  /// [and] are other issues the command names; [everyIssue] is for what points at it from anywhere.
+  /// [and] are other issues the command names, by their IDs or old ones; [everyIssue] is for what points at it
+  /// from anywhere. One load: `loadScoped` finds whose an old ID was and loads that issue as if it were named.
   Future<(Workspace, String)> loadIssue(String id, {Set<String> and = const {}, bool everyIssue = false}) async {
     final ws = await loadFor(issues: {id, ...and}, everyIssue: everyIssue);
-    if (ws.issue(id) != null) return (ws, id);
-    final now = (everyIssue ? ws : await load()).index.resolveIssue(id)?.id;
-    if (now == null || now == id) return (ws, id);
-    return (await loadFor(issues: {now, ...and}, everyIssue: everyIssue), now);
+    return (ws, ws.issue(id)?.id ?? ws.index.resolveIssue(id)?.id ?? id);
   }
 
   /// Prints [data] in the JSON envelope, or [text] for people.
@@ -326,17 +339,17 @@ class VersionCommand extends TickifyCommand {
   @override
   final name = 'version';
   @override
-  final description = 'Print the CLI version and the workspace format it reads and writes.';
+  final description =
+      'Print the CLI version, the commit it was built from, and the workspace format it reads and writes.';
 
   @override
   Future<int> run() async {
     final json = globalResults!['json'] as bool;
-    final data = {'cli': cliVersion, 'format': formatVersion};
     final r = runner! as _Runner;
     if (json) {
-      r.out.writeln(jsonEncode({'v': 1, 'ok': true, 'data': data}));
+      r.out.writeln(jsonEncode({'v': 1, 'ok': true, 'data': versionData()}));
     } else {
-      r.out.writeln('tickify $cliVersion (format $formatVersion)');
+      r.out.writeln(versionLine());
     }
     return Exit.ok;
   }

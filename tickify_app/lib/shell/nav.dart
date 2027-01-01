@@ -33,11 +33,11 @@ final class PodIssuesTarget extends NavTarget {
 
 /// The workspace's Issues: the issues in no pod, and below them each pod's and each project's (Settings › Issues
 /// says which of those it shows).
-final class AllIssuesTarget extends NavTarget {
+final class WorkspaceIssuesTarget extends NavTarget {
   /// The single value.
-  const AllIssuesTarget();
+  const WorkspaceIssuesTarget();
   @override
-  bool operator ==(Object other) => other is AllIssuesTarget;
+  bool operator ==(Object other) => other is WorkspaceIssuesTarget;
   @override
   int get hashCode => 7;
 }
@@ -202,7 +202,8 @@ class _Tab {
 /// back), which issues are selected, and what each view remembers. Nothing here touches files; the workspace itself
 /// is the repository's.
 class Nav extends ChangeNotifier {
-  /// Says that something in [memory] others show changed (the Library's toggles, which the sidebar counts by).
+  /// Says that something in [memory] others show changed: a preference (what the Library and the workspace's
+  /// Issues show, which the sidebar counts by; whether the sidebar is folded).
   void memoryChanged() => notifyListeners();
 
   final _open = [_Tab(0, const WorkspaceTarget())];
@@ -316,32 +317,18 @@ class Nav extends ChangeNotifier {
 
   /// Points every place that shows a moved note at its new path ([moves]: old path to new): the open pages, and
   /// what back and forward go to, in every tab.
-  void followMoves(Map<String, String> moves) {
-    NavTarget follow(NavTarget t) => t is DocTarget && moves[t.path] != null ? DocTarget(moves[t.path]!) : t;
-    var changed = false;
-    for (final tab in _open) {
-      final before = tab.current;
-      tab.current = follow(tab.current);
-      changed = changed || tab.current != before;
-      for (final list in [tab.history, tab.forward]) {
-        for (var k = 0; k < list.length; k++) {
-          list[k] = follow(list[k]);
-        }
-      }
-    }
-    if (changed) notifyListeners();
-  }
+  void followMoves(Map<String, String> moves) =>
+      _retarget((t) => t is DocTarget && moves[t.path] != null ? DocTarget(moves[t.path]!) : t);
 
   /// Points every place that shows an issue whose ID changed (it moved to another pod, format/v2.md F-12) at the ID
-  /// it has now: [now] gives it for an ID that is gone, or null.
+  /// it has now: [now] gives it, or null for an issue that is gone (its pages stay, and say so).
   void followIssueIds(String? Function(String id) now) {
     final seen = <String, String?>{};
-    NavTarget follow(NavTarget t) {
-      if (t is! IssueTarget) return t;
-      final to = seen.putIfAbsent(t.issue, () => now(t.issue));
-      return to == null ? t : IssueTarget(to);
-    }
+    _retarget((t) => t is IssueTarget ? IssueTarget(seen.putIfAbsent(t.issue, () => now(t.issue)) ?? t.issue) : t);
+  }
 
+  /// Replaces every target with what [follow] gives for it: each tab's page and what its Back and Forward go to.
+  void _retarget(NavTarget Function(NavTarget at) follow) {
     var changed = false;
     for (final tab in _open) {
       final before = tab.current;

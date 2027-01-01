@@ -39,7 +39,7 @@ void main() {
     expect(c.error, isNull);
     expect(c.workspace!.issue('ORB-007'), isNull);
     expect(c.workspace!.issue('ORB-008'), isNotNull);
-    await c.search?.close();
+    await c.stopBackgroundWork();
   });
 
   test('cold open parses everything; warm open takes everything from the cache; both equal a direct load', () async {

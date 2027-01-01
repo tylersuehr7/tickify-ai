@@ -13,7 +13,8 @@ import 'agents_rules.dart';
 
 part 'agents_rows.dart';
 
-/// The Agents view: who is working on what right now, what is waiting on a person, claims that have gone quiet, and what
+/// The Agents view: who is working on what right now, what is waiting on a person, claims that have gone quiet, and
+/// what
 /// agents have written in their Logs this week. Read from the issues themselves; it follows the files live (the
 /// watcher) and keeps its clocks current.
 class AgentsPage extends StatefulWidget {

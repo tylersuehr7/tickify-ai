@@ -15,6 +15,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The look and the small product details: type, the toolbar's search, tabs and filters, the all-clear state,
 /// Triage's status and dates, and dated documents.
@@ -36,7 +37,9 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)
+      ..userName = 'Tyler'
+      ..clock = fixtureClock;
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -54,15 +57,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
   }
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
@@ -215,7 +209,10 @@ void main() {
 
   group('problems', () {
     testWidgets('no problems: the all-clear illustration, not a bare line', (tester) async {
-      final dir = Directory.systemTemp.createTempSync('tks_clean_').path;
+      // A fixed name: the path bar draws it, and the golden needs it the same every run.
+      final folder = Directory('${Directory.systemTemp.path}/tks_golden_all_clear');
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+      final dir = (folder..createSync()).path;
       File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Clean"\nformat: 2\n---\n\n# Clean\n');
       File('$dir/$agentGuidePath').writeAsStringSync(withAgentGuide(null));
       final (:c, :nav, :ws) = await boot(tester, workspace: dir);
@@ -225,12 +222,12 @@ void main() {
         await c.problemsReady;
       });
       nav.go(const ProblemsTarget());
-      await until(tester, () => c.problems != null);
+      await pumpUntil(tester, () => c.problems != null);
       expect(c.problems, isEmpty);
       expect(find.byKey(const ValueKey('all-clear')), findsOneWidget);
       expect(find.text('All clear'), findsOneWidget);
       await expectLater(find.byType(Shell), matchesGoldenFile('goldens/all_clear_dark.png'));
-      await tester.runAsync(() => c.search!.close());
+      await stopRepository(tester, c);
     });
   });
 
@@ -247,7 +244,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
       await tester.enterText(field('issue-quick-add'), 'Login loops');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Login loops'));
+      await pumpUntil(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Login loops'));
       final i = c.workspace!.issues.values.firstWhere((i) => i.title == 'Login loops');
       expect((i.status, i.priority, i.inTriage), ('Triage', 0, true));
       // In the list it is under Triage, the first status; with the Triage filter on it is all there is.
@@ -264,7 +261,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(ValueKey('created-${i.id}')),
-          matching: find.text(shortDate(DateTime.now(), DateTime.now())!),
+          matching: find.text(shortDate(fixtureNow, fixtureNow)!),
         ),
         findsOneWidget,
       );
@@ -284,7 +281,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(ValueKey('created-${i.id}')),
-            matching: find.text(shortDate(created, DateTime.now())!),
+            matching: find.text(shortDate(created, fixtureNow)!),
           ),
           findsOneWidget,
           reason: i.id,
@@ -322,7 +319,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('library-created-$vision')),
-          matching: find.text(shortDate(DateTime.now(), DateTime.now())!),
+          matching: find.text(shortDate(fixtureNow, fixtureNow)!),
         ),
         findsOneWidget,
       );

@@ -1,17 +1,19 @@
 # tickify_app
 
-A new Flutter project.
+The TickifyAI desktop app: Flutter, macOS. It opens a workspace (a folder of Markdown in format 2, `format/v2.md`)
+and reads and writes it through `tickify_core`, the same code the `tickify` CLI uses.
 
-## Getting Started
+Run these from this folder unless they start with `tool/`, which is at the repository's root.
 
-This project is a starting point for a Flutter application.
+- **Run:** `flutter run -d macos`. The debug build is named TickifyAI Dev and keeps its settings apart from the
+  installed app's. `TICKIFY_OPEN=<folder> flutter run -d macos` opens that workspace. Open a copy of a workspace
+  while developing, not one you rely on.
+- **Install for daily use:** `tool/install-app` (builds the release app and the CLI).
+- **Test:** `flutter test`, or `tool/check --fast` for the quick tests of what you changed. `tool/check` is the gate.
+  How the tests are organised, and the traps in them: [test/README.md](test/README.md).
+- **Look at a page without a window:** `tool/shot <page>` draws it to a PNG with real fonts
+  (`tool/shot issues --light`). Its header lists the pages and options.
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+How `lib/` is laid out (one folder per feature, rules and view models, the data layer, the native pieces) is in
+[AGENTS.md](../AGENTS.md) under "App code layout". `test/boundary_test.dart` enforces the parts of it that can be
+checked.

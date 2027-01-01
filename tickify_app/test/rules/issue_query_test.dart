@@ -147,6 +147,40 @@ void main() {
     expect(groupLabel(GroupBy.pod), 'Pod');
   });
 
+  test('what a list leaves out while it hides closed issues, by status; and whether it has any issue at all', () {
+    const orbit = IssueQuery(pod: 'ORB', hideClosed: true);
+    final closed = ws.issues.values.where((i) => i.podKey == 'ORB' && i.isClosed).toList();
+    expect(closed, isNotEmpty);
+    expect(closedCounts(ws, orbit, now), {
+      for (final s in const ['Done', 'Canceled'])
+        if (closed.any((i) => i.status == s)) s: closed.where((i) => i.status == s).length,
+    });
+    // The same whether it hides them or shows them, and a filter that is on still applies.
+    expect(closedCounts(ws, orbit.copyWith(hideClosed: false), now), closedCounts(ws, orbit, now));
+    expect(closedCounts(ws, orbit.copyWith(triage: true), now), isEmpty);
+    // Every filter off: a list whose filters hide everything still has issues; a project that is not there has none
+    // of its own (it falls back to the workspace's, as the rows do).
+    expect(hasIssues(ws, orbit.copyWith(triage: true, blocked: true), now), isTrue);
+    expect(hasIssues(ws, const IssueQuery(pod: 'NOPE'), now), isFalse);
+    expect(hasIssues(ws, const IssueQuery(pod: noPodKey), now), isFalse, reason: 'the fixture has none in no pod');
+  });
+
+  test('grouped by pod: the issues in no pod first, and a pod named as they are is a group of its own', () async {
+    final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
+    final w = buildWorkspace({
+      for (final e in await fs.list()) e.path: (await fs.read(e.path))!,
+      'Issues/NOPOD-001.md': own,
+      'Pods/WSP/README.md':
+          '---\ntype: pod\nid: WSP\nname: Workspace\nformat: 2\nstatuses:\n  - Triage\n---\n\n# Workspace (WSP)\n',
+      'Pods/WSP/Issues/WSP-001.md': own.replaceAll('NOPOD-001', 'WSP-001'),
+    });
+    final groups = listRows(w, const IssueQuery(groupBy: GroupBy.pod), now).whereType<GroupRow>().toList();
+    expect(groups.map((g) => (g.label, g.pod, g.count)).take(1), [('Workspace', noPodKey, 1)]);
+    expect(groups.map((g) => (g.label, g.pod)).skip(1), [('Harbor', 'HAR'), ('Orbit', 'ORB'), ('Workspace', 'WSP')]);
+    expect(groups.last.count, 1);
+    expect(groups.map((g) => g.key).toSet(), hasLength(4), reason: 'each folds on its own');
+  });
+
   test('the board over the workspace has its statuses and each pod\'s once, in workflow order, none unknown', () {
     final cols = boardColumns(ws, const IssueQuery(), now);
     final union = <String>{...ws.noPod.statuses, ...ws.pod('HAR')!.statuses, ...ws.pod('ORB')!.statuses};

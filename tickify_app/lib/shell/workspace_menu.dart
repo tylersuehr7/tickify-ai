@@ -23,7 +23,7 @@ class WorkspaceMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
     final root = vm.repository.root ?? '';
-    final name = workspaceName(vm.repository.workspace?.info.title, root);
+    final name = vm.repository.workspaceName;
     final others = vm.otherWorkspaces;
     return PopoverMenu(
       id: 'workspace-menu',
@@ -85,6 +85,3 @@ class WorkspaceMenu extends StatelessWidget {
     );
   }
 }
-
-/// What a workspace is called: its title, else its folder's name.
-String workspaceName(String? title, String root) => title ?? p.basename(root);

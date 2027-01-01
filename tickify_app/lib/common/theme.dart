@@ -152,6 +152,9 @@ final class ThemeTokens {
   /// Fast, subtle transitions (hover, focus).
   static const Duration quick = Duration(milliseconds: 110);
 
+  /// How long the sidebar takes to fold away or come back.
+  static const Duration sidebarMotion = Duration(milliseconds: 220);
+
   /// Popover shadow: a tight contact shadow under a wide soft one.
   static const List<BoxShadow> popoverShadow = [
     BoxShadow(color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 1)),

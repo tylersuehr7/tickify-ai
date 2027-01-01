@@ -6,6 +6,8 @@ import 'note.dart';
 import 'parse.dart';
 import 'problem.dart';
 
+part 'workspace_index.dart';
+
 final _issueId = RegExp(r'^([A-Z]{2,6})-(\d{3,})$');
 final _projectId = RegExp(r'^P-([A-Z]{2,6})-\d{3,}$');
 
@@ -125,6 +127,45 @@ final class Workspace {
           .toList()
         ..sort(_byNumber);
 
+  /// The pod (or, for the issues in no pod, the workspace) that [readme] describes: its labels, agents and rule
+  /// lists, with a pod's defaults for the rules it does not name (F-5). What a pod and the workspace read
+  /// differently is given.
+  Pod _podFrom(
+    Note readme, {
+    required String key,
+    required String name,
+    required String folder,
+    required int? format,
+    required List<String> statuses,
+    List<String> members = const [],
+    required List<String> projectStatuses,
+    List<String> projectLabels = const [],
+    required List<String> documentStatuses,
+    required List<String> documentFinalStatuses,
+  }) => Pod(
+    key: key,
+    name: name,
+    folder: folder,
+    format: format,
+    statuses: withRequiredStatuses(statuses),
+    resolvesBlockers: readme.fields.containsKey('resolves_blockers')
+        ? readme.list('resolves_blockers')
+        : const ['In Review', 'Done', 'Canceled'],
+    agentForbiddenStatuses: readme.fields.containsKey('agent_forbidden_statuses')
+        ? readme.list('agent_forbidden_statuses')
+        : const ['Done'],
+    claimTtlHours: (readme['claim_ttl_hours'] is num) ? readme['claim_ttl_hours']! as num : 8,
+    labels: readme.list('labels'),
+    members: members,
+    agents: readme.list('agents'),
+    readme: readme,
+    projectStatuses: projectStatuses,
+    projectLabels: projectLabels,
+    documentStatuses: documentStatuses,
+    documentFinalStatuses: documentFinalStatuses,
+    issueTemplate: issueTemplate,
+  );
+
   void _build() {
     final problems = <Problem>[for (final n in notes.values) ...n.problems];
     void problem(String code, String message, String path, {Severity severity = Severity.error}) =>
@@ -172,27 +213,16 @@ final class Workspace {
 
     // The issues in no pod are the workspace's own (F-10): its README holds their workflow, as a pod's does.
     final own = root != null && root.kind == NoteKind.workspaceReadme ? root : parseNote('README.md', '');
-    noPod = Pod(
+    noPod = _podFrom(
+      own,
       key: noPodKey,
       name: 'Workspace',
       folder: '',
       format: info.format,
-      statuses: withRequiredStatuses(own.fields.containsKey('statuses') ? own.list('statuses') : defaultPodStatuses),
-      resolvesBlockers: own.fields.containsKey('resolves_blockers')
-          ? own.list('resolves_blockers')
-          : const ['In Review', 'Done', 'Canceled'],
-      agentForbiddenStatuses: own.fields.containsKey('agent_forbidden_statuses')
-          ? own.list('agent_forbidden_statuses')
-          : const ['Done'],
-      claimTtlHours: (own['claim_ttl_hours'] is num) ? own['claim_ttl_hours']! as num : 8,
-      labels: own.list('labels'),
-      members: const [],
-      agents: own.list('agents'),
-      readme: own,
+      statuses: own.fields.containsKey('statuses') ? own.list('statuses') : defaultPodStatuses,
       projectStatuses: const [],
       documentStatuses: info.documentStatuses,
       documentFinalStatuses: info.documentFinalStatuses,
-      issueTemplate: issueTemplate,
     );
 
     // Pods (F-5): the folder name is the ID.
@@ -212,23 +242,14 @@ final class Workspace {
       final documentStatuses = n.fields.containsKey('document_statuses')
           ? n.list('document_statuses')
           : defaultDocumentStatuses;
-      final t = Pod(
+      final t = _podFrom(
+        n,
         key: key,
         name: n.string('name') ?? key,
         folder: folder,
         format: n.integer('format'),
-        statuses: withRequiredStatuses(n.list('statuses')),
-        resolvesBlockers: n.fields.containsKey('resolves_blockers')
-            ? n.list('resolves_blockers')
-            : const ['In Review', 'Done', 'Canceled'],
-        agentForbiddenStatuses: n.fields.containsKey('agent_forbidden_statuses')
-            ? n.list('agent_forbidden_statuses')
-            : const ['Done'],
-        claimTtlHours: (n['claim_ttl_hours'] is num) ? n['claim_ttl_hours']! as num : 8,
-        labels: n.list('labels'),
+        statuses: n.list('statuses'),
         members: n.list('members'),
-        agents: n.list('agents'),
-        readme: n,
         projectStatuses: n.fields.containsKey('project_statuses') ? n.list('project_statuses') : defaultProjectStatuses,
         projectLabels: n.list('project_labels'),
         documentStatuses: documentStatuses,
@@ -238,7 +259,6 @@ final class Workspace {
                 for (final s in defaultDocumentFinalStatuses)
                   if (documentStatuses.contains(s)) s,
               ],
-        issueTemplate: issueTemplate,
       );
       pods[key] = t;
       podByFolder[folder] = t;
@@ -304,7 +324,7 @@ final class Workspace {
         problem('issue-orphan', 'issue is not inside a known pod and project', n.path, severity: Severity.warning);
         continue;
       }
-      final id = parts.last.substring(0, parts.last.length - 3); // the file name is the ID (F-11)
+      final id = idOfPath(n.path); // the file name is the ID (F-11)
       final m = _issueId.firstMatch(id);
       if (m == null) {
         problem('issue-id-invalid', 'issue id "$id" is not <KEY>-###', n.path);
@@ -344,11 +364,6 @@ final class Workspace {
   }
 }
 
-int _byNumber(Issue a, Issue b) => a.number.compareTo(b.number);
-
-/// By pod, then number: the order of issues that may be in different pods (an issue's blockers).
-int _byId(Issue a, Issue b) => a.podKey == b.podKey ? a.number.compareTo(b.number) : a.podKey.compareTo(b.podKey);
-
 IssueTemplate _template(Note n) {
   final schema = n['schema'] is Map ? (n['schema']! as Map<Object?, Object?>) : const <Object?, Object?>{};
   PropertyType typeOf(String key, Object? v) => switch ('${schema[key]}') {
@@ -363,65 +378,6 @@ IssueTemplate _template(Note n) {
     for (final f in n.fields.values)
       if (f.key != 'schema') PropertySpec(f.key, typeOf(f.key, f.value), f.value),
   ], body);
-}
-
-/// Relationships derived from the issues (TDP §3.1 `index`).
-final class Index {
-  Index._(this._ws) {
-    final byPath = {for (final i in _ws.issues.values) i.path: i};
-    _byPath.addAll(byPath);
-    for (final i in _ws.issues.values) {
-      for (final raw in i.blockedBy) {
-        final b = resolveIssue(raw);
-        if (b != null) (_blocks[b.id] ??= []).add(i.id);
-      }
-      if (i.parent != null) {
-        final p = resolveIssue(i.parent!);
-        if (p != null) (_children[p.id] ??= []).add(i.id);
-      }
-    }
-    for (final l in [..._blocks.values, ..._children.values]) {
-      l.sort((a, b) => _byId(_ws.issues[a]!, _ws.issues[b]!));
-    }
-  }
-
-  final Workspace _ws;
-  final _byPath = <String, Issue>{};
-  final _blocks = <String, List<String>>{};
-  final _children = <String, List<String>>{};
-
-  /// The issue a link (or bare ID) points to, in whichever pod it is (F-15: an ID is unique in the workspace):
-  /// resolution by F-30 first, then by the ID before the first space. Null if neither finds one.
-  Issue? resolveIssue(String raw) {
-    final target = WikiLink.parse(raw)?.target ?? raw.trim();
-    final r = _ws.resolver.resolve(target);
-    if (r is Resolved) {
-      final i = _byPath[r.path];
-      if (i != null) return i;
-    }
-    return _ws.issues[target.split(' ').first];
-  }
-
-  /// IDs of the issues that [id] blocks, in ID order.
-  List<String> blocks(String id) => _blocks[id] ?? const [];
-
-  /// IDs of [id]'s children (issues whose `parent` is it), in ID order.
-  List<String> children(String id) => _children[id] ?? const [];
-
-  /// The issues that block [i] and resolve to an issue, in ID order.
-  List<Issue> blockers(Issue i) => [for (final raw in i.blockedBy) ?resolveIssue(raw)]..sort(_byId);
-
-  /// A project's issues in work order: by milestone number, then ID (TDP §5). With [milestone], only that milestone.
-  List<Issue> workOrder(Project p, {String? milestone}) {
-    final order = {for (final (k, m) in p.milestones.values.indexed) m.id: k};
-    return _ws.issues.values
-        .where((i) => i.projectId == p.id && (milestone == null || i.milestone == milestone))
-        .toList()
-      ..sort((a, b) {
-        final ma = order[a.milestone] ?? 1 << 30, mb = order[b.milestone] ?? 1 << 30;
-        return ma != mb ? ma.compareTo(mb) : a.number.compareTo(b.number);
-      });
-  }
 }
 
 /// Reads and builds a workspace (TDP §3.2 open sequence, without the cache).
@@ -461,6 +417,10 @@ Workspace buildWorkspace(Map<String, String> files, {Set<String> folders = const
 /// and `parent` (and their projects' READMEs and milestones). With [bodies] false, issues are read for frontmatter
 /// only. With [everyIssue], every issue is parsed, for what points at an issue from anywhere (`blocked_by` crosses
 /// pods, F-15): frontmatter only, but for those named in [issues].
+///
+/// An old ID (F-12 keeps it in the `aliases` of the issue that had it) works like the new one, in [issues] and in
+/// a `blocked_by` or `parent`: when a name has no file, every issue's frontmatter is read to find whose it was,
+/// and that issue is loaded as if it had been named. Nothing more is read while every name has a file.
 Future<Workspace> loadScoped(
   VaultFs fs, {
   Set<String> issues = const {},
@@ -479,13 +439,20 @@ Future<Workspace> loadScoped(
       if (!p.endsWith('.md')) p,
   ];
   final notes = <String, Note>{};
-  Future<void> parse(String path) async {
-    if (notes.containsKey(path)) return;
+  // The IDs named: [issues] (a link is taken for its target), and the IDs the old ones among them turn out to be.
+  final named = {for (final raw in issues) (WikiLink.parse(raw)?.target ?? raw).trim()};
+  final given = [...named];
+  // Issues read for their frontmatter alone though [bodies] asks for more: those nothing named (with [everyIssue]),
+  // and those read only to find whose an old ID was. One that is named or pointed at later is read again, in full.
+  final partial = <String>{};
+  Future<void> parse(String path, {bool search = false}) async {
+    final isNamed = !search && (!everyIssue || named.contains(idOfPath(path)));
+    final withBody = kindForPath(path) != NoteKind.issue || (bodies && isNamed);
+    if (notes.containsKey(path) && !(withBody && partial.contains(path))) return;
     final text = await fs.read(path);
     if (text == null) return;
-    final kind = kindForPath(path);
-    final named = !everyIssue || issues.contains(path.substring(path.lastIndexOf('/') + 1, path.length - 3));
-    notes[path] = parseNote(path, text, withBody: kind != NoteKind.issue || (bodies && named));
+    notes[path] = parseNote(path, text, withBody: withBody);
+    withBody || !bodies ? partial.remove(path) : partial.add(path);
   }
 
   // Phase 1: the workspace and pod READMEs.
@@ -493,7 +460,6 @@ Future<Workspace> loadScoped(
     final k = kindForPath(path);
     if (k == NoteKind.workspaceReadme || k == NoteKind.podReadme || k == NoteKind.template) await parse(path);
   }
-  String idOf(String path) => path.substring(path.lastIndexOf('/') + 1, path.length - 3);
   // Phase 2: the projects, pods and issues asked for.
   final projectFolders = <String>{};
   void addProjectOf(String path) {
@@ -501,20 +467,21 @@ Future<Workspace> loadScoped(
     if (parts.length >= 5 && parts[2] == 'Projects') projectFolders.add(parts.sublist(0, 4).join('/'));
   }
 
-  final issueIds = {...issues};
   for (final path in md) {
     final parts = path.split('/');
     if (parts.length >= 4 && parts[2] == 'Projects' && projects.contains(parts[3])) {
       projectFolders.add(parts.sublist(0, 4).join('/'));
     }
   }
-  for (final path in md) {
-    if (kindForPath(path) != NoteKind.issue) continue;
-    final id = idOf(path);
+  final issuePaths = [
+    for (final path in md)
+      if (kindForPath(path) == NoteKind.issue) path,
+  ];
+  for (final path in issuePaths) {
     final inProject = projectFolders.any((f) => path.startsWith('$f/'));
     // An issue at the root (`Issues/<ID>.md`) is in no pod.
     final inPod = pods.contains(path.split('/').length == 2 ? noPodKey : path.split('/')[1]);
-    if (everyIssue || inProject || inPod || issueIds.contains(id)) {
+    if (everyIssue || inProject || inPod || named.contains(idOfPath(path))) {
       await parse(path);
       addProjectOf(path);
     }
@@ -526,37 +493,70 @@ Future<Workspace> loadScoped(
   }
 
   await addProjects();
-  // Phase 3: what the loaded issues point at.
-  final ws = Workspace._(notes, others, {
+  // Phase 3: what the loaded issues point at, and whose the old IDs are.
+  Workspace build() => Workspace._(notes, others, {
     for (final p in md)
       if (!notes.containsKey(p)) p,
   });
-  final referenced = <String>{};
-  final issuePathById = <String, List<String>>{
-    for (final path in md)
-      if (kindForPath(path) == NoteKind.issue) idOf(path): [],
-  };
-  for (final path in md) {
-    if (kindForPath(path) == NoteKind.issue) issuePathById[idOf(path)]!.add(path);
+  var ws = build();
+  final pathsById = <String, List<String>>{};
+  for (final path in issuePaths) {
+    (pathsById[idOfPath(path)] ??= []).add(path);
   }
-  for (final i in ws.issues.values) {
-    for (final raw in [...i.blockedBy, ?i.parent]) {
-      final target = WikiLink.parse(raw)?.target ?? raw;
-      final r = ws.resolver.resolve(target);
-      if (r is Resolved && !notes.containsKey(r.path)) referenced.add(r.path);
-      for (final path in issuePathById[target.split(' ').first] ?? const <String>[]) {
-        if (!notes.containsKey(path)) referenced.add(path);
+  // The issues asked for: what they point at is read too. A search for an old ID reads others, which are not.
+  final asked = {...notes.keys};
+
+  /// Reads what the issues asked for point at. True when one of them points at nothing that is loaded or has a
+  /// file: an old ID, or a broken link.
+  Future<bool> follow() async {
+    var dangling = false;
+    final referenced = <String>{};
+    for (final i in ws.issues.values.where((i) => asked.contains(i.path))) {
+      for (final raw in [...i.blockedBy, ?i.parent]) {
+        final target = WikiLink.parse(raw)?.target ?? raw;
+        final r = ws.resolver.resolve(target);
+        final byId = pathsById[target.split(' ').first] ?? const <String>[];
+        if (r is! Resolved && byId.isEmpty) dangling = true;
+        for (final path in [if (r is Resolved) r.path, ...byId]) {
+          if (!notes.containsKey(path) || (!everyIssue && partial.contains(path))) referenced.add(path);
+        }
       }
     }
+    if (referenced.isEmpty) return dangling;
+    for (final path in referenced) {
+      await parse(path);
+      addProjectOf(path);
+    }
+    await addProjects();
+    ws = build();
+    return dangling;
   }
-  if (referenced.isEmpty) return ws;
-  for (final path in referenced) {
-    await parse(path);
-    addProjectOf(path);
+
+  final oldIds = [
+    for (final id in given)
+      if (!pathsById.containsKey(id)) id,
+  ];
+  // With [everyIssue] everything that could be pointed at is loaded already.
+  final dangling = await follow() && !everyIssue;
+  if (!dangling && oldIds.isEmpty) return ws;
+  // A name with no file. If it is an old ID, only the issue that had it says so, in its `aliases` (F-12): every
+  // issue's frontmatter is read, as a full load would, and the names are resolved again.
+  if (!everyIssue) {
+    for (final path in issuePaths) {
+      await parse(path, search: true);
+      addProjectOf(path);
+    }
+    await addProjects();
+    ws = build();
   }
-  await addProjects();
-  return Workspace._(notes, others, {
-    for (final p in md)
-      if (!notes.containsKey(p)) p,
-  });
+  for (final id in oldIds) {
+    final now = ws.index.resolveIssue(id);
+    if (now == null) continue;
+    named.add(now.id);
+    asked.add(now.path);
+    await parse(now.path);
+  }
+  ws = build();
+  await follow();
+  return ws;
 }

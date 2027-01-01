@@ -24,18 +24,121 @@ final teams = [
   TeamSpec('Beta', 'BET', 'Beta', ['frontend', 'backend', 'data', 'infra', 'compliance', 'tests'], ['Launch']),
 ];
 
-const verbs = ['Add', 'Fix', 'Refactor', 'Measure', 'Document', 'Remove', 'Split', 'Cache', 'Validate', 'Render',
-  'Parse', 'Index', 'Migrate', 'Expose', 'Harden', 'Profile', 'Rename', 'Batch', 'Retry', 'Stream'];
-const nouns = ['frontmatter writer', 'link resolver', 'board view', 'issue page', 'command palette', 'search index',
-  'file watcher', 'claim expiry', 'lint rule', 'header line', 'Log composer', 'milestone page', 'ID allocator',
-  'conflict dialog', 'property picker', 'undo stack', 'cache schema', 'sidebar', 'work order', 'template parser',
-  'merchant form', 'document upload', 'processor queue', 'match engine', 'audit log', 'risk tier', 'status tracker'];
-const qualifiers = ['for large vaults', 'on cold start', 'with retries', 'behind a flag', 'in the CLI', 'in the app',
-  'for epics', 'across projects', 'without allocations', 'under load', 'for triage', 'with goldens', ''];
-const words = ['the', 'issue', 'file', 'agent', 'writes', 'line', 'status', 'vault', 'board', 'milestone', 'review',
-  'parse', 'cache', 'link', 'title', 'and', 'only', 'when', 'never', 'every', 'change', 'keeps', 'order', 'hash',
-  'atomic', 'rename', 'test', 'golden', 'fixture', 'budget', 'measure', 'frame', 'list', 'scroll', 'index', 'warm',
-  'cold', 'open', 'claim', 'session', 'evidence', 'criterion', 'property', 'label', 'priority', 'blocked', 'ready'];
+const verbs = [
+  'Add',
+  'Fix',
+  'Refactor',
+  'Measure',
+  'Document',
+  'Remove',
+  'Split',
+  'Cache',
+  'Validate',
+  'Render',
+  'Parse',
+  'Index',
+  'Migrate',
+  'Expose',
+  'Harden',
+  'Profile',
+  'Rename',
+  'Batch',
+  'Retry',
+  'Stream',
+];
+const nouns = [
+  'frontmatter writer',
+  'link resolver',
+  'board view',
+  'issue page',
+  'command palette',
+  'search index',
+  'file watcher',
+  'claim expiry',
+  'lint rule',
+  'header line',
+  'Log composer',
+  'milestone page',
+  'ID allocator',
+  'conflict dialog',
+  'property picker',
+  'undo stack',
+  'cache schema',
+  'sidebar',
+  'work order',
+  'template parser',
+  'merchant form',
+  'document upload',
+  'processor queue',
+  'match engine',
+  'audit log',
+  'risk tier',
+  'status tracker',
+];
+const qualifiers = [
+  'for large vaults',
+  'on cold start',
+  'with retries',
+  'behind a flag',
+  'in the CLI',
+  'in the app',
+  'for epics',
+  'across projects',
+  'without allocations',
+  'under load',
+  'for triage',
+  'with goldens',
+  '',
+];
+const words = [
+  'the',
+  'issue',
+  'file',
+  'agent',
+  'writes',
+  'line',
+  'status',
+  'vault',
+  'board',
+  'milestone',
+  'review',
+  'parse',
+  'cache',
+  'link',
+  'title',
+  'and',
+  'only',
+  'when',
+  'never',
+  'every',
+  'change',
+  'keeps',
+  'order',
+  'hash',
+  'atomic',
+  'rename',
+  'test',
+  'golden',
+  'fixture',
+  'budget',
+  'measure',
+  'frame',
+  'list',
+  'scroll',
+  'index',
+  'warm',
+  'cold',
+  'open',
+  'claim',
+  'session',
+  'evidence',
+  'criterion',
+  'property',
+  'label',
+  'priority',
+  'blocked',
+  'ready',
+];
 
 late Random rng;
 
@@ -91,7 +194,7 @@ class Issue {
   List<String> waitingOn = [];
   int createdDay = 0;
   Issue(this.team, this.key, this.number, this.title, this.projectDir, this.projectName, this.milestone, this.epic)
-      : id = issueId(key, number);
+    : id = issueId(key, number);
   String get file => '$id ${sanitize(title)}';
   String get link => '[[$file]]';
 }
@@ -126,12 +229,15 @@ void main(List<String> args) {
     f.writeAsStringSync(files[p]!);
   }
   final issueCount = paths.where((p) => p.contains('/Issues/')).length;
-  stdout.writeln('wrote ${paths.length} files ($issueCount issues, ${teams.length} teams, '
-      '${teams.fold<int>(0, (a, t) => a + t.projects.length)} projects) to ${root.path}');
+  stdout.writeln(
+    'wrote ${paths.length} files ($issueCount issues, ${teams.length} teams, '
+    '${teams.fold<int>(0, (a, t) => a + t.projects.length)} projects) to ${root.path}',
+  );
 }
 
 void generate(int total) {
-  files['README.md'] = '''---
+  files['README.md'] =
+      '''---
 type: workspace
 title: "Generated workspace"
 format: 1
@@ -160,7 +266,8 @@ Synthetic workspace from `tool/gen_vault.dart` (TAI-008). Not real data.
   }
 }
 
-String teamReadme(TeamSpec t) => '''---
+String teamReadme(TeamSpec t) =>
+    '''---
 type: team
 key: ${t.key}
 name: ${t.name}
@@ -182,7 +289,8 @@ Generated team.
 
 int project(TeamSpec t, String pid, String pname, String pdir, int count, int firstNumber) {
   const milestones = 6;
-  files['$pdir/README.md'] = '''---
+  files['$pdir/README.md'] =
+      '''---
 type: project
 id: $pid
 title: "$pname"
@@ -198,7 +306,8 @@ updated: ${date(300)}
 
 Generated project.
 ''';
-  files['$pdir/Board.base'] = '''filters:
+  files['$pdir/Board.base'] =
+      '''filters:
   and:
     - file.inFolder("$pdir/Issues")
 views:
@@ -212,7 +321,8 @@ views:
       - property: file.name
         direction: ASC
 ''';
-  files['$pdir/Templates/Issue.md'] = '''---
+  files['$pdir/Templates/Issue.md'] =
+      '''---
 id: ${t.key}-000
 title: ""
 type: issue
@@ -264,10 +374,15 @@ updated: YYYY-MM-DD
       issues.add(i);
     }
     final exits = List.generate(3 + rng.nextInt(3), (_) => '- [${rng.nextBool() ? 'x' : ' '}] ${sentence(5, 10)}');
-    files['$pdir/Milestones/$mname.md'] = '''---
+    files['$pdir/Milestones/$mname.md'] =
+        '''---
 id: M$m
 title: "$mname"
-status: ${m < 2 ? 'Done' : m < 4 ? 'In Progress' : 'Planned'}
+status: ${m < 2
+            ? 'Done'
+            : m < 4
+            ? 'In Progress'
+            : 'Planned'}
 target_date: ${date(30 * (m + 1))}
 updated: ${date(300)}
 ---

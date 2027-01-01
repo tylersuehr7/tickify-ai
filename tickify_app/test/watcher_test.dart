@@ -22,6 +22,7 @@ void main() {
   });
   tearDown(() async {
     await w.stop();
+    await c.stopBackgroundWork();
     Directory(ws).deleteSync(recursive: true);
     Directory(support).deleteSync(recursive: true);
   });

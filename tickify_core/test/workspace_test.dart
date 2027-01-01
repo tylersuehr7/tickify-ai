@@ -159,4 +159,77 @@ void main() {
       expect(w.problems.map((p) => p.code).toSet(), {'pod-format-mismatch'});
     });
   });
+
+  group('a scoped load and old IDs (F-12 keeps them in aliases)', () {
+    final fixture = '${Directory.current.path}/../fixtures/vault-v2';
+    const blocked = 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md'; // blocked_by: []
+    const child = 'Pods/HAR/Projects/P-HAR-001/Issues/HAR-002.md';
+    const epic = 'Pods/HAR/Projects/P-HAR-001/Issues/HAR-006.md';
+    late Map<String, String> files;
+    setUpAll(() async {
+      final fs = LocalFs(fixture);
+      files = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
+    });
+
+    test('an old ID asked for by name loads the issue that had it, body and all', () async {
+      final ws = await loadScoped(MemoryFs(files), issues: {'ORB-020'});
+      final i = ws.index.resolveIssue('ORB-020');
+      expect(i?.id, 'HAR-009');
+      expect(i!.note.text, files[i.path]);
+      expect(
+        i.note.sections.map((s) => s.name),
+        buildWorkspace(files).issue('HAR-009')!.note.sections.map((s) => s.name),
+      );
+      expect(i.note.sections, isNotEmpty);
+      // Its project came with it, as for an issue named by its own ID.
+      expect(ws.project('P-HAR-001')?.milestones.keys, buildWorkspace(files).project('P-HAR-001')!.milestones.keys);
+      // Beside another name too.
+      final both = await loadScoped(MemoryFs(files), issues: {'ORB-008', 'ORB-020'});
+      expect(both.index.resolveIssue('ORB-020')?.id, 'HAR-009');
+      expect(both.issue('ORB-008'), isNotNull);
+    });
+
+    test('a hand-written blocked_by with an old ID resolves as in a full load', () async {
+      final own = {...files, blocked: files[blocked]!.replaceFirst('blocked_by: []', 'blocked_by:\n  - "[[ORB-020]]"')};
+      final full = buildWorkspace(own);
+      expect(full.index.blockers(full.issue('ORB-008')!).map((b) => b.id), ['HAR-009']);
+      for (final ws in [
+        await loadScoped(MemoryFs(own), issues: {'ORB-008'}),
+        await loadScoped(MemoryFs(own), projects: {'P-ORB-001'}, bodies: false),
+        await loadScoped(MemoryFs(own), pods: {'ORB'}, bodies: false),
+      ]) {
+        final i = ws.issue('ORB-008')!;
+        expect(ws.index.blockers(i).map((b) => b.id), ['HAR-009']);
+        expect(isReady(ws, i, DateTime.parse('2026-11-12T10:00:00-05:00')), isFalse);
+        expect(ws.index.blocks('HAR-009'), full.index.blocks('HAR-009'));
+      }
+    });
+
+    test('a hand-written parent with an old ID resolves as in a full load', () async {
+      final own = {
+        ...files,
+        epic: files[epic]!.replaceFirst('\nestimate:', '\naliases:\n  - ORB-099\nestimate:'),
+        child: files[child]!.replaceFirst('parent: "[[HAR-001]]"', 'parent: "[[ORB-099]]"'),
+      };
+      expect(own[epic], isNot(files[epic]));
+      expect(own[child], isNot(files[child]));
+      final full = buildWorkspace(own);
+      final ws = await loadScoped(MemoryFs(own), issues: {'HAR-002'});
+      expect(ws.index.resolveIssue(ws.issue('HAR-002')!.parent!)?.id, 'HAR-006');
+      expect(ws.index.children('HAR-006'), full.index.children('HAR-006'));
+    });
+
+    test('with nothing unresolved, only what was asked for is read', () async {
+      final ws = await loadScoped(MemoryFs(files), issues: {'ORB-008'});
+      expect(ws.issues.keys, containsAll(['ORB-008', 'ORB-001']));
+      expect(ws.issues.values.where((i) => i.podKey != 'ORB'), isEmpty);
+      expect(ws.unparsed, contains('Pods/HAR/Projects/P-HAR-001/Issues/HAR-009.md'));
+      final linked = await loadScoped(MemoryFs(files), issues: {'[[ORB-008]]'});
+      expect(linked.issue('ORB-008'), isNotNull);
+      expect(linked.unparsed, contains('Pods/HAR/Projects/P-HAR-001/Issues/HAR-009.md'));
+      // A name nothing has reads every issue's frontmatter once, and still finds nothing.
+      final none = await loadScoped(MemoryFs(files), issues: {'ZZZ-404'});
+      expect(none.index.resolveIssue('ZZZ-404'), isNull);
+    });
+  });
 }

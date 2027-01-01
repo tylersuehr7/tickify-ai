@@ -191,7 +191,7 @@ void main() {
       'race: ${runs.map((r) => (r.stdout as String).trim()).join('; ')}; lost=${lost.length}; ${sw.elapsedMilliseconds} ms',
     );
     expect(lost, isEmpty, reason: 'TickifyAI writers hold the workspace write lock, so none may be lost');
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, tags: 'race');
 }
 
 MemoryFs buildFs(Map<String, String> files, String path, int index, bool checked) {

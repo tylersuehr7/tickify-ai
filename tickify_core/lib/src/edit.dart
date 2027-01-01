@@ -1,8 +1,10 @@
 import 'agent_guide.dart';
+import 'file_change.dart';
 import 'format.dart';
 import 'io.dart';
 import 'links.dart';
 import 'model.dart';
+import 'move_rules.dart';
 import 'note.dart';
 import 'parse.dart';
 import 'problem.dart';
@@ -134,7 +136,8 @@ final class AddCriterion extends Edit {
 
 /// Replaces the prose of section `## [section]` of [issue] with [text] (F-22): Description, Scope, Out of scope,
 /// Findings, Open questions, Notes… A known optional section the issue lacks is added in its place; emptied, it is
-/// removed again. The rest of the file stays byte for byte. Criteria sections and the Log are refused (they have their own edits), as is
+/// removed again. The rest of the file stays byte for byte. Criteria sections and the Log are refused (they have their
+/// own edits), as is
 /// text holding a `#` or `##` heading (it would split the section).
 final class SetSection extends Edit {
   /// Creates the edit.
@@ -193,7 +196,7 @@ final class SetTitle extends Edit {
 }
 
 /// Moves [issue] (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both optional), or out of
-/// any project when [toProject] is null (no milestone, no parent, F-10): to [toPod]'s own issues, or its own pod's.
+/// any project when [toProject] is null (no milestone, F-10): to [toPod]'s own issues, or its own pod's.
 /// Within its pod the ID stays. In another pod ([toPod], or [toProject]'s; [noPodKey] is no pod at all) it gets
 /// that pod's next ID (F-12): the file is renamed, every link to it follows, and the old ID stays in `aliases`. A
 /// status the new pod doesn't have becomes `Triage`, and labels it doesn't have are left behind.
@@ -213,7 +216,7 @@ final class MoveIssue extends Edit {
   /// Milestone in the target project.
   final String? milestone;
 
-  /// Epic in the target project (ID or link).
+  /// Epic of the target project, or of the target pod's own issues when there is no project (ID or link).
   final String? parent;
 }
 
@@ -299,7 +302,8 @@ final class CreateDocument extends Edit {
   final String? template;
 }
 
-/// Replaces everything after the frontmatter of the document, milestone, pod README or project README at [path] with [body]
+/// Replaces everything after the frontmatter of the document, milestone, pod README or project README at [path] with
+/// [body]
 /// (what [noteBodyText] returns, edited). The frontmatter is untouched except `updated`, set to today when the note
 /// has one (F-36). With [baseHash], the edit is
 /// refused (`note-changed`) when the note is no longer the one the body was read from.
@@ -392,7 +396,8 @@ final class RenameMilestone extends Edit {
   final String name;
 }
 
-/// Statuses TickifyAI's rules give a meaning to (Triage issues start in Triage, project issues in Backlog, Todo is
+/// Statuses TickifyAI's rules give a meaning to (an issue in no project starts in Triage, a project's in Backlog, Todo
+/// is
 /// ready, leaving In Progress releases a claim, In Review checks criteria, Canceled and Done resolve): a pod can
 /// reorder them, not rename or remove them.
 const builtinStatuses = defaultPodStatuses;
@@ -422,7 +427,8 @@ final class SetPodList extends Edit {
 }
 
 /// Makes the opened folder a TickifyAI workspace (F-1): `type: workspace` and `format` in its `README.md`, which is
-/// created when there is none, and the guide for agents (`AGENTS.md`, F-39). Nothing else changes. Refused for a folder that is a workspace already, one with a
+/// created when there is none, and the guide for agents (`AGENTS.md`, F-39). Nothing else changes. Refused for a folder
+/// that is a workspace already, one with a
 /// newer format, or whose README is another kind of note.
 final class InitWorkspace extends Edit {
   /// Creates the edit.
@@ -737,101 +743,6 @@ final class RestoreFiles extends Edit {
   final List<FileChange> changes;
 }
 
-/// One file change in a [Plan].
-sealed class FileChange {
-  const FileChange();
-
-  /// The path the change writes (its destination, for a move).
-  String get path;
-}
-
-/// Replaces [path]'s text, if its hash is still [baseHash].
-final class Patch extends FileChange {
-  /// Creates the change.
-  const Patch(this.path, this.baseHash, this.text);
-
-  @override
-  final String path;
-
-  /// The hash the file must have.
-  final String baseHash;
-
-  /// The new text.
-  final String text;
-}
-
-/// Creates [path], which must not exist. With [unique], no file in [within] may start with it (an issue ID).
-final class Create extends FileChange {
-  /// Creates the change.
-  const Create(this.path, this.text, {this.unique, this.within = const []});
-
-  @override
-  final String path;
-
-  /// The text.
-  final String text;
-
-  /// A filename prefix that must be free in [within], e.g. `ORB-021 `.
-  final String? unique;
-
-  /// Folders searched for [unique]: the pod's `Issues/` and every project's.
-  final List<String> within;
-}
-
-/// Deletes [path], if its hash is still [baseHash] (the inverse of [Create]).
-final class Delete extends FileChange {
-  /// Creates the change.
-  const Delete(this.path, this.baseHash);
-
-  @override
-  final String path;
-
-  /// The hash the file must have.
-  final String baseHash;
-}
-
-/// Moves [from] to [path].
-final class Move extends FileChange {
-  /// Creates the change.
-  const Move(this.from, this.path);
-
-  /// The current path.
-  final String from;
-
-  @override
-  final String path;
-}
-
-/// Makes the folder [path] and its parents; nothing may be there yet.
-final class MakeFolder extends FileChange {
-  /// Creates the change.
-  const MakeFolder(this.path);
-
-  @override
-  final String path;
-}
-
-/// Removes the folder [path], if it is empty (the inverse of [MakeFolder]).
-final class RemoveFolder extends FileChange {
-  /// Creates the change.
-  const RemoveFolder(this.path);
-
-  @override
-  final String path;
-}
-
-/// Moves the folder [from], with everything in it, to [path].
-final class MoveFolder extends FileChange {
-  /// Creates the change.
-  const MoveFolder(this.from, this.path);
-
-  /// The current path.
-  final String from;
-
-  @override
-  final String path;
-}
-
 /// What an edit becomes against the current files: the changes, and the edit that undoes them exactly.
 final class Plan {
   /// Creates a plan.
@@ -1007,10 +918,10 @@ class _Planner {
   /// New files that aren't issues (pods, projects, documents), in creation order.
   final _extra = <Create>[];
 
-  /// New issue ID → the folders its ID must be free in.
+  /// An ID this plan gives an issue (a new one, or one moving to another pod) → the folders it must be free in.
   final _issueFolders = <String, List<String>>{};
 
-  /// Issue ID → project it is moving to (null for Triage), for header sync.
+  /// Issue ID → project it is moving to (null for none), for header sync.
   final _targetProject = <String, String?>{};
 
   /// Issue ID → the ID it gets in the pod it is moving to (F-12).
@@ -1026,7 +937,7 @@ class _Planner {
       inverse.add(Patch(path, hashText(after), before));
     }
     for (final e in _creates.entries) {
-      final id = _idOf(e.key);
+      final id = idOfPath(e.key);
       changes.add(Create(e.key, e.value, unique: '$id.', within: _issueFolders[id]!));
       inverse.add(Delete(e.key, hashText(e.value)));
     }
@@ -1041,7 +952,10 @@ class _Planner {
     // Patches first, at the original paths; then moves; then files made where a move left room. The inverse removes
     // those first, moves back, then restores the texts.
     _moves.forEach((from, to) {
-      if (from != to) changes.add(Move(from, to));
+      if (from == to) return;
+      // An issue that gets a new ID (another pod's next, F-12) reserves it like a created one.
+      final within = _issueFolders[idOfPath(to)];
+      changes.add(within == null ? Move(from, to) : Move(from, to, unique: '${idOfPath(to)}.', within: within));
     });
     for (final c in _afterMoves) {
       changes.add(c);
@@ -1154,18 +1068,19 @@ class _Planner {
     final project = toProject == null ? null : ws.project(toProject);
     if (toProject != null && project == null) return _problem('not-found', 'no project $toProject', i.path);
     if (project != null && toPod != null && project.podKey != toPod) {
-      return _problem('not-found', 'no project $toProject in $toPod', i.path);
+      return _problem('not-found', _noProjectIn(toProject!, toPod), i.path);
     }
     final pod = ws.pod(project?.podKey ?? toPod ?? i.podKey);
     if (pod == null) return _problem('not-found', 'no pod $toPod', i.path);
     if (milestone != null && (project == null || !project.milestones.containsKey(milestone))) {
-      return _problem('milestone-unknown', '$milestone is not a milestone of ${toProject ?? 'Triage'}', i.path);
+      return _problem('milestone-unknown', _notAMilestone(milestone, toProject), i.path);
     }
     String? parentLink;
     if (parent != null) {
+      // An epic of where it goes (F-15): the project's; with no project, one in no project of the pod.
       final e = ws.index.resolveIssue(parent);
-      if (project == null || e == null || e.projectId != project.id) {
-        return _problem('not-found', 'no epic $parent in ${toProject ?? 'Triage'}', i.path);
+      if (e == null || e.projectId != project?.id || e.podKey != pod.key) {
+        return _problem('not-found', _noEpic(parent, toProject), i.path);
       }
       if (e.type != IssueType.epic) return _problem('parent-not-epic', '${e.id} is not an epic', i.path);
       parentLink = issueLink(e.id);
@@ -1182,10 +1097,12 @@ class _Planner {
           i.path,
         );
       }
-      newId = nextIssueId(ws, pod.key, taken: [..._creates.keys.map(_idOf), ..._newIds.values]);
+      newId = nextIssueId(ws, pod.key, taken: [..._creates.keys.map(idOfPath), ..._newIds.values]);
       _newIds[i.id] = newId;
+      _issueFolders[newId] = _issueFoldersOf(pod);
     }
     _targetProject[i.id] = project?.id;
+    final effect = crossing ? podMoveEffect(i, pod, milestone: milestone, parent: parent) : null;
     final p = _onIssue(id, (i, n) {
       final order = project == null ? _standardOrder : _order(i);
       var text = n.text;
@@ -1197,23 +1114,20 @@ class _Planner {
         r is TextOk ? text = r.text : refused = r;
       }
 
-      if (project == null) {
-        step((n) => removeField(n, 'milestone'));
-        step((n) => removeField(n, 'parent'));
-      } else {
-        step(
-          (n) => milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order),
-        );
-        step((n) => setField(n, 'parent', parentLink, order: order));
-      }
-      if (crossing) {
+      // No project: no milestone (checked above), and no `parent` key but for an epic it was given.
+      step((n) => milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order));
+      final dropParent = project == null && parentLink == null;
+      step((n) => dropParent ? removeField(n, 'parent') : setField(n, 'parent', parentLink, order: order));
+      if (effect != null) {
         step((n) => setField(n, 'id', newId, order: order));
         step((n) => setH1(n, '$newId ${n.string('title') ?? i.title}'));
-        // What the new pod doesn't have: a status becomes Triage (every pod has it), labels are left behind.
-        if (!pod.statuses.contains(i.status)) step((n) => setField(n, 'status', 'Triage', order: order));
-        if (i.labels.any((l) => !pod.labels.contains(l))) {
-          step((n) => setField(n, 'labels', [...i.labels.where(pod.labels.contains)], order: order));
+        // What the new pod doesn't have ([podMoveEffect]): a status becomes Triage (every pod has it) and, as when
+        // an issue leaves In Progress, its claim goes; labels are left behind.
+        if (effect.fallsBackToTriage) {
+          step((n) => setField(n, 'status', effect.status, order: order));
+          step(_release);
         }
+        if (effect.lostLabels.isNotEmpty) step((n) => setField(n, 'labels', effect.labels, order: order));
         step((n) => setField(n, 'aliases', {...n.list('aliases'), i.id}.toList(), order: order));
       }
       return refused ?? TextOk(text);
@@ -1228,17 +1142,17 @@ class _Planner {
     if (pod == null) return _problem('not-found', 'no pod $podKey', '');
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && (project == null || project.podKey != podKey)) {
-      return _problem('not-found', 'no project $projectId in $podKey', '');
+      return _problem('not-found', _noProjectIn(projectId, podKey), '');
     }
     final t = title.trim();
     if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', '');
-    final id = nextIssueId(ws, podKey, taken: [..._creates.keys.map(_idOf), ..._newIds.values]);
+    final id = nextIssueId(ws, podKey, taken: [..._creates.keys.map(idOfPath), ..._newIds.values]);
     final folder = project == null ? pod.issuesFolder : '${project.folder}/Issues';
     final path = '$folder/$id.md';
     final order = project == null ? _standardOrder : _orderFor(project);
-    // A project's issues start from its template; Triage issues from the pod's, else the built-in one.
+    // A project's issues start from its template; an issue in no project from the pod's, else the built-in one.
     final template = project?.template ?? (project == null ? pod.issueTemplate : null);
-    var text = template == null ? _triageTemplate(podKey) : _fromTemplate(template);
+    var text = template == null ? _builtinIssueTemplate(podKey) : _fromTemplate(template);
     String? fail;
     void set(String key, Object? value) {
       if (fail != null) return;
@@ -1252,8 +1166,8 @@ class _Planner {
 
     set('id', id);
     set('title', t);
-    // A Triage issue starts in the Triage status (when the pod has one) with no priority: it has not been looked at
-    // yet. A project issue starts in Backlog, at the template's priority.
+    // An issue in no project starts in the Triage status (when the pod has one) with no priority: it has not been
+    // looked at yet. A project issue starts in Backlog, at the template's priority.
     final triageStatus = project == null && pod.statuses.contains('Triage');
     final values = <String, Object?>{
       'status': triageStatus ? 'Triage' : 'Backlog',
@@ -1268,17 +1182,17 @@ class _Planner {
           continue;
         case 'status':
           if (!pod.statuses.contains(v)) {
-            return _problem('status-unknown', '"$v" is not one of $podKey\'s statuses', path);
+            return _problem('status-unknown', '"$v" is not one of ${pod.possessive} statuses', path);
           }
         case 'milestone':
           if (v != null && (project == null || !project.milestones.containsKey(v))) {
-            return _problem('milestone-unknown', '$v is not a milestone of ${projectId ?? 'Triage'}', path);
+            return _problem('milestone-unknown', _notAMilestone(v, projectId), path);
           }
         case 'parent':
           if (v != null) {
             final p = ws.index.resolveIssue('$v');
             if (p == null || p.projectId != projectId || p.podKey != podKey) {
-              return _problem('not-found', 'no epic $v in ${projectId ?? 'Triage'}', path);
+              return _problem('not-found', _noEpic(v, projectId), path);
             }
             if (p.type != IssueType.epic) return _problem('parent-not-epic', '${p.id} is not an epic', path);
             v = issueLink(p.id);
@@ -1286,7 +1200,7 @@ class _Planner {
         case 'labels':
           for (final l in (v as List? ?? const []).cast<String>()) {
             if (!pod.labels.contains(l)) {
-              return _problem('label-unknown', '"$l" is not one of $podKey\'s labels', path);
+              return _problem('label-unknown', '"$l" is not one of ${pod.possessive} labels', path);
             }
           }
         case 'blocked_by':
@@ -1303,7 +1217,8 @@ class _Planner {
       set(e.key, v);
     }
     if (project == null) {
-      for (final k in ['milestone', 'parent']) {
+      // No project, so no milestone; and no parent but one that was asked for (an epic in no project, checked above).
+      for (final k in ['milestone', if (values['parent'] == null) 'parent']) {
         final r = removeField(parseNote(path, text), k);
         text = (r as TextOk).text;
       }
@@ -1325,16 +1240,20 @@ class _Planner {
     text = text.contains('- YYYY-MM-DD: created.')
         ? text.replaceFirst('- YYYY-MM-DD: created.', created)
         : (appendLog(parseNote(path, text), created) as TextOk).text;
-    final header = _headerFor(parseNote(path, text), project, podKey);
+    final header = _headerFor(parseNote(path, text), project);
     final synced = header == null ? TextOk(text) : setHeaderLine(parseNote(path, text), header);
     if (synced is TextRefused) return synced.problem;
     _creates[path] = (synced as TextOk).text;
-    _issueFolders[id] = [
-      pod.issuesFolder,
-      for (final p in ws.projects.values.where((p) => p.podKey == podKey)) '${p.folder}/Issues',
-    ];
+    _issueFolders[id] = _issueFoldersOf(pod);
     return null;
   }
+
+  /// Every folder [pod]'s issues are in: its own `Issues/` and each of its projects'. An ID of the pod's must be
+  /// free in all of them.
+  List<String> _issueFoldersOf(Pod pod) => [
+    pod.issuesFolder,
+    for (final p in ws.projects.values.where((p) => p.podKey == pod.key)) '${p.folder}/Issues',
+  ];
 
   /// Sets [key] of the note at [path] and stamps `updated`.
   Problem? _setNoteField(String path, String key, Object? value, List<String> order) {
@@ -1399,7 +1318,7 @@ class _Planner {
       if (labels == null) return _problem('not-settable', 'labels is a list', p.readme.path);
       for (final l in labels) {
         if (!pod.projectLabels.contains(l)) {
-          return _problem('label-unknown', '"$l" is not one of ${pod.key}\'s project labels', p.readme.path);
+          return _problem('label-unknown', '"$l" is not one of ${pod.possessive} project labels', p.readme.path);
         }
       }
       return _setNoteField(p.readme.path, 'labels', labels, _projectOrder);
@@ -1508,6 +1427,9 @@ class _Planner {
     if (pod.isWorkspace && e.key.startsWith('project_')) {
       return _problem('not-settable', 'projects belong to a pod: the workspace has none of its own', path);
     }
+    if (pod.isWorkspace && e.key.startsWith('document_')) {
+      return _problem('not-settable', 'the workspace Library\'s document statuses are not set by this edit', path);
+    }
     final isStatus = e.key.endsWith('statuses');
     final forProjects = e.key.startsWith('project_');
     final forDocuments = e.key.startsWith('document_');
@@ -1531,7 +1453,9 @@ class _Planner {
       _ => pod.projectLabels,
     };
     for (final MapEntry(key: from, value: to) in e.renames.entries) {
-      if (!old.contains(from)) return _problem('not-found', '"$from" is not one of ${pod.key}\'s ${e.key}', path);
+      if (!old.contains(from)) {
+        return _problem('not-found', '"$from" is not one of ${pod.possessive} ${e.key.replaceAll('_', ' ')}', path);
+      }
       if (!values.contains(to)) return _problem('not-found', '"$to" is not in the new list', path);
     }
     final kept = {...values, ...e.renames.keys};
@@ -1687,7 +1611,7 @@ class _Planner {
     if (e.renames.isNotEmpty) return _problem('not-settable', 'rename a status in document_statuses', path);
     for (final v in values) {
       if (!pod.documentStatuses.contains(v)) {
-        return _problem('not-found', '"$v" is not one of ${pod.key}\'s document statuses', path);
+        return _problem('not-found', '"$v" is not one of ${pod.possessive} document statuses', path);
       }
     }
     final first = pod.documentStatuses.firstOrNull;
@@ -1793,7 +1717,7 @@ class _Planner {
         text = defaultProjectTemplate;
       case 'issue':
         path = issueTemplatePath;
-        text = _triageTemplate('ID');
+        text = _builtinIssueTemplate('ID');
       case 'document':
         final name = sanitizeTitle((e.name ?? '').replaceAll(RegExp(r'\s+'), ' ').trim());
         if (name.isEmpty || name.startsWith('.')) return _problem('name-empty', 'a template needs a name', '');
@@ -2087,13 +2011,16 @@ class _Planner {
     if (blocked != null) return blocked;
     final pod = ws.pod(e.pod);
     if (pod == null) return _problem('not-found', 'no pod ${e.pod}', '');
+    if (pod.isWorkspace) {
+      return _problem('pod-required', 'a project belongs to a pod: the workspace has none of its own', '');
+    }
     final title = e.title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (title.isEmpty) return _problem('title-empty', 'a project needs a title', '');
     final status = e.status ?? (pod.projectStatuses.isEmpty ? 'Backlog' : pod.projectStatuses.first);
     if (!pod.projectStatuses.contains(status)) {
       return _problem(
         'status-unknown',
-        '"$status" is not one of ${pod.key}\'s project statuses (${pod.projectStatuses.join(', ')})',
+        '"$status" is not one of ${pod.possessive} project statuses (${pod.projectStatuses.join(', ')})',
         '',
       );
     }
@@ -2349,7 +2276,9 @@ class _Planner {
     return '${lines.sublist(1, source.frontmatterEnd!).join('\n')}\n';
   }
 
-  String _triageTemplate(String podKey) =>
+  /// The issue template a workspace starts with, and what an issue in no project is made from when its pod has
+  /// none of its own.
+  String _builtinIssueTemplate(String podKey) =>
       '''---
 id: $podKey-000
 title: ""
@@ -2381,7 +2310,7 @@ updated: YYYY-MM-DD
     return order;
   }
 
-  String? _headerFor(Note n, Project? project, String podKey) {
+  String? _headerFor(Note n, Project? project) {
     final priority = n.integer('priority') ?? 3;
     final m = project?.milestones[n.string('milestone')];
     final parent = n.string('parent');
@@ -2439,8 +2368,20 @@ updated: YYYY-MM-DD
 
   String _author(Issue i) => _authorFor();
 
+  /// What refuses a milestone an issue in [projectId] (null for an issue in no project) cannot have.
+  String _notAMilestone(Object? milestone, String? projectId) => projectId == null
+      ? '$milestone is not a milestone: an issue in no project has none'
+      : '$milestone is not a milestone of $projectId';
+
+  /// What refuses a parent that is not an epic an issue in [projectId] (null for an issue in no project) can have.
+  String _noEpic(Object? parent, String? projectId) =>
+      projectId == null ? 'no epic $parent for an issue in no project' : 'no epic $parent in $projectId';
+
+  /// What refuses a project that is not one of [podKey]'s (an issue in no pod has no project at all).
+  String _noProjectIn(String projectId, String podKey) =>
+      podKey == noPodKey ? 'an issue in no pod has no project: $projectId' : 'no project $projectId in $podKey';
+
   TextResult _setProperty(Issue i, Note n, String key, Object? value) {
-    final pod = ws.pod(i.podKey)!;
     switch (key) {
       case 'id' || 'title' || 'created' || 'updated':
         return TextRefused(_problem('not-settable', '$key is changed by its own edit, not SetProperty', i.path));
@@ -2459,15 +2400,14 @@ updated: YYYY-MM-DD
       case 'milestone':
         final project = i.projectId == null ? null : ws.project(i.projectId!);
         if (value != null && (project == null || !project.milestones.containsKey(value))) {
-          return TextRefused(
-            _problem('milestone-unknown', '$value is not a milestone of ${i.projectId ?? 'Triage'}', i.path),
-          );
+          return TextRefused(_problem('milestone-unknown', _notAMilestone(value, i.projectId), i.path));
         }
       case 'parent':
         if (value != null) {
+          // An epic of the issue's own project; for an issue in no project, one in no project of its pod (F-15).
           final p = ws.index.resolveIssue('$value');
-          if (p == null || p.podKey != i.podKey) {
-            return TextRefused(_problem('not-found', 'no issue $value in ${pod.key}', i.path));
+          if (p == null || p.projectId != i.projectId || p.podKey != i.podKey) {
+            return TextRefused(_problem('not-found', _noEpic(value, i.projectId), i.path));
           }
           if (p.type != IssueType.epic) {
             return TextRefused(_problem('parent-not-epic', '${p.id} is not an epic', i.path));
@@ -2497,7 +2437,7 @@ updated: YYYY-MM-DD
         value = written;
       }
     } else if (add && key == 'labels' && !pod.labels.contains(item)) {
-      return TextRefused(_problem('label-unknown', '"$item" is not one of ${pod.key}\'s labels', i.path));
+      return TextRefused(_problem('label-unknown', '"$item" is not one of ${pod.possessive} labels', i.path));
     } else if (key == 'waiting_on') {
       // An issue waits on a person or on nobody (F-13): `Human`, whoever it is. A member's name means the same.
       if (item != waitingOnHuman && !pod.members.contains(item)) {
@@ -2584,26 +2524,21 @@ Future<ApplyResult> apply(
     if (planned is Rejected) return planned;
     final p = (planned as Planned).plan;
     var stale = false;
+    final written = <FileChange>[];
     for (final c in p.changes) {
-      final ok = switch (c) {
-        Patch(:final path, :final baseHash, :final text) =>
-          await fs.writeAtomic(path, text, baseHash: baseHash) is Written,
-        Create(:final path, :final text, :final unique, :final within) => await fs.createExclusive(
-          path,
-          text,
-          unique: unique,
-          within: within,
-        ),
-        Move(:final from, :final path) => await _tryMove(fs, from, path),
-        Delete(:final path, :final baseHash) => await fs.delete(path, baseHash: baseHash) is Written,
-        MakeFolder(:final path) => await fs.makeFolder(path),
-        RemoveFolder(:final path) => await fs.removeFolder(path),
-        MoveFolder(:final from, :final path) => await fs.moveFolder(from, path),
-      };
-      if (!ok) {
-        stale = true;
-        break;
+      if (await _write(fs, c)) {
+        written.add(c);
+        continue;
       }
+      stale = true;
+      // A move that lost its new ID to another writer (F-12): the issue's file already says that ID, and links
+      // already follow it. What this attempt wrote is taken back, so the next one plans from the files as they were.
+      if (c is Move && c.unique != null) {
+        for (final back in invertChanges(ws, written).changes) {
+          await _write(fs, back);
+        }
+      }
+      break;
     }
     final fresh = await _refresh(fs, ws, p);
     if (!stale) return Applied(p, fresh);
@@ -2618,9 +2553,25 @@ Future<ApplyResult> apply(
   }
 }
 
-Future<bool> _tryMove(VaultFs fs, String from, String to) async {
+/// Writes [c] to [fs]. False when the disk is not as [c] expects (a file changed, gone or in the way, an ID taken).
+Future<bool> _write(VaultFs fs, FileChange c) async => switch (c) {
+  Patch(:final path, :final baseHash, :final text) => await fs.writeAtomic(path, text, baseHash: baseHash) is Written,
+  Create(:final path, :final text, :final unique, :final within) => await fs.createExclusive(
+    path,
+    text,
+    unique: unique,
+    within: within,
+  ),
+  Move() => await _tryMove(fs, c),
+  Delete(:final path, :final baseHash) => await fs.delete(path, baseHash: baseHash) is Written,
+  MakeFolder(:final path) => await fs.makeFolder(path),
+  RemoveFolder(:final path) => await fs.removeFolder(path),
+  MoveFolder(:final from, :final path) => await fs.moveFolder(from, path),
+};
+
+Future<bool> _tryMove(VaultFs fs, Move m) async {
   try {
-    await fs.move(from, to);
+    await fs.move(m.from, m.path, unique: m.unique, within: m.within);
     return true;
   } on Object {
     return false;
@@ -2656,9 +2607,15 @@ Future<Workspace> _refresh(VaultFs fs, Workspace ws, Plan p) async {
       }
     }
   }
-  // A create that lost its ID to another writer: pick up the files that appeared in its folders since, or the
-  // re-plan would choose the same taken ID again.
-  final within = {for (final c in p.changes.whereType<Create>()) ...c.within};
+  // A create, or a move to another pod, that lost its ID to another writer: pick up the files that appeared in its
+  // folders since, or the re-plan would choose the same taken ID again.
+  final within = {
+    for (final c in p.changes)
+      ...switch (c) {
+        Create(:final within) || Move(:final within) => within,
+        _ => const <String>[],
+      },
+  };
   if (within.isNotEmpty) {
     for (final e in await fs.list()) {
       if (!ws.notes.containsKey(e.path) && within.any((d) => e.path.startsWith('$d/'))) paths.add(e.path);
@@ -2855,8 +2812,8 @@ String nextIssueId(Workspace ws, String podKey, {Iterable<String> taken = const 
   var max = 0;
   for (final id in [
     for (final i in ws.issues.values) ...[i.id, ...i.aliases],
-    for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) _idOf(n.path),
-    for (final path in ws.unparsed.where((p) => kindForPath(p) == NoteKind.issue)) _idOf(path),
+    for (final n in ws.notes.values.where((n) => n.kind == NoteKind.issue)) idOfPath(n.path),
+    for (final path in ws.unparsed.where((p) => kindForPath(p) == NoteKind.issue)) idOfPath(path),
     ...taken,
   ]) {
     final m = re.firstMatch(id);
@@ -2865,8 +2822,5 @@ String nextIssueId(Workspace ws, String podKey, {Iterable<String> taken = const 
   return '$podKey-${(max + 1).toString().padLeft(3, '0')}';
 }
 
-/// The ID a file is named by (F-11, F-27): its name without `.md`.
-String _idOf(String path) => path.substring(path.lastIndexOf('/') + 1, path.length - 3);
-
 /// The link to milestone [m] as header lines write it (F-21, F-31): `[[<project>-M<n>|M<n>]]`.
-String milestoneLinkFor(Milestone m) => '[[${_idOf(m.note.path)}|${m.id}]]';
+String milestoneLinkFor(Milestone m) => '[[${idOfPath(m.note.path)}|${m.id}]]';

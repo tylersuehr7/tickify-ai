@@ -16,6 +16,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// A project's Library, against real files: each row is named by its file (the name; its heading follows), and its
 /// menu (right click, Control-click, ⋯) renames it, shows it in its folder, copies a link to it, or trashes it.
@@ -45,6 +46,7 @@ void main() {
     temps.addAll([ws, support]);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     c.clock = Clock.fixed(DateTime.parse('2026-11-12T10:00:00Z'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.apply(const CreateDocument('Pods/ORB/Projects/P-ORB-001/Library', 'launch-notes', body: 'Steps.\n'));
@@ -68,15 +70,6 @@ void main() {
     nav.openProject('P-ORB-001', tab: ProjectTab.library);
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 200 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -122,7 +115,7 @@ void main() {
     await tester.enterText(find.descendant(of: key('library-tree'), matching: find.byType(EditableText)), 'Launch');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     const launch = 'Pods/ORB/Projects/P-ORB-001/Library/Launch.md';
-    await until(tester, () => key('library-$launch').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('library-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$notes').existsSync(), isFalse);
     expect(find.descendant(of: key('library-$launch'), matching: find.text('Launch')), findsOneWidget);
 
@@ -133,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.descendant(of: key('library-tree'), matching: find.byType(EditableText)), 'Design');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => key('library-error').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('library-error').evaluate().isNotEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
@@ -141,12 +134,12 @@ void main() {
     await tester.tap(key('library-$launch'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tester.tap(key('library-delete'));
-    await until(tester, () => key('library-$launch').evaluate().isEmpty);
+    await pumpUntil(tester, () => key('library-$launch').evaluate().isEmpty);
     expect(File('$ws/$launch').existsSync(), isFalse);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await until(tester, () => key('library-$launch').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('library-$launch').evaluate().isNotEmpty);
     expect(File('$ws/$launch').existsSync(), isTrue);
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
   });
@@ -159,6 +152,7 @@ void main() {
     temps.add(ws);
     final readme = File('$ws/README.md');
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 99'));
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() => c.open(ws));
     await tester.pumpAndSettle();
     await tester.tap(key('library-Pods/ORB/Projects/P-ORB-001/Library/Design.md'), buttons: kSecondaryButton);
@@ -197,7 +191,7 @@ void main() {
     expect(find.descendant(of: key('pick-Approved'), matching: find.text('Final: read-only')), findsOneWidget);
     expect(find.descendant(of: key('pick-Draft'), matching: find.text('Final: read-only')), findsNothing);
     await tester.tap(key('pick-Approved'));
-    await until(tester, () => shown(tester, notes) == 'Approved');
+    await pumpUntil(tester, () => shown(tester, notes) == 'Approved');
     expect(
       File('$ws/$notes').readAsStringSync(),
       startsWith('---\nstatus: Approved\nversion: "1.0"\ncreated: 2026-11-12T10:00:00+00:00\n'),
@@ -206,7 +200,7 @@ void main() {
 
     // ⌘Z: back to Draft.
     await undo(tester);
-    await until(tester, () => shown(tester, notes) == 'Draft');
+    await pumpUntil(tester, () => shown(tester, notes) == 'Draft');
     expect(File('$ws/$notes').readAsStringSync(), contains('status: Draft'));
     await tester.pump(const Duration(seconds: 5)); // the notice's timer
   });
@@ -231,7 +225,7 @@ void main() {
     await tester.tap(key('document-status'));
     await tester.pumpAndSettle();
     await tester.tap(key('pick-Draft'));
-    await until(tester, () => key('document-final').evaluate().isEmpty);
+    await pumpUntil(tester, () => key('document-final').evaluate().isEmpty);
     expect(File('$ws/$notes').readAsStringSync(), contains('status: Draft'));
     await tester.tap(find.text('Steps.'));
     await tester.pumpAndSettle();
@@ -243,7 +237,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     await undo(tester);
-    await until(tester, () => key('document-final').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('document-final').evaluate().isNotEmpty);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -268,7 +262,7 @@ void main() {
     expect(c.workspace!.pod('ORB')!.documentFinalStatuses, ['Rejected', 'Approved']);
     // Rejected stops being final.
     await tester.tap(key('final-d-Rejected'));
-    await until(tester, () => c.workspace!.pod('ORB')!.documentFinalStatuses.length == 1);
+    await pumpUntil(tester, () => c.workspace!.pod('ORB')!.documentFinalStatuses.length == 1);
     expect(c.workspace!.pod('ORB')!.documentFinalStatuses, ['Approved']);
     expect(key('final-chip-Rejected'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
@@ -289,7 +283,7 @@ void main() {
     expect(find.descendant(of: key('pick-minor'), matching: find.text('1.0 → 1.1')), findsOneWidget);
     expect(find.descendant(of: key('pick-major'), matching: find.text('1.0 → 2.0')), findsOneWidget);
     await tester.tap(key('pick-minor'));
-    await until(tester, () => key('document-supersedes').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('document-supersedes').evaluate().isNotEmpty);
     // The page stays on the plain name: the new version, a Draft to write in.
     expect(nav.current, const DocTarget(notes));
     expect(tester.widget<Text>(key('document-version')).data, 'v1.1');
@@ -335,7 +329,7 @@ void main() {
     nav.go(const DocTarget(notes));
     await tester.pumpAndSettle();
     await undo(tester);
-    await until(tester, () => key('document-final').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => key('document-final').evaluate().isNotEmpty);
     expect(File('$ws/$old').existsSync(), isFalse);
     expect(tester.widget<Text>(key('document-version')).data, 'v1.0');
     await tester.pump(const Duration(seconds: 5));

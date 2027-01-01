@@ -57,7 +57,11 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
   final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!);
   final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw) ?? raw];
   final n = i.note;
-  final where = project == null ? '${pod?.name ?? i.podKey} (no project)' : '${project.id} ${project.title}';
+  final where = project != null
+      ? '${project.id} ${project.title}'
+      : (i.podKey == noPodKey
+            ? 'no pod (one of the workspace\'s own issues)'
+            : '${pod?.name ?? i.podKey} (no project)');
   final facts = [
     'Status: ${i.status}',
     'Priority: ${_priorities[i.priority.clamp(0, 4)]}',
@@ -135,7 +139,7 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
 /// with their state, and the loop to follow.
 String milestonePrompt(Workspace ws, Project project, Milestone m, {String? root}) {
   final issues = ws.index.workOrder(project, milestone: m.id);
-  final open = issues.where((i) => !const {'Done', 'Canceled'}.contains(i.status)).toList();
+  final open = issues.where((i) => !i.isClosed).toList();
   final n = m.note;
   final body = noteBodyText(n);
   final ws0 = root == null ? '' : ' --workspace "$root"';

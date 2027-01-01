@@ -641,7 +641,7 @@ class _GlyphPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final w = size.width, c = size.center(Offset.zero);
     switch (target) {
-      case PodIssuesTarget() || AllIssuesTarget():
+      case PodIssuesTarget() || WorkspaceIssuesTarget():
         // An issue: a ring with a filled half, like a status in progress.
         canvas.drawCircle(c, w / 2 - 1.2, stroke);
         canvas.drawPath(

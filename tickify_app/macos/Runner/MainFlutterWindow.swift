@@ -192,7 +192,9 @@ class MainFlutterWindow: NSWindow {
     bar.origin.y = frame.height - strip
     if container.frame != bar { container.frame = bar }
     // How far apart AppKit has them, measured once: later calls can come while it is halfway through moving them.
+    // Before AppKit has laid them out they sit on top of each other: that is not a measure to keep (or to use).
     let step = windowButtonStep ?? (mini.frame.minX - close.frame.minX)
+    if step <= 0 { return }
     windowButtonStep = step
     for (k, button) in [close, mini, zoom].enumerated() {
       let at = NSPoint(x: left + CGFloat(k) * step, y: (strip - button.frame.height) / 2)

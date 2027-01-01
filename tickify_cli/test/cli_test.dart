@@ -64,6 +64,12 @@ void main() {
       });
       expect((await tickify(['version'])).out.trim(), 'tickify $cliVersion (format 2)');
     });
+    test('version names the commit a build was made from (tool/build-cli records it)', () {
+      expect(versionLine(commit: ''), 'tickify $cliVersion (format 2)');
+      expect(versionLine(commit: 'c127138+dirty'), 'tickify $cliVersion c127138+dirty (format 2)');
+      expect(versionData(commit: 'c127138'), {'cli': cliVersion, 'commit': 'c127138', 'format': 2});
+      expect(versionData(commit: ''), {'cli': cliVersion, 'format': 2});
+    });
     test('usage error: exit 1', () async {
       final r = await tickify(['frobnicate', '--json']);
       expect((r.exit, (envelope(r)['error']! as Map)['code']), (1, 'USAGE'));

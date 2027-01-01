@@ -3,7 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 import 'cli.dart';
 import 'write_commands.dart';
 
-/// `tickify doc …`: documents with a status and versions (format/v2.md F-34, F-35): those in a library (the workspace's,
+/// `tickify doc …`: documents with a status and versions (format/v2.md F-34, F-35): those in a library (the
+/// workspace's,
 /// a pod's or a project's). A document is named by its path (`.md` may be
 /// left off) or its name: `tickify doc status "Security Standards" "In Review"`,
 /// `tickify doc new-version Pods/ORB/Library/Spec --major`. Agents draft; only a person sets a final status.
@@ -22,7 +23,8 @@ class DocCommand extends TickifyCommand {
   final description = 'Documents (libraries, projects): list them, make one, set a status, make a new version.';
 }
 
-/// The document with a status that [arg] names in [ws]: a path (with or without `.md`), else a name that resolves to one.
+/// The document with a status that [arg] names in [ws]: a path (with or without `.md`), else a name that resolves to
+/// one.
 Note _doc(Workspace ws, String arg) {
   final a = arg.trim().replaceAll('\\', '/').replaceAll(RegExp(r'^\./|/+$'), '');
   Note? found;

@@ -25,18 +25,19 @@ import '../projects/new_milestone_dialog.dart';
 import '../projects/new_project_dialog.dart';
 import '../start/init_workspace_dialog.dart';
 import '../start/start_view.dart';
-import 'chrome.dart';
 import 'conflict_dialog.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
 import 'new_menu.dart';
 import 'palette.dart';
+import 'shell_notices.dart';
 import 'shell_scope.dart';
 import 'shell_view_model.dart';
 import 'shortcuts_dialog.dart';
 import 'sidebar.dart';
 import 'tab_strip.dart';
 import 'view_path_bar.dart';
+import 'window_toolbar.dart';
 import 'workspace_menu.dart';
 
 /// The app shell: the sidebar and the main area, with whatever is open over them (dialogs, menus, pickers, the
@@ -82,17 +83,29 @@ class _ShellState extends State<Shell> {
     if (f == null || (f is FocusScopeNode && f.focusedChild == null)) _takeFocusSoon();
   }
 
+  /// What the Library and the workspace's Issues show and whether the sidebar is folded are preferences. The
+  /// session's memory is what the views read; whatever changes one says so there (`nav.memoryChanged`), and here
+  /// it is kept for the next launch.
+  void _keepPreferences() {
+    final memory = widget.nav.memory;
+    context.getInheritedWidgetOfExactType<AppSettingsScope>()?.notifier
+      ?..libraryShowsPods = memory.libraryShowsPods
+      ..libraryShowsProjects = memory.libraryShowsProjects
+      ..issuesShowPods = memory.issuesShowPods
+      ..issuesShowProjects = memory.issuesShowProjects
+      ..sidebarCollapsed = memory.sidebarCollapsed;
+  }
+
   void _listen() {
-    // Whether the sidebar is folded is a preference: kept for the next launch.
-    _vm.onSidebarCollapsed = (collapsed) =>
-        context.getInheritedWidgetOfExactType<AppSettingsScope>()?.notifier?.sidebarCollapsed = collapsed;
     _vm.addListener(_overlayChanged);
+    widget.nav.addListener(_keepPreferences);
     widget.nav.addListener(_takeFocusSoon);
     widget.nav.selection.editingTitle.addListener(_titleEditChanged);
   }
 
   void _unlisten(Nav nav) {
     _vm.removeListener(_overlayChanged);
+    nav.removeListener(_keepPreferences);
     nav.removeListener(_takeFocusSoon);
     nav.selection.editingTitle.removeListener(_titleEditChanged);
   }
@@ -379,14 +392,14 @@ class _ShellState extends State<Shell> {
     final repository = widget.repository, nav = widget.nav;
     const inset = ThemeTokens.canvasInset;
     final radius = BorderRadius.circular(ThemeTokens.radiusCanvas);
-    final collapsed = nav.memory.sidebarCollapsed;
+    final collapsed = _vm.sidebarCollapsed;
     final body = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Folding slides the sidebar out to the left as the canvas takes its room.
         TweenAnimationBuilder<double>(
           tween: Tween(end: collapsed ? 0 : 1),
-          duration: sidebarMotion,
+          duration: ThemeTokens.sidebarMotion,
           curve: Curves.easeOutCubic,
           builder: (context, shown, child) => shown == 0
               ? const SizedBox(width: inset)
@@ -398,7 +411,7 @@ class _ShellState extends State<Shell> {
                   ),
                 ),
           child: Sidebar(
-            workspaceName: workspaceName(repository.workspace?.info.title, repository.root ?? ''),
+            workspaceName: repository.workspaceName,
             onWorkspaceMenu: _vm.openWorkspaceMenu,
             entries: _vm.entries,
             current: sidebarSection(repository.workspace, nav.current),
@@ -414,7 +427,7 @@ class _ShellState extends State<Shell> {
         ),
         Expanded(
           child: AnimatedPadding(
-            duration: sidebarMotion,
+            duration: ThemeTokens.sidebarMotion,
             curve: Curves.easeOutCubic,
             padding: EdgeInsets.only(top: collapsed ? ThemeTokens.titlebar : inset),
             child: _canvas(t, radius),
@@ -427,8 +440,8 @@ class _ShellState extends State<Shell> {
         Positioned.fill(child: body),
         Positioned(
           left: ThemeTokens.windowButtons,
-          top: (ThemeTokens.titlebar - Toolbar.button) / 2,
-          child: Toolbar(
+          top: (ThemeTokens.titlebar - WindowToolbar.button) / 2,
+          child: WindowToolbar(
             sidebarCollapsed: collapsed,
             onToggleSidebar: _vm.toggleSidebar,
             canBack: nav.canGoBack,
@@ -501,118 +514,6 @@ class _ShellState extends State<Shell> {
                   ),
                 ),
         ),
-      ),
-    );
-  }
-}
-
-/// The last [Notice], shown for a few seconds at the bottom of the window.
-class NoticeToast extends StatefulWidget {
-  /// Creates the toast.
-  const NoticeToast({super.key, required this.notice});
-
-  /// The notice to show.
-  final ValueNotifier<Notice?> notice;
-
-  @override
-  State<NoticeToast> createState() => _NoticeToastState();
-}
-
-class _NoticeToastState extends State<NoticeToast> {
-  Notice? _shown;
-  Timer? _hide;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.notice.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    widget.notice.removeListener(_changed);
-    _hide?.cancel();
-    super.dispose();
-  }
-
-  void _changed() {
-    _hide?.cancel();
-    setState(() => _shown = widget.notice.value);
-    _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _shown = null);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final n = _shown;
-    if (n == null) return const SizedBox.shrink();
-    return Center(
-      child: Container(
-        key: const ValueKey('notice'),
-        constraints: const BoxConstraints(maxWidth: 560),
-        padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6 - 4, vertical: ThemeTokens.s3 + 1),
-        decoration: BoxDecoration(
-          color: t.surface,
-          border: Border.all(color: n.error ? t.danger.withValues(alpha: .6) : t.border),
-          borderRadius: BorderRadius.circular(99),
-          boxShadow: ThemeTokens.popoverShadow,
-        ),
-        child: TText(n.text, color: n.error ? t.danger : null, maxLines: 2),
-      ),
-    );
-  }
-}
-
-/// The read-only banner (PRD WS-6, WS-7): this folder isn't a workspace in this format, so TickifyAI won't write to it.
-class ReadOnlyBanner extends StatelessWidget {
-  /// Creates the banner.
-  const ReadOnlyBanner({super.key, required this.reason, this.onInit, this.onConvert});
-
-  /// Why (from `WorkspaceInfo.notWritableReason`).
-  final String reason;
-
-  /// Offers to make the folder a workspace, when it can be one.
-  final VoidCallback? onInit;
-
-  /// Converts a copy of an older-format workspace and opens it, when it is one.
-  final VoidCallback? onConvert;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    return Container(
-      key: const ValueKey('read-only'),
-      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
-      decoration: BoxDecoration(
-        color: t.warning.withValues(alpha: .14),
-        border: Border(bottom: BorderSide(color: t.warning.withValues(alpha: .5))),
-      ),
-      child: Row(
-        children: [
-          TText('Read-only', color: t.warning),
-          const SizedBox(width: ThemeTokens.s4),
-          Expanded(child: TText('$reason. TickifyAI will not write to this folder.', maxLines: null)),
-          if (onInit != null) ...[
-            const SizedBox(width: ThemeTokens.s4),
-            TButton(
-              'Make TickifyAI workspace…',
-              key: const ValueKey('banner-init'),
-              kind: ButtonKind.primary,
-              onPressed: onInit,
-            ),
-          ],
-          if (onConvert != null) ...[
-            const SizedBox(width: ThemeTokens.s4),
-            TButton(
-              'Convert a copy',
-              key: const ValueKey('banner-convert'),
-              kind: ButtonKind.primary,
-              onPressed: onConvert,
-            ),
-          ],
-        ],
       ),
     );
   }

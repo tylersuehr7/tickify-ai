@@ -23,7 +23,7 @@ void main() {
     final before = snapshot();
     final c = WorkspaceRepository(supportDir: support.path)..lintDelay = const Duration(hours: 1);
     addTearDown(() async {
-      await c.search?.close();
+      await c.stopBackgroundWork();
       // The copy is beside the original, so removing the parent removes both.
       parent.deleteSync(recursive: true);
       support.deleteSync(recursive: true);

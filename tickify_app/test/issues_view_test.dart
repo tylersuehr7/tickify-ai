@@ -19,6 +19,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// A pod's Issues view, filters only where they mean something, editable issue sections, milestone statuses,
 /// Settings' layout and footer, and no platform-specific words.
@@ -50,7 +51,10 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)
+      ..userName = 'Tyler'
+      ..clock = fixtureClock;
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -68,15 +72,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
   }
 
   Finder within(String key, Finder f) => find.descendant(of: find.byKey(ValueKey(key)), matching: f);
@@ -102,7 +97,7 @@ void main() {
         expect(chip(f), findsNothing, reason: 'Needs attention: $f');
       }
       expect(find.byKey(const ValueKey('group-by')), findsOneWidget, reason: 'Needs attention keeps Group');
-      for (final t in [const PodIssuesTarget('ORB'), const AllIssuesTarget()]) {
+      for (final t in [const PodIssuesTarget('ORB'), const WorkspaceIssuesTarget()]) {
         nav.go(t);
         await tester.pumpAndSettle();
         for (final f in chips) {
@@ -133,6 +128,34 @@ void main() {
       for (final i in review) {
         expect(row(i.id), findsOneWidget, reason: i.id);
       }
+    });
+
+    testWidgets('with the Triage filter on, only issues in the Triage status are listed, with or without a project', (
+      tester,
+    ) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      // ORB-018 (no project) is in Triage; ORB-019 (no project, Todo) is not; ORB-008 (in a project) is put in it.
+      unawaited(c.apply(const SetProperty('ORB-008', 'status', 'Triage')));
+      await pumpUntil(tester, () => c.workspace!.issue('ORB-008')!.status == 'Triage');
+      nav.go(const PodIssuesTarget('ORB'));
+      await tester.pumpAndSettle();
+      // A pod's Issues lists them all, Triage first (it is the first status); the chip says how many those are.
+      for (final id in ['ORB-018', 'ORB-008', 'ORB-019']) {
+        expect(find.byKey(ValueKey('row-$id')), findsOneWidget, reason: id);
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('group-status:Triage'))).top,
+        lessThan(tester.getRect(find.byKey(const ValueKey('group-status:Todo'))).top),
+      );
+      expect(within('filter-Triage', find.text('2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('row-ORB-018')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-ORB-008')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-ORB-019')), findsNothing);
+      expect(find.text('Orbit · 2 issues'), findsOneWidget);
+      expect(find.textContaining('not shown'), findsNothing); // nothing is left out: Triage is the status
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('the Triage chip counts what is in Triage and, turned on, shows only that; nothing there: the '
@@ -167,7 +190,7 @@ void main() {
 
       // The issue is given a status: nothing is left in Triage. The chip loses its count, the list says it is clear.
       unawaited(c.apply(const SetProperty('ORB-018', 'status', 'Todo')));
-      await until(tester, () => c.workspace!.issue('ORB-018')!.status == 'Todo');
+      await pumpUntil(tester, () => c.workspace!.issue('ORB-018')!.status == 'Todo');
       expect(chipTexts(tester, 'Triage'), ['Triage']);
       expect(find.byKey(const ValueKey('triage-empty')), findsOneWidget);
       expect(within('triage-empty', find.text('Triage is clear')), findsOneWidget);
@@ -202,7 +225,7 @@ void main() {
 
     testWidgets('the workspace\'s Issues counts Triage over everything it lists', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const AllIssuesTarget());
+      nav.go(const WorkspaceIssuesTarget());
       await tester.pumpAndSettle();
       expect(chipTexts(tester, 'Triage'), ['Triage', '1']);
       expect(find.text('Workspace · 25 issues'), findsOneWidget);
@@ -223,7 +246,7 @@ void main() {
       final (:c, :nav, :ws) = await boot(tester);
       expect(c.workspace!.issue('ORB-018')!.status, 'Triage'); // as the fixture has it
       // Orbit's rows: its header, Issues, Projects, Library (Triage is not a row).
-      final entries = sidebarEntries(c.workspace!);
+      final entries = sidebarEntries(c.workspace!, now: c.clock.now());
       final header = entries.indexWhere((e) => e.header && e.pod == 'ORB');
       expect(header, 9);
       final labels = [
@@ -237,9 +260,7 @@ void main() {
       expect(labels, ['Orbit', 'Issues', 'Projects', 'Library']);
       expect(find.descendant(of: find.byKey(const ValueKey('pod-ORB')), matching: find.text('Triage')), findsNothing);
       // The row counts the pod's open issues, the one in Triage too.
-      final open = c.workspace!.issues.values.where(
-        (i) => i.podKey == 'ORB' && !const {'Done', 'Canceled'}.contains(i.status),
-      );
+      final open = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && !i.isClosed);
       expect(open.where((i) => i.inTriage), hasLength(1));
       expect(open, hasLength(17));
       final issuesRow = 'sidebar-${header + 1}';
@@ -320,7 +341,7 @@ void main() {
       expect(nav.memory.collapsedGroups['issues:ORB'], isEmpty);
 
       // In the workspace's Issues a pod's group folds with its projects' groups; a project's folds alone.
-      nav.go(const AllIssuesTarget());
+      nav.go(const WorkspaceIssuesTarget());
       await tester.pumpAndSettle();
       expect(groupHead('place:HAR/P-HAR-001'), findsOneWidget);
       expect(row('HAR-001'), findsOneWidget);
@@ -362,7 +383,7 @@ void main() {
       expect(within('issue-quick-add', find.text('to add')), findsOneWidget);
       expect(within('issue-quick-add', find.text('New issue in Orbit')), findsNothing);
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Sync stalls on wake'));
+      await pumpUntil(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Sync stalls on wake'));
       final made = c.workspace!.issues.values.firstWhere((i) => i.title == 'Sync stalls on wake');
       // ORB-020 was HAR-009's ID before it moved (it is in its aliases): IDs are not used twice.
       expect((made.id, made.podKey, made.projectId, made.status), ('ORB-021', 'ORB', null, 'Triage'));
@@ -381,7 +402,7 @@ void main() {
       expect(tester.widget<EditableText>(input).focusNode.hasFocus, isTrue);
       await tester.enterText(input, 'And on sleep');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'And on sleep'));
+      await pumpUntil(tester, () => c.workspace!.issues.values.any((i) => i.title == 'And on sleep'));
       expect(c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage).map((i) => i.id), [
         'ORB-018',
         'ORB-021',
@@ -423,7 +444,7 @@ void main() {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await until(tester, () => c.workspace!.issue('ORB-007')!.note.text.contains('Lint finds it.'));
+      await pumpUntil(tester, () => c.workspace!.issue('ORB-007')!.note.text.contains('Lint finds it.'));
       final after = File(path).readAsStringSync();
       expect(after, contains('## Description\nDrift goes unnoticed.\n\nLint finds it.\n\n## Scope\n'));
       expect(after.replaceAll(RegExp(r'updated: \S+'), ''), isNot(contains('Lint is needed.')));
@@ -467,7 +488,7 @@ void main() {
           find.descendant(of: find.byKey(const ValueKey('milestone-status')), matching: find.text(s));
       expect(status('Planned'), findsOneWidget);
       unawaited(c.apply(const SetProperty('ORB-011', 'status', 'In Progress')));
-      await until(tester, () => c.workspace!.issue('ORB-011')!.status == 'In Progress');
+      await pumpUntil(tester, () => c.workspace!.issue('ORB-011')!.status == 'In Progress');
       expect(status('In Progress'), findsOneWidget);
       // Shown, not set: a click opens no picker.
       await tester.tap(find.byKey(const ValueKey('milestone-status')));

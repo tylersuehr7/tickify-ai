@@ -108,6 +108,10 @@ final class Pod {
   /// Whether this is the workspace itself, for the issues in no pod, and not a pod.
   bool get isWorkspace => key == noPodKey;
 
+  /// Whose something is, in a message: `ORB's` for a pod, `the workspace's` for the issues in no pod (never
+  /// `NOPOD's`: that key is only for IDs).
+  String get possessive => isWorkspace ? "the workspace's" : "$key's";
+
   /// Where its issues in no project are: `Pods/<ID>/Issues`, or `Issues` for the workspace's own (F-3).
   String get issuesFolder => folder.isEmpty ? 'Issues' : '$folder/Issues';
 
@@ -375,6 +379,9 @@ final class Issue {
 
   /// Whether it is in Triage.
   bool get inTriage => status == 'Triage';
+
+  /// Whether it is closed work: Done or Canceled, the two closing statuses every pod has (F-5).
+  bool get isClosed => status == 'Done' || status == 'Canceled';
 
   @override
   String toString() => 'Issue($id $status)';

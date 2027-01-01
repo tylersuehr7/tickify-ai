@@ -53,13 +53,19 @@ List<String> mermaidSources(String body) => [
 /// workspace and the drawn [diagrams] (PNG by Mermaid source) are inside it; wikilinks read as the names they show,
 /// since the notes they lead to are not part of it; a board embed is a list of its issues; task boxes are drawn. HTML
 /// typed into the note is shown as text: nothing in a shared page runs.
-String noteHtml(Workspace ws, String root, String path, {Map<String, MermaidImage> diagrams = const {}, DateTime? at}) {
+String noteHtml(
+  Workspace ws,
+  String root,
+  String path, {
+  Map<String, MermaidImage> diagrams = const {},
+  required DateTime at,
+}) {
   final note = ws.notes[path]!;
   final title = describeNote(ws, path).title;
   final nodes = parseMarkdownFresh(noteBodyText(note), encodeHtml: true);
   _rewrite(nodes, ws, root, path, diagrams);
   final body = md.HtmlRenderer().render(nodes);
-  final day = (at ?? DateTime.now()).toIso8601String().substring(0, 10);
+  final day = at.toIso8601String().substring(0, 10);
   return '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${const HtmlEscape().convert(title)}</title>
@@ -174,7 +180,7 @@ Future<String?> exportNote(WorkspaceRepository repository, String path, ExportFo
     final drawn = await renderMermaid(code, theme: theme, scale: 2);
     if (drawn.png != null) diagrams[code] = drawn;
   }
-  final html = noteHtml(ws, root, path, diagrams: diagrams);
+  final html = noteHtml(ws, root, path, diagrams: diagrams, at: repository.clock.now());
   final name = '${sanitizeTitle(describeNote(ws, path).title)}.${format.extension}';
   final target = await pickSaveFile(name, format.extension);
   if (target == null) return null;

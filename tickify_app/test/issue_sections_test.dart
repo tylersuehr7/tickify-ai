@@ -12,6 +12,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The issue page's content: the Description, the optional sections and Add section, the Activity's lines.
 void main() {
@@ -41,6 +42,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(root ?? ws);
       await c.problemsReady; // the Problems count, before anything is drawn (goldens)
@@ -54,15 +56,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return nav;
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -107,7 +100,7 @@ void main() {
     expect(tester.widget<EditableText>(editor('Description')).controller.text, 'Lint is needed.');
     await tester.enterText(editor('Description'), 'Drift goes unnoticed.');
     await save(tester);
-    await until(tester, () => loaded().contains('Drift goes unnoticed.'));
+    await pumpUntil(tester, () => loaded().contains('Drift goes unnoticed.'));
     expect(file(), contains('## Description\nDrift goes unnoticed.\n\n## Scope\n'));
     expect(file(), isNot(contains('## Why')));
     await tester.pump(const Duration(seconds: 5));
@@ -122,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(editor('Description'), 'Lint finds drift.');
     await save(tester);
-    await until(tester, () => loaded().contains('Lint finds drift.'));
+    await pumpUntil(tester, () => loaded().contains('Lint finds drift.'));
     expect(file(), contains('(F-20).\n\n## Description\nLint finds drift.\n\n## Scope\n'));
     await tester.pump(const Duration(seconds: 5));
   });
@@ -155,7 +148,7 @@ void main() {
     expect(file(), before);
     await tester.enterText(editor('Findings'), 'Rules run in 3 ms.');
     await save(tester);
-    await until(tester, () => loaded().contains('Rules run in 3 ms.'));
+    await pumpUntil(tester, () => loaded().contains('Rules run in 3 ms.'));
     expect(
       file(),
       contains('- [ ] Every LT-2 rule reports a coded problem.\n\n## Findings\nRules run in 3 ms.\n\n## Log\n'),
@@ -174,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(editor('Findings'), '');
     await save(tester);
-    await until(tester, () => !loaded().contains('## Findings'));
+    await pumpUntil(tester, () => !loaded().contains('## Findings'));
     expect(unstamped(file()), unstamped(before));
     expect(key('section-ORB-007-Findings'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
@@ -223,7 +216,7 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'section-Open questions');
     await tester.enterText(editor('Open questions'), 'Which rules are fixable?');
     await save(tester);
-    await until(tester, () => loaded().contains('## Open questions\nWhich rules are fixable?\n\n## Log\n'));
+    await pumpUntil(tester, () => loaded().contains('## Open questions\nWhich rules are fixable?\n\n## Log\n'));
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -283,7 +276,7 @@ void main() {
       'Looks good.',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => c.workspace!.issue('ORB-003')!.note.log.length == 3);
+    await pumpUntil(tester, () => c.workspace!.issue('ORB-003')!.note.log.length == 3);
     expect(c.workspace!.issue('ORB-003')!.note.log.last.time, '14:32');
     expect(inActivity('Nov 19, 2026, 14:32'), findsOneWidget);
     expect(inActivity('Human'), findsNWidgets(2));

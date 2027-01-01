@@ -42,8 +42,10 @@ class Opened {
   /// Waits for background work, closes the repositories and deletes the folders.
   Future<void> dispose() async {
     for (final r in _repositories) {
+      // The pending lint run is waited for, not dropped: an editor that saves as its test ends is done by then.
       await r.searchSynced;
       await r.problemsReady;
+      await r.stopBackgroundWork();
       r.dispose();
     }
     _repositories.clear();

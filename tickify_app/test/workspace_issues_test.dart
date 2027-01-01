@@ -14,6 +14,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// The workspace's Issues (what "All Pods › Triage / Issues" became): its tile in the sidebar, the list over the
 /// issues in no pod, the pods' own and the projects' ("Pod and project"), the Triage filter chip and the quick add.
@@ -40,7 +41,9 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)
+      ..userName = 'Tyler'
+      ..clock = fixtureClock;
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -64,14 +67,6 @@ void main() {
   Finder within(Finder of, Finder f) => find.descendant(of: of, matching: f);
 
   /// Waits (in real time, since writes are real) until [done], then the frames it causes.
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50)); // the test clock too: a write may wait on a timer
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue);
-  }
 
   /// Moves a Harbor issue into Triage, so Triage has issues of both pods (the fixture has only Orbit's).
   void harborTriage(String ws) {
@@ -79,21 +74,21 @@ void main() {
     f.writeAsStringSync(f.readAsStringSync().replaceFirst(RegExp(r'^status: .*$', multiLine: true), 'status: Triage'));
   }
 
-  bool open(Issue i) => !const {'Done', 'Canceled'}.contains(i.status);
+  bool open(Issue i) => !i.isClosed;
 
   /// The sidebar row that goes to [target].
   Finder rowTo(WorkspaceRepository c, NavTarget target) =>
-      key('sidebar-${sidebarEntries(c.workspace!).indexWhere((e) => e.target == target)}');
+      key('sidebar-${sidebarEntries(c.workspace!, now: c.clock.now()).indexWhere((e) => e.target == target)}');
 
   testWidgets('Issues is the second of the workspace\'s tiles, after Home and above Pods: a glyph, a badge for what '
       'is in Triage, and what it counts under the pointer', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
     final sidebar = key('sidebar-list');
-    final entries = sidebarEntries(c.workspace!);
+    final entries = sidebarEntries(c.workspace!, now: c.clock.now());
     // Home, Issues, Library, Agents and Needs attention are tiles 0 to 4; there is no "All Pods" section.
     expect([for (final e in entries.take(5)) e.tile], everyElement(isTrue));
     expect([for (final e in entries.take(5)) e.label], ['Home', 'Issues', 'Library', 'Agents', 'Needs attention']);
-    expect((entries[1].label, entries[1].target), ('Issues', const AllIssuesTarget()));
+    expect((entries[1].label, entries[1].target), ('Issues', const WorkspaceIssuesTarget()));
     expect(entries.skip(5).where((e) => e.tile), isEmpty);
     expect(find.text('All Pods'), findsNothing);
     final pods = within(sidebar, find.text('Pods'));
@@ -130,7 +125,7 @@ void main() {
     // The tile opens the workspace's Issues.
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
   });
 
   testWidgets('with one pod, or none, the Issues tile is still there: a workspace needs no pod to have issues', (
@@ -143,10 +138,10 @@ void main() {
     expect(find.text('All Pods'), findsNothing);
     expect(within(sidebar, find.text('Triage')), findsNothing); // Triage is no row any more, not even the pod's own
     expect(within(sidebar, find.text('Issues')), findsOneWidget); // the pod's own
-    expect(sidebarEntries(c.workspace!)[1].target, const AllIssuesTarget());
+    expect(sidebarEntries(c.workspace!, now: c.clock.now())[1].target, const WorkspaceIssuesTarget());
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     expect(key('row-ORB-001'), findsOneWidget);
     expect(key('group-place:ORB'), findsOneWidget);
     expect(key('group-place:HAR'), findsNothing);
@@ -158,9 +153,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.workspace!.pods, isEmpty);
     expect(c.workspace!.info.writable, isTrue);
-    expect(sidebarEntries(c.workspace!).map((e) => e.target), [
+    expect(sidebarEntries(c.workspace!, now: c.clock.now()).map((e) => e.target), [
       const WorkspaceTarget(),
-      const AllIssuesTarget(),
+      const WorkspaceIssuesTarget(),
       const LibraryTarget(),
       const AgentsTarget(),
       const NeedsAttentionTarget(),
@@ -168,11 +163,11 @@ void main() {
     expect(key('tile-badge-Issues'), findsNothing); // nothing in Triage
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     expect(find.text('Workspace · 0 issues'), findsOneWidget);
     expect(key('issues-empty'), findsOneWidget);
     expect(key('issue-quick-add'), findsOneWidget);
-    await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
+    await stopRepository(tester, c); // the reload's index sync, before teardown removes its folder
   });
 
   testWidgets('Issues: every pod\'s issues, Triage included, grouped by pod and project, each row with its pod\'s '
@@ -180,7 +175,7 @@ void main() {
     final (:c, :nav, :ws) = await boot(tester);
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     final issuesOf = c.workspace!.issues.values;
     final shown = issuesOf.where(open).length;
     expect(find.text('Workspace · $shown issues'), findsOneWidget);
@@ -231,7 +226,7 @@ void main() {
     expect(harbor, findsOneWidget);
     expect(key('row-ORB-001'), findsOneWidget);
     expect(find.text('Workspace · $shown issues'), findsOneWidget);
-    expect(nav.memory.collapsedGroups['issues:*'], {'place:HAR'});
+    expect(nav.memory.collapsedGroups['issues'], {'place:HAR'});
     await tester.tap(engine); // a project's: the pod's own issues stay
     await tester.pumpAndSettle();
     expect(key('row-ORB-001'), findsNothing);
@@ -255,7 +250,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     // Back in the workspace's, the menu offers both.
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     await tester.tap(key('group-by'));
     await tester.pumpAndSettle();
@@ -269,7 +264,7 @@ void main() {
     // The view remembers its grouping.
     nav.go(const WorkspaceTarget());
     await tester.pumpAndSettle();
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     expect(find.text('Group: Status'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -281,7 +276,7 @@ void main() {
     expect(c.workspace!.issue('HAR-001')!.status, 'Triage');
     await tester.tap(key('sidebar-1'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     // Off: everything, and the chip says how many are waiting to be sorted.
     final chip = key('filter-Triage');
     expect(within(chip, find.text('Triage')), findsOneWidget);
@@ -289,7 +284,7 @@ void main() {
     expect(key('row-ORB-001'), findsOneWidget);
     await tester.tap(chip);
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget()); // a filter of the list, not a page
+    expect(nav.current, const WorkspaceIssuesTarget()); // a filter of the list, not a page
     expect(find.text('Workspace · 2 issues'), findsOneWidget);
     expect(key('row-HAR-001'), findsOneWidget);
     expect(key('row-ORB-018'), findsOneWidget);
@@ -304,7 +299,7 @@ void main() {
     expect(nav.current, const IssueTarget('ORB-018'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     expect(key('row-ORB-001'), findsNothing, reason: 'the filter is still on');
     expect(key('row-ORB-018'), findsOneWidget);
     // Off again: everything is back.
@@ -333,7 +328,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     final shown = c.workspace!.issues.values.where(open).length;
     final row = key('issue-quick-add');
@@ -346,7 +341,7 @@ void main() {
     await tester.pump();
     expect(find.text('to add'), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Renew the signing certificate'));
+    await pumpUntil(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Renew the signing certificate'));
     final made = c.workspace!.issue('NOPOD-001')!;
     expect(
       (made.podKey, made.projectId, made.status, made.title),
@@ -371,7 +366,7 @@ void main() {
 
     await tester.enterText(input, 'And the domain');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => c.workspace!.issue('NOPOD-002') != null);
+    await pumpUntil(tester, () => c.workspace!.issue('NOPOD-002') != null);
     expect(c.workspace!.issue('NOPOD-002')!.title, 'And the domain');
     expect(c.workspace!.issues.values.where((i) => i.podKey == noPodKey), hasLength(2));
     // A pod's Issues does not list them; its quick add says whose issue it makes.
@@ -384,7 +379,7 @@ void main() {
 
   testWidgets('New issue from the workspace\'s Issues starts in no pod, and makes one there', (tester) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const AllIssuesTarget());
+    nav.go(const WorkspaceIssuesTarget());
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TButton, 'New issue'));
     await tester.pumpAndSettle();
@@ -405,7 +400,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(key('create-title'), 'Across pods');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Across pods'));
+    await pumpUntil(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Across pods'));
     expect(find.textContaining('Choose a pod'), findsNothing);
     expect(key('create'), findsNothing);
     final made = c.workspace!.issues.values.singleWhere((i) => i.title == 'Across pods');
@@ -428,9 +423,9 @@ void main() {
 
     await palette('Issues');
     expect(find.textContaining('All pods'), findsNothing);
-    await tester.tap(key('palette-item-issues-all'));
+    await tester.tap(key('palette-item-issues-workspace'));
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     nav.go(const WorkspaceTarget());
     await tester.pumpAndSettle();
 
@@ -449,7 +444,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
     await tester.pumpAndSettle();
-    expect(nav.current, const AllIssuesTarget());
+    expect(nav.current, const WorkspaceIssuesTarget());
     await tester.pump(const Duration(seconds: 5));
   });
 

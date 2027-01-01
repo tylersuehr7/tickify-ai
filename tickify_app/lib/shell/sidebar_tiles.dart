@@ -22,19 +22,6 @@ class _TileRow extends StatelessWidget {
 /// The gap between two tiles.
 const _tileGap = 6.0;
 
-/// What a tile says under the pointer: its name, and what it counts.
-String tileTip(SidebarEntry e) {
-  final n = e.count ?? 0, badge = e.badge ?? 0;
-  return switch (e.target) {
-    NeedsAttentionTarget() => n == 0 ? e.label : '${e.label} · $n in review',
-    AgentsTarget() => n == 0 ? e.label : '${e.label} · $n working',
-    LibraryTarget() => n == 0 ? e.label : '${e.label} · $n ${n == 1 ? 'document' : 'documents'}',
-    AllIssuesTarget() =>
-      n == 0 && badge == 0 ? e.label : '${e.label} · $n open${badge == 0 ? '' : ', $badge in Triage'}',
-    _ => e.label,
-  };
-}
-
 /// One of the workspace's views: its glyph on a soft tile; the accent and a wash while its page is open; a badge at
 /// its corner when something waits there.
 class _SidebarTile extends StatefulWidget {
@@ -65,8 +52,9 @@ class _SidebarTileState extends State<_SidebarTile> {
     final rest = t.text.withValues(alpha: t.brightness == Brightness.dark ? .045 : .04);
     final bg = widget.selected ? t.selected : (_hover || widget.highlighted ? t.hover : rest);
     final color = widget.selected ? t.accent : (_hover ? t.text : t.textDim);
+    final tooltip = sidebarTileTooltip(e);
     return TTooltip(
-      message: tileTip(e),
+      message: tooltip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
@@ -77,7 +65,7 @@ class _SidebarTileState extends State<_SidebarTile> {
           child: Semantics(
             button: true,
             selected: widget.selected,
-            label: tileTip(e),
+            label: tooltip,
             child: AnimatedContainer(
               duration: ThemeTokens.quick,
               height: 36,
@@ -96,11 +84,7 @@ class _SidebarTileState extends State<_SidebarTile> {
                     Positioned(
                       top: 3,
                       right: 3,
-                      child: _TileBadge(
-                        key: ValueKey('tile-badge-${e.label}'),
-                        count: badge,
-                        quiet: e.target is AllIssuesTarget,
-                      ),
+                      child: _TileBadge(key: ValueKey('tile-badge-${e.label}'), count: badge, quiet: e.quietBadge),
                     ),
                 ],
               ),

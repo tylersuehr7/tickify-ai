@@ -3,7 +3,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/edits.dart';
 
-/// Documents with a status (F-34): a pod's or the workspace's `document_statuses`; the final ones are read-only and can get a
+/// Documents with a status (F-34): a pod's or the workspace's `document_statuses`; the final ones are read-only and can
+/// get a
 /// new version, which keeps the plain name while the one it supersedes is renamed `<name> <version>`.
 void main() {
   editGoldens('documents');

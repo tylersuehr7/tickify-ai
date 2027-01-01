@@ -13,6 +13,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final goldens = '${Directory.current.path}/../tickify_core/test/goldens';
 
@@ -47,7 +48,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    addTearDown(() => tester.runAsync(() async => rec.search?.close()));
+    addTearDown(() => stopRepository(tester, rec));
     return (rec, nav);
   }
 
@@ -105,7 +106,7 @@ void main() {
           expected.remove(m.from);
         }
         expect(filesOf(dir), expected, reason: golden);
-        await c.search?.close();
+        await c.stopBackgroundWork();
       }
     });
   });
@@ -120,7 +121,7 @@ void main() {
     expect(c.workspace!.issue('ORB-003')!.path, endsWith('ORB-003.md'));
     expect(await c.undo(), isA<Applied>());
     expect(filesOf(dir), before);
-    await c.search?.close();
+    await c.stopBackgroundWork();
   });
 
   testWidgets('E from a list opens the issue with its title in edit; Esc cancels; a click on the title edits', (

@@ -28,7 +28,7 @@ void main() {
 
     nav.go(const SettingsTarget());
     nav.selection.select('ORB-007');
-    nav.memory.scrollOffsets['triage:ORB'] = 120;
+    nav.memory.scrollOffsets['issues:ORB'] = 120;
     await vm.switchWorkspace(real(a));
     expect(repository.root, real(a));
     expect(nav.current, const WorkspaceTarget());

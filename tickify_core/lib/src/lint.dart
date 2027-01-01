@@ -137,11 +137,17 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
       );
     }
   }
-  // Markdown where the layout places none (F-3).
-  for (final n in ws.notes.values) {
-    if (n.kind == NoteKind.other && (n.path.startsWith('$podsFolder/') || n.path.startsWith('$issuesFolder/'))) {
-      add('file-misplaced', 'not an issue, a milestone, a README or in a Library: move it into one', n.path);
-    }
+  // Markdown where the layout places none (F-3). In the root `Issues/` it is a warning: the folder meant nothing
+  // before the workspace had issues of its own (F-10), so a note there may be older than the rule.
+  for (final n in ws.notes.values.where((n) => n.kind == NoteKind.other)) {
+    final inPod = n.path.startsWith('$podsFolder/');
+    if (!inPod && !n.path.startsWith('$issuesFolder/')) continue;
+    add(
+      'file-misplaced',
+      'not an issue, a milestone, a README or in a Library: move it into one',
+      n.path,
+      severity: inPod ? Severity.error : Severity.warning,
+    );
   }
   // Media (F-8): every file a note shows is in Media/, and everything there is shown by a note.
   final shown = <String>{};
@@ -201,11 +207,11 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     add('priority-invalid', 'priority must be 0–4', i.path, line: lineOf('priority'));
   }
   if (i.status.isNotEmpty && !pod.statuses.contains(i.status)) {
-    add('status-unknown', '"${i.status}" is not one of ${pod.key}\'s statuses', i.path, line: lineOf('status'));
+    add('status-unknown', '"${i.status}" is not one of ${pod.possessive} statuses', i.path, line: lineOf('status'));
   }
   for (final (k, label) in i.labels.indexed) {
     if (!pod.labels.contains(label)) {
-      add('label-unknown', '"$label" is not one of ${pod.key}\'s labels', i.path, line: itemLine('labels', k));
+      add('label-unknown', '"$label" is not one of ${pod.possessive} labels', i.path, line: itemLine('labels', k));
     }
   }
 
@@ -221,6 +227,17 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   // The ID is the file's name (F-11, F-13); the H1 carries it and the title (F-20).
   if (n.fields.containsKey('id') && n.string('id') != i.id) {
     add('id-mismatch', 'id should be ${i.id}, the file\'s name', i.path, line: lineOf('id'));
+  }
+  // Its prefix is its pod's ID, `NOPOD` in no pod (F-11): a file put in another pod by hand keeps the old one.
+  if (!i.id.startsWith('${pod.key}-')) {
+    add(
+      'issue-id-other-pod',
+      '${i.id} is not one of ${pod.possessive} IDs (${pod.key}-###): '
+          '`tickify move` gives an issue its new pod\'s next ID',
+      i.path,
+      line: lineOf('id'),
+      severity: Severity.warning,
+    );
   }
   if (n.h1 != null && n.h1 != '${i.id} ${i.title}') {
     add('h1-mismatch', 'H1 should be "# ${i.id} ${i.title}"', i.path, line: n.h1Line);

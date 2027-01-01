@@ -7,7 +7,8 @@ import 'package:flutter/widgets.dart';
 
 import '../theme.dart';
 
-/// A status glyph: a disc with opposing arrows (Triage), dashed ring (Backlog), ring (Todo), half (In Progress), three-quarters (In Review), filled with a
+/// A status glyph: a disc with opposing arrows (Triage), dashed ring (Backlog), ring (Todo), half (In Progress),
+/// three-quarters (In Review), filled with a
 /// check (Done), ring with a cross (Canceled); a pod's own statuses get an accent ring with a dot.
 class StatusIcon extends StatelessWidget {
   /// Creates the icon.

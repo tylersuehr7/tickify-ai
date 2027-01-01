@@ -19,6 +19,7 @@ import 'package:tickify_app/shell/sidebar.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 /// Settings in the sidebar, backgrounds, templates, a pod's Issues (its header, columns and grouping, with the Triage
 /// filter), closed issues, and the project header.
@@ -45,7 +46,10 @@ void main() {
     temps
       ..add(ws)
       ..add(support);
-    final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
+    final c = WorkspaceRepository(supportDir: support)
+      ..userName = 'Tyler'
+      ..clock = fixtureClock;
+    addTearDown(() => stopRepository(tester, c));
     await tester.runAsync(() async {
       await c.open(ws);
       await c.problemsReady;
@@ -65,16 +69,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     return (c: c, nav: nav, ws: ws, settings: s);
-  }
-
-  Future<void> until(WidgetTester tester, bool Function() done) async {
-    for (var k = 0; k < 240 && !done(); k++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      // Advance the fake clock too: a write that waits on the workspace lock does so with a timer in the test zone.
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pumpAndSettle();
-    expect(done(), isTrue, reason: 'it happened');
   }
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
@@ -179,7 +173,7 @@ void main() {
       await tester.enterText(field('add-template'), 'Design review');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       const tpl = '.templates/Documents/Design review.md';
-      await until(tester, () => nav.current == const DocTarget(tpl));
+      await pumpUntil(tester, () => nav.current == const DocTarget(tpl));
       expect(File('$ws/$tpl').existsSync(), isTrue);
       expect(find.byKey(const ValueKey('template-hint')), findsOneWidget);
 
@@ -187,7 +181,7 @@ void main() {
       // After an edit made through the UI (on the test clock), later edits stay on that clock: awaiting one from real
       // time (runAsync) would wait on the first one's work forever.
       unawaited(c.apply(const WriteBody(tpl, '\n# {{title}}\n\n## Options\n\n## Decision\n')));
-      await until(
+      await pumpUntil(
         tester,
         () => c.workspace!.notes[tpl]!.text.contains('## Decision'),
       ); // in the snapshot, not just on disk
@@ -207,7 +201,7 @@ void main() {
       expect(find.text('Template: Design review'), findsOneWidget);
       await tester.enterText(field('doc-title'), 'Cache layer');
       await tester.tap(find.text('Create document'));
-      await until(tester, () => c.workspace!.notes.containsKey('Pods/ORB/Library/Cache layer.md'));
+      await pumpUntil(tester, () => c.workspace!.notes.containsKey('Pods/ORB/Library/Cache layer.md'));
       expect(
         File('$ws/Pods/ORB/Library/Cache layer.md').readAsStringSync(),
         endsWith('\n# Cache layer\n\n## Options\n\n## Decision\n'),
@@ -235,9 +229,9 @@ void main() {
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       const renamed = '.templates/Documents/Proposal.md';
-      await until(tester, () => c.workspace!.notes.containsKey(renamed));
+      await pumpUntil(tester, () => c.workspace!.notes.containsKey(renamed));
       await tester.tap(find.byKey(const ValueKey('template-delete-$renamed')));
-      await until(tester, () => !c.workspace!.notes.containsKey(renamed));
+      await pumpUntil(tester, () => !c.workspace!.notes.containsKey(renamed));
       expect(File('$ws/$renamed').existsSync(), isFalse);
       await tester.pump(const Duration(seconds: 5));
     });
@@ -258,12 +252,15 @@ void main() {
       expect(find.text('The built-in requirements outline'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('template-project-edit')));
       const tpl = '.templates/Project.md';
-      await until(tester, () => nav.current == const DocTarget(tpl));
+      await pumpUntil(tester, () => nav.current == const DocTarget(tpl));
       expect(File('$ws/$tpl').readAsStringSync(), contains('{{id}} {{title}}'));
       unawaited(c.apply(const WriteBody(tpl, '# {{id}} {{title}}\n\n## Bet\n')));
-      await until(tester, () => c.workspace!.notes[tpl]!.text.contains('## Bet')); // in the snapshot, not just on disk
+      await pumpUntil(
+        tester,
+        () => c.workspace!.notes[tpl]!.text.contains('## Bet'),
+      ); // in the snapshot, not just on disk
       unawaited(c.apply(const CreateProject('ORB', 'Search')));
-      await until(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
+      await pumpUntil(tester, () => c.workspace!.projects.containsKey('P-ORB-003'));
       expect(
         File('$ws/Pods/ORB/Projects/P-ORB-003/README.md').readAsStringSync(),
         endsWith('# P-ORB-003 Search\n\n## Bet\n'),
@@ -277,7 +274,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Customized · .templates/Project.md'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('template-project-reset')));
-      await until(tester, () => !c.workspace!.notes.containsKey(tpl));
+      await pumpUntil(tester, () => !c.workspace!.notes.containsKey(tpl));
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -290,7 +287,7 @@ void main() {
         final (:c, :nav, :ws, :settings) = await boot(tester);
         nav.go(const PodIssuesTarget('ORB'));
         await tester.pumpAndSettle();
-        final open = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && !closedStatuses.contains(i.status));
+        final open = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && !i.isClosed);
         final n = open.where((i) => i.inTriage).length;
         expect(n, 1); // ORB-018: Triage is a status, and ORB-019 (no project, Todo) is not in it
         expect(open, hasLength(17));
@@ -358,7 +355,7 @@ void main() {
       expect(nav.current, const PodIssuesTarget('ORB'));
 
       // The workspace's Issues starts by pod and project, and its menu has every grouping.
-      nav.go(const AllIssuesTarget());
+      nav.go(const WorkspaceIssuesTarget());
       await tester.pumpAndSettle();
       expect(find.text('Group: Pod and project'), findsOneWidget);
       await tester.tap(find.text('Group: Pod and project'));

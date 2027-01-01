@@ -131,8 +131,8 @@ class IssuePage extends StatelessWidget {
 
     Widget render(String markdown) => MarkdownView(
       markdown,
-      onLink: (t) => _followLink(ws, i, t),
-      linkable: (t) => _linkTarget(ws, i, t) != null,
+      onLink: (t) => _followLink(ws, t),
+      linkable: (t) => ws.index.resolveIssue(t) != null,
       embed: noteEmbeds(repository, nav, fromPath: i.path),
       codeBlock: diagramBlocks,
     );
@@ -201,8 +201,8 @@ class IssuePage extends StatelessWidget {
           ws: ws,
           issue: i,
           onLog: (text) => repository.apply(AppendLog(i.id, text)),
-          onLink: (t) => _followLink(ws, i, t),
-          linkable: (t) => _linkTarget(ws, i, t) != null,
+          onLink: (t) => _followLink(ws, t),
+          linkable: (t) => ws.index.resolveIssue(t) != null,
         ),
       ],
     );
@@ -220,10 +220,8 @@ class IssuePage extends StatelessWidget {
 
   static String _addSection(Issue i) => 'Acceptance criteria';
 
-  Issue? _linkTarget(Workspace ws, Issue from, String target) => ws.index.resolveIssue(target);
-
-  void _followLink(Workspace ws, Issue from, String target) {
-    final to = _linkTarget(ws, from, target);
+  void _followLink(Workspace ws, String target) {
+    final to = ws.index.resolveIssue(target);
     if (to != null) _open(to.id);
   }
 
@@ -263,7 +261,7 @@ class IssuePage extends StatelessWidget {
           child: ListView(
             key: const ValueKey('issue-properties'),
             padding: const EdgeInsets.all(ThemeTokens.s5),
-            children: [_Properties(ws: ws, issue: i, onOpen: _open)],
+            children: [_Properties(ws: ws, issue: i, now: repository.clock.now(), onOpen: _open)],
           ),
         ),
       ],
@@ -276,7 +274,7 @@ class IssuePage extends StatelessWidget {
     children: [
       _header(ws, i),
       const SizedBox(height: ThemeTokens.s4),
-      _Properties(ws: ws, issue: i, onOpen: _open, compact: true),
+      _Properties(ws: ws, issue: i, now: repository.clock.now(), onOpen: _open, compact: true),
       const SizedBox(height: ThemeTokens.s4),
       const TDivider(),
       const SizedBox(height: ThemeTokens.s4),

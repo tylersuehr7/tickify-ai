@@ -140,6 +140,7 @@ class EmbeddedIssueList extends StatelessWidget {
               child: IssueRowView(
                 ws: ws,
                 issue: i,
+                now: repository.clock.now(),
                 selected: i.id == nav.selection.current,
                 onTap: () => nav.selection.select(i.id),
                 onOpen: () => nav.go(IssueTarget(i.id)),

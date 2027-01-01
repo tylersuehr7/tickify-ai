@@ -241,7 +241,7 @@ class DocumentEditorViewModel extends ChangeNotifier {
     return titled && i == 1 && doc.blocks[1].text.startsWith('**Project:**');
   }
 
-  /// Whether block [i] is the note's title: a `#` heading as its first block (format/v2.md F-8), drawn at the title size.
+  /// Whether block [i] is the note's title: a `#` heading as its first block (format/v2.md F-8), drawn as one.
   bool isTitle(int i) => i == 0 && doc.blocks.isNotEmpty && RegExp(r'^# [^\n]*$').hasMatch(doc.blocks.first.text);
 
   /// The heading level of block [i] (from its first line), or null when it is not a heading.

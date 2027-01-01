@@ -15,6 +15,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'picker_test.dart' show Recorder, filesOf;
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 final repo = '${Directory.current.path}/..';
 final fixed = Clock.fixed(DateTime.parse('2026-11-12T10:00:00-05:00'), offset: const Duration(hours: -5));
@@ -110,8 +111,8 @@ void main() {
       }
       expect(rec.edits, hasLength(problems.length), reason: code);
       final edits = List.of(rec.edits);
+      await stopRepository(tester, rec);
       await tester.runAsync(() async {
-        await rec.search?.close();
         final dir = temp(() => lintCase(source));
         final c = WorkspaceRepository(supportDir: support())
           ..clock = fixed
@@ -132,7 +133,7 @@ void main() {
           expect(await c.undo(), isA<Applied>(), reason: '$code undo');
         }
         expect(filesOf(dir), before, reason: '$code undo bytes');
-        await c.search?.close();
+        await c.stopBackgroundWork();
       });
     }
   });
@@ -160,7 +161,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, 'ORB-007');
     expect(find.byKey(const ValueKey('create')), findsNothing); // Cmd+Shift+C is not C
-    await tester.runAsync(() async => rec.search?.close());
+    await stopRepository(tester, rec);
   });
 
   test('Install Command Line Tool links the bundled tickify, and never replaces someone else\'s', () {
