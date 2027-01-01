@@ -81,7 +81,9 @@ Real file work needs `tester.runAsync`. Most of what follows comes from mixing t
 
 **What a golden draws must be the same on every run.**
 
-- **Paths.** A view of the whole workspace draws the folder's name in its path bar. `copyFixture()` names its folder
+- **Paths.** Every test's temp folder is `/private/tmp/tickify_tests` (`flutter_test_config.dart`), not the computer's
+  own, so a page that draws a path matches its golden on any Mac. Two runs of the suite at once would share it: don't.
+  A view of the whole workspace draws the folder's name in its path bar. `copyFixture()` names its folder
   with hex digits, which the test font draws alike, so those are safe. A folder from `createTempSync` has random
   letters, and the test font draws some glyphs (`p`, a space) unlike the others: the golden then fails now and then by
   one glyph. For a golden that shows a path, use `copyFixture(fixedName: '…')`, with a different name in each test.
