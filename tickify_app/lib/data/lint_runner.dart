@@ -7,7 +7,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'workspace_loader.dart';
 
-/// Runs lint over the workspace on disk (PRD LT-1) in a background isolate: at once when a workspace opens, and
+/// Runs lint over the workspace on disk in a background isolate: at once when a workspace opens, and
 /// [delay] after the last change, so a burst of agent writes lints once. A run that a newer one overtook is dropped.
 class LintRunner {
   /// Creates the runner; [onProblems] gets each result that is still current.

@@ -66,7 +66,7 @@ class _NoticeToastState extends State<NoticeToast> {
   }
 }
 
-/// The read-only banner (PRD WS-6, WS-7): this folder isn't a workspace in this format, so TickifyAI won't write to
+/// The read-only banner: this folder isn't a workspace in this format, so TickifyAI won't write to
 /// it.
 class ReadOnlyBanner extends StatelessWidget {
   /// Creates the banner.

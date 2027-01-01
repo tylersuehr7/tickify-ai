@@ -71,7 +71,7 @@ void main() {
     return nav;
   }
 
-  testWidgets('the Problems view lists lint results by file; fixable problems have an enabled Fix button (TAI-058)', (
+  testWidgets('the Problems view lists lint results by file; fixable problems have an enabled Fix button', (
     tester,
   ) async {
     // vault-v2 lints clean: break two files (an unknown status has no fix; a wrong H1 has one).

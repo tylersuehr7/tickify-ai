@@ -5,7 +5,7 @@ import 'parse.dart';
 import 'problem.dart';
 import 'workspace.dart';
 
-/// Who an edit is made as (TDP §4.2.2). Rules depend on it (PRD AG-4).
+/// Who an edit is made as. Rules depend on it.
 sealed class Actor {
   const Actor();
 }
@@ -19,7 +19,7 @@ final class Human extends Actor {
   final String member;
 }
 
-/// An agent with a session ID (TDP TD-15).
+/// An agent with a session ID.
 final class Agent extends Actor {
   /// Creates an agent actor.
   const Agent(this.name, this.session);
@@ -77,7 +77,7 @@ bool isReady(Workspace ws, Issue i, DateTime now) {
   return blockers.length == i.blockedBy.length && blockers.every((b) => isResolved(ws, b));
 }
 
-/// The first ready issue in [project]'s work order (PRD AG-3, TDP §5): within [milestone] if given, otherwise across
+/// The first ready issue in [project]'s work order: within [milestone] if given, otherwise across
 /// milestones in number order. Epics are never returned. Null if nothing is ready.
 Issue? nextIssue(Workspace ws, Project project, {String? milestone, required DateTime now}) {
   for (final i in ws.index.workOrder(project, milestone: milestone)) {
@@ -107,7 +107,7 @@ Issue? nextIssueInPod(Workspace ws, Pod pod, {required DateTime now}) {
   return null;
 }
 
-/// Whether [actor] may set [issue]'s status to [status] (PRD AG-4): the status must be one of the pod's; agents may
+/// Whether [actor] may set [issue]'s status to [status]: the status must be one of the pod's; agents may
 /// not set `agent_forbidden_statuses`; agents may set `In Review` only when every criterion is checked. The lead and
 /// other humans may do both.
 RuleResult checkStatusChange(Workspace ws, Issue issue, String status, Actor actor) {
@@ -177,7 +177,7 @@ String milestoneStatus(Workspace ws, Project p, String milestone) {
   return counted.any((i) => started.contains(i.status)) ? 'In Progress' : 'Planned';
 }
 
-/// How far along a milestone is (UX-11): Done and In Review against the total. Statuses that resolve blockers without
+/// How far along a milestone is: Done and In Review against the total. Statuses that resolve blockers without
 /// being Done or In Review (Canceled) are left out of the total and counted in [left].
 ({int done, int inReview, int total, int left}) milestoneProgress(Workspace ws, Project p, String milestone) {
   final pod = ws.pod(p.podKey);

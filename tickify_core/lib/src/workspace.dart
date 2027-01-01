@@ -23,14 +23,14 @@ List<String> withRequiredStatuses(List<String> statuses) => [
 ];
 final _milestoneId = RegExp(r'^M(\d+)$');
 
-/// A whole workspace: typed pods, projects, milestones and issues, with every derived relationship (TDP TD-3).
+/// A whole workspace: typed pods, projects, milestones and issues, with every derived relationship.
 /// Immutable; [withText] returns an updated copy.
 final class Workspace {
   Workspace._(this.notes, this.otherPaths, [this.unparsed = const {}, this.folders = const {}]) {
     _build();
   }
 
-  /// A workspace from already-parsed [notes] (the app's warm open from its cache, TD-12), the other paths, and the
+  /// A workspace from already-parsed [notes] (the app's warm open from its cache), the other paths, and the
   /// folders that exist.
   factory Workspace.fromNotes(Map<String, Note> notes, List<String> otherPaths, {Set<String> folders = const {}}) =>
       Workspace._(notes, otherPaths, const {}, folders);
@@ -52,7 +52,7 @@ final class Workspace {
   /// The workspace with its folders replaced by [folders] (after folders are made, moved or removed).
   Workspace withFolders(Set<String> folders) => Workspace._(notes, otherPaths, unparsed, folders);
 
-  /// Markdown files that exist but weren't parsed (scoped loads, TD-9). They still resolve links and count for IDs.
+  /// Markdown files that exist but weren't parsed (scoped loads). They still resolve links and count for IDs.
   final Set<String> unparsed;
 
   /// Every parsed Markdown note by path (templates included; boards and attachments are in [otherPaths]).
@@ -380,7 +380,7 @@ IssueTemplate _template(Note n) {
   ], body);
 }
 
-/// Reads and builds a workspace (TDP §3.2 open sequence, without the cache).
+/// Reads and builds a workspace, without a cache.
 Future<Workspace> loadWorkspace(VaultFs fs) async {
   final notes = <String, Note>{};
   final others = <String>[];
@@ -411,7 +411,7 @@ Workspace buildWorkspace(Map<String, String> files, {Set<String> folders = const
   return Workspace._(notes, others..sort(), const {}, folders);
 }
 
-/// Loads only what a command needs (TDP TD-9): every path is listed (so links resolve and IDs stay unique), but only
+/// Loads only what a command needs: every path is listed (so links resolve and IDs stay unique), but only
 /// the workspace and pod READMEs, the given [projects] (README, template, milestones, issues), the issues of the
 /// given [pods], and the issues named in [issues] are parsed; then the issues those reference through `blocked_by`
 /// and `parent` (and their projects' READMEs and milestones). With [bodies] false, issues are read for frontmatter

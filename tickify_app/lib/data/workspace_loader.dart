@@ -20,7 +20,7 @@ String appSupportDir({bool release = kReleaseMode}) =>
 /// its own isolate) before giving up.
 const cacheBusyTimeout = 'PRAGMA busy_timeout = 10000';
 
-/// The cache file for [root] (TDP TD-12): `<appSupport>/<sha1(root)>/cache.sqlite`.
+/// The cache file for [root]: `<appSupport>/<sha1(root)>/cache.sqlite`.
 String cachePathFor(String root, {String? baseDir}) =>
     p.join(baseDir ?? appSupportDir(), sha1.convert(utf8.encode(p.normalize(root))).toString(), 'cache.sqlite');
 
@@ -131,7 +131,7 @@ Loaded loadWithCache(String root, String cachePath) {
   }
 }
 
-/// Lint for [root] as it is on disk (PRD LT-1), for a background isolate: loads through the cache (re-parsing only
+/// Lint for [root] as it is on disk, for a background isolate: loads through the cache (re-parsing only
 /// files that changed, which also keeps the cache current), then runs every rule.
 List<Problem> lintFromDisk(String root, String cachePath, DateTime now) =>
     lint(loadWithCache(root, cachePath).workspace, now: now);

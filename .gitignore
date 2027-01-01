@@ -3,3 +3,7 @@ build/
 *.exe
 .DS_Store
 *.pyc
+__pycache__/
+# Personal to one checkout
+.claude/settings.local.json
+CLAUDE.local.md

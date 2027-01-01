@@ -12,4 +12,4 @@ PRODUCT_NAME[config=Debug] = TickifyAI Dev
 PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = ai.tickify.TickifyAI.dev
 
 // The copyright displayed in application information.
-PRODUCT_COPYRIGHT = Copyright © 2026 Tyler R. Suehr. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Tyler R. Suehr. MIT License.

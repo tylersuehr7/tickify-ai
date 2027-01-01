@@ -6,7 +6,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import 'issue_rules.dart';
 
-/// The pickers the keyboard table opens (PRD ED-1, UX-9): key → property.
+/// The pickers the keyboard table opens: key → property.
 const pickerKeys = {
   'S': 'status',
   'P': 'priority',
@@ -19,7 +19,7 @@ const pickerKeys = {
 
 const _priorityNames = ['No priority', 'Urgent', 'High', 'Medium', 'Low'];
 
-/// The picker for property [key] of [ids] (one issue, or a multi-selection edited as one `Batch`, PRD UX-9), or
+/// The picker for property [key] of [ids] (one issue, or a multi-selection edited as one `Batch`), or
 /// null (with a notice) when it doesn't apply. Built-in properties get their own pickers; any other key is a template
 /// property of a single issue, edited by its kind ([propertyKind]).
 PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {

@@ -89,7 +89,7 @@ void main() {
     }
   }
 
-  testWidgets('each picker makes the M2 golden file change for its row of the UI → Markdown table', (tester) async {
+  testWidgets('each picker makes the golden file change for its row of the UI → Markdown table', (tester) async {
     final ws = temp(copyFixture);
     final (rec, nav) = await pumpShell(tester, ws, const WorkspaceTarget());
     // golden case, issue, key, what to type

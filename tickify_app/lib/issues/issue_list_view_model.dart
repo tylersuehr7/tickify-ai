@@ -8,7 +8,7 @@ import '../shell/nav.dart';
 import 'issue_query.dart';
 
 /// What an issue list does: filter and group its issues, move the cursor and mark rows from the keyboard, peek at
-/// the selected issue, and remember its filters and scroll position for the view (PRD UX-2, UX-4, UX-9).
+/// the selected issue, and remember its filters and scroll position for the view.
 class IssueListViewModel extends ChangeNotifier {
   /// Creates the model for the view [viewKey], starting from [query] (or what the view remembered).
   IssueListViewModel({
@@ -47,7 +47,7 @@ class IssueListViewModel extends ChangeNotifier {
   /// The query as filtered and grouped now.
   IssueQuery get current => _q;
 
-  /// Whether the peek panel shows the selected issue beside the list (UX-6).
+  /// Whether the peek panel shows the selected issue beside the list.
   bool peek = false;
 
   /// The view's last query (or its own, without closed issues); without the filter chips, none of their filters.

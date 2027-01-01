@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Every component on one screen: the M4 placeholder home, and the subject of the golden tests.
+/// Every component on one screen: the subject of the golden tests.
 class Gallery extends StatelessWidget {
   /// Creates the gallery.
   const Gallery({super.key});
@@ -21,7 +21,7 @@ class Gallery extends StatelessWidget {
         children: [
           const TText('TickifyAI', kind: TextKind.title),
           const SizedBox(height: ThemeTokens.s2),
-          const TText('Widget set (TAI-040)', kind: TextKind.dim),
+          const TText('Widget set', kind: TextKind.dim),
           const SizedBox(height: ThemeTokens.s5),
           const TText('Status', kind: TextKind.heading),
           const SizedBox(height: ThemeTokens.s3),
@@ -68,7 +68,7 @@ class Gallery extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TText('TAI-040', kind: TextKind.mono),
+                TText('HAR-040', kind: TextKind.mono),
                 SizedBox(width: ThemeTokens.s3),
                 TText('App scaffold, widget set and themes'),
               ],

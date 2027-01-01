@@ -17,8 +17,8 @@ const _requiredKeys = ['id', 'title', 'type', 'status', 'priority', 'created', '
 final _conflictName = RegExp(r'(\(conflict[^)]*\)|\(conflicted copy[^)]*\)|\.sync-conflict-)', caseSensitive: false);
 final _numberedCopy = RegExp(r'^(.*) \d+(\.[^.]+)$');
 
-/// Every problem in [ws] at [now]: parse and loading problems plus the PRD LT-2 rules and LT-4 (extra properties are
-/// reported, never dropped). Sorted by path, then line. Fixes come in M2 (LT-3).
+/// Every problem in [ws] at [now]: parse and loading problems plus the lint rules (extra properties are
+/// reported, never dropped). Sorted by path, then line. Each has its fix when there is one right answer.
 List<Problem> lint(Workspace ws, {required DateTime now}) {
   final out = <Problem>[...ws.problems];
   void add(String code, String message, String path, {int? line, Severity severity = Severity.error}) =>
@@ -41,7 +41,7 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     }
   }
 
-  // Conflict copies (FI-8): sync/iCloud names, or "Name 2.md" beside "Name.md".
+  // Conflict copies: sync/iCloud names, or "Name 2.md" beside "Name.md".
   final allPaths = {...ws.notes.keys, ...ws.otherPaths};
   for (final path in allPaths) {
     final name = path.split('/').last;
@@ -383,7 +383,7 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     }
   }
 
-  // LT-4: properties the template doesn't define are reported, never dropped.
+  // Properties the template doesn't define are reported, never dropped.
   final template = project?.template;
   if (template != null) {
     for (final f in n.fields.values) {
@@ -430,7 +430,7 @@ void _lintCycles(Workspace ws, _Add add) {
   }
 }
 
-/// The fix for [p] when its rule has exactly one right answer (PRD LT-3), else null.
+/// The fix for [p] when its rule has exactly one right answer, else null.
 Edit? _fixFor(Workspace ws, Problem p) {
   final issue = ws.issues.values.where((i) => i.path == p.path).firstOrNull;
   String? rawLink() {

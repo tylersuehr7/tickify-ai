@@ -139,7 +139,7 @@ void main() {
     });
   });
 
-  testWidgets('the move dialog (sidebar and palette) makes the M2 move goldens', (tester) async {
+  testWidgets('the move dialog (sidebar and palette) makes the move goldens', (tester) async {
     final ws = temp(copyFixture);
     final (rec, nav) = await pumpShell(tester, ws, const IssueTarget('ORB-008'));
     Future<void> pick(String chip, String text) => pickInDialog(tester, chip, text);

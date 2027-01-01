@@ -1,6 +1,6 @@
 # EXPECTED — hand-computed answers for vault-v1
 
-Tests compare against this file. **NOW = `2026-11-10T12:00:00-05:00`.** Worked out by hand from the notes (TAI-019).
+Tests compare against this file. **NOW = `2026-11-10T12:00:00-05:00`.** Worked out by hand from the notes.
 
 ## Counts
 

@@ -132,7 +132,7 @@ final class LogEntry {
   final int line;
 }
 
-/// A parsed note: everything a single file says on its own (TDP TD-3). Cross-file meaning comes later.
+/// A parsed note: everything a single file says on its own. Cross-file meaning comes later.
 final class Note {
   /// Creates a note. Use `parseNote`.
   Note({
@@ -201,7 +201,7 @@ final class Note {
   /// Parse problems (syntax only; lint adds meaning).
   final List<Problem> problems;
 
-  /// The note as JSON-safe data, for the app's cache (TDP TD-12). [Note.fromJson] restores it exactly.
+  /// The note as JSON-safe data, for the app's cache. [Note.fromJson] restores it exactly.
   Map<String, Object?> toJson() => {
     'path': path,
     'text': text,

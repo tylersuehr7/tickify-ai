@@ -13,7 +13,7 @@ enum Severity {
 }
 
 /// Something wrong with a note or the workspace, at a location. Parse problems come from `parseNote`; lint adds the
-/// rest (PRD LT-1).
+/// rest.
 final class Problem {
   /// Creates a problem.
   const Problem(this.code, this.message, {required this.path, this.line, this.severity = Severity.error, this.fix});
@@ -33,7 +33,7 @@ final class Problem {
   /// How serious it is.
   final Severity severity;
 
-  /// The edit that fixes it, when the rule has exactly one right answer (PRD LT-3).
+  /// The edit that fixes it, when the rule has exactly one right answer.
   final Edit? fix;
 
   @override

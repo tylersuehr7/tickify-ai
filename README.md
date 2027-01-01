@@ -1,16 +1,39 @@
-# Tickify AI
+# TickifyAI
 
-TickifyAI: an offline, Linear-style project tracker whose database is Markdown in an Obsidian vault.
+An offline, Linear-style project tracker whose database is a folder of Markdown files. People use the macOS app, coding
+agents use the `tickify` command line, and both read and write the same plain notes, which any editor (Obsidian
+included) can open.
 
-The board is the TickifyAI pod (`TIC`) of the SuehrStudiosVault workspace: `~/TopSecret/SuehrStudiosVault/Pods/TIC/`.
-`AGENTS.md` says how to work an issue from it.
+## Try it
 
-- `tickify_core/`: the workspace format and every rule and edit (pure Dart); the spec is `format/v2.md` (what changed since
-  version 1, and how a workspace is converted, is in `format/CHANGELOG.md`).
+You need macOS with Xcode, and the Flutter version in `.tool-versions`.
+
+```sh
+flutter pub get
+cp -R fixtures/vault-v2 /tmp/tickify-sample     # a small made-up workspace: always open a copy
+cd tickify_app
+TICKIFY_OPEN=/tmp/tickify-sample flutter run -d macos
+```
+
+`tool/install-app` builds the release app and the CLI and installs them in `/Applications` and `~/.local/bin`.
+`tool/install-cli` installs the CLI alone; `tickify --help` lists its commands, and `tickify guide` prints how an agent
+works issues with it.
+
+## What is here
+
+- `tickify_core/`: the workspace format and every rule and edit (pure Dart).
 - `tickify_cli/`: the `tickify` command line, for people and agents.
-- `tickify_app/`: the macOS app (Flutter).
+- `tickify_app/`: the macOS app (Flutter). [Its README](tickify_app/README.md) says how to run and test it.
+- `format/`: the workspace format. [`v2.md`](format/v2.md) is the spec; `CHANGELOG.md` has what changed since version 1
+  and how a workspace is converted.
+- `fixtures/`: made-up workspaces for the tests, and for trying things on.
 - `tool/`: `check` (the gate: format, analyze, every test; `--fast` while working), `shot` (one page of the app as a
-  PNG, with no window), `install-app` (build and install the app and CLI for daily use), `install-cli` (link the CLI
-  for agent sessions), `hooks/` (what `.claude/settings.json` runs: a Dart file is formatted after an agent edits it).
+  PNG, with no window), the two installers, the benchmarks, and `hooks/` (what `.claude/settings.json` runs).
 
-> © 2026 Tyler R. Suehr
+[AGENTS.md](AGENTS.md) has the rules the code keeps to and how the app is laid out, for people as much as for agents.
+
+## License
+
+[MIT](LICENSE), © 2026 Tyler R. Suehr. Bundled with the app under their own licenses:
+[Inter](tickify_app/assets/fonts/Inter-LICENSE.txt) (SIL Open Font License 1.1) and
+[Mermaid](tickify_app/assets/mermaid/LICENSE) (MIT).

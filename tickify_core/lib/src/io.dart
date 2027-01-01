@@ -24,7 +24,7 @@ final class FileEntry {
   String toString() => 'FileEntry($path, $size B)';
 }
 
-/// The read side of workspace storage (TDP TD-3, §4.2.2). Everything above `io` reads through this.
+/// The read side of workspace storage. Everything above `io` reads through this.
 abstract interface class VaultFs {
   /// Every file in the workspace (notes, boards and attachments), sorted by path, skipping what format/v2.md F-4
   /// excludes.
@@ -37,12 +37,12 @@ abstract interface class VaultFs {
   /// thrown.
   Future<String?> read(String path);
 
-  /// Writes [text] to [path] atomically (format/v2.md F-38, TDP TD-4): a temp file in the same folder renamed over the
+  /// Writes [text] to [path] atomically (format/v2.md F-38): a temp file in the same folder renamed over the
   /// original. With [baseHash], only if the file's current hash equals it: otherwise nothing is written and the
   /// result is [Stale] (or [Missing] if the file is gone). Without [baseHash] the file is created or replaced.
   Future<WriteOutcome> writeAtomic(String path, String text, {String? baseHash});
 
-  /// Creates [path] with [text] only if no file is there (TDP TD-7) and, with [unique], no file in any of the
+  /// Creates [path] with [text] only if no file is there and, with [unique], no file in any of the
   /// folders [within] has a name starting with [unique] (an issue ID is reserved, not just a filename). Returns
   /// false otherwise.
   Future<bool> createExclusive(String path, String text, {String? unique, List<String> within = const []});
@@ -124,7 +124,7 @@ final class LocalFs implements VaultFs {
   final String root;
 
   // Reads use synchronous calls: Dart's async file operations cost tens of microseconds each, which dominated
-  // loading a 1,000-issue workspace (TAI-038). The API stays async.
+  // loading a 1,000-issue workspace. The API stays async.
   @override
   Future<List<FileEntry>> list() async {
     final out = <FileEntry>[];
@@ -222,7 +222,7 @@ final class LocalFs implements VaultFs {
     return _locked(() async {
       if (baseHash != null) {
         // Check again under the lock, right before the rename: TickifyAI writers can't interleave here, and the
-        // window for other editors (TO-3) is the rename itself.
+        // window for other editors is the rename itself.
         final again = await f.exists() ? hashText(utf8.decode(await f.readAsBytes(), allowMalformed: true)) : null;
         if (again != baseHash) {
           await tmp.delete();

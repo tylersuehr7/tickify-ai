@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../common/theme.dart';
 
-/// The window's tabs (TIC-001), across the top of the canvas while there are two or more: each a page kept open, by
+/// The window's tabs, across the top of the canvas while there are two or more: each a page kept open, by
 /// its name. A click shows one; its × (or a middle click) closes it; + opens another on the page shown.
 class TabStrip extends StatelessWidget {
   /// Creates the strip.

@@ -9,8 +9,7 @@ import '../common/markdown/note_body.dart';
 import '../shell/nav.dart';
 
 /// Where a new issue goes by default: the view's project and milestone, its pod's own issues, or (from a view of
-/// the whole workspace) no pod at all: an issue can always be made, and moved once it is clear where it belongs
-/// (PRD UX-7).
+/// the whole workspace) no pod at all: an issue can always be made, and moved once it is clear where it belongs.
 ({String pod, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
   Project? p(String id) => ws.project(id);
   switch (at) {
@@ -100,7 +99,7 @@ String moveEffect(Workspace ws, Issue i, MoveDestination d) {
 Iterable<Issue> parentEpics(Workspace ws, {required String pod, required String? project}) =>
     ws.issues.values.where((e) => e.type == IssueType.epic && e.podKey == pod && e.projectId == project);
 
-/// How a template property is edited (PRD ED-1, WS-5): format v1 infers text, number and list from the template;
+/// How a template property is edited: format v1 infers text, number and list from the template;
 /// dates and links are text that looks like one, and list pickers suggest people.
 enum PropertyKind {
   /// Free text.

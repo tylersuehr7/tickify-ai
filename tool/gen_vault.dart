@@ -1,4 +1,4 @@
-// Deterministic synthetic workspace in TickifyAI format v1 (TDP §4.1), for measuring performance (TAI-008). The bench
+// Deterministic synthetic workspace in TickifyAI format v1, for measuring performance. The bench
 // scripts make theirs on first run, in build/bench/.
 //
 //   dart run tool/gen_vault.dart --issues 1000 --seed 1 --out /tmp/v1
@@ -246,7 +246,7 @@ updated: ${date(300)}
 
 # Generated workspace
 
-Synthetic workspace from `tool/gen_vault.dart` (TAI-008). Not real data.
+Synthetic workspace from `tool/gen_vault.dart`. Not real data.
 ''';
   // Split issues across projects: 40% / 30% / 30%.
   final shares = [0.4, 0.3, 0.3];

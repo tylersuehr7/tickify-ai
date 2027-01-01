@@ -23,7 +23,7 @@ export 'shell_overlay.dart';
 part 'shell_keys.dart';
 
 /// What the shell does: keeps the sidebar's keyboard highlight, opens and closes the one thing shown over the pages
-/// (dialogs, menus, pickers, the palette), and routes every key (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes
+/// (dialogs, menus, pickers, the palette), and routes every key: J/K move, Enter opens, Esc goes
 /// back, G then I opens the current pod's Issues, C creates, S/P/L… edit a property. The widget draws from here and
 /// handles focus; nothing here touches the widget tree.
 class ShellViewModel extends ChangeNotifier {
@@ -435,7 +435,7 @@ class ShellViewModel extends ChangeNotifier {
     return one != null && ws?.issue(one) != null ? [one] : const [];
   }
 
-  /// Opens another window on this workspace, at the page shown (TIC-001).
+  /// Opens another window on this workspace, at the page shown.
   void newWindow() {
     close();
     final root = repository.root;

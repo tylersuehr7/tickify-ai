@@ -30,8 +30,8 @@ const _shownKeys = {
   'claimed_by', 'claimed_at', 'created', 'updated',
 };
 
-/// The issue page (PRD UX-5): body on the left, properties on the right, relations and Activity below the body.
-/// With [peek] it is one narrow column for the side panel beside a list (UX-6).
+/// The issue page: body on the left, properties on the right, relations and Activity below the body.
+/// With [peek] it is one narrow column for the side panel beside a list.
 class IssuePage extends StatelessWidget {
   /// Creates the page for [id].
   const IssuePage({

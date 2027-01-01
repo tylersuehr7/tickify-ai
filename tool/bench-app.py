@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TAI-050: the M4 budgets, measured on the release app and the 1,000-issue workspace (build/bench/v1, made on first run).
+"""The app's performance budgets, measured on the release app and the 1,000-issue workspace (build/bench/v1, made on first run).
 
 usage: tool/bench-app.py [--no-build] [runs]
 
@@ -10,7 +10,7 @@ release `tickify` on PATH (tool/install-cli) for the live-reload runs.
   cold open    no cache: list, read, parse every note, build the workspace (TICKIFY_BENCH=1, cache deleted first)
   warm open    the same with the cache from the previous run
   live reload  `tickify set` in a child process -> the controller shows the new status (TICKIFY_BENCH=watch);
-               app side = visible - cli (the CLI's own process time is TAI-038's budget)
+               app side = visible - cli (the CLI's own process time has its own budget, tool/bench-cli.py)
   scrolling    3 s down, 3 s up, a 0.9 s fling over P-ALP-001 (400 rows); frames over the display's budget
                (TICKIFY_BENCH=scroll); the refresh rate is whatever display the window opens on
   idle memory  physical footprint (Activity Monitor's Memory column, from `footprint`), sampled 10, 20, 30, 45, 60 and

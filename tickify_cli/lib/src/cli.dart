@@ -29,7 +29,7 @@ Map<String, Object?> versionData({String commit = cliCommit}) => {
   'format': formatVersion,
 };
 
-/// Exit codes (TDP TD-16).
+/// Exit codes.
 abstract final class Exit {
   /// Success.
   static const ok = 0;
@@ -50,7 +50,7 @@ abstract final class Exit {
   static const workspace = 5;
 }
 
-/// A failure to report: a TDP §4.2 error code, a message, and the exit code.
+/// A failure to report: an error code, a message, and the exit code.
 final class CliError implements Exception {
   /// Creates an error.
   CliError(this.code, this.message, this.exit, {this.path, this.details});
@@ -95,7 +95,7 @@ final class Ctx {
   /// The workspace's files.
   final VaultFs fs;
 
-  /// Who edits are made as (TD-15).
+  /// Who edits are made as.
   final Actor actor;
 
   /// Time.
@@ -112,7 +112,7 @@ final class Ctx {
   /// Loads the whole workspace.
   Future<Workspace> load() => loadWorkspace(fs);
 
-  /// Loads only what a command needs (TD-9); see `loadScoped`.
+  /// Loads only what a command needs; see `loadScoped`.
   Future<Workspace> loadFor({
     Set<String> issues = const {},
     Set<String> projects = const {},
@@ -162,7 +162,7 @@ String? findWorkspace(String cwd, Map<String, String> env, String? flag) {
   }
 }
 
-/// The actor (TD-15): `--as <member>` is that human; otherwise an agent with `--session`, else `TICKIFY_SESSION`,
+/// The actor: `--as <member>` is that human; otherwise an agent with `--session`, else `TICKIFY_SESSION`,
 /// else `cli-<yyyymmdd-hhmm>`. The agent's name is `TICKIFY_AGENT` or `agent`.
 Actor resolveActor(String? as, String? session, Map<String, String> env, Clock clock) {
   if (as != null && as.isNotEmpty) return Human(as);

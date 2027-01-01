@@ -68,7 +68,7 @@ class _WorkspaceWelcomeState extends State<WorkspaceWelcome> with TickerProvider
     final steps = [
       (
         'Make a pod',
-        'A product or area of work. Its key starts every issue ID, like TAI-001.',
+        'A product or area of work. Its key starts every issue ID, like WEB-001.',
         'New pod',
         'welcome-pod',
         commands?.newPod,

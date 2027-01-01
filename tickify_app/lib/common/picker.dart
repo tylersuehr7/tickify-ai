@@ -27,7 +27,7 @@ class PickerItem {
   final bool checked;
 }
 
-/// What a [Picker] edits (PRD ED-1): its items, rebuilt after every change, and what choosing does.
+/// What a [Picker] edits: its items, rebuilt after every change, and what choosing does.
 class PickerSpec {
   /// Creates a spec.
   const PickerSpec({

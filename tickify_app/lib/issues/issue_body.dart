@@ -1,7 +1,7 @@
 // The issue page's body: criteria, Add section, the Activity log, the title editor.
 part of 'issue_page.dart';
 
-/// The Log as Activity (UX-5): when (the date, with the time when the line has one), who (Human, or an agent's
+/// The Log as Activity: when (the date, with the time when the line has one), who (Human, or an agent's
 /// badge), session, text.
 class _Activity extends StatelessWidget {
   const _Activity({required this.ws, required this.issue, this.onLink, this.linkable, this.onLog});
@@ -91,7 +91,7 @@ class _AddSectionState extends State<_AddSection> with RowMenuHost {
   );
 }
 
-/// A criteria section (PRD ED-3, ED-9): a click toggles a criterion (that line only); the field appends one.
+/// A criteria section: a click toggles a criterion (that line only); the field appends one.
 class _Criteria extends StatelessWidget {
   const _Criteria({
     required this.repository,
@@ -227,7 +227,7 @@ class _SubmitFieldState extends State<_SubmitField> {
   );
 }
 
-/// The title as an inline field (ED-2): Enter saves (a rename, FI-4), Esc or leaving the field cancels.
+/// The title as an inline field: Enter saves (a rename), Esc or leaving the field cancels.
 class _TitleEditor extends StatefulWidget {
   const _TitleEditor({super.key, required this.title, required this.onDone});
   final String title;

@@ -50,7 +50,7 @@ String? bundledCli([String? executable]) {
   return File(cli).existsSync() ? cli : null;
 }
 
-/// "Install Command Line Tool" (TDP §6): links [bundled] as `tickify` in [binDir] (default `~/.local/bin`). An
+/// "Install Command Line Tool": links [bundled] as `tickify` in [binDir] (default `~/.local/bin`). An
 /// existing `tickify` that isn't this app's is never replaced; the result says what is there instead.
 InstallResult installCli({required String? bundled, String? binDir, Map<String, String>? env}) {
   final e = env ?? Platform.environment;

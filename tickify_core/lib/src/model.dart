@@ -1,6 +1,6 @@
 import 'note.dart';
 
-/// The workspace README's facts and whether TickifyAI may write (format/v2.md F-1, F-2; PRD WS-6, WS-7).
+/// The workspace README's facts and whether TickifyAI may write (format/v2.md F-1, F-2).
 final class WorkspaceInfo {
   /// Creates the info.
   const WorkspaceInfo({

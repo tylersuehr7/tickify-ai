@@ -41,7 +41,7 @@ class PaletteItem {
   final VoidCallback run;
 }
 
-/// Palette mode: Cmd+K commands and navigation (UX-8), or full-text search (UX-10).
+/// Palette mode: Cmd+K commands and navigation, or full-text search.
 enum PaletteMode {
   /// Fuzzy over commands and navigation targets.
   commands,
@@ -311,7 +311,7 @@ class _Snippet extends StatelessWidget {
   }
 }
 
-/// The Cmd+K rows (UX-8): commands on the selected issue and app commands, then pods, projects, milestones, issues and
+/// The Cmd+K rows: commands on the selected issue and app commands, then pods, projects, milestones, issues and
 /// docs, fuzzy-ranked against the query. An empty query lists the commands and the projects and milestones.
 List<PaletteItem> Function(String) paletteCommands(
   WorkspaceRepository c,
@@ -507,7 +507,7 @@ List<PaletteItem> Function(String) paletteCommands(
   };
 }
 
-/// The search rows (UX-10): FTS hits grouped by kind, in this order: issues, milestones, projects, docs, other.
+/// The search rows: FTS hits grouped by kind, in this order: issues, milestones, projects, docs, other.
 List<PaletteItem> Function(String) searchResults(WorkspaceRepository c, Nav nav, {int perGroup = 10}) {
   const order = [NoteKind.issue, NoteKind.milestone, NoteKind.projectReadme, NoteKind.document];
   String group(NoteKind k) => switch (k) {

@@ -17,7 +17,7 @@ import 'issue_rules.dart';
 
 part 'issue_list_row.dart';
 
-/// A list of issues (PRD UX-2, UX-4): a filter bar, then groups in work order. J/K move the selection, Enter opens.
+/// A list of issues: a filter bar, then groups in work order. J/K move the selection, Enter opens.
 /// The scroll position is kept per [viewKey] across reloads.
 class IssueList extends StatefulWidget {
   /// Creates a list.

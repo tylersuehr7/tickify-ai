@@ -426,7 +426,7 @@ class NextCommand extends TickifyCommand {
   @override
   final name = 'next';
   @override
-  final description = 'The first ready issue in work order (PRD AG-3); with --claim, claim it.';
+  final description = 'The first ready issue in work order; with --claim, claim it.';
   @override
   final invocation = 'tickify next (--project P-KEY-### [--milestone M1] | --pod KEY) [--claim]';
 

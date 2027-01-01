@@ -8,7 +8,7 @@ import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import 'issue_rules.dart';
 
-/// Moves an issue (PRD FI-4): to another project, to a pod's own issues, or out of every pod; then the milestone and
+/// Moves an issue: to another project, to a pod's own issues, or out of every pod; then the milestone and
 /// parent epic there. Within its pod the ID stays; in another pod it gets that pod's next ID, and the dialog says
 /// which (format/v2.md F-12). Links are rewritten by core. Enter moves, Esc closes.
 class MoveDialog extends StatefulWidget {

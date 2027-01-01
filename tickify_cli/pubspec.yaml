@@ -1,5 +1,5 @@
 name: tickify_cli
-description: The tickify command-line interface (TDP §4.2).
+description: The tickify command-line interface.
 publish_to: none
 resolution: workspace
 environment:

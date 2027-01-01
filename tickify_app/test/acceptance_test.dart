@@ -1,6 +1,6 @@
-// M5 acceptance (TAI-059, PRD ED-0): every row of the PRD UI → Markdown table is driven through the app and matches
-// the M2 golden byte for byte. Most rows are in the feature tests (named below); this file drives the rest and keeps
-// the account: every M2 golden is either covered by a UI test or excluded with a reason, so a new golden fails here
+// Acceptance: every change the UI can make to a file is driven through the app and matches the core's
+// golden byte for byte. Most rows are in the feature tests (named below); this file drives the rest and keeps
+// the account: every golden is either covered by a UI test or excluded with a reason, so a new golden fails here
 // until someone decides.
 import 'dart:convert';
 import 'dart:io';
@@ -74,14 +74,14 @@ const covered = {
 
 /// Goldens the app's UI doesn't produce, and why.
 const excluded = {
-  // Agents' workflow: the app acts as the pod lead (TDP §4.2.2); agents use tickify.
+  // Agents' workflow: the app acts as the pod lead; agents use tickify.
   'edits/claim-free': 'agent workflow (tickify claim)', 'edits/claim-expired-taken-over': 'agent workflow',
   'edits/claim-live-rejected': 'agent workflow',
   'edits/release': 'agent workflow (leaving In Progress releases, covered)',
   'edits/log-agent-session': 'agent actor',
   'edits/log-crlf-file': 'agent actor (the composer runs the same core writer)',
-  'edits/status-agent-done-rejected': 'agent rule (AG-4)',
-  'edits/status-agent-in-review-open-rejected': 'agent rule (AG-4)',
+  'edits/status-agent-done-rejected': 'agent rule',
+  'edits/status-agent-in-review-open-rejected': 'agent rule',
   'creates/create-by-agent': 'agent actor', 'edits/log-member-named': 'another member as actor; the app is the lead',
   // Refusals the UI can't reach: pickers and dialogs only offer valid values.
   'edits/label-unknown-rejected': 'pickers offer pod labels only',
@@ -108,7 +108,7 @@ const excluded = {
   'creates/create-unknown-label-rejected': 'the dialog offers pod labels only',
   'creates/create-unknown-milestone-rejected': 'the dialog offers project milestones only',
   'creates/create-in-no-pod-with-project-rejected': 'choosing a project in the dialog sets its pod too',
-  // Fields the create dialog doesn't have (UX-7: title, project, milestone, priority, labels); set them after
+  // Fields the create dialog doesn't have (it has title, project, milestone, priority, labels); set them after
   // creating, with the pickers.
   'creates/create-in-project': 'parent, blocked_by and status aren\'t dialog fields',
   'creates/create-epic': 'type isn\'t a dialog field',
@@ -127,7 +127,7 @@ void main() {
   });
   String temp(String Function() make) => make()..let(temps.add);
 
-  test('every M2 golden is covered by a UI test or excluded with a reason', () {
+  test('every golden is covered by a UI test or excluded with a reason', () {
     final all = {
       for (final kind in ['edits', 'moves', 'creates', 'fixes'])
         for (final d in Directory('$goldens/$kind').listSync().whereType<Directory>())

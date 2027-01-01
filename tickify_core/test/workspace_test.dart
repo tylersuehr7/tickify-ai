@@ -134,7 +134,7 @@ void main() {
     }
   });
 
-  group('read-only workspaces (F-2, WS-6, WS-7)', () {
+  group('read-only workspaces (F-2)', () {
     test('no workspace README', () {
       final w = buildWorkspace({...files}..remove('README.md'));
       expect(w.info.writable, isFalse);

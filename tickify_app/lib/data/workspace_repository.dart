@@ -19,8 +19,8 @@ import 'workspace_loader.dart';
 // What the repository tells its listeners: whoever reads `notice` and `conflict` gets the types with them.
 export 'notice.dart';
 
-/// The open workspace and every change made to it (TDP TD-10): the snapshot, loaded in a background isolate through
-/// the cache (TD-12); edits applied through core `apply`, with undo and redo; lint results; and the search index.
+/// The open workspace and every change made to it: the snapshot, loaded in a background isolate through
+/// the cache; edits applied through core `apply`, with undo and redo; lint results; and the search index.
 /// Views listen and read slices. What the user has selected or scrolled to is not here: see `Nav`.
 class WorkspaceRepository extends ChangeNotifier {
   /// Creates a repository. [supportDir] defaults to [appSupportDir] (tests pass a temp dir).
@@ -201,7 +201,7 @@ class WorkspaceRepository extends ChangeNotifier {
     return rel;
   }
 
-  /// Replaces the snapshot (the watcher, TAI-042) and keeps the search index and lint current.
+  /// Replaces the snapshot (the watcher) and keeps the search index and lint current.
   void replace(Workspace ws) {
     final before = workspace;
     if (before != null && !identical(before.notes, ws.notes)) _keepVersions(before, ws);
@@ -267,7 +267,7 @@ class WorkspaceRepository extends ChangeNotifier {
   // ---------------------------------------------------------------------------------------------------------------
   // Lint and search
 
-  /// Lint results for the workspace on disk (PRD LT-1), or null until the first run finishes.
+  /// Lint results for the workspace on disk, or null until the first run finishes.
   List<Problem>? problems;
 
   /// How long after the last change lint waits.
@@ -276,7 +276,7 @@ class WorkspaceRepository extends ChangeNotifier {
   /// Completes when the lint run that was pending at the time of the call is in.
   Future<void> get problemsReady => _lint.ready;
 
-  /// Full-text search over the open workspace (UX-10), kept current on open and on every [replace].
+  /// Full-text search over the open workspace, kept current on open and on every [replace].
   SearchIndex? search;
 
   /// Completes when the search index has caught up with the last [open] or [replace].
@@ -296,7 +296,7 @@ class WorkspaceRepository extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Editing (TDP TD-10, PRD FI-3, FI-6)
+  // Editing
 
   /// Who the app's edits are made as: the lead (the first member) of the first pod.
   String? get me => workspace?.pods.values.firstOrNull?.lead ?? userName ?? _systemUser;
@@ -329,7 +329,7 @@ class WorkspaceRepository extends ChangeNotifier {
   /// so what points at them (the open page, back and forward) can follow.
   Stream<Map<String, String>> get moves => _moves.stream;
 
-  /// A same-key conflict waiting for a choice (PRD FI-3): the shell shows both values.
+  /// A same-key conflict waiting for a choice: the shell shows both values.
   final conflict = ValueNotifier<PendingConflict?>(null);
 
   /// Applies [edit] as [me] through core `apply` (base hashes, re-plan on stale, the workspace lock), updates the

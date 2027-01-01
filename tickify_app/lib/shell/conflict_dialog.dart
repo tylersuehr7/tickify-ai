@@ -6,7 +6,7 @@ import '../common/widgets.dart';
 import '../data/edit_results.dart';
 import '../data/workspace_repository.dart';
 
-/// The conflict dialog (PRD FI-3): another writer changed the key I was changing. Shows both values; 1 or Keep mine
+/// The conflict dialog: another writer changed the key I was changing. Shows both values; 1 or Keep mine
 /// re-applies mine, 2, Esc or Keep theirs leaves theirs. Arrows move between the two, Enter picks.
 class ConflictDialog extends StatefulWidget {
   /// Creates the dialog.

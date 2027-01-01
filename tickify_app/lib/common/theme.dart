@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Design tokens for one appearance (TDP TD-13): colors, spacing, radii and text styles.
+/// Design tokens for one appearance: colors, spacing, radii and text styles.
 final class ThemeTokens {
   /// Creates tokens.
   const ThemeTokens({

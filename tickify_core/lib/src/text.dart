@@ -2,7 +2,7 @@ import 'model.dart';
 import 'note.dart';
 import 'problem.dart';
 
-/// The result of a text-level write: the new text, or a refusal (TDP TD-5).
+/// The result of a text-level write: the new text, or a refusal.
 sealed class TextResult {
   const TextResult();
 }
@@ -118,7 +118,7 @@ List<String> _keyLines(String key, Object? value, {bool quote = false}) {
 
 /// Sets frontmatter [key] to [value] (null, text, number, bool, or a `List` of text), changing only that key's
 /// lines. A missing key is inserted after the nearest key before it in [order], or at the end. Refuses
-/// (`unsupported-yaml`) when the current shape is one TickifyAI doesn't write (TDP TD-5), or the note has no
+/// (`unsupported-yaml`) when the current shape is one TickifyAI doesn't write, or the note has no
 /// frontmatter.
 TextResult setField(Note note, String key, Object? value, {List<String> order = const []}) {
   if (note.frontmatterEnd == null) return _refuse(note, 'no-frontmatter', 'the note has no frontmatter');

@@ -197,7 +197,7 @@ class _Properties extends StatelessWidget {
   }
 }
 
-/// Sub-issues, blockers and the issues this one blocks (UX-5).
+/// Sub-issues, blockers and the issues this one blocks.
 class _Relations extends StatelessWidget {
   const _Relations({required this.ws, required this.issue, required this.onOpen});
   final Workspace ws;

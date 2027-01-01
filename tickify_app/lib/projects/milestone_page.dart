@@ -25,7 +25,7 @@ import 'title_button.dart';
 
 part 'milestone_overview.dart';
 
-/// A milestone's page (UX-11), laid out as its project's: the title with where it is under it, and at the right its
+/// A milestone's page, laid out as its project's: the title with where it is under it, and at the right its
 /// progress, its status (which follows from its issues, so it is shown, not set) and its target date. Then tabs:
 /// **Overview** is its Description and Additional notes, each edited in place; **Issues** the filterable list or
 /// board. Where its file is sits at the bottom. The tab shown is kept per milestone.

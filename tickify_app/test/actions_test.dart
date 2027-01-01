@@ -95,7 +95,7 @@ void main() {
     return (rec, nav);
   }
 
-  testWidgets('every fixable lint problem is fixed from the Problems view: the M2 fix golden, then undone', (
+  testWidgets('every fixable lint problem is fixed from the Problems view: the fix golden, then undone', (
     tester,
   ) async {
     for (final MapEntry(key: code, value: source) in fixable.entries) {

@@ -120,7 +120,7 @@ final class IssueTarget extends NavTarget {
   String toString() => 'IssueTarget($issue)';
 }
 
-/// The Problems view (PRD LT-1).
+/// The Problems view.
 final class ProblemsTarget extends NavTarget {
   /// The single value.
   const ProblemsTarget();

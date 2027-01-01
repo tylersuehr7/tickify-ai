@@ -5,7 +5,7 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import 'issue_query.dart';
 
-/// The board (PRD UX-3, read-only until M5): columns by status, cards in work order.
+/// The board: columns by status, cards in work order.
 class BoardView extends StatelessWidget {
   /// Creates the board.
   const BoardView({

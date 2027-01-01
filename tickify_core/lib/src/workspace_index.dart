@@ -1,6 +1,6 @@
 part of 'workspace.dart';
 
-/// Relationships derived from the issues (TDP §3.1 `index`).
+/// Relationships derived from the issues.
 final class Index {
   Index._(this._ws) {
     final byPath = {for (final i in _ws.issues.values) i.path: i};
@@ -46,7 +46,7 @@ final class Index {
   /// The issues that block [i] and resolve to an issue, in ID order.
   List<Issue> blockers(Issue i) => [for (final raw in i.blockedBy) ?resolveIssue(raw)]..sort(_byId);
 
-  /// A project's issues in work order: by milestone number, then ID (TDP §5). With [milestone], only that milestone.
+  /// A project's issues in work order: by milestone number, then ID. With [milestone], only that milestone.
   List<Issue> workOrder(Project p, {String? milestone}) {
     final order = {for (final (k, m) in p.milestones.values.indexed) m.id: k};
     return _ws.issues.values

@@ -13,7 +13,7 @@ import 'sections.dart';
 import 'text.dart';
 import 'workspace.dart';
 
-/// Time, injected (TDP TD-17). Dates and `claimed_at` are written in the clock's UTC offset.
+/// Time, injected. Dates and `claimed_at` are written in the clock's UTC offset.
 final class Clock {
   /// The system clock, in the machine's time zone.
   Clock.system() : this._(null, null);
@@ -54,7 +54,7 @@ final class Clock {
   static String _date(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${_pad(d.month)}-${_pad(d.day)}';
 }
 
-/// A semantic change (TDP §4.2.2): the only way the core changes a file.
+/// A semantic change: the only way the core changes a file.
 sealed class Edit {
   const Edit();
 }
@@ -183,7 +183,7 @@ final class ReleaseIssue extends Edit {
   final String issue;
 }
 
-/// Changes [issue]'s title: the `title`, H1 and filename change together and every link to it is rewritten (FI-4).
+/// Changes [issue]'s title: the `title`, H1 and filename change together and every link to it is rewritten.
 final class SetTitle extends Edit {
   /// Creates the edit.
   const SetTitle(this.issue, this.title);
@@ -195,7 +195,7 @@ final class SetTitle extends Edit {
   final String title;
 }
 
-/// Moves [issue] (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both optional), or out of
+/// Moves [issue]: to project [toProject]'s `Issues/` with [milestone] and [parent] (both optional), or out of
 /// any project when [toProject] is null (no milestone, F-10): to [toPod]'s own issues, or its own pod's.
 /// Within its pod the ID stays. In another pod ([toPod], or [toProject]'s; [noPodKey] is no pod at all) it gets
 /// that pod's next ID (F-12): the file is renamed, every link to it follows, and the old ID stays in `aliases`. A
@@ -220,7 +220,7 @@ final class MoveIssue extends Edit {
   final String? parent;
 }
 
-/// Creates an issue in [pod] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the pod's
+/// Creates an issue in [pod]: in [project]'s `Issues/` from its template, or in the pod's
 /// own `Issues/` when [project] is null. With [noPodKey] as [pod] it is in no pod: the workspace's own, in the
 /// root `Issues/`. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
 /// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the pod's next free
@@ -710,7 +710,7 @@ final class Batch extends Edit {
   final List<Edit> edits;
 }
 
-/// [edits] as one edit to apply: none, the one, or a [Batch] (one undo step, PRD UX-9).
+/// [edits] as one edit to apply: none, the one, or a [Batch] (one undo step).
 Edit? asOneEdit(List<Edit> edits) => switch (edits.length) {
   0 => null,
   1 => edits.single,
@@ -784,7 +784,7 @@ const _standardOrder = [
   'claimed_by', 'claimed_at', 'estimate', 'aliases', 'created', 'updated',
 ];
 
-/// Plans [edit] as [actor] against [ws] (TDP TD-4): pure; nothing is written. Every issue it touches gets
+/// Plans [edit] as [actor] against [ws]: pure; nothing is written. Every issue it touches gets
 /// `updated` = today (F-37) and a header line that agrees with its frontmatter (F-21).
 PlanResult plan(Workspace ws, Edit edit, Actor actor, Clock clock) {
   final p = _Planner(ws, actor, clock);
@@ -2472,7 +2472,7 @@ updated: YYYY-MM-DD
   }
 }
 
-/// The result of [apply] (TDP §4.2.2): [Applied], [Conflict] or [Rejected].
+/// The result of [apply]: [Applied], [Conflict] or [Rejected].
 sealed class ApplyResult {}
 
 /// Written. [workspace] is the workspace after the write.
@@ -2487,7 +2487,7 @@ final class Applied implements ApplyResult {
   final Workspace workspace;
 }
 
-/// Not written: another writer changed [key] of [path] too (PRD FI-3). [mine] is what this edit wanted, [theirs]
+/// Not written: another writer changed [key] of [path] too. [mine] is what this edit wanted, [theirs]
 /// what is there now.
 final class Conflict implements ApplyResult {
   /// Creates the result.
@@ -2506,7 +2506,7 @@ final class Conflict implements ApplyResult {
   final Object? theirs;
 }
 
-/// Plans [edit] and writes it (TDP TD-4, §3.2): each change with its base hash. When a file changed since it was
+/// Plans [edit] and writes it: each change with its base hash. When a file changed since it was
 /// read, the touched files are re-read; if the other writer changed something this edit also changes, the result
 /// is a [Conflict]; otherwise the edit (not the patch) is planned again, up to [maxRetries] times.
 Future<ApplyResult> apply(
@@ -2695,7 +2695,7 @@ void _moveFolderState(Map<String, String?> state, Workspace ws, String from, Str
   }
 }
 
-/// Plans an undo (PRD FI-6) against [ws] as it is now. [inverse] is the inverse of what the app wrote and [written]
+/// Plans an undo against [ws] as it is now. [inverse] is the inverse of what the app wrote and [written]
 /// the texts it wrote, by path. A file still exactly as written is restored byte for byte. A file changed since is
 /// merged line by line (diff3 of written → restore and written → now): `updated:` and the header line are taken
 /// from now and then re-derived, so they never conflict. A change to the same lines is refused, naming what changed.

@@ -31,7 +31,7 @@ enum GroupBy {
   none,
 }
 
-/// Which issues a list shows and how (PRD UX-2, UX-4).
+/// Which issues a list shows and how.
 class IssueQuery {
   /// Creates a query.
   const IssueQuery({
@@ -52,7 +52,7 @@ class IssueQuery {
     this.statuses,
   });
 
-  /// Show columns by status instead of a list (PRD UX-3).
+  /// Show columns by status instead of a list.
   final bool board;
 
   /// Leave out Done and Canceled issues (lists start this way; the board always shows them).
@@ -387,8 +387,8 @@ class BoardColumn {
   final bool known;
 }
 
-/// Board columns for [q] (PRD UX-3): one per pod status in workflow order (every pod's, for a list over all pods), then
-/// any unknown statuses (TDP §5).
+/// Board columns for [q]: one per pod status in workflow order (every pod's, for a list over all pods), then
+/// any unknown statuses.
 List<BoardColumn> boardColumns(Workspace ws, IssueQuery q, DateTime now) {
   final issues = [
     for (final r in listRows(ws, q.copyWith(groupBy: GroupBy.none, hideClosed: false), now))

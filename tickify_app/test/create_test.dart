@@ -34,7 +34,7 @@ void main() {
 
   String support() => temp(() => Directory.systemTemp.createTempSync('tks_support_').path);
 
-  testWidgets('C opens the create dialog with the view\'s defaults; the files match the M2 create goldens', (
+  testWidgets('C opens the create dialog with the view\'s defaults; the files match the create goldens', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1600, 1000);
@@ -236,7 +236,7 @@ void main() {
   });
 
   test('the app and a tickify new at the same moment get different IDs', () async {
-    if (!File(cli).existsSync()) markTestSkipped('build the CLI first (tool/build-cli)');
+    if (!File(cli).existsSync()) return markTestSkipped('build the CLI first (tool/build-cli)');
     final dir = temp(copyFixture);
     final c = WorkspaceRepository(supportDir: support())..lintDelay = const Duration(hours: 1);
     await c.open(dir);

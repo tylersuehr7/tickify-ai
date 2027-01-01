@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/shell/nav.dart';
 
-/// Tabs (TIC-001): each one a place of its own, with its own way back.
+/// Tabs: each one a place of its own, with its own way back.
 void main() {
   test('one tab at first; a new one opens beside the current, showing the same page, and is where you are', () {
     final nav = Nav()..go(const PodIssuesTarget('ORB'));

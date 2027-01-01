@@ -1,7 +1,7 @@
 // An issue list's rows and the headings over them.
 part of 'issue_list.dart';
 
-/// One issue row in the PRD layout: priority, ID, title, labels and markers, then the columns: Status (a button that
+/// One issue row: priority, ID, title, labels and markers, then the columns: Status (a button that
 /// changes it), milestone, criteria progress. The narrower the row, the fewer of them ([issueListColumns]).
 class IssueRowView extends StatelessWidget {
   /// Creates a row.

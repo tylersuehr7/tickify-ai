@@ -164,7 +164,7 @@ final class Unresolved extends Resolution {
   String toString() => 'Unresolved';
 }
 
-/// Resolves link targets the way Obsidian does (format/v2.md F-30, TDP TD-8).
+/// Resolves link targets the way Obsidian does (format/v2.md F-30).
 final class LinkResolver {
   /// A resolver over every file [paths] (workspace-relative, with extensions) and each note's `aliases`.
   LinkResolver(Iterable<String> paths, [Map<String, List<String>> aliases = const {}]) {

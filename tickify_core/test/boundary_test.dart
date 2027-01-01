@@ -1,4 +1,4 @@
-// TDP TD-2: tickify_core is pure Dart. No Flutter, dart:ui, dart:ffi or dart:mirrors under lib/,
+// tickify_core is pure Dart. No Flutter, dart:ui, dart:ffi or dart:mirrors under lib/,
 // and no dependency outside the allowlist. Proven on every `tool/check` run.
 //
 // Also here: how long a file may be, for this package and for tickify_cli (which has no long file, and so no test
@@ -19,7 +19,7 @@ List<String> boundaryProblems(String root) {
   final deps = (pubspec['dependencies'] as YamlMap?)?.keys.cast<String>() ?? const <String>[];
   for (final d in deps) {
     if (!allowedDependencies.contains(d)) {
-      problems.add('pubspec.yaml: dependency "$d" is outside the TD-2 allowlist');
+      problems.add('pubspec.yaml: dependency "$d" is outside the allowlist');
     }
   }
   final lib = Directory('$root/lib');
@@ -83,7 +83,7 @@ List<String> lengthProblems(String root, {int limit = lineLimit, Map<String, int
 }
 
 void main() {
-  test('tickify_core respects the TD-2 boundary', () {
+  test('tickify_core stays pure Dart', () {
     expect(boundaryProblems(Directory.current.path), isEmpty);
   });
 
@@ -94,7 +94,7 @@ void main() {
     Directory('${tmp.path}/lib').createSync();
     File('${tmp.path}/lib/a.dart').writeAsStringSync("import 'package:flutter/widgets.dart';\nimport 'dart:ffi';\n");
     expect(boundaryProblems(tmp.path), [
-      'pubspec.yaml: dependency "sqlite3" is outside the TD-2 allowlist',
+      'pubspec.yaml: dependency "sqlite3" is outside the allowlist',
       'lib/a.dart: imports package:flutter/widgets.dart',
       'lib/a.dart: imports package:flutter/widgets.dart (not allowed)',
       'lib/a.dart: imports dart:ffi',

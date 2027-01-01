@@ -21,7 +21,7 @@ final class PaletteOverlay extends ShellOverlay {
   final String query;
 }
 
-/// A property picker over the page (PRD ED-1).
+/// A property picker over the page.
 final class PickerOverlay extends ShellOverlay {
   /// Creates the overlay.
   const PickerOverlay(this.spec);
@@ -30,7 +30,7 @@ final class PickerOverlay extends ShellOverlay {
   final PickerSpec spec;
 }
 
-/// The new-issue dialog (C, PRD UX-7), in [pod] when it came from a pod's "+".
+/// The new-issue dialog (C), in [pod] when it came from a pod's "+".
 final class CreateIssueOverlay extends ShellOverlay {
   /// Creates the overlay.
   const CreateIssueOverlay({this.pod});
@@ -57,7 +57,7 @@ final class NewThingOverlay extends ShellOverlay {
   final String? project;
 }
 
-/// The move dialog for [issue] (PRD FI-4).
+/// The move dialog for [issue].
 final class MoveIssueOverlay extends ShellOverlay {
   /// Creates the overlay.
   const MoveIssueOverlay(this.issue);

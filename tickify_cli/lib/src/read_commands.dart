@@ -176,7 +176,7 @@ class ShowCommand extends TickifyCommand {
 class LintCommand extends TickifyCommand {
   /// Creates the command.
   LintCommand() {
-    argParser.addFlag('fix', negatable: false, help: 'Apply every single-answer fix (PRD LT-3).');
+    argParser.addFlag('fix', negatable: false, help: 'Apply every single-answer fix.');
   }
 
   @override

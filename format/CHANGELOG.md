@@ -78,7 +78,7 @@ Version 2 also drops customization that went unused: templates and issue propert
 
 ### Rules
 
-Removed from version 1: F-9's per-project schema, F-32 (boards), F-36 (OU812 aliases), F-38 (recurring issues),
+Removed from version 1: F-9's per-project schema, F-32 (boards), F-36 (ticket aliases), F-38 (recurring issues),
 and the `Resources/` parts of F-6 and F-37.
 
 Renumbered (v1 → v2): documents F-6 → F-32, libraries F-37 → F-33, document statuses F-39 → F-34, document

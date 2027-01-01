@@ -85,7 +85,7 @@ void main() {
     });
   });
 
-  group('checkStatusChange (AG-4)', () {
+  group('checkStatusChange', () {
     const agent = Agent('claude', 'tai-m1-1');
     const lead = Human('Tyler');
     String result(RuleResult r) => r is Refused ? r.problem.code : 'allowed';

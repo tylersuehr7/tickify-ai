@@ -8,7 +8,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'workspace_loader.dart';
 
-/// A full-text search hit (UX-10).
+/// A full-text search hit.
 class SearchHit {
   /// Creates a hit.
   const SearchHit(this.path, this.kind, this.title, this.snippet);
@@ -30,7 +30,7 @@ class SearchHit {
 /// [skip] holds the lines left out of the body (frontmatter end is [start]); the isolate does the splitting.
 typedef SearchRow = ({String path, String kind, String title, String text, int start, List<int> skip});
 
-/// The FTS5 index in the workspace cache (TDP TD-12, the `notes_fts` table): path, title and body of every issue,
+/// The FTS5 index in the workspace cache (the `notes_fts` table): path, title and body of every issue,
 /// milestone, project README and doc. [sync] sends only notes that changed since the last sync (unchanged notes keep
 /// their identity across reloads) to a background isolate; [search] runs on the calling isolate.
 class SearchIndex {

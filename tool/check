@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The gate: format, analyze and test every package, the boundary tests included. It must pass before an issue goes
-# to In Review. Every step runs even after one fails; the end lists each step, how long it took and whether it passed.
+# The gate: format, analyze and test every package, the boundary tests included. It must pass before a change is
+# called done. Every step runs even after one fails; the end lists each step, how long it took and whether it passed.
 #
 #   tool/check          the full gate
 #   tool/check --fast   while working: format and analyze, then only the quick tests of the packages a change touches
@@ -71,6 +71,8 @@ step 'format' dart format --output=none --set-exit-if-changed \
 step 'analyze' dart analyze --fatal-infos tickify_core tickify_cli tickify_app tool/gen_vault.dart
 
 if [ "$fast" = 0 ]; then
+  # An app test races the built CLI. A fresh clone has none yet; one already built is left as it is.
+  [ -x build/tickify ] || step 'build the CLI' tool/build-cli
   step 'test tickify_core' in_dir tickify_core dart test --reporter failures-only
   step 'test tickify_cli' in_dir tickify_cli dart test --reporter failures-only
   step 'test tickify_app' in_dir tickify_app flutter test --reporter failures-only
@@ -108,7 +110,7 @@ done
 if [ "$fast" = 1 ]; then
   echo "== --fast left out"
   printf '  %s\n' "${skipped[@]}"
-  echo "  The full tool/check is still what must pass before an issue goes to In Review."
+  echo "  The full tool/check is still what must pass before a change is called done."
 fi
 
 # A `tickify` on the PATH built from another commit does not behave as this checkout's code does. Only a note: the

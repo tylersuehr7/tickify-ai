@@ -60,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('title edit, criterion toggle, add criterion and the Log composer make the M2 goldens', (tester) async {
+  testWidgets('title edit, criterion toggle, add criterion and the Log composer make the goldens', (tester) async {
     final ws = temp(copyFixture);
     final (rec, nav) = await pumpShell(tester, ws, const IssueTarget('ORB-007'));
     final recorded = <String, Edit>{};

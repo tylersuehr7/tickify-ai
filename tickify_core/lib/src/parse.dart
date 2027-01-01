@@ -70,8 +70,8 @@ NoteKind kindForPath(String path) {
 }
 
 /// Reads one note (format/v2.md F-8…F-28 for single files). Pure; never throws: anything it can't understand becomes a
-/// [Problem] on the result (TDP TD-3, TD-6). With [withBody] false only the frontmatter is read (scoped loads for
-/// commands that need no criteria or Log, TAI-038).
+/// [Problem] on the result. With [withBody] false only the frontmatter is read (scoped loads for
+/// commands that need no criteria or Log).
 Note parseNote(String path, String text, {bool withBody = true}) {
   final problems = <Problem>[];
   void problem(String code, String message, {int? line, Severity severity = Severity.error}) =>
@@ -208,7 +208,7 @@ void _readFrontmatter(
   void Function(String code, String message, {int? line, Severity severity}) problem,
 ) {
   if (yaml.trim().isEmpty) return;
-  // Fast path for the shapes TickifyAI writes (TAI-038); anything else goes to package:yaml.
+  // Fast path for the shapes TickifyAI writes; anything else goes to package:yaml.
   final fast = fastFrontmatter(yaml);
   if (fast != null) {
     fields.addAll(fast);

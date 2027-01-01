@@ -1,4 +1,4 @@
-// The shell's keys: which press does what (PRD UX-9).
+// The shell's keys: which press does what.
 part of 'shell_view_model.dart';
 
 /// Routing every key press: an overlay's few keys, the ⌘ shortcuts, then the main view, a G-chord, the issue keys

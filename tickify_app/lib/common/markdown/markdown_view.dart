@@ -63,10 +63,10 @@ class LinkTitles extends InheritedWidget {
   bool updateShouldNotify(LinkTitles old) => true;
 }
 
-/// Read-only Markdown (PRD UX-5): headings, paragraphs, lists and task lists, quotes, code, tables, rules.
+/// Read-only Markdown: headings, paragraphs, lists and task lists, quotes, code, tables, rules.
 /// A wikilink calls [onLink] with its target when [linkable] says it leads somewhere, and shows [preview]'s card
 /// while hovered; one that leads nowhere calls [onCreate] when clicked, if given. An embed (`![[…]]`, or an image
-/// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (OB-6: embedded projects and
+/// `![alt](src)`) that [embed] builds a widget for is shown as that widget, as a block (embedded projects and
 /// milestones as issue lists). With [onToggleTask], task boxes can be clicked: it gets the task's place among them.
 class MarkdownView extends StatelessWidget {
   /// Renders [text].

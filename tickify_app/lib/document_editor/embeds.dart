@@ -10,7 +10,7 @@ import '../data/workspace_repository.dart';
 import '../issues/issue_list.dart';
 import '../shell/nav.dart';
 
-/// The project and milestone an embed target lists the issues of (OB-6, TO-9), or null if it isn't one: an embedded
+/// The project and milestone an embed target lists the issues of, or null if it isn't one: an embedded
 /// milestone (`![[P-ORB-001-M1]]`) shows that milestone's issues, an embedded project README
 /// (`![[Pods/ORB/Projects/P-ORB-001/README|P-ORB-001]]`) the whole project's.
 ({Project project, String? milestone})? boardEmbedTarget(Workspace ws, String target, {String? fromPath}) {

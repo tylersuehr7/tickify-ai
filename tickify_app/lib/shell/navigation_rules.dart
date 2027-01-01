@@ -73,7 +73,7 @@ String sidebarTileTooltip(SidebarEntry e) {
   };
 }
 
-/// The sidebar's rows for [ws] (PRD UX-1): the workspace's views as tiles (Home, Issues, the Library, Agents and
+/// The sidebar's rows for [ws]: the workspace's views as tiles (Home, Issues, the Library, Agents and
 /// Needs attention: always there, a workspace needs no pod to have issues), then each pod with its Issues, Projects and
 /// Library. Settings and Problems are in the sidebar's foot. Agents counts the claims live at [now]. Projects and
 /// milestones are not rows: they are reached from Projects (and the palette). With [expanded], only those pods show

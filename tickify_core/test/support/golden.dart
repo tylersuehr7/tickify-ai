@@ -1,4 +1,4 @@
-// Golden tests (TDP TD-14): each case is a folder with before.md, edit.json and after.md (or "expect" in edit.json
+// Golden tests: each case is a folder with before.md, edit.json and after.md (or "expect" in edit.json
 // for a refusal). UPDATE_GOLDENS=1 writes after.md from the current output, for review.
 import 'dart:convert';
 import 'dart:io';

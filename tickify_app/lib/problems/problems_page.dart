@@ -8,7 +8,7 @@ import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
 import 'all_clear.dart';
 
-/// The Problems view (PRD LT-1): lint results grouped by file, worst file first, each with severity, line, rule and
+/// The Problems view: lint results grouped by file, worst file first, each with severity, line, rule and
 /// message. Fix buttons are shown for fixable problems but stay disabled until editing lands (M5).
 class ProblemsView extends StatelessWidget {
   /// Creates the view.

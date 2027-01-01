@@ -1,4 +1,4 @@
-// TAI-032 race test child: applies [count] Log appends to one issue, retrying contention, and prints how many it
+// Race test child: applies [count] Log appends to one issue, retrying contention, and prints how many it
 // wrote and how many attempts were rejected for contention.
 import 'dart:io';
 

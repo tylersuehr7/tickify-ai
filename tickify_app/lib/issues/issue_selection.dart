@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 /// Which issues the user has picked: the one under the cursor ([current]), the set marked with X, Shift+X,
-/// Shift+click or Cmd+A ([marked], which pickers then edit as one step, PRD UX-9), and the one whose title is being
-/// edited inline. Rows are keyed by ID, so a selection survives reloads (PRD OB-4).
+/// Shift+click or Cmd+A ([marked], which pickers then edit as one step), and the one whose title is being
+/// edited inline. Rows are keyed by ID, so a selection survives reloads.
 class IssueSelection extends ChangeNotifier {
   /// The issue under the cursor, if any.
   String? current;

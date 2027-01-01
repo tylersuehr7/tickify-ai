@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TAI-038: cold-process timings of the release tickify on generated workspaces (build/bench/bench-*, made on first run).
+"""Cold-process timings of the release tickify on generated workspaces (build/bench/bench-*, made on first run).
 usage: tool/bench-cli.py [runs]"""
 import os, statistics, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

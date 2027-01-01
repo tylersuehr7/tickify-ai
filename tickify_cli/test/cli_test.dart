@@ -11,7 +11,7 @@ void main() {
   setUp(() => ws = fixtureCopy());
   tearDown(() => Directory(ws).deleteSync(recursive: true));
 
-  group('workspace discovery (TAI-035)', () {
+  group('workspace discovery', () {
     test('--workspace', () async {
       final r = await tickify(['info', '--json', '--workspace', ws]);
       expect((r.exit, (envelope(r)['data']! as Map)['root']), (0, ws));
@@ -35,7 +35,7 @@ void main() {
     });
   });
 
-  group('actor (TD-15)', () {
+  group('actor', () {
     test('agent by default, with session from flag, env, or generated', () {
       expect('${resolveActor(null, 's1', {}, testClock)}', '${const Agent('agent', 's1')}');
       final a =
@@ -53,7 +53,7 @@ void main() {
     });
   });
 
-  group('envelope and exit codes (TD-16)', () {
+  group('envelope and exit codes', () {
     test('success envelope', () async {
       final r = await tickify(['version', '--json']);
       expect(r.exit, 0);

@@ -10,7 +10,7 @@ import '../shell/shell_scope.dart';
 import 'status_glyphs.dart';
 import 'status_pickers.dart';
 
-/// A pod's projects (PRD UX-1): filterable by status, one row each with progress and target date.
+/// A pod's projects: filterable by status, one row each with progress and target date.
 /// Click or Enter opens the project's page on its Overview.
 class ProjectsPage extends StatefulWidget {
   /// Creates the page.

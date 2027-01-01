@@ -1,6 +1,6 @@
 /// TickifyAI core: reads, links, models, lints and edits format v1 workspaces.
 ///
-/// Pure Dart: no Flutter, `dart:ui`, `dart:ffi` or native dependencies (TDP TD-2).
+/// Pure Dart: no Flutter, `dart:ui`, `dart:ffi` or native dependencies.
 library;
 
 export 'src/agent_guide.dart';

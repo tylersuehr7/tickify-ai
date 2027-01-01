@@ -16,7 +16,7 @@ import 'package:tickify_app/shell/tab_strip.dart';
 import 'support/fixture.dart';
 import 'support/pump.dart';
 
-/// Tabs and windows (TIC-001): several pages kept open in one window, and another window on the same workspace.
+/// Tabs and windows: several pages kept open in one window, and another window on the same workspace.
 void main() {
   late String ws, support;
   late WorkspaceRepository c;

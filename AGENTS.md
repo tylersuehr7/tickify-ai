@@ -1,24 +1,18 @@
 # Working in tickifyai
 
-TickifyAI is an offline, Linear-style tracker whose database is Markdown in an Obsidian vault.
-The board is the TickifyAI pod (`TIC`) of the SuehrStudiosVault workspace (add it with
-`--add-dir ~/TopSecret/SuehrStudiosVault`):
+TickifyAI is an offline, Linear-style tracker whose database is a folder of Markdown files (a workspace).
 
-- Pod: `Pods/TIC/README.md` (statuses, labels, claims); its issues are `Pods/TIC/Issues/TIC-###.md`, its documents
-  `Pods/TIC/Library/`
-- Format spec: `format/v2.md` in this repo (normative, rules `F-n`); `format/CHANGELOG.md` says what changed since
-  version 1 and how `tickify migrate` converts a workspace; `format/v1.md` is kept for reference
-- `TD-n` and `TDP §n` in comments are the MVP's Technical Design Proposal, and ids such as `UX-1` or `ED-0` its
-  Product Requirements Document. Both were in the workspace this board replaced and are not in the vault now: the
-  comment, the code and its tests are what there is to go by.
+- Format spec: `format/v2.md` (normative, rules `F-n`, which comments and tests cite); `format/CHANGELOG.md` says what
+  changed since version 1 and how `tickify migrate` converts a workspace; `format/v1.md` is kept for reference.
+- A workspace to try things on: copy `fixtures/vault-v2` to a temp directory (made-up data, `fixtures/README.md`).
 
 ## Rules
 
-- **Never write to a real vault in place.** Tests and spikes run on generated workspaces or on copies under a temp
-  directory, never on a real one (SuehrStudiosVault included). The board is changed only as "Working an issue"
-  below says.
-- **`tickify_core` is pure Dart** (TD-2): no Flutter, `dart:ui`, `dart:ffi`, `dart:mirrors`, and no dependency outside `collection`, `crypto`, `meta`, `path`, `yaml`. `test/boundary_test.dart` enforces it.
-- **`tool/check` must pass** before an issue goes to `In Review`: format, `dart analyze --fatal-infos`, every
+- **Never write to a real workspace in place.** Tests and spikes run on generated workspaces or on copies under a temp
+  directory, never on one somebody uses, and never on `fixtures/` itself.
+- **`tickify_core` is pure Dart**: no Flutter, `dart:ui`, `dart:ffi`, `dart:mirrors`, and no dependency
+  outside `collection`, `crypto`, `meta`, `path`, `yaml`. `test/boundary_test.dart` enforces it.
+- **`tool/check` must pass** before a change is called done: format, `dart analyze --fatal-infos`, every
   package's tests. It runs every step and ends with a line for each. While working, `tool/check --fast` runs format,
   analyze and the quick tests of what the change touches, and says what it left out.
 - The layout rules below are checked, not remembered: `tickify_app/test/boundary_test.dart` (OS calls only in
@@ -31,8 +25,8 @@ The board is the TickifyAI pod (`TIC`) of the SuehrStudiosVault workspace (add i
 - `.claude/` holds what Claude Code runs with here: a hook that formats a Dart file after each edit
   (`tool/hooks/format_on_edit.py`), the commands allowed without asking, and three skills: `check` (prove a change
   is green, and what may never be done to pass), `look` (see a page before and after) and `rule-from-a-mistake`.
-- Tests first. Anything that changes how a file is written gets a before/after golden test (TD-14, PRD ED-0).
-- Performance claims are measured, not estimated; the number and how it was taken go in the issue's Log.
+- Tests first. Anything that changes how a file is written gets a before/after golden test.
+- Performance claims are measured, not estimated; say the number and how it was taken.
 
 ## App code layout (`tickify_app/lib`)
 
@@ -89,42 +83,8 @@ The board is the TickifyAI pod (`TIC`) of the SuehrStudiosVault workspace (add i
 - Rules of thumb: business rules never live inside a widget; a file stays under about 500 lines (split a big widget
   file into `part` files by section); names say what a thing is (`WorkspaceRepository`, not "controller").
 
-## Working an issue (with the `tickify` CLI)
+## The `tickify` CLI
 
-Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`). Set who you are for the session:
-`export TICKIFY_AGENT=claude TICKIFY_SESSION=tic-<k>`. Run commands from inside `~/TopSecret/SuehrStudiosVault` (or
-pass `--workspace`). Every command takes `--json` and `--dry-run`; exit codes: 0 ok, 1 usage, 2 not found, 3 refused by
-a rule, 4 conflict, 5 workspace.
-
-1. Pick and claim: `tickify next --pod TIC --claim` (the pod's own issues first, then its projects'; skips blocked,
-   claimed and waiting issues; `--project <P-ID> [--milestone M<N>]` instead takes one project's, in work order),
-   then `tickify set <ID> status "In Progress"`.
-2. Read it: `tickify show <ID>` (criteria are numbered; the Log has earlier sessions' state).
-3. Tests first, then the smallest implementation; `tool/check` green.
-4. Evidence: `tickify check <ID> <n>` per criterion met, `tickify log <ID> "<what changed, numbers, what's left>"` once per
-   session.
-5. Finish: `tickify set <ID> status "In Review"` (refused while a criterion is open; removes your claim). Never `Done`:
-   Tyler does that (refused for agents anyway).
-6. Blocked on a decision: `tickify log` the question, `tickify set <ID> waiting_on +Human`, take the smallest reversible
-   option if work can continue, and say so. Design decisions are Tyler's.
-7. Before ending the session: `tickify lint` must report no problems (fix with `tickify lint --fix` where offered).
-
-Other commands: `tickify new "<title>" --pod TIC [--label …]` (an issue of the pod's own, which starts in Triage; or
-`--project <P-ID> --milestone M<N> --parent <epic>` for one in a project; with neither, an issue in no pod,
-`NOPOD-###` in the workspace's `Issues/`),
-`tickify section <ID> "<Section>" ("<text>" | --file <path>)` (writes a prose section: Description, Scope,
-Findings…; an optional one is added when first written and removed when emptied),
-`tickify guide [--write]` (prints the guide for agents; `--write` puts it in the workspace's `AGENTS.md`, format/v2.md
-F-39),
-`tickify set <ID> <key> <value|+item|-item|null>`, `tickify move <ID> --project <P-ID> | --pod <KEY> | --no-pod |
---triage` (another pod gives it that pod's next ID; the old one is kept as an alias and still works in every
-command), `tickify add-criterion`, `tickify list [--ready]`,
-`tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--pod <KEY> | --project <P-ID>]` (the workspace's
-Library, `Library/`, a pod's, `Pods/<ID>/Library/`, or a project's, `<project>/Library/`; trash goes to `.trash/`),
-`tickify doc list|new|status|new-version` (documents in a library: a status and versions, format/v2.md F-34/F-35;
-`doc new --pod|--project|--library [--folder]` goes in that Library; agents draft and make versions, never set a final
-status such as Approved: Tyler does).
-`tickify migrate [--to <folder> | --in-place] [--dry-run]` converts a format 1 workspace to format 2 (by default into
-a copy beside it, `<workspace>-v2`; the original is left as it is).
-Prose sections can also be edited by hand; keep the file in format v2 (`format/v2.md`). An epic has no criteria:
-it is finished when its issues are.
+`tool/install-cli` builds it and links it into `~/.local/bin`. `tickify guide` prints how an agent works issues in a
+workspace with it (finding, claiming, logging, finishing), and `tickify <command> --help` each command's options. Every
+command takes `--json` and `--dry-run`.

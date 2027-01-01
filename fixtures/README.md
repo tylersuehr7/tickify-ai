@@ -1,11 +1,11 @@
 # fixtures/
 
-- `vault-v1/` — a hand-designed, valid format v1 workspace (TAI-019). Its answers are in `EXPECTED-vault-v1.md`
+- `vault-v1/` — a hand-designed, valid format v1 workspace. Its answers are in `EXPECTED-vault-v1.md`
   (beside it, so the file isn't part of the workspace). Never edit one without the other.
 - `vault-v2/` — `vault-v1` converted to format 2 by `migrateV1ToV2` (`tickify migrate`), with what the conversion
   reported in `vault-v2-report.txt`. Generated: `UPDATE_GOLDENS=1 dart test test/migrate_test.dart` in `tickify_core`
   rewrites both. Never edit it by hand.
-- `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule (TAI-026), with what `fail` must report in
+- `lint/<code>/{pass,fail}/` — one mini-workspace per lint rule, with what `fail` must report in
   `expected.txt`; `lint/_base/` is the valid workspace each starts from.
 
 The table below is for `vault-v1` and version 1's rule numbers; `vault-v2` holds the same notes in the version 2
@@ -16,7 +16,7 @@ layout (`format/CHANGELOG.md` maps the rule numbers).
 | Rule | Fixture | Notes |
 | --- | --- | --- |
 | F-1 | `README.md` | `type: workspace`, `format: 1` |
-| F-2 | `README.md`, `Orbit/README.md`, `Harbor/README.md` | formats agree; the read-only cases are built in tests (TAI-024) |
+| F-2 | `README.md`, `Orbit/README.md`, `Harbor/README.md` | formats agree; the read-only cases are built in tests |
 | F-3 | the whole tree | |
 | F-4 | `.obsidian/app.json`, `…/Issues/.tickify-tmp-ORB-002 Repo skeleton.md` (skipped); `notes.txt` (attachment) | |
 | F-5 | `Orbit/README.md` (every key), `Harbor/README.md` (defaults, TTL 4) | |
@@ -44,7 +44,7 @@ layout (`format/CHANGELOG.md` maps the rule numbers).
 | F-27 | five milestone notes | |
 | F-28 | each milestone note (embed, a `**Project:**` prose line) | |
 | F-29 | `Design.md` (heading, alias, embed, `\|` in a table, inline code) | |
-| F-30 | `Design.md` (steps 1–3); step 4 and ambiguity are built in tests (TAI-023) | |
+| F-30 | `Design.md` (steps 1–3); step 4 and ambiguity are built in tests | |
 | F-31 | every header line (full-path milestone links), every issue link | |
 | F-32 | the three `Board.base` files with `M<n>` views | |
 | F-33 | ORB-013 (CRLF, no final newline) | readers keep both; writes are M2 |

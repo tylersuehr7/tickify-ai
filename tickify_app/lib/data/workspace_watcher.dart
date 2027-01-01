@@ -6,7 +6,7 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'workspace_repository.dart';
 
-/// Keeps the repository's snapshot in step with the files (TDP TD-11, PRD OB-4): FSEvents batched for 10 ms (FSEvents
+/// Keeps the repository's snapshot in step with the files: FSEvents batched for 10 ms (FSEvents
 /// already coalesces), only
 /// files whose content hash changed are re-read; more than 200 events in a batch (or a folder event) reloads
 /// everything through the cache; a reconcile pass (mtime and size of every file) catches missed events (R-3).
