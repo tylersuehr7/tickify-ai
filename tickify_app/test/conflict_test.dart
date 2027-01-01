@@ -75,7 +75,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final rec = _Recording(support.path);
-    await tester.runAsync(() => rec.open(ws));
+    await openRepository(tester, rec, ws);
     final nav = Nav()..go(const IssueTarget('ORB-007'));
     await tester.pumpWidget(
       TickifyApp(

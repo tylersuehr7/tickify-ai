@@ -153,7 +153,7 @@ void main() {
     final readme = File('$ws/README.md');
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 99'));
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     await tester.pumpAndSettle();
     await tester.tap(key('library-Pods/ORB/Projects/P-ORB-001/Library/Design.md'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();

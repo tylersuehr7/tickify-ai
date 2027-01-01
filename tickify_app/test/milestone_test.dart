@@ -67,7 +67,7 @@ void main() {
     addTearDown(tester.view.reset);
     c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     final nav = Nav()..go(at);
     await tester.pumpWidget(
       TickifyApp(

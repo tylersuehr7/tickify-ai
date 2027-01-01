@@ -48,7 +48,7 @@ void main() {
     temps.add(support);
     final c = WorkspaceRepository(supportDir: support)..userName = 'Tyler';
     addTearDown(() => stopRepository(tester, c));
-    if (open != null) await tester.runAsync(() => c.open(open));
+    if (open != null) await openRepository(tester, c, open);
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
@@ -140,7 +140,7 @@ void main() {
     final (:c, :nav) = await boot(tester);
     expect(key('start-layer'), findsOneWidget);
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(key('start-layer'), findsOneWidget, reason: 'mid-way, both');

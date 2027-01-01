@@ -16,6 +16,15 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() done, {String Functi
   expect(done(), isTrue, reason: 'waited for it twelve seconds${context == null ? '' : '; ${context()}'}');
 }
 
+/// Opens [folder] in [repository] and waits for what follows in the background: lint, whose count the sidebar's foot
+/// draws, and the search index. A golden drawn without the wait shows the count or not by how fast the computer is.
+Future<void> openRepository(WidgetTester tester, WorkspaceRepository repository, String folder) =>
+    tester.runAsync(() async {
+      await repository.open(folder);
+      await repository.problemsReady;
+      await repository.searchSynced;
+    });
+
 /// Stops [repository]'s background work (lint, the search index) and waits for what was running, so that nothing
 /// reads its workspace or writes its support folder when the test deletes them. For a widget test, in its body or
 /// in an `addTearDown`. The wait is polled: a future made under the test's clock never completes inside `runAsync`.
@@ -27,5 +36,7 @@ Future<void> stopRepository(WidgetTester tester, WorkspaceRepository repository)
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
   }
+  // An editor saves as it is torn down. A save that landed during the wait scheduled lint again: drop that too.
+  unawaited(repository.stopBackgroundWork());
   expect(stopped, isTrue, reason: 'the repository\'s background work was still running after twelve seconds');
 }
