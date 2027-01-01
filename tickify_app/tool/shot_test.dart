@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
+import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/navigation_rules.dart';
@@ -72,6 +73,9 @@ void main() {
       ]);
       const menlo = '/System/Library/Fonts/Menlo.ttc';
       if (File(menlo).existsSync()) await _loadFamily('Menlo', [menlo]);
+      // The theme falls back to the system's font; a test has none, so that name draws what Inter lacks: emoji.
+      const emoji = '/System/Library/Fonts/Apple Color Emoji.ttc';
+      if (File(emoji).existsSync()) await _loadFamily('.AppleSystemUIFont', [emoji]);
     });
     debugDisableShadows = false;
     addTearDown(() => debugDisableShadows = true);
@@ -95,7 +99,11 @@ void main() {
     await tester.pumpWidget(
       TickifyApp(
         brightness: light ? Brightness.light : Brightness.dark,
-        home: Shell(repository: repository, nav: nav, main: mainViews(repository, nav, () => const SizedBox())),
+        home: Shell(
+          repository: repository,
+          nav: nav,
+          main: mainViews(repository, nav, () => Home(repository: repository, nav: nav)),
+        ),
       ),
     );
     await tester.pumpAndSettle();

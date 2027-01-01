@@ -67,6 +67,7 @@ class TProgress extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: FractionallySizedBox(
         widthFactor: value.clamp(0, 1).toDouble(),
+        heightFactor: 1, // an empty box is no taller than it must be: without this the fill is 0 high
         child: DecoratedBox(
           decoration: BoxDecoration(color: t.success, borderRadius: BorderRadius.circular(2)),
         ),

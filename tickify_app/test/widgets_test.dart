@@ -48,4 +48,15 @@ void main() {
     await tester.pump();
     expect(find.text('Search'), findsNothing);
   });
+
+  testWidgets('a progress bar is filled as far as it says', (tester) async {
+    await tester.pumpWidget(
+      const TickifyApp(
+        brightness: Brightness.dark,
+        home: Center(child: TProgress(.5, width: 100)),
+      ),
+    );
+    final fill = find.descendant(of: find.byType(FractionallySizedBox), matching: find.byType(DecoratedBox));
+    expect(tester.getSize(fill), const Size(50, 4));
+  });
 }

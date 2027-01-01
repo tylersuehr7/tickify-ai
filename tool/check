@@ -34,7 +34,8 @@ step() { # step <name> <command> [args…]
 }
 
 in_dir() { (cd "$1" && shift && "$@"); } # in_dir <folder> <command> [args…]
-pub_get() { dart pub get >/dev/null; }
+# Flutter's own: on a fresh Flutter it also fetches the SDK packages the app needs, which `dart pub get` does not.
+pub_get() { flutter pub get >/dev/null; }
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Which tests --fast runs: those of the packages the change touches. A change to tickify_core is a change to

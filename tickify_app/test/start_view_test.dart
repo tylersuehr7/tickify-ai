@@ -164,7 +164,7 @@ void main() {
   test('only workspaces become recent; a plain folder does not', () async {
     final support = temp('tks_support_');
     final plain = temp();
-    final c = WorkspaceRepository(supportDir: support);
+    final c = WorkspaceRepository(supportDir: support)..userName = 'Sam'; // not whoever runs the test
     addTearDown(c.stopBackgroundWork); // lint and the search index work in the background: done before the clean-up
     await c.open(plain);
     expect(c.recents.roots(), isEmpty);
