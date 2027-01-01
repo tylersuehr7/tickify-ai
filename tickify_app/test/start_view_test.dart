@@ -40,7 +40,7 @@ void main() {
     addTearDown(tester.view.reset);
     final c = WorkspaceRepository(supportDir: support ?? temp('tks_support_'))..userName = 'Tyler';
     addTearDown(() => stopRepository(tester, c));
-    if (open != null) await tester.runAsync(() => c.open(open));
+    if (open != null) await openRepository(tester, c, open);
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(
@@ -150,7 +150,7 @@ void main() {
     final support = temp('tks_support_');
     final seed = WorkspaceRepository(supportDir: support);
     addTearDown(() => stopRepository(tester, seed));
-    await tester.runAsync(() => seed.open(ws));
+    await openRepository(tester, seed, ws);
     final root = seed.root!;
     final (:c, :nav) = await boot(tester, support: support);
     expect(key('recent-$root'), findsOneWidget);

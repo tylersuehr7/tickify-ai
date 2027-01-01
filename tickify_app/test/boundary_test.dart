@@ -282,6 +282,38 @@ List<String> unstoppedRepositoryProblems(String root) {
   ];
 }
 
+/// The places in a test file with goldens that open a workspace for a widget test (`runAsync`) and do not wait for
+/// its lint. The sidebar's foot draws lint's count, so the golden then depends on how fast the computer is: it passes
+/// on one and fails now and then on another (test/README.md). One that stops the repository in there draws nothing.
+List<String> unwaitedLintProblems(String root) {
+  final problems = <String>[];
+  final files =
+      Directory('$root/test')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('_test.dart') && !f.path.endsWith('/boundary_test.dart'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+  for (final f in files) {
+    final text = f.readAsStringSync();
+    if (!text.contains('matchesGoldenFile(')) continue;
+    for (final m in RegExp(r'\brunAsync\(').allMatches(text)) {
+      var end = m.end;
+      for (var depth = 1; depth > 0 && end < text.length; end++) {
+        if (text[end] == '(') depth++;
+        if (text[end] == ')') depth--;
+      }
+      final call = text.substring(m.start, end);
+      if (!RegExp(r'\w\.open\(').hasMatch(call) || call.contains(RegExp('problemsReady|stopBackgroundWork'))) continue;
+      problems.add(
+        '${f.path.substring(root.length + 1)}:${_lineOf(text, m.start)}: opens a workspace and does not wait for its '
+        'lint, which the goldens draw: `openRepository(tester, repository, folder)` (test/support/pump.dart)',
+      );
+    }
+  }
+  return problems;
+}
+
 /// The comment lines under `lib/` wider than [limit] columns.
 List<String> commentWidthProblems(String root, {int limit = columnLimit}) => [
   for (final MapEntry(key: path, value: text) in libFiles(root).entries)
@@ -361,6 +393,27 @@ void main() {
       expect(unstoppedRepositoryProblems(root), [
         startsWith('test/left_test.dart makes a repository and never stops it'),
         startsWith('test/recorded_test.dart makes a repository and never stops it'),
+      ]);
+    });
+  });
+
+  group('a test with goldens waits for lint when it opens a workspace', () {
+    test('the app', () => expect(unwaitedLintProblems(app), isEmpty));
+
+    test('the check catches both ways of writing it, and leaves one that waits, one that stops it, and no golden', () {
+      const golden = "await expectLater(f, matchesGoldenFile('goldens/a.png'));\n";
+      final root = package({
+        'test/block_test.dart': 'await tester.runAsync(() async {\n  await c.open(ws);\n});\n$golden',
+        'test/line_test.dart': '\nawait tester.runAsync(() => c.open(temp(copyFixture)));\n$golden',
+        'test/no_golden_test.dart': 'await tester.runAsync(() => c.open(ws));\n',
+        'test/stopped_test.dart':
+            'await tester.runAsync(() async {\n  await c.open(ws);\n  await c.stopBackgroundWork();\n});\n$golden',
+        'test/waited_test.dart':
+            'await tester.runAsync(() async {\n  await c.open(ws);\n  await c.problemsReady;\n});\n$golden',
+      });
+      expect(unwaitedLintProblems(root), [
+        startsWith('test/block_test.dart:1: opens a workspace and does not wait'),
+        startsWith('test/line_test.dart:2: opens a workspace and does not wait'),
       ]);
     });
   });

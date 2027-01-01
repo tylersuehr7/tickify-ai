@@ -174,7 +174,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(

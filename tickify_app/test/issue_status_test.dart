@@ -37,7 +37,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     final nav = Nav()..go(at);
     await tester.pumpWidget(
       TickifyApp(
@@ -236,7 +236,7 @@ void main() {
     File('$ws/$orb/ORB-005.md')
         .writeAsStringSync(file('ORB-005').replaceFirst(RegExp(r'updated: .*'), 'updated: 2026-11-19T14:32:05-05:00'));
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     nav.go(const IssueTarget('ORB-005'));
     await tester.pumpAndSettle();
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/issue_side_panel_dark.png'));

@@ -44,7 +44,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     final nav = Nav()..go(at);
     nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(

@@ -87,6 +87,9 @@ Real file work needs `tester.runAsync`. Most of what follows comes from mixing t
   with hex digits, which the test font draws alike, so those are safe. A folder from `createTempSync` has random
   letters, and the test font draws some glyphs (`p`, a space) unlike the others: the golden then fails now and then by
   one glyph. For a golden that shows a path, use `copyFixture(fixedName: '…')`, with a different name in each test.
+- **Lint.** It runs in the background after an open, and the sidebar's foot draws its count. Open with
+  `openRepository(tester, repository, folder)` (`support/pump.dart`), which waits for it; a golden drawn without the
+  wait passes on a fast Mac and fails now and then on a slow one. `boundary_test.dart` fails a test file that forgets.
 - **Dates.** The fixture's stale claims, ages and "3 days ago" depend on today. Give the repository `fixtureClock`,
   and lint at `fixtureNow`, or the test fails on the day the wall clock passes what the fixture expects.
 

@@ -42,7 +42,7 @@ void main() {
     addTearDown(tester.view.reset);
     final ws = temp(copyFixture);
     final rec = Recorder(support());
-    await tester.runAsync(() => rec.open(ws));
+    await openRepository(tester, rec, ws);
     final nav = Nav();
     await tester.pumpWidget(
       TickifyApp(

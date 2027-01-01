@@ -48,7 +48,7 @@ void main() {
         .firstWhere((f) => f.path.endsWith('/ORB-008.md'));
     f.writeAsStringSync(f.readAsStringSync().replaceFirst('status: Backlog', 'status: Doing'));
     addTearDown(() => stopRepository(tester, c));
-    await tester.runAsync(() => c.open(ws));
+    await openRepository(tester, c, ws);
     final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
     nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(

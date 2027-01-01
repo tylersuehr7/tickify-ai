@@ -12,6 +12,7 @@ import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_app/shell/sidebar.dart';
 
 import 'support/fixture.dart';
+import 'support/pump.dart';
 
 void main() {
   late String ws;
@@ -49,10 +50,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.runAsync(() async {
-      await c.open(ws);
-      await c.searchSynced;
-    });
+    await openRepository(tester, c, ws);
     final nav = Nav()..go(at);
     await tester.pumpWidget(
       TickifyApp(

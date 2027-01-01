@@ -50,7 +50,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final rec = Recorder(temp(() => Directory.systemTemp.createTempSync('tks_support_').path));
-    await tester.runAsync(() => rec.open(ws));
+    await openRepository(tester, rec, ws);
     final nav = Nav()..go(at);
     nav.memory.pageTabs['milestone:P-ORB-001:M0'] = 'Issues';
     await tester.pumpWidget(
