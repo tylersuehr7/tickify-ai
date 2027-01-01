@@ -1,0 +1,62 @@
+# The gate, on a clean Mac: the same tool/check that runs while working, with the Flutter version in .tool-versions.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces the run before it.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the Flutter version
+        id: flutter
+        run: echo "version=$(awk '$1 == "flutter" { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Flutter
+        id: sdk
+        uses: actions/cache@v6
+        with:
+          path: ~/flutter
+          key: flutter-${{ runner.os }}-${{ runner.arch }}-${{ steps.flutter.outputs.version }}
+
+      - name: Cache packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Install Flutter
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: git clone --depth 1 --branch "${{ steps.flutter.outputs.version }}" https://github.com/flutter/flutter.git ~/flutter
+
+      - name: Set up Flutter
+        run: |
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          ~/flutter/bin/flutter --disable-analytics
+          ~/flutter/bin/flutter --version
+
+      - name: tool/check
+        run: tool/check
+
+      # What a golden test drew, beside what it expected.
+      - name: Keep the golden differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-failures
+          path: tickify_app/test/failures/
+          if-no-files-found: ignore
