@@ -1,4 +1,4 @@
-<!-- tickify:guide v1: written by TickifyAI and replaced when it changes. Write your own rules below the closing marker. -->
+<!-- tickify:guide v2: written by TickifyAI and replaced when it changes. Write your own rules below the closing marker. -->
 # Working in this workspace
 
 This folder is a TickifyAI workspace: issues, projects and documents kept as Markdown files. A person works in it
@@ -26,6 +26,7 @@ with the TickifyAI app, and agents with the `tickify` command. Both write the sa
 README.md                                  the workspace
 AGENTS.md                                  this guide
 Library/                                   the workspace's documents
+Issues/NOPOD-###.md                        the issues that are in no pod
 Pods/<POD>/README.md                       a pod: its statuses, labels and rules, in the frontmatter
 Pods/<POD>/Library/                        the pod's documents
 Pods/<POD>/Issues/<POD>-###.md             the pod's issues that are in no project
@@ -37,6 +38,10 @@ Pods/<POD>/Projects/P-<POD>-###/Issues/<POD>-###.md
 
 Triage is a status, not a folder: an issue nobody has looked at yet has `status: Triage`. An epic
 (`type: epic`) is the parent of other issues; it has no criteria and is finished when its issues are.
+
+An issue's ID says which pod it is in, so it changes when the issue moves to another pod (`ORB-008` becomes
+`HAR-011`). The old ID is kept: links to it, and `tickify` commands given it, still find the issue. Use the ID
+`tickify show` gives you.
 
 ## Working an issue
 
@@ -60,8 +65,10 @@ smallest reversible option if the work can go on, and say so in the Log.
 
 `tickify new "<title>" --pod <POD>` makes one in no project: it starts in `Triage` with no priority, for a
 person to sort. `tickify new "<title>" --project <P-ID> [--milestone M<n>] [--parent <epic ID>]
-[--priority <n>] [--label <label>]` makes one in a project: it starts in `Backlog` at priority 3. Never choose
-an ID or write the file yourself: `tickify` allocates the next number under the lock.
+[--priority <n>] [--label <label>]` makes one in a project: it starts in `Backlog` at priority 3.
+`tickify new "<title>"` alone makes one in no pod at all (`NOPOD-###`, in the workspace's `Issues/`), for work
+that belongs to no pod: use it only when nothing fits better. Never choose an ID or write the file yourself:
+`tickify` allocates the next number under the lock.
 
 Priorities: 0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.
 
@@ -73,7 +80,7 @@ Priorities: 0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.
 | Add to or take from a list | `tickify set <ID> labels +<label>`, `tickify set <ID> blocked_by -<ID>` |
 | Write a section | `tickify section <ID> "<Section>" "<text>"`, or `--file <path>` |
 | Add a criterion | `tickify add-criterion <ID> "<text>"` |
-| Move it | `tickify move <ID> --project <P-ID> [--milestone M<n>]`, or `--triage` to take it out of its project |
+| Move it | `tickify move <ID> --project <P-ID> [--milestone M<n>]`, `--triage` to take it out of its project, `--pod <POD>` or `--no-pod` to change its pod (it gets a new ID) |
 
 Every command takes `--dry-run` (shows the diff, writes nothing) and `--json`. Exit codes: 0 done, 1 bad
 arguments, 2 not found, 3 refused by a rule, 4 someone else changed it, 5 no workspace or not writable.
@@ -86,8 +93,9 @@ arguments, 2 not found, 3 refused by a rule, 4 someone else changed it, 5 no wor
 - **In a document**, when it is long: `tickify doc new "<title>" --project <P-ID>` (or `--pod <POD>`, or
   `--library` for the workspace's). It starts as a `Draft`; a person approves or rejects it. Link to it from the
   issue with its name in double square brackets.
-- **Relations:** `blocked_by` (this can't start until that is resolved), `parent` (its epic), and
-  `waiting_on: Human` (a person has to answer). Anything looser is a link in the issue's text.
+- **Relations:** `blocked_by` (this can't start until that is resolved; the blocker can be in any pod),
+  `parent` (its epic, in the same project), and `waiting_on: Human` (a person has to answer). Anything looser is
+  a link in the issue's text.
 
 ## If you edit a file by hand
 
@@ -104,7 +112,8 @@ Prose is yours to edit: a section's text, a document's body. Keep to this, then 
 
 A pod's `README.md` frontmatter says what applies there: `statuses` (its workflow, in order),
 `agent_forbidden_statuses` (what only a person sets), `resolves_blockers` (the statuses that unblock what waits
-on an issue), `claim_ttl_hours`, `labels`, and the statuses of its documents. Read it before you work in a pod.
+on an issue), `claim_ttl_hours`, `labels`, and the statuses of its documents. Read it before you work in a pod. The issues
+in no pod follow the workspace's `README.md` in the same way; what it leaves out is a new pod's defaults.
 <!-- /tickify:guide -->
 
 ## House rules

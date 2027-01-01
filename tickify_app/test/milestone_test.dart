@@ -109,7 +109,18 @@ void main() {
     expect(find.byType(IssueList), findsOneWidget);
     expect(find.byType(ListToolbar), findsOneWidget);
     expect(find.byType(ListColumnHeads), findsOneWidget);
+    expect(find.byKey(const ValueKey('filter-Triage')), findsOneWidget); // first of the chips
     expect(find.byKey(const ValueKey('filter-Ready')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('filter-Triage'))).right,
+      lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('filter-Ready'))).left),
+    );
+    // The quick add is the list's first row, above the column heads.
+    expect(find.byKey(const ValueKey('issue-quick-add')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('issue-quick-add'))).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(ListColumnHeads)).top),
+    );
     expect(find.byKey(const ValueKey('path-bar')), findsOneWidget);
     expect(find.byKey(const ValueKey('copy-path')), findsOneWidget);
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/milestone_dark.png'));
@@ -125,11 +136,74 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-Overview')));
     await tester.pumpAndSettle();
     expect(find.byType(IssueList), findsNothing);
+    expect(find.byKey(const ValueKey('issue-quick-add')), findsNothing); // the list's, not the page's
     nav.go(const IssueTarget('ORB-001'));
     await tester.pumpAndSettle();
     nav.back();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('milestone-overview')), findsOneWidget);
+  });
+
+  testWidgets('the Issues tab\'s quick add: a title and Enter make an issue of the project in this milestone, in '
+      'Backlog, and it is ready for the next', (tester) async {
+    final nav = await pumpShell(tester, const MilestoneTarget('P-ORB-001', 'M1'));
+    final quickAdd = find.byKey(const ValueKey('issue-quick-add'));
+    final input = find.descendant(of: quickAdd, matching: find.byType(EditableText));
+    EditableText field() => tester.widget<EditableText>(input);
+    expect(quickAdd, findsOneWidget);
+    // It says where the issue will be: the milestone, by its title.
+    final title = c.workspace!.project('P-ORB-001')!.milestones['M1']!.title;
+    expect(title, 'M1 Writers');
+    expect(find.descendant(of: quickAdd, matching: find.text('New issue in $title')), findsOneWidget);
+    final before = {...c.workspace!.issues.keys};
+    // The workspace's notes (not the dot-files beside them: the lock taken to write).
+    Map<String, String> notes() => {
+      for (final f in Directory(ws).listSync(recursive: true).whereType<File>())
+        if (!f.path.substring(ws.length).split('/').any((s) => s.startsWith('.')))
+          f.path.substring(ws.length + 1): f.readAsStringSync(),
+    };
+    final others = notes();
+
+    await tester.tap(quickAdd);
+    await tester.pump();
+    await tester.enterText(input, 'Round-trip the frontmatter');
+    await tester.pump();
+    expect(find.descendant(of: quickAdd, matching: find.text('to add')), findsOneWidget);
+    expect(find.descendant(of: quickAdd, matching: find.text('New issue in $title')), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await until(tester, () => c.workspace!.issues.length == before.length + 1);
+    final made = c.workspace!.issues.values.singleWhere((i) => !before.contains(i.id));
+    expect(
+      (made.title, made.podKey, made.projectId, made.milestone, made.status),
+      ('Round-trip the frontmatter', 'ORB', 'P-ORB-001', 'M1', 'Backlog'),
+    );
+    // One new file, with the project's issues; nothing else in the workspace changed.
+    expect(made.path, 'Pods/ORB/Projects/P-ORB-001/Issues/${made.id}.md');
+    final file = File('$ws/${made.path}').readAsStringSync();
+    expect(file, contains('milestone: M1\n'));
+    expect(file, contains('status: Backlog\n'));
+    expect(notes()..remove(made.path), others);
+    // It is in this milestone's list, selected; the row is empty again and keeps the keyboard for the next one.
+    expect(find.byKey(ValueKey('row-${made.id}')), findsOneWidget);
+    expect(nav.selection.current, made.id);
+    expect(field().controller.text, '');
+    expect(field().focusNode.hasFocus, isTrue);
+    expect(find.descendant(of: quickAdd, matching: find.text('New issue in $title')), findsOneWidget);
+
+    // A title of spaces makes nothing.
+    await tester.enterText(input, '   ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+    expect(c.workspace!.issues.length, before.length + 1);
+
+    // Another milestone's list has its own row, and not this issue.
+    nav.go(const MilestoneTarget('P-ORB-001', 'M0'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: quickAdd, matching: find.text('New issue in M0 Foundations')), findsOneWidget);
+    expect(find.byKey(ValueKey('row-${made.id}')), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Overview: Description and Additional notes, each edited in place; only that section is written', (

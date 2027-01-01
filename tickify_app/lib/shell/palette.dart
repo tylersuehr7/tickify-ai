@@ -329,6 +329,7 @@ List<PaletteItem> Function(String) paletteCommands(
   void Function(String path)? showHistory,
   void Function(String path, ExportFormat format)? export,
   VoidCallback? newWindow,
+  VoidCallback? toggleSidebar,
 }) {
   final ws = c.workspace!;
   final selected = switch (nav.current) {
@@ -358,7 +359,7 @@ List<PaletteItem> Function(String) paletteCommands(
         ),
       PaletteItem('Commands', 'Copy file path of ${issue.id}', () => copyText(abs(issue.path)), id: 'copy-path'),
       if (move != null)
-        PaletteItem('Commands', 'Move ${issue.id} to another project or Triage…', () => move(issue.id), id: 'move'),
+        PaletteItem('Commands', 'Move ${issue.id} to another project or pod…', () => move(issue.id), id: 'move'),
       PaletteItem('Commands', 'Show ${issue.id} in its folder', () => showInFolder(abs(issue.path)), id: 'reveal'),
       // On its page: the optional sections it does not have yet (the page's Add section).
       if (nav.current is IssueTarget && ws.info.writable)
@@ -387,6 +388,13 @@ List<PaletteItem> Function(String) paletteCommands(
     PaletteItem('Commands', 'Agents', () => nav.go(const AgentsTarget()), detail: 'G then A', id: 'agents'),
     PaletteItem(
       'Commands',
+      'Issues',
+      () => nav.go(const AllIssuesTarget()),
+      detail: 'the workspace\'s',
+      id: 'issues-all',
+    ),
+    PaletteItem(
+      'Commands',
       'Needs attention',
       () => nav.go(const NeedsAttentionTarget()),
       detail: 'In Review',
@@ -408,6 +416,14 @@ List<PaletteItem> Function(String) paletteCommands(
     if (nav.tabs.length > 1)
       PaletteItem('Window', 'Close this tab', () => nav.closeTab(nav.activeTab), detail: '⌘W', id: 'close-tab'),
     if (newWindow != null) PaletteItem('Window', 'Open a new window', newWindow, detail: '⇧⌘N', id: 'new-window'),
+    if (toggleSidebar != null)
+      PaletteItem(
+        'Window',
+        nav.memory.sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
+        toggleSidebar,
+        detail: '⌘\\',
+        id: 'toggle-sidebar',
+      ),
     PaletteItem('Commands', 'Reload workspace', c.reload, id: 'reload'),
     if (switchWorkspace != null)
       for (final r in c.recents.roots())
@@ -431,12 +447,6 @@ List<PaletteItem> Function(String) paletteCommands(
     ),
   ];
   final places = <PaletteItem>[
-    if (ws.pods.length >= 2) ...[
-      PaletteItem('Pods', 'All pods · Triage', () => nav.go(const AllTriageTarget()), id: 'triage-all'),
-      PaletteItem('Pods', 'All pods · Issues', () => nav.go(const AllIssuesTarget()), id: 'issues-all'),
-    ],
-    for (final pod in ws.pods.values)
-      PaletteItem('Pods', '${pod.name} · Triage', () => nav.go(TriageTarget(pod.key)), id: 'triage-${pod.key}'),
     for (final pod in ws.pods.values)
       PaletteItem('Pods', '${pod.name} · Issues', () => nav.go(PodIssuesTarget(pod.key)), id: 'issues-${pod.key}'),
     for (final pod in ws.pods.values) ...[

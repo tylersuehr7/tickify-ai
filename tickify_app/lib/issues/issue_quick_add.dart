@@ -5,12 +5,22 @@ import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
 import '../shell/nav.dart';
+import 'issue_rules.dart';
 
-/// The top row of a pod's Triage: type a title, press Enter, and it is a Triage issue of [pod] (no project, no
-/// milestone, the template's defaults). Focus stays in the row for the next one; Esc gives the keyboard back.
-class TriageQuickAdd extends StatefulWidget {
-  /// Creates the row for [pod].
-  const TriageQuickAdd({super.key, required this.repository, required this.nav, required this.pod});
+/// The top row of an issue list: type a title, press Enter, and it is an issue of the list's place, with nothing
+/// else to decide. In the workspace's Issues that is an issue in no pod; in a pod's, one of the pod's own; both
+/// start in Triage (format/v2.md F-10). In a project's (or a milestone's) it is an issue of the project, in Backlog.
+/// Focus stays in the row for the next one; Esc gives the keyboard back.
+class IssueQuickAdd extends StatefulWidget {
+  /// Creates the row for [pod] ([noPodKey]: no pod), and for [project] and [milestone] when given.
+  const IssueQuickAdd({
+    super.key,
+    required this.repository,
+    required this.nav,
+    required this.pod,
+    this.project,
+    this.milestone,
+  });
 
   /// The workspace.
   final WorkspaceRepository repository;
@@ -18,16 +28,22 @@ class TriageQuickAdd extends StatefulWidget {
   /// Navigation (the new issue is selected).
   final Nav nav;
 
-  /// Pod key.
+  /// Pod key; [noPodKey] for an issue in no pod.
   final String pod;
 
+  /// The project's ID, for an issue of a project.
+  final String? project;
+
+  /// `M<n>`, for an issue of a milestone of [project].
+  final String? milestone;
+
   @override
-  State<TriageQuickAdd> createState() => _TriageQuickAddState();
+  State<IssueQuickAdd> createState() => _IssueQuickAddState();
 }
 
-class _TriageQuickAddState extends State<TriageQuickAdd> {
+class _IssueQuickAddState extends State<IssueQuickAdd> {
   final _text = TextEditingController();
-  final _focus = FocusNode(debugLabel: 'triage-quick-add');
+  final _focus = FocusNode(debugLabel: 'issue-quick-add');
   var _busy = false;
 
   void _rebuild() => setState(() {});
@@ -53,7 +69,14 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
     final title = _text.text.trim();
     if (title.isEmpty || _busy) return;
     setState(() => _busy = true);
-    final r = await widget.repository.apply(CreateIssue(widget.pod, title));
+    final r = await widget.repository.apply(
+      CreateIssue(
+        widget.pod,
+        title,
+        project: widget.project,
+        fields: {if (widget.milestone != null) 'milestone': widget.milestone},
+      ),
+    );
     if (!mounted) return;
     setState(() => _busy = false);
     if (r case Applied(:final plan)) {
@@ -76,7 +99,7 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
       child: MouseRegion(
         cursor: SystemMouseCursors.text,
         child: AnimatedContainer(
-          key: const ValueKey('triage-quick-add'),
+          key: const ValueKey('issue-quick-add'),
           duration: ThemeTokens.quick,
           height: 42,
           padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6),
@@ -95,7 +118,9 @@ class _TriageQuickAddState extends State<TriageQuickAdd> {
                     if (_text.text.isEmpty)
                       IgnorePointer(
                         child: Text(
-                          'New issue in ${ws.pod(widget.pod)?.name ?? widget.pod} Triage',
+                          quickAddPlaceholder(ws, widget.pod, project: widget.project, milestone: widget.milestone),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: t.body.copyWith(color: t.textFaint),
                         ),
                       ),

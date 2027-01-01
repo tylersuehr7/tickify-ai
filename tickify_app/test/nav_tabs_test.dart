@@ -4,22 +4,22 @@ import 'package:tickify_app/shell/nav.dart';
 /// Tabs (TIC-001): each one a place of its own, with its own way back.
 void main() {
   test('one tab at first; a new one opens beside the current, showing the same page, and is where you are', () {
-    final nav = Nav()..go(const TriageTarget('ORB'));
-    expect(nav.tabs, [const TriageTarget('ORB')]);
+    final nav = Nav()..go(const PodIssuesTarget('ORB'));
+    expect(nav.tabs, [const PodIssuesTarget('ORB')]);
     var notified = 0;
     nav.addListener(() => notified++);
     nav.newTab();
-    expect(nav.tabs, [const TriageTarget('ORB'), const TriageTarget('ORB')]);
+    expect(nav.tabs, [const PodIssuesTarget('ORB'), const PodIssuesTarget('ORB')]);
     expect(nav.activeTab, 1);
     expect(notified, 1);
     nav.go(const IssueTarget('ORB-007'));
-    expect(nav.tabs, [const TriageTarget('ORB'), const IssueTarget('ORB-007')]);
+    expect(nav.tabs, [const PodIssuesTarget('ORB'), const IssueTarget('ORB-007')]);
     expect(nav.current, const IssueTarget('ORB-007'));
   });
 
   test('each tab has its own back and forward', () {
     final nav = Nav()
-      ..go(const TriageTarget('ORB'))
+      ..go(const PodIssuesTarget('ORB'))
       ..go(const IssueTarget('ORB-001'));
     nav.newTab(target: const AgentsTarget());
     expect((nav.canGoBack, nav.canGoForward), (false, false)); // a new tab has been nowhere
@@ -31,17 +31,17 @@ void main() {
     expect(nav.current, const IssueTarget('ORB-001'));
     expect((nav.canGoBack, nav.canGoForward), (true, false));
     nav.back();
-    expect(nav.current, const TriageTarget('ORB'));
+    expect(nav.current, const PodIssuesTarget('ORB'));
     nav.selectTab(1);
     expect(nav.current, const AgentsTarget()); // untouched by the other tab's back
   });
 
   test('tabs opened in the background go at the end, in the order they were opened, and leave you where you are', () {
-    final nav = Nav()..go(const TriageTarget('ORB'));
+    final nav = Nav()..go(const PodIssuesTarget('ORB'));
     nav.newTab(target: const IssueTarget('ORB-001'), activate: false);
     nav.newTab(target: const IssueTarget('ORB-002'), activate: false);
     expect(nav.activeTab, 0);
-    expect(nav.tabs, [const TriageTarget('ORB'), const IssueTarget('ORB-001'), const IssueTarget('ORB-002')]);
+    expect(nav.tabs, [const PodIssuesTarget('ORB'), const IssueTarget('ORB-001'), const IssueTarget('ORB-002')]);
   });
 
   test('closing: the tab that takes its place is shown (the one before, at the end); the last tab stays', () {
@@ -79,11 +79,11 @@ void main() {
   });
 
   test('a click that asks for a new tab: the next place opens in one, behind, once', () {
-    final nav = Nav()..go(const TriageTarget('ORB'));
+    final nav = Nav()..go(const PodIssuesTarget('ORB'));
     nav.opensInNewTab = true;
     nav.go(const IssueTarget('ORB-007'));
-    expect(nav.current, const TriageTarget('ORB'));
-    expect(nav.tabs, [const TriageTarget('ORB'), const IssueTarget('ORB-007')]);
+    expect(nav.current, const PodIssuesTarget('ORB'));
+    expect(nav.tabs, [const PodIssuesTarget('ORB'), const IssueTarget('ORB-007')]);
     expect(nav.opensInNewTab, isFalse);
     nav.go(const IssueTarget('ORB-008'));
     expect(nav.tabs, [const IssueTarget('ORB-008'), const IssueTarget('ORB-007')]);

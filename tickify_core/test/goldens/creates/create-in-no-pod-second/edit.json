@@ -1,0 +1,17 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "CreateIssue",
+    "pod": "NOPOD",
+    "title": "File the taxes",
+    "fields": {
+      "priority": 1,
+      "blocked_by": [
+        "ORB-008"
+      ]
+    }
+  },
+  "files": {
+    "Issues/NOPOD-001.md": "---\nid: NOPOD-001\ntitle: Renew the signing certificate\ntype: issue\nstatus: Todo\npriority: 2\nlabels: []\nblocked_by: []\nwaiting_on: []\ncreated: 2026-11-10T09:00:00-05:00\nupdated: 2026-11-10T09:00:00-05:00\n---\n\n# NOPOD-001 Renew the signing certificate\n\n**Priority:** High\n\n## Description\n\nIt expires in December.\n\n## Log\n- 2026-11-10 09:00 (Human): created.\n"
+  }
+}

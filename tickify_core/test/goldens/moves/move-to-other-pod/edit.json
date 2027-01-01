@@ -1,0 +1,8 @@
+{
+  "now": "2026-11-12T10:00:00-05:00",
+  "edit": {
+    "type": "MoveIssue",
+    "issue": "ORB-008",
+    "toProject": "P-HAR-001"
+  }
+}

@@ -16,6 +16,7 @@ const shortcutGroups = <(String, List<(String, String)>)>[
       ('Undo / redo', '⌘Z / ⇧⌘Z'),
       ('Back / forward', '⌘[ / ⌘]'),
       ('Settings', '⌘,'),
+      ('Hide or show the sidebar', '⌘\\'),
       ('This list', '?'),
     ],
   ),
@@ -35,7 +36,6 @@ const shortcutGroups = <(String, List<(String, String)>)>[
     [
       ('Next / previous row', 'J / K'),
       ('Open the highlighted row', '↵'),
-      ('Go to Triage of the current pod (or of all pods)', 'G then T'),
       ('Go to its Issues', 'G then I'),
       ('Go to its Projects', 'G then P'),
       ('Go to its Library', 'G then D'),

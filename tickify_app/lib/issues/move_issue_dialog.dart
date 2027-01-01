@@ -6,9 +6,11 @@ import '../common/picker.dart';
 import '../common/theme.dart';
 import '../common/widgets.dart';
 import '../data/workspace_repository.dart';
+import 'issue_rules.dart';
 
-/// Moves an issue to another project of its pod, or to the pod's Triage (PRD FI-4): destination, then the
-/// milestone and parent epic there. The ID stays; links are rewritten by core. Enter moves, Esc closes.
+/// Moves an issue (PRD FI-4): to another project, to a pod's own issues, or out of every pod; then the milestone and
+/// parent epic there. Within its pod the ID stays; in another pod it gets that pod's next ID, and the dialog says
+/// which (format/v2.md F-12). Links are rewritten by core. Enter moves, Esc closes.
 class MoveDialog extends StatefulWidget {
   /// Creates the dialog for [issue].
   const MoveDialog({super.key, required this.repository, required this.issue, required this.onClose});
@@ -28,20 +30,21 @@ class MoveDialog extends StatefulWidget {
 
 class _MoveDialogState extends State<MoveDialog> {
   final _focus = FocusNode(debugLabel: 'move');
-  String? _project, _milestone, _parent, _error;
+  MoveDestination? _to;
+  String? _milestone, _parent, _error;
   PickerSpec? _picker;
   var _busy = false;
 
   Workspace get _ws => widget.repository.workspace!;
   Issue get _i => _ws.issue(widget.issue)!;
+  String? get _project => _to?.project;
   Project? get _target => _project == null ? null : _ws.project(_project!);
 
   @override
   void initState() {
     super.initState();
-    // Default: the first other project of the pod (or Triage), keeping the milestone if it exists there.
-    final others = _ws.projects.values.where((p) => p.podKey == _i.podKey && p.id != _i.projectId).toList();
-    _project = others.firstOrNull?.id;
+    // Default: the nearest place (another project of its pod first), keeping the milestone if it exists there.
+    _to = moveDestinations(_ws, _i).firstOrNull;
     _keepMilestone();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
@@ -64,19 +67,30 @@ class _MoveDialogState extends State<MoveDialog> {
     _focus.requestFocus();
   }
 
-  PickerSpec _whereSpec() => PickerSpec(
-    title: 'Move ${widget.issue} to',
-    items: () => [
-      for (final p in _ws.projects.values.where((p) => p.podKey == _i.podKey && p.id != _i.projectId))
-        PickerItem('p:${p.id}', '${p.id} ${p.title}', checked: _project == p.id),
-      if (_i.projectId != null)
-        PickerItem('triage', '${_ws.pod(_i.podKey)?.name ?? _i.podKey} · No project', checked: _project == null),
-    ],
-    choose: (it) => setState(() {
-      _project = it.id == 'triage' ? null : it.id.substring(2);
-      _keepMilestone();
-    }),
-  );
+  PickerSpec _whereSpec() {
+    final all = moveDestinations(_ws, _i);
+    String id(MoveDestination d) => d.project == null ? 'pod:${d.pod}' : 'p:${d.project}';
+    return PickerSpec(
+      title: 'Move ${widget.issue} to',
+      items: () => [
+        for (final d in all)
+          PickerItem(
+            id(d),
+            moveDestinationLabel(_ws, d),
+            // A project says which pod it is in, when that is not the issue's own.
+            detail: d.project != null && d.pod != _i.podKey
+                ? _ws.pod(d.pod)?.name
+                : (d.pod == noPodKey ? 'The workspace\'s own' : null),
+            checked: d == _to,
+          ),
+      ],
+      choose: (it) => setState(() {
+        _to = all.firstWhere((d) => id(d) == it.id);
+        _error = null;
+        _keepMilestone();
+      }),
+    );
+  }
 
   PickerSpec _milestoneSpec() => PickerSpec(
     title: 'Milestone',
@@ -99,14 +113,11 @@ class _MoveDialogState extends State<MoveDialog> {
   );
 
   Future<void> _move() async {
-    if (_busy) return;
-    if (_project == null && _i.projectId == null) {
-      setState(() => _error = 'Pick a project');
-      return;
-    }
+    final to = _to;
+    if (_busy || to == null) return;
     setState(() => _busy = true);
     final r = await widget.repository.apply(
-      MoveIssue(widget.issue, toProject: _project, milestone: _milestone, parent: _parent),
+      MoveIssue(widget.issue, toPod: to.pod, toProject: to.project, milestone: _milestone, parent: _parent),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -128,7 +139,7 @@ class _MoveDialogState extends State<MoveDialog> {
       widget.onClose();
     } else if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
       _move();
-    } else if (k == LogicalKeyboardKey.keyP) {
+    } else if (k == LogicalKeyboardKey.keyP && _to != null) {
       setState(() => _picker = _whereSpec());
     } else if (k == LogicalKeyboardKey.keyM && _target != null) {
       setState(() => _picker = _milestoneSpec());
@@ -152,8 +163,8 @@ class _MoveDialogState extends State<MoveDialog> {
         child: TText(label, color: enabled ? null : t.textFaint),
       ),
     );
-    final pod = _ws.pod(_i.podKey);
-    final where = _target != null ? '${_target!.id} ${_target!.title}' : '${pod?.name ?? _i.podKey} · No project';
+    final to = _to;
+    final where = to == null ? 'nowhere yet' : moveDestinationLabel(_ws, to);
     final parent = _parent == null ? null : _ws.issue(_parent!);
     return Stack(
       children: [
@@ -184,13 +195,20 @@ class _MoveDialogState extends State<MoveDialog> {
                 children: [
                   TText('Move ${_i.id} ${_i.title}', kind: TextKind.heading, maxLines: 2),
                   const SizedBox(height: ThemeTokens.s2),
-                  const TText('The ID stays; every link to it is rewritten.', kind: TextKind.dim),
+                  TText(
+                    to == null
+                        ? 'There is nowhere else for it yet: make a pod, and it can move there.'
+                        : moveEffect(_ws, _i, to),
+                    key: const ValueKey('move-effect'),
+                    kind: TextKind.dim,
+                    maxLines: 4,
+                  ),
                   const SizedBox(height: ThemeTokens.s4),
                   Wrap(
                     spacing: ThemeTokens.s2,
                     runSpacing: ThemeTokens.s2,
                     children: [
-                      chip('where', 'To: $where', _whereSpec),
+                      chip('where', 'To: $where', _whereSpec, enabled: to != null),
                       chip(
                         'milestone',
                         _target == null
@@ -217,7 +235,12 @@ class _MoveDialogState extends State<MoveDialog> {
                     children: [
                       TButton('Cancel', kind: ButtonKind.ghost, shortcut: 'esc', onPressed: widget.onClose),
                       const SizedBox(width: ThemeTokens.s2),
-                      TButton('Move', kind: ButtonKind.primary, shortcut: '↵', onPressed: _busy ? null : _move),
+                      TButton(
+                        'Move',
+                        kind: ButtonKind.primary,
+                        shortcut: '↵',
+                        onPressed: _busy || to == null ? null : _move,
+                      ),
                     ],
                   ),
                 ],

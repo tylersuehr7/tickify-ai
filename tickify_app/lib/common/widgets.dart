@@ -19,5 +19,6 @@ export 'widgets/status_button.dart';
 export 'widgets/status_icons.dart';
 export 'widgets/tabs.dart';
 export 'widgets/text.dart';
+export 'widgets/tooltip.dart';
 export 'widgets/value_button.dart';
 export 'widgets/workspace_mark.dart';

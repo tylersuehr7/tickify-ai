@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import '../ai/prompt_dialog.dart';
+import '../application/settings.dart';
 import '../common/markdown/markdown_view.dart';
 import '../common/picker.dart';
 import '../common/theme.dart';
@@ -24,6 +25,7 @@ import '../projects/new_milestone_dialog.dart';
 import '../projects/new_project_dialog.dart';
 import '../start/init_workspace_dialog.dart';
 import '../start/start_view.dart';
+import 'chrome.dart';
 import 'conflict_dialog.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
@@ -81,6 +83,9 @@ class _ShellState extends State<Shell> {
   }
 
   void _listen() {
+    // Whether the sidebar is folded is a preference: kept for the next launch.
+    _vm.onSidebarCollapsed = (collapsed) =>
+        context.getInheritedWidgetOfExactType<AppSettingsScope>()?.notifier?.sidebarCollapsed = collapsed;
     _vm.addListener(_overlayChanged);
     widget.nav.addListener(_takeFocusSoon);
     widget.nav.selection.editingTitle.addListener(_titleEditChanged);
@@ -325,6 +330,7 @@ class _ShellState extends State<Shell> {
                 showHistory: (path) => _afterPalette(() => _vm.showHistory(path)),
                 export: (path, format) => _afterPalette(() => _vm.export(path, format)),
                 newWindow: () => _afterPalette(_vm.newWindow),
+                toggleSidebar: () => _afterPalette(_vm.toggleSidebar),
               ),
         onClose: _vm.close,
       ),
@@ -366,183 +372,138 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  /// The sidebar and the canvas.
+  /// The sidebar (unless it is folded away) and the canvas beside it. The toolbar sits over the top of the sidebar,
+  /// beside the window's buttons, and stays there as the sidebar comes and goes: the canvas runs to the top of the
+  /// window while the sidebar is shown, and starts below the toolbar while it is not.
   Widget _workspaceBody(ThemeTokens t) {
     final repository = widget.repository, nav = widget.nav;
     const inset = ThemeTokens.canvasInset;
     final radius = BorderRadius.circular(ThemeTokens.radiusCanvas);
-    return Row(
+    final collapsed = nav.memory.sidebarCollapsed;
+    final body = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Sidebar(
-          workspaceName: workspaceName(repository.workspace?.info.title, repository.root ?? ''),
-          onWorkspaceMenu: _vm.openWorkspaceMenu,
-          canBack: nav.canGoBack,
-          canForward: nav.canGoForward,
-          onBack: nav.back,
-          onForward: nav.forward,
-          entries: _vm.entries,
-          current: sidebarSection(repository.workspace, nav.current),
-          highlight: _vm.keyboardHighlight ? _vm.highlight : -1,
-          onOpen: (k) => _vm.openEntry(k, byKeyboard: false),
-          onNew: (anchor, {pod}) => pod == null ? null : _vm.openMenu(anchor, pod),
-          onNewPod: () => _vm.startNew(NewKind.pod),
-          onShortcuts: () => _vm.show(const ShortcutsOverlay()),
-          problems: repository.problems?.length,
-          onSettings: () => nav.go(const SettingsTarget()),
-          onProblems: () => nav.go(const ProblemsTarget()),
+        // Folding slides the sidebar out to the left as the canvas takes its room.
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: collapsed ? 0 : 1),
+          duration: sidebarMotion,
+          curve: Curves.easeOutCubic,
+          builder: (context, shown, child) => shown == 0
+              ? const SizedBox(width: inset)
+              : ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    widthFactor: (inset + shown * (ThemeTokens.sidebarWidth - inset)) / ThemeTokens.sidebarWidth,
+                    child: Opacity(opacity: shown, child: child),
+                  ),
+                ),
+          child: Sidebar(
+            workspaceName: workspaceName(repository.workspace?.info.title, repository.root ?? ''),
+            onWorkspaceMenu: _vm.openWorkspaceMenu,
+            entries: _vm.entries,
+            current: sidebarSection(repository.workspace, nav.current),
+            highlight: _vm.keyboardHighlight ? _vm.highlight : -1,
+            onOpen: (k) => _vm.openEntry(k, byKeyboard: false),
+            onNew: (anchor, {pod}) => pod == null ? null : _vm.openMenu(anchor, pod),
+            onNewPod: () => _vm.startNew(NewKind.pod),
+            onShortcuts: () => _vm.show(const ShortcutsOverlay()),
+            problems: repository.problems?.length,
+            onSettings: () => nav.go(const SettingsTarget()),
+            onProblems: () => nav.go(const ProblemsTarget()),
+          ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, inset, inset, inset),
-            child: DecoratedBox(
-              decoration: BoxDecoration(borderRadius: radius, boxShadow: ThemeTokens.canvasShadow),
-              child: Container(
-                key: const ValueKey('canvas'),
-                clipBehavior: Clip.antiAlias,
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(color: t.border),
-                ),
-                decoration: BoxDecoration(color: t.bg, borderRadius: radius),
-                child: repository.workspace == null
-                    ? Center(child: TText(repository.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim))
-                    : MainViewKeys(
-                        handler: _vm.mainKeys,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (nav.tabs.length > 1)
-                              TabStrip(
-                                titles: [for (final at in nav.tabs) tabTitle(repository.workspace, at)],
-                                ids: [for (var k = 0; k < nav.tabs.length; k++) nav.tabId(k)],
-                                active: nav.activeTab,
-                                onSelect: nav.selectTab,
-                                onClose: nav.closeTab,
-                                onNew: nav.newTab,
-                              ),
-                            SearchBar(onTap: () => _vm.openPalette(PaletteMode.commands)),
-                            if (repository.workspace!.info case WorkspaceInfo(
-                              writable: false,
-                              :final notWritableReason,
-                            ))
-                              ReadOnlyBanner(
-                                reason: repository.workspace!.info.canConvert
-                                    ? 'this workspace is in an older format: convert it to use it here'
-                                    : notWritableReason ?? 'this folder is not writable',
-                                onInit: repository.workspace!.info.canInitialize ? _vm.offerInit : null,
-                                onConvert: repository.workspace!.info.canConvert ? repository.convert : null,
-                              ),
-                            Expanded(
-                              child: LinkTitles(
-                                titleOf: (target) => linkTitle(repository.workspace!, target),
-                                child: KeyedSubtree(
-                                  // A tab's page is its own, even when another tab shows the same one.
-                                  key: ValueKey((nav.activeTabId, nav.current)),
-                                  child: widget.main(context, nav.current),
-                                ),
-                              ),
-                            ),
-                            // Where the view is on disk. A project, an issue, a document and a milestone show
-                            // their own (with what their pages add to it).
-                            if (nav.current is! ProjectTarget)
-                              if (viewPath(repository.workspace!, nav.current) case final path?)
-                                ViewPathBar(repository: repository, nav: nav, path: path, view: viewStep(nav.current)),
-                          ],
-                        ),
-                      ),
-              ),
-            ),
+          child: AnimatedPadding(
+            duration: sidebarMotion,
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.only(top: collapsed ? ThemeTokens.titlebar : inset),
+            child: _canvas(t, radius),
+          ),
+        ),
+      ],
+    );
+    return Stack(
+      children: [
+        Positioned.fill(child: body),
+        Positioned(
+          left: ThemeTokens.windowButtons,
+          top: (ThemeTokens.titlebar - Toolbar.button) / 2,
+          child: Toolbar(
+            sidebarCollapsed: collapsed,
+            onToggleSidebar: _vm.toggleSidebar,
+            canBack: nav.canGoBack,
+            canForward: nav.canGoForward,
+            onBack: nav.back,
+            onForward: nav.forward,
+            onSearch: () => _vm.openPalette(PaletteMode.commands),
           ),
         ),
       ],
     );
   }
-}
 
-/// The top of the canvas: one wide search field, above every page's title. It opens the command palette (⌘K):
-/// search issues, projects and documents, go anywhere, make things.
-class SearchBar extends StatefulWidget {
-  /// Creates the bar.
-  const SearchBar({super.key, required this.onTap});
-
-  /// Opens the palette.
-  final VoidCallback onTap;
-
-  @override
-  State<SearchBar> createState() => _SearchBarState();
-}
-
-class _SearchBarState extends State<SearchBar> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
+  /// The page, on a rounded sheet that floats on the window's frame.
+  Widget _canvas(ThemeTokens t, BorderRadius radius) {
+    final repository = widget.repository, nav = widget.nav;
+    const inset = ThemeTokens.canvasInset;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(ThemeTokens.s6, ThemeTokens.s4, ThemeTokens.s6, 0),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => setState(() => _hover = true),
-            onExit: (_) => setState(() => _hover = false),
-            child: GestureDetector(
-              key: const ValueKey('search-bar'),
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onTap,
-              child: AnimatedContainer(
-                duration: ThemeTokens.quick,
-                height: 36,
-                padding: const EdgeInsets.only(left: ThemeTokens.s4, right: ThemeTokens.s3),
-                decoration: BoxDecoration(
-                  color: _hover ? Color.alphaBlend(t.hover, t.raised) : t.raised,
-                  border: Border.all(color: _hover ? t.accent.withValues(alpha: .45) : t.border),
-                  borderRadius: BorderRadius.circular(ThemeTokens.radius + 2),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox.square(dimension: 15, child: CustomPaint(painter: _SearchGlyph(t.textFaint))),
-                    const SizedBox(width: ThemeTokens.s3),
-                    Expanded(
-                      child: Text(
-                        'Search issues, projects and documents, or run a command',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.body.copyWith(color: t.textFaint),
-                      ),
-                    ),
-                    const TKbd('⌘K'),
-                  ],
-                ),
-              ),
-            ),
+      padding: const EdgeInsets.fromLTRB(0, 0, inset, inset),
+      child: DecoratedBox(
+        decoration: BoxDecoration(borderRadius: radius, boxShadow: ThemeTokens.canvasShadow),
+        child: Container(
+          key: const ValueKey('canvas'),
+          clipBehavior: Clip.antiAlias,
+          foregroundDecoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: t.border),
           ),
+          decoration: BoxDecoration(color: t.bg, borderRadius: radius),
+          child: repository.workspace == null
+              ? Center(child: TText(repository.loading ? 'Loading…' : 'No workspace open', kind: TextKind.dim))
+              : MainViewKeys(
+                  handler: _vm.mainKeys,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (nav.tabs.length > 1)
+                        TabStrip(
+                          titles: [for (final at in nav.tabs) tabTitle(repository.workspace, at)],
+                          ids: [for (var k = 0; k < nav.tabs.length; k++) nav.tabId(k)],
+                          active: nav.activeTab,
+                          onSelect: nav.selectTab,
+                          onClose: nav.closeTab,
+                          onNew: nav.newTab,
+                        ),
+                      if (repository.workspace!.info case WorkspaceInfo(writable: false, :final notWritableReason))
+                        ReadOnlyBanner(
+                          reason: repository.workspace!.info.canConvert
+                              ? 'this workspace is in an older format: convert it to use it here'
+                              : notWritableReason ?? 'this folder is not writable',
+                          onInit: repository.workspace!.info.canInitialize ? _vm.offerInit : null,
+                          onConvert: repository.workspace!.info.canConvert ? repository.convert : null,
+                        ),
+                      Expanded(
+                        child: LinkTitles(
+                          titleOf: (target) => linkTitle(repository.workspace!, target),
+                          child: KeyedSubtree(
+                            // A tab's page is its own, even when another tab shows the same one.
+                            key: ValueKey((nav.activeTabId, nav.current)),
+                            child: widget.main(context, nav.current),
+                          ),
+                        ),
+                      ),
+                      // Where the view is on disk. A project, an issue, a document and a milestone show
+                      // their own (with what their pages add to it).
+                      if (nav.current is! ProjectTarget)
+                        if (viewPath(repository.workspace!, nav.current) case final path?)
+                          ViewPathBar(repository: repository, nav: nav, path: path, view: viewStep(nav.current)),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
   }
-}
-
-class _SearchGlyph extends CustomPainter {
-  _SearchGlyph(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(Offset(w * .44, w * .44), w * .3, p);
-    canvas.drawLine(Offset(w * .67, w * .67), Offset(w - 1.5, w - 1.5), p);
-  }
-
-  @override
-  bool shouldRepaint(_SearchGlyph old) => old.color != color;
 }
 
 /// The last [Notice], shown for a few seconds at the bottom of the window.

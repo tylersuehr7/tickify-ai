@@ -33,9 +33,14 @@ const covered = {
   'moves/rename-rewrites-links': 'inline_test',
   // create_test, move_test (also: board drag gives status-change).
   'creates/create-in-triage': 'create_test', 'creates/create-minimal-uses-template-defaults': 'create_test',
+  'creates/create-in-no-pod': 'create_test',
   'moves/move-to-other-project': 'move_test',
   'moves/move-to-triage': 'move_test',
   'moves/move-from-triage': 'move_test',
+  // To another pod (the issue gets that pod's next ID), and out of every pod.
+  'moves/move-to-other-pod': 'move_test',
+  'moves/move-to-other-pod-own-issues': 'move_test',
+  'moves/move-to-no-pod': 'move_test',
   // bulk_test: the UI's bulk edits are one change to many issues; each file equals that change made alone, one undo.
   // (The golden itself mixes three different changes, which no single UI action makes.)
   'edits/bulk-edit-one-step': 'bulk_test (per-file equivalence)',
@@ -60,6 +65,9 @@ const covered = {
   'moves/rename-case-only': 'acceptance_test',
   'moves/rename-sanitized-filename': 'acceptance_test', 'moves/rename-same-filename-no-move': 'acceptance_test',
   'moves/rename-epic-rewrites-children': 'acceptance_test',
+  'moves/move-from-no-pod-to-project': 'acceptance_test',
+  'moves/move-epic-with-issues-to-other-pod-rejected':
+      'acceptance_test (the move dialog offers every pod; the core refuses, and nothing is written)',
 };
 
 /// Goldens the app's UI doesn't produce, and why.
@@ -83,7 +91,7 @@ const excluded = {
   'edits/section-log-rejected': 'the Log is the Activity composer, never prose to edit',
   'edits/section-heading-rejected': 'the core refuses it; the field shows the refusal like any rejected edit',
   'edits/section-missing-rejected': 'the page only offers sections the issue has',
-  'moves/move-cross-pod-rejected': 'move dialog offers the pod only',
+  'moves/move-project-not-in-pod-rejected': 'a destination in the move dialog is a project with its own pod',
   'moves/move-parent-not-epic-rejected': 'move dialog offers epics only',
   'moves/move-unknown-milestone-rejected': 'move dialog offers target milestones only',
   'moves/rename-empty-rejected': 'an empty title is ignored by the editor',
@@ -92,14 +100,25 @@ const excluded = {
   'creates/create-parent-not-epic-rejected': 'the dialog has no parent field',
   'creates/create-unknown-label-rejected': 'the dialog offers pod labels only',
   'creates/create-unknown-milestone-rejected': 'the dialog offers project milestones only',
+  'creates/create-in-no-pod-with-project-rejected': 'choosing a project in the dialog sets its pod too',
   // Fields the create dialog doesn't have (UX-7: title, project, milestone, priority, labels); set them after
   // creating, with the pickers.
   'creates/create-in-project': 'parent, blocked_by and status aren\'t dialog fields',
   'creates/create-epic': 'type isn\'t a dialog field',
   'creates/create-template-with-schema': 'parent and template fields aren\'t dialog fields',
+  'creates/create-in-no-pod-second': 'blocked_by isn\'t a dialog field (the next NOPOD number is the core\'s)',
 };
 
 void main() {
+  final temps = <String>[];
+  tearDown(() {
+    for (final t in temps) {
+      if (Directory(t).existsSync()) Directory(t).deleteSync(recursive: true);
+    }
+    temps.clear();
+  });
+  String temp(String Function() make) => make()..let(temps.add);
+
   test('every M2 golden is covered by a UI test or excluded with a reason', () {
     final all = {
       for (final kind in ['edits', 'moves', 'creates', 'fixes'])
@@ -117,13 +136,6 @@ void main() {
     tester.view.physicalSize = const Size(1600, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final temps = <String>[];
-    addTearDown(() {
-      for (final t in temps) {
-        Directory(t).deleteSync(recursive: true);
-      }
-    });
-    String temp(String Function() make) => make()..let(temps.add);
     final ws = temp(copyFixture);
     final rec = Recorder(temp(() => Directory.systemTemp.createTempSync('tks_support_').path));
     await tester.runAsync(() => rec.open(ws));
@@ -206,6 +218,130 @@ void main() {
         expect(filesOf(dir), expected, reason: golden);
         await c.search?.close();
       }
+    });
+  });
+
+  testWidgets('moves between pods through the dialog: an issue in no pod into a project; an epic with issues is '
+      'refused', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const intoProject = 'moves/move-from-no-pod-to-project';
+    const epicRefused = 'moves/move-epic-with-issues-to-other-pod-rejected';
+    Map<String, Object?> caseOf(String golden) =>
+        jsonDecode(File('$goldens/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
+
+    /// The fixture with the golden's own `files` added (an issue in no pod: the fixture has none).
+    String workspaceOf(String golden) {
+      final dir = copyFixture();
+      for (final MapEntry(key: path, value: text) in ((caseOf(golden)['files'] as Map?) ?? const {}).entries) {
+        File('$dir/$path')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(text as String);
+      }
+      return dir;
+    }
+
+    final ws = temp(() => workspaceOf(intoProject));
+    final rec = Recorder(temp(() => Directory.systemTemp.createTempSync('tks_support_').path));
+    await tester.runAsync(() => rec.open(ws));
+    expect(rec.workspace!.issue('NOPOD-001')?.podKey, noPodKey);
+    final nav = Nav()..go(const IssueTarget('NOPOD-001'));
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(repository: rec, nav: nav, main: mainViews(rec, nav, () => const SizedBox())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> pick(String chip, String text) async {
+      await tester.tap(find.byKey(ValueKey('move-$chip')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('picker')), matching: find.byType(EditableText)),
+        text,
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+    }
+
+    Finder where(String label) =>
+        find.descendant(of: find.byKey(const ValueKey('move-where')), matching: find.text(label));
+    String effect() => tester
+        .widget<Text>(find.descendant(of: find.byKey(const ValueKey('move-effect')), matching: find.byType(Text)).first)
+        .data!;
+
+    /// Opens the move dialog for the issue shown, from the palette.
+    Future<void> openMove(String id) async {
+      nav.go(IssueTarget(id));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('palette-item-move')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('move')), findsOneWidget);
+    }
+
+    Future<Edit> move() async {
+      rec.edits.clear();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(rec.edits, hasLength(1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); // the recorder refused it, so the dialog is still open
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('move')), findsNothing);
+      return rec.edits.single;
+    }
+
+    // NOPOD-001 into a project of Orbit, in a milestone: it becomes one of the pod's issues, with its next ID.
+    await openMove('NOPOD-001');
+    await pick('where', 'P-ORB-001');
+    await pick('milestone', 'M1');
+    expect(where('To: P-ORB-001 Engine'), findsOneWidget);
+    expect(effect(), startsWith('In Orbit it becomes ORB-021. Links follow, and NOPOD-001 still finds it.'));
+    final toProject = await move();
+
+    // ORB-010, an epic with issues, to another pod: the dialog offers it, as for any issue.
+    await openMove('ORB-010');
+    await pick('where', 'Harbor · No project');
+    expect(where('To: Harbor · No project'), findsOneWidget);
+    final epic = await move();
+
+    await tester.runAsync(() async {
+      await rec.search?.close();
+      Future<(ApplyResult, String)> applyFor(String golden, Edit edit) async {
+        final dir = temp(() => workspaceOf(golden));
+        final c = WorkspaceRepository(supportDir: temp(() => Directory.systemTemp.createTempSync('tks_support_').path))
+          ..clock = Clock.fixed(DateTime.parse(caseOf(golden)['now']! as String), offset: const Duration(hours: -5))
+          ..lintDelay = const Duration(hours: 1);
+        await c.open(dir);
+        final r = await c.apply(edit);
+        await c.search?.close();
+        return (r, dir);
+      }
+
+      // The move: the golden's files, the old file gone.
+      final (moved, dir) = await applyFor(intoProject, toProject);
+      expect(moved, isA<Applied>(), reason: intoProject);
+      final expected = {...filesOf(temp(() => workspaceOf(intoProject))), ...filesOf('$goldens/$intoProject/after')};
+      for (final m in (moved as Applied).plan.changes.whereType<Move>()) {
+        expected.remove(m.from);
+      }
+      expect(expected.keys, isNot(contains('Issues/NOPOD-001.md')));
+      expect(filesOf(dir), expected, reason: intoProject);
+
+      // The refusal: the golden's code, and not a file changed.
+      final (refused, kept) = await applyFor(epicRefused, epic);
+      expect(
+        refused,
+        isA<Rejected>().having((r) => r.problem.code, 'code', caseOf(epicRefused)['expect']),
+        reason: epicRefused,
+      );
+      expect(filesOf(kept), filesOf(temp(() => workspaceOf(epicRefused))), reason: epicRefused);
     });
   });
 }

@@ -32,10 +32,17 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
     return null;
   }
 
-  if (ids.any((id) => ws.issue(id)!.podKey != first.podKey)) {
+  // Issues of several pods (the workspace's Issues lists them together) share what every one of their pods has: the
+  // statuses and labels they have in common. A milestone and a parent epic are a project's.
+  final podKeys = {for (final id in ids) ws.issue(id)!.podKey};
+  if (podKeys.length > 1 && (key == 'milestone' || key == 'parent')) {
     return refuse('The selected issues are in different pods');
   }
   final pod = ws.pod(first.podKey);
+  List<String> shared(List<String> Function(Pod p) of) => [
+    for (final v in pod == null ? const <String>[] : of(pod))
+      if (podKeys.every((k) => ws.pod(k) != null && of(ws.pod(k)!).contains(v))) v,
+  ];
   List<Issue> cur() => [for (final id in ids) c.workspace?.issue(id) ?? ws.issue(id)!];
   void run(List<Edit> edits) {
     final edit = asOneEdit(edits);
@@ -52,7 +59,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
       return PickerSpec(
         title: 'Status · $title',
         items: () => [
-          for (final s in pod?.statuses ?? const <String>[])
+          for (final s in shared((p) => p.statuses))
             PickerItem(s, s, leading: StatusIcon(s), checked: all((i) => i.status == s)),
         ],
         choose: (it) => set(it.id, (i) => i.status),
@@ -73,7 +80,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
       final project = first.projectId == null ? null : ws.project(first.projectId!);
       if (project == null) {
         return refuse(
-          '${many ? 'These issues are' : '${first.id} is'} in Triage, which has no milestones: move ${many ? 'them' : 'it'} to a project first',
+          '${many ? 'These issues are' : '${first.id} is'} in no project, and milestones are a project\'s: move ${many ? 'them' : 'it'} to one first',
         );
       }
       return PickerSpec(
@@ -86,7 +93,7 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         choose: (it) => set(it.id == 'none' ? null : it.id, (i) => i.milestone),
       );
     case 'parent':
-      String? parentOf(Issue i) => i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id ?? i.parent;
+      String? parentOf(Issue i) => i.parent == null ? null : ws.index.resolveIssue(i.parent!)?.id ?? i.parent;
       return PickerSpec(
         title: 'Parent epic · $title',
         items: () => [
@@ -108,7 +115,11 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         title: 'Labels · $title',
         multi: true,
         items: () => [
-          for (final l in {...?pod?.labels, for (final i in cur()) ...i.labels})
+          for (final l in {
+            ...shared((p) => p.labels),
+            if (podKeys.length == 1)
+              for (final i in cur()) ...i.labels,
+          })
             PickerItem(l, l, checked: all((i) => i.labels.contains(l))),
         ],
         choose: (it) => toggle(it.id, (i) => i.labels.contains(it.id)),
@@ -119,9 +130,13 @@ PickerSpec? pickerFor(WorkspaceRepository c, List<String> ids, String key) {
         title: 'Blocked by · $title',
         multi: true,
         items: () {
-          final others =
-              c.workspace!.issues.values.where((o) => o.podKey == first.podKey && !ids.contains(o.id)).toList()
-                ..sort((a, b) => a.number.compareTo(b.number));
+          // Any issue of the workspace can block (format/v2.md F-15): the issue's own pod first, then the others.
+          int rank(Issue o) => o.podKey == first.podKey ? 0 : 1;
+          final others = c.workspace!.issues.values.where((o) => !ids.contains(o.id)).toList()
+            ..sort((a, b) {
+              if (rank(a) != rank(b)) return rank(a).compareTo(rank(b));
+              return a.podKey == b.podKey ? a.number.compareTo(b.number) : a.podKey.compareTo(b.podKey);
+            });
           return [
             for (final o in others)
               PickerItem(

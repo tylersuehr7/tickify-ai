@@ -9,6 +9,7 @@ import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
 import 'package:tickify_app/shell/shell.dart';
+import 'package:tickify_app/shell/sidebar.dart';
 
 import 'support/fixture.dart';
 
@@ -121,6 +122,54 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(copied, 'ORB-011');
+  });
+
+  testWidgets('commands: Issues is the workspace\'s, a pod\'s Issues is a place (Triage is none); the sidebar hides '
+      'and shows', (tester) async {
+    final nav = await pumpShell(tester, const WorkspaceTarget());
+    await cmdK(tester);
+    await type(tester, 'commands', 'issues');
+    expect(ids(tester), containsAll(['issues-all', 'issues-ORB', 'issues-HAR']));
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('palette-item-issues-ORB')), matching: find.text('Orbit · Issues')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('palette-item-issues-all')));
+    await tester.pumpAndSettle();
+    expect(nav.current, const AllIssuesTarget());
+    // Triage was a place of each pod once: nothing goes there now (the issue in it is still found).
+    await cmdK(tester);
+    await type(tester, 'commands', 'triage');
+    expect(ids(tester).where((id) => id.contains('triage')), isEmpty);
+    expect(find.textContaining('· Triage'), findsNothing);
+    // The sidebar: hidden from here, and shown again.
+    await type(tester, 'commands', 'sidebar');
+    expect(ids(tester).first, 'toggle-sidebar');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('palette-item-toggle-sidebar')),
+        matching: find.text('Hide sidebar'),
+      ),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('palette-commands')), findsNothing);
+    expect(nav.memory.sidebarCollapsed, isTrue);
+    expect(find.byType(Sidebar), findsNothing);
+    await cmdK(tester);
+    await type(tester, 'commands', 'sidebar');
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('palette-item-toggle-sidebar')),
+        matching: find.text('Show sidebar'),
+      ),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(nav.memory.sidebarCollapsed, isFalse);
+    expect(find.byType(Sidebar), findsOneWidget);
   });
 
   testWidgets('/ searches full text, grouped by kind; a doc opens on its own page', (tester) async {

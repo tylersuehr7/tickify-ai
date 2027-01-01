@@ -15,10 +15,14 @@ class IssueRowView extends StatelessWidget {
     this.onOpen,
     this.showCreated = false,
     this.showPod = false,
+    this.workspaceName = '',
   });
 
   /// Whether it carries its pod's mark before the ID (a list over several pods).
   final bool showPod;
+
+  /// The workspace's name: an issue in no pod carries the workspace's mark.
+  final String workspaceName;
 
   /// Whether it shows its creation date.
   final bool showCreated;
@@ -80,12 +84,15 @@ class IssueRowView extends StatelessWidget {
                         PriorityIcon(i.priority),
                         const SizedBox(width: ThemeTokens.s3),
                         if (showPod) ...[
-                          PodMark(
-                            key: ValueKey('pod-mark-${i.id}'),
-                            name: ws.pod(i.podKey)?.name ?? i.podKey,
-                            podKey: i.podKey,
-                            size: 14,
-                          ),
+                          if (i.podKey == noPodKey)
+                            WorkspaceMark(workspaceName, key: ValueKey('pod-mark-${i.id}'), size: 14)
+                          else
+                            PodMark(
+                              key: ValueKey('pod-mark-${i.id}'),
+                              name: ws.pod(i.podKey)?.name ?? i.podKey,
+                              podKey: i.podKey,
+                              size: 14,
+                            ),
                           const SizedBox(width: ThemeTokens.s3),
                         ],
                         SizedBox(

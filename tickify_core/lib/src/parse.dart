@@ -19,6 +19,10 @@ const podsFolder = 'Pods';
 /// Every note's media (F-8).
 const mediaFolder = 'Media';
 
+/// The folder of the issues that are in no project: a pod's own in its folder (`Pods/<ID>/Issues`), and at the
+/// root (`Issues`) the workspace's own, which are in no pod (F-10).
+const issuesFolder = 'Issues';
+
 /// The library [path] is in or is (`Library`, `Pods/<ID>/Library`, or a project's
 /// `Pods/<ID>/Projects/<P>/Library`), or null when it is in none (F-36).
 String? libraryRootOf(String path) {
@@ -43,6 +47,7 @@ NoteKind kindForPath(String path) {
   if (parts.first == templatesFolder) return NoteKind.template;
   if (isLibraryPath(path)) return NoteKind.document; // whatever its name (F-32)
   if (parts.length == 1) return name == 'README.md' ? NoteKind.workspaceReadme : NoteKind.other;
+  if (parts.length == 2 && parts.first == issuesFolder) return NoteKind.issue; // in no pod (F-10)
   if (parts.first != podsFolder || parts.length < 3) return NoteKind.other;
   if (parts.length == 3) return name == 'README.md' ? NoteKind.podReadme : NoteKind.other;
   if (parts.length == 4 && parts[2] == 'Issues') return NoteKind.issue;

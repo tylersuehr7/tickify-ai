@@ -9,6 +9,7 @@ import '../data/platform.dart';
 import '../data/workspace_repository.dart';
 import '../document_editor/export.dart';
 import '../issues/issue_pickers.dart';
+import '../issues/issue_rules.dart';
 import '../start/start_rules.dart';
 import '../start/workspace_switching.dart';
 import 'nav.dart';
@@ -164,7 +165,7 @@ final class PromptOverlay extends ShellOverlay {
 
 /// What the shell does: keeps the sidebar's keyboard highlight, opens and closes the one thing shown over the pages
 /// (dialogs, menus, pickers, the palette), and routes every key (PRD UX-1, UX-9): J/K move, Enter opens, Esc goes
-/// back, G then T opens the current pod's Triage, C creates, S/P/L… edit a property. The widget draws from here and
+/// back, G then I opens the current pod's Issues, C creates, S/P/L… edit a property. The widget draws from here and
 /// handles focus; nothing here touches the widget tree.
 class ShellViewModel extends ChangeNotifier {
   /// Creates the model.
@@ -219,7 +220,23 @@ class ShellViewModel extends ChangeNotifier {
             expanded: expandedPods,
             libraryPods: nav.memory.libraryShowsPods,
             libraryProjects: nav.memory.libraryShowsProjects,
+            issuesPods: nav.memory.issuesShowPods,
+            issuesProjects: nav.memory.issuesShowProjects,
           );
+  }
+
+  /// Whether the sidebar is folded away (the page has the whole window).
+  bool get sidebarCollapsed => nav.memory.sidebarCollapsed;
+
+  /// Told when the sidebar is folded or brought back, to keep it as a preference.
+  void Function(bool collapsed)? onSidebarCollapsed;
+
+  /// Folds the sidebar away, or brings it back (⌘\, and the button beside the window's).
+  void toggleSidebar() {
+    nav.memory.sidebarCollapsed = !nav.memory.sidebarCollapsed;
+    keyboardHighlight = false; // nothing to show it on, and none to start from when it is back
+    onSidebarCollapsed?.call(nav.memory.sidebarCollapsed);
+    notifyListeners();
   }
 
   /// The pods shown open in the sidebar. At first, every pod when there are a few; with more, only the one on
@@ -239,7 +256,7 @@ class ShellViewModel extends ChangeNotifier {
 
   /// The pod whose sidebar section [at] is in, if any.
   String? _podOf(NavTarget at) => switch (sidebarSection(repository.workspace, at)) {
-    TriageTarget(:final pod) || PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
+    PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
     LibraryTarget(:final pod) => pod,
     _ => null,
   };
@@ -285,6 +302,12 @@ class ShellViewModel extends ChangeNotifier {
   String? get _highlightedPod {
     final e = entries;
     return keyboardHighlight && highlight >= 0 && highlight < e.length ? e[highlight].pod : null;
+  }
+
+  /// Whether the keyboard is on one of the tiles at the top of the sidebar.
+  bool get _onTile {
+    final e = entries;
+    return keyboardHighlight && highlight >= 0 && highlight < e.length && e[highlight].tile;
   }
 
   /// Whether the Start view is shown (no workspace to navigate yet).
@@ -458,16 +481,17 @@ class ShellViewModel extends ChangeNotifier {
     if (done) startNew(NewKind.pod);
   }
 
-  /// Opens the new-issue dialog, in [pod] when given.
+  /// Opens the new-issue dialog, in [pod] when given. An issue needs no pod: without one it is the workspace's own.
   void newIssue({String? pod}) {
-    if (_cannotMake()) return;
+    if (_cannotMake(needsPod: false)) return;
     show(CreateIssueOverlay(pod: pod));
   }
 
   /// Opens the dialog for [kind]: the same from the menu, the palette, a page's button or a key.
   void startNew(NewKind kind, {String? pod, String? folder, String? project}) {
     if (kind == NewKind.issue) return newIssue(pod: pod);
-    if (_cannotMake(needsPod: kind != NewKind.pod)) return;
+    // A project belongs to a pod. A document does not: the workspace has a Library of its own.
+    if (_cannotMake(needsPod: kind == NewKind.project || kind == NewKind.milestone)) return;
     var inProject = project;
     if (kind == NewKind.milestone) {
       inProject ??= projectInView(repository.workspace!, nav.current)?.id;
@@ -524,7 +548,7 @@ class ShellViewModel extends ChangeNotifier {
       return true;
     }
     if (needsPod && ws.pods.isEmpty) {
-      repository.notice.value = const Notice('Create a pod first: issues and projects belong to one', error: true);
+      repository.notice.value = const Notice('Create a pod first: a project belongs to one', error: true);
       show(const NewThingOverlay(NewKind.pod));
       return true;
     }
@@ -612,20 +636,14 @@ class ShellViewModel extends ChangeNotifier {
         return KeyEventResult.handled;
       }
       final go = switch (k) {
-        LogicalKeyboardKey.keyT => TriageTarget.new,
         LogicalKeyboardKey.keyI => PodIssuesTarget.new,
         LogicalKeyboardKey.keyP => PodProjectsTarget.new,
         // D: its documents (its Library).
         LogicalKeyboardKey.keyD => (String pod) => LibraryTarget(pod),
         _ => null,
       };
-      // No pod under the highlight (Home, an "All Pods" row): T and I go to the views over every pod, when the
-      // sidebar has them.
-      final all = switch (k) {
-        LogicalKeyboardKey.keyT => const AllTriageTarget(),
-        LogicalKeyboardKey.keyI => const AllIssuesTarget(),
-        _ => null,
-      };
+      // No pod under the highlight (a tile, or no pod at all): I goes to the workspace's Issues.
+      final all = k == LogicalKeyboardKey.keyI ? const AllIssuesTarget() : null;
       final allRow = all == null || _highlightRowPod != null ? -1 : entries.indexWhere((x) => x.target == all);
       if (allRow >= 0) {
         openEntry(allRow);
@@ -657,6 +675,8 @@ class ShellViewModel extends ChangeNotifier {
       pickFor(targets, property);
       return KeyEventResult.handled;
     }
+    // The sidebar's own keys are for a sidebar that shows.
+    if (sidebarCollapsed && _sidebarKeys.contains(k)) return KeyEventResult.ignored;
     switch (k) {
       case LogicalKeyboardKey.keyJ || LogicalKeyboardKey.arrowDown:
         moveHighlight(1);
@@ -668,6 +688,9 @@ class ShellViewModel extends ChangeNotifier {
       case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowLeft when _highlightedPod != null:
         togglePod(_highlightedPod!, open: k == LogicalKeyboardKey.arrowRight);
         keyboardHighlight = true;
+      // Along the tiles, ← and → move as J and K do.
+      case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.arrowLeft when _onTile:
+        moveHighlight(k == LogicalKeyboardKey.arrowRight ? 1 : -1);
       case LogicalKeyboardKey.escape:
         nav.back();
       case LogicalKeyboardKey.keyG:
@@ -715,6 +738,8 @@ class ShellViewModel extends ChangeNotifier {
         openPalette(PaletteMode.commands, query: 'New ');
       case LogicalKeyboardKey.comma:
         nav.go(const SettingsTarget());
+      case LogicalKeyboardKey.backslash:
+        toggleSidebar();
       case LogicalKeyboardKey.bracketLeft:
         nav.back();
       case LogicalKeyboardKey.bracketRight:
@@ -733,6 +758,16 @@ class ShellViewModel extends ChangeNotifier {
     }
     return true;
   }
+
+  static final _sidebarKeys = {
+    LogicalKeyboardKey.keyJ,
+    LogicalKeyboardKey.keyK,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.enter,
+  };
 
   static const _digits = [
     LogicalKeyboardKey.digit1,
@@ -758,10 +793,22 @@ class ShellViewModel extends ChangeNotifier {
     repository.notice.value = Notice('Copied ${i.id}');
   }
 
-  /// An issue that is gone (deleted, moved out by an external change) leaves the selection.
+  /// The workspace as it was at the last change: what says which ID an issue had before a move was undone.
+  Workspace? _before;
+
+  /// An issue that is gone (deleted, moved out by an external change) leaves the selection; one whose ID changed
+  /// (it moved to another pod, or that move was undone) is followed, by the cursor, the marks and the pages on it.
   void _pruneSelection() {
     final ws = repository.workspace;
-    if (ws != null) nav.selection.keepOnly(ws);
+    if (ws == null) return;
+    final before = _before;
+    _before = ws;
+    String? now(String id) => issueIdNow(ws, before, id);
+    nav.selection.keepOnly(now);
+    nav.followIssueIds((id) {
+      final to = now(id);
+      return to == id ? null : to;
+    });
   }
 
   @override

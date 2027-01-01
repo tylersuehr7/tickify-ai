@@ -51,34 +51,73 @@ class IssueListViewModel extends ChangeNotifier {
   bool peek = false;
 
   /// The view's last query (or its own, without closed issues); without the filter chips, none of their filters.
+  /// Which issues the view is over is the view's to say, whatever it remembered (Settings › Issues changes it).
   static IssueQuery _startingQuery(Nav nav, String viewKey, IssueQuery query, {required bool filters}) {
-    final q = nav.memory.queries[viewKey] ?? query.copyWith(hideClosed: true);
-    return filters ? q : q.copyWith(ready: false, blocked: false, claimed: false, waiting: false);
+    final q = (nav.memory.queries[viewKey] ?? query.copyWith(hideClosed: true)).copyWith(
+      podIssues: query.podIssues,
+      projectIssues: query.projectIssues,
+    );
+    return filters ? q : q.copyWith(triage: false, ready: false, blocked: false, claimed: false, waiting: false);
   }
 
   // The rows are computed once per workspace and query, not on every rebuild (a selection change rebuilds the list).
   List<ListRow>? _rows;
   Workspace? _rowsFor;
 
-  /// The rows to show: group headers and issues, in work order.
-  List<ListRow> get rows {
+  List<ListRow>? _visible;
+  int _shown = 0, _triage = 0;
+
+  void _compute() {
     final ws = repository.workspace;
-    if (ws == null) return const [];
-    if (_rows == null || _rowsFor != ws) {
-      _rows = listRows(ws, _q, DateTime.now());
-      _rowsFor = ws;
-    }
-    return _rows!;
+    if (ws == null || (_rows != null && _rowsFor == ws)) return;
+    final now = DateTime.now();
+    final all = _rows = listRows(ws, _q, now);
+    _rowsFor = ws;
+    _visible = visibleRows(all, _collapsed);
+    _shown = all.whereType<IssueRow>().length;
+    _triage = filters ? triageCount(ws, query, now) : 0;
   }
 
-  /// The IDs of the issues shown, in order.
+  /// The rows to show: group headers and issues, in work order, without what is under a folded group.
+  List<ListRow> get rows {
+    if (repository.workspace == null) return const [];
+    _compute();
+    return _visible!;
+  }
+
+  /// The IDs of the issues on screen, in order (the keyboard moves through these).
   List<String> get ids => [
     for (final r in rows)
       if (r is IssueRow) r.issue.id,
   ];
 
-  /// How many issues are shown.
-  int get shown => ids.length;
+  /// How many issues the list has now, folded groups included.
+  int get shown {
+    if (repository.workspace == null) return 0;
+    _compute();
+    return _shown;
+  }
+
+  /// How many issues of the view are in Triage, whatever is filtered: the Triage chip's count.
+  int get triage {
+    if (repository.workspace == null) return 0;
+    _compute();
+    return _triage;
+  }
+
+  Set<String> get _collapsed => nav.memory.collapsedGroups[viewKey] ?? const {};
+
+  /// Whether the group with [key] is folded.
+  bool isCollapsed(String key) => _collapsed.contains(key);
+
+  /// Folds the group with [key], or opens it. Folding the group the cursor is in leaves the cursor where it was:
+  /// the issue is still selected, only not on screen.
+  void toggleGroup(String key) {
+    final set = nav.memory.collapsedGroups.putIfAbsent(viewKey, () => {});
+    set.contains(key) ? set.remove(key) : set.add(key);
+    _rows = null;
+    notifyListeners();
+  }
 
   bool? _hasAny;
   Workspace? _hasAnyFor;
@@ -89,15 +128,8 @@ class IssueListViewModel extends ChangeNotifier {
     final ws = repository.workspace;
     if (ws == null) return false;
     if (_hasAny == null || _hasAnyFor != ws) {
-      final everything = query.copyWith(
-        ready: false,
-        blocked: false,
-        claimed: false,
-        waiting: false,
-        hideClosed: false,
-        triageStatusOnly: false,
-        groupBy: GroupBy.none,
-      );
+      // Over what the list is over now (Settings › Issues may have changed since the view was made).
+      final everything = _q.unfiltered.copyWith(groupBy: GroupBy.none);
       _hasAny = listRows(ws, everything, DateTime.now()).any((r) => r is IssueRow);
       _hasAnyFor = ws;
     }
@@ -123,12 +155,8 @@ class IssueListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Shows everything the list leaves out (closed issues, issues past Triage); or goes back to leaving it out.
-  void toggleHidden() => setQuery(
-    _q.hideClosed || _q.triageStatusOnly
-        ? _q.copyWith(hideClosed: false, triageStatusOnly: false)
-        : _q.copyWith(hideClosed: true, triageStatusOnly: query.triageStatusOnly),
-  );
+  /// Shows the closed issues the list leaves out; or goes back to leaving them out.
+  void toggleHidden() => setQuery(_q.copyWith(hideClosed: !_q.hideClosed));
 
   /// Opens or closes the peek panel.
   void setPeek(bool open) {

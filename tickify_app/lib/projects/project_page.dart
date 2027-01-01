@@ -8,6 +8,7 @@ import '../data/workspace_repository.dart';
 import '../document_editor/document_editor.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
+import '../issues/issue_quick_add.dart';
 import '../library/library_page.dart';
 import '../library/library_view_model.dart';
 import '../shell/nav.dart';
@@ -218,6 +219,13 @@ class _ProjectPageState extends State<ProjectPage> {
                   nav: nav,
                   viewKey: 'project:${p.id}',
                   query: IssueQuery(project: p.id),
+                  header: IssueQuickAdd(
+                    key: ValueKey('quick-add-${p.id}'),
+                    repository: repository,
+                    nav: nav,
+                    pod: p.podKey,
+                    project: p.id,
+                  ),
                 ),
                 ProjectTab.milestones => MilestonesView(
                   key: ValueKey('milestones-${p.id}'),

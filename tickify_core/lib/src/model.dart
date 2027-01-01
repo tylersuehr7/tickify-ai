@@ -40,6 +40,10 @@ final class WorkspaceInfo {
   final List<String> documentFinalStatuses;
 }
 
+/// The workflow a new pod starts with (F-5), and that of the issues in no pod when the workspace README names none
+/// (F-1). Triage comes first: an issue in no project starts in it, for a person to sort (F-10).
+const defaultPodStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
+
 /// The project statuses a pod has when its README names none (F-5 `project_statuses`).
 const defaultProjectStatuses = ['Backlog', 'Scoping', 'In Progress', 'Completed', 'Live', 'Canceled'];
 
@@ -63,7 +67,13 @@ const defaultDocumentStatuses = ['Draft', 'Rejected', 'Approved'];
 /// these, the ones that are in the pod's `document_statuses`.
 const defaultDocumentFinalStatuses = ['Rejected', 'Approved'];
 
-/// A pod (F-5): a top-level folder whose README has `type: team`.
+/// The key of the issues that are in no pod (F-10, F-12): their IDs are `NOPOD-###`, and their workflow is the
+/// workspace's own. No pod has this key.
+const noPodKey = 'NOPOD';
+
+/// A pod (F-5): a folder in `Pods/` whose README has `type: pod`. The workspace itself is read as one too
+/// (`Workspace.noPod`, key [noPodKey]) for the issues that are in no pod: their statuses, labels and rules are in
+/// the workspace README.
 final class Pod {
   /// Creates a pod.
   const Pod({
@@ -92,8 +102,14 @@ final class Pod {
   /// Display name.
   final String name;
 
-  /// Top-level folder name.
+  /// Its folder, `Pods/<ID>`; empty for the workspace's own ([isWorkspace]).
   final String folder;
+
+  /// Whether this is the workspace itself, for the issues in no pod, and not a pod.
+  bool get isWorkspace => key == noPodKey;
+
+  /// Where its issues in no project are: `Pods/<ID>/Issues`, or `Issues` for the workspace's own (F-3).
+  String get issuesFolder => folder.isEmpty ? 'Issues' : '$folder/Issues';
 
   /// `format` from the README.
   final int? format;
@@ -312,10 +328,10 @@ final class Issue {
   /// The number after the key.
   final int number;
 
-  /// The owning pod's key.
+  /// The owning pod's key; [noPodKey] for an issue in no pod.
   final String podKey;
 
-  /// The project's ID, or null for a Triage issue.
+  /// The project's ID, or null for an issue in no project.
   final String? projectId;
 
   /// `title`.

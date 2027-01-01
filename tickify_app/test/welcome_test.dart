@@ -14,7 +14,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// A new workspace's welcome, the empty scenes of Triage and Needs attention, and the way in from the Start view.
+/// A new workspace's welcome, the empty scenes of the Triage filter and Needs attention, and the way in from the
+/// Start view.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -113,10 +114,25 @@ void main() {
     final (:c, :nav) = await boot(tester, open: emptyWorkspace());
     unawaited(c.apply(const CreatePod('SID', 'Side')));
     await until(tester, () => c.workspace!.pods.isNotEmpty);
-    nav.go(const TriageTarget('SID'));
+    nav.go(const PodIssuesTarget('SID'));
+    await tester.pumpAndSettle();
+    // No issue at all yet: the issues scene (Triage is a filter of the list, and there is nothing to filter).
+    expect(key('issues-empty'), findsOneWidget);
+    expect(key('quick-add-SID'), findsOneWidget, reason: 'the quick add stays above it');
+    // With an issue, and none in Triage, the Triage filter has nothing to show: its own scene.
+    unawaited(c.apply(const CreateIssue('SID', 'Write the landing page')));
+    await until(tester, () => c.workspace!.issues.isNotEmpty);
+    final id = c.workspace!.issues.keys.single;
+    expect(c.workspace!.issue(id)!.inTriage, isTrue, reason: 'a pod\'s own issue starts there');
+    unawaited(c.apply(SetProperty(id, 'status', 'Todo')));
+    await until(tester, () => !c.workspace!.issue(id)!.inTriage);
+    expect(key('row-$id'), findsOneWidget);
+    expect(key('triage-empty'), findsNothing);
+    await tester.tap(key('filter-Triage'));
     await tester.pumpAndSettle();
     expect(key('triage-empty'), findsOneWidget);
     expect(find.text('Triage is clear'), findsOneWidget);
+    expect(key('row-$id'), findsNothing);
     expect(key('quick-add-SID'), findsOneWidget, reason: 'the quick add stays above it');
     nav.go(const NeedsAttentionTarget());
     await tester.pumpAndSettle();
@@ -194,11 +210,16 @@ void main() {
       expect(crumb(step), findsOneWidget, reason: step);
     }
     expect(find.descendant(of: key('path-crumbs'), matching: find.textContaining('Orbit')), findsNothing);
-    // It is in Triage, so its folder's step leads back there; from Triage, the pod's step leads to its Issues.
+    // It is in Triage, which is a status and no place: its folder's step leads to the pod's Issues, which lists
+    // it; and so does the pod's step.
     await tester.tap(crumb('Issues'));
     await tester.pumpAndSettle();
-    expect(nav.current, const TriageTarget('ORB'));
-    expect(crumb('Triage'), findsOneWidget);
+    expect(nav.current, const PodIssuesTarget('ORB'));
+    expect(crumb('Triage'), findsNothing);
+    expect(crumb('Issues'), findsOneWidget);
+    expect(key('row-ORB-018'), findsOneWidget);
+    nav.go(const IssueTarget('ORB-018'));
+    await tester.pumpAndSettle();
     await tester.tap(crumb('ORB'));
     await tester.pumpAndSettle();
     expect(nav.current, const PodIssuesTarget('ORB'));
@@ -245,17 +266,28 @@ void main() {
     await until(tester, () => c.workspace!.pods.isNotEmpty);
     await tester.pump(const Duration(seconds: 5));
     await golden('welcome_step2_dark');
-    nav.go(const TriageTarget('SID'));
-    await tester.pumpAndSettle();
-    await golden('triage_empty_dark');
-    nav.go(const NeedsAttentionTarget());
-    await tester.pumpAndSettle();
-    await golden('attention_empty_dark');
     nav.go(const PodIssuesTarget('SID'));
     await tester.pumpAndSettle();
     await golden('issues_empty_dark');
+    nav.go(const NeedsAttentionTarget());
+    await tester.pumpAndSettle();
+    await golden('attention_empty_dark');
     nav.go(const LibraryTarget('SID'));
     await tester.pumpAndSettle();
     await golden('pod_library_empty_dark');
+    // Triage, empty: the pod's Issues with the Triage filter on, once its only issue is sorted. (Last: with an
+    // issue the welcome is over.)
+    unawaited(c.apply(const CreateIssue('SID', 'Write the landing page')));
+    await until(tester, () => c.workspace!.issues.isNotEmpty);
+    final id = c.workspace!.issues.keys.single;
+    unawaited(c.apply(SetProperty(id, 'status', 'Todo')));
+    await until(tester, () => !c.workspace!.issue(id)!.inTriage);
+    nav.go(const PodIssuesTarget('SID'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('filter-Triage'));
+    await tester.pumpAndSettle();
+    expect(key('triage-empty'), findsOneWidget);
+    await golden('triage_empty_dark');
+    await tester.pump(const Duration(seconds: 5));
   });
 }

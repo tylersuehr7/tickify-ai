@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:tickify_core/tickify_core.dart';
 
 import '../agents/agents_page.dart';
 import '../common/widgets.dart';
@@ -7,7 +8,7 @@ import '../documents/document_page.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_page.dart';
 import '../issues/issue_query.dart';
-import '../issues/triage_quick_add.dart';
+import '../issues/issue_quick_add.dart';
 import '../library/library_page.dart';
 import '../problems/problems_page.dart';
 import '../projects/milestone_page.dart';
@@ -31,77 +32,30 @@ Widget Function(BuildContext, NavTarget) mainViews(WorkspaceRepository c, Nav na
         project: project,
         milestone: milestone,
       ),
-      TriageTarget(:final pod) => IssueList(
-        repository: c,
-        nav: nav,
-        viewKey: 'triage:$pod',
-        title: 'Triage',
-        subtitle: (n) => '${c.workspace?.pod(pod)?.name ?? pod} · $n ${n == 1 ? 'issue' : 'issues'}',
-        actions: [
-          Builder(
-            builder: (context) => TButton(
-              'New issue',
-              kind: ButtonKind.primary,
-              shortcut: 'C',
-              onPressed: (c.workspace?.info.writable ?? false) ? ShellCommands.of(context)?.newIssue : null,
-            ),
-          ),
-        ],
-        query: IssueQuery(triagePod: pod, groupBy: GroupBy.none, triageStatusOnly: true),
-        header: TriageQuickAdd(key: ValueKey('quick-add-$pod'), repository: c, nav: nav, pod: pod),
-        showCreated: true,
-        filters: false,
-        empty: const EmptyScene(
-          key: ValueKey('triage-empty'),
-          kind: SceneKind.triage,
-          title: 'Triage is clear',
-          message: 'New issues land here first. Add one above, or press C, then sort it into a project.',
-        ),
-      ),
       PodIssuesTarget(:final pod) => IssueList(
         repository: c,
         nav: nav,
         viewKey: 'issues:$pod',
         title: 'Issues',
         subtitle: (n) => '${c.workspace?.pod(pod)?.name ?? pod} · $n ${n == 1 ? 'issue' : 'issues'}',
-        actions: [
-          Builder(
-            builder: (context) => TButton(
-              'New issue',
-              kind: ButtonKind.primary,
-              shortcut: 'C',
-              onPressed: (c.workspace?.info.writable ?? false) ? ShellCommands.of(context)?.newIssue : null,
-            ),
-          ),
-        ],
-        query: IssueQuery(pod: pod, excludeStatuses: const {'Triage'}),
-      ),
-      AllTriageTarget() => IssueList(
-        repository: c,
-        nav: nav,
-        viewKey: 'triage:*',
-        title: 'Triage',
-        subtitle: (n) => 'All pods · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [_NewIssueButton(c)],
-        query: const IssueQuery(statuses: {'Triage'}, groupBy: GroupBy.pod),
-        showPod: true,
-        showCreated: true,
-        filters: false,
-        empty: const EmptyScene(
-          key: ValueKey('triage-empty'),
-          kind: SceneKind.triage,
-          title: 'Triage is clear',
-          message: 'New issues land here first, from every pod. Press C to add one, then sort it into a project.',
-        ),
+        query: IssueQuery(pod: pod),
+        header: IssueQuickAdd(key: ValueKey('quick-add-$pod'), repository: c, nav: nav, pod: pod),
       ),
+      // The workspace's own issues, then (as Settings › Issues says) each pod's and each project's below them.
       AllIssuesTarget() => IssueList(
         repository: c,
         nav: nav,
         viewKey: 'issues:*',
         title: 'Issues',
-        subtitle: (n) => 'All pods · $n ${n == 1 ? 'issue' : 'issues'}',
+        subtitle: (n) => 'Workspace · $n ${n == 1 ? 'issue' : 'issues'}',
         actions: [_NewIssueButton(c)],
-        query: const IssueQuery(excludeStatuses: {'Triage'}, groupBy: GroupBy.pod),
+        query: IssueQuery(
+          groupBy: GroupBy.place,
+          podIssues: nav.memory.issuesShowPods,
+          projectIssues: nav.memory.issuesShowProjects,
+        ),
+        header: IssueQuickAdd(key: const ValueKey('quick-add-workspace'), repository: c, nav: nav, pod: noPodKey),
         showPod: true,
       ),
       IssueTarget(:final issue) => IssuePage(repository: c, nav: nav, id: issue),

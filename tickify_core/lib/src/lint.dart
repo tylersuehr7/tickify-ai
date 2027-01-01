@@ -86,10 +86,11 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
     );
   }
 
-  // Pods (F-5): the ID is the folder's name; the required statuses are there.
-  for (final pod in ws.pods.values) {
+  // Pods (F-5): the ID is the folder's name; the required statuses are there. The workspace README too, when it
+  // names the statuses of the issues in no pod (F-1).
+  for (final pod in [...ws.pods.values, if (ws.noPod.readme.fields.containsKey('statuses')) ws.noPod]) {
     final n = pod.readme;
-    if (n.fields.containsKey('id') && n.string('id') != pod.key) {
+    if (!pod.isWorkspace && n.fields.containsKey('id') && n.string('id') != pod.key) {
       add('id-mismatch', 'id should be ${pod.key}, the folder\'s name', n.path, line: n.fields['id']?.startLine);
     }
     final missing = requiredStatuses.where((s) => !n.list('statuses').contains(s)).toList();
@@ -138,7 +139,7 @@ List<Problem> lint(Workspace ws, {required DateTime now}) {
   }
   // Markdown where the layout places none (F-3).
   for (final n in ws.notes.values) {
-    if (n.kind == NoteKind.other && n.path.startsWith('$podsFolder/')) {
+    if (n.kind == NoteKind.other && (n.path.startsWith('$podsFolder/') || n.path.startsWith('$issuesFolder/'))) {
       add('file-misplaced', 'not an issue, a milestone, a README or in a Library: move it into one', n.path);
     }
   }
@@ -179,7 +180,7 @@ typedef _Add = void Function(String code, String message, String path, {int? lin
 
 void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
   final n = i.note;
-  final pod = ws.pods[i.podKey]!;
+  final pod = ws.pod(i.podKey)!;
   final project = i.projectId == null ? null : ws.projects[i.projectId];
   int? lineOf(String key) => n.fields[key]?.startLine;
   int? itemLine(String key, int index) {
@@ -236,8 +237,8 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     final expectedMilestone = project?.milestones[i.milestone]?.note.path;
     if (milestonePath != expectedMilestone) wrong.add('milestone');
     if (h.epic != (i.type == IssueType.epic)) wrong.add('epic');
-    final parentFromHeader = h.parent == null ? null : ws.index.resolveIssue(h.parent!, i.podKey)?.id;
-    final parentFromField = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id;
+    final parentFromHeader = h.parent == null ? null : ws.index.resolveIssue(h.parent!)?.id;
+    final parentFromField = i.parent == null ? null : ws.index.resolveIssue(i.parent!)?.id;
     if (parentFromHeader != parentFromField) wrong.add('parent');
     if (wrong.isNotEmpty) {
       add(
@@ -251,15 +252,22 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
 
   // Parent (F-15, F-16).
   if (i.parent != null) {
-    final p = ws.index.resolveIssue(i.parent!, i.podKey);
+    final p = ws.index.resolveIssue(i.parent!);
     if (p != null && p.type != IssueType.epic) {
       add('parent-not-epic', '${p.id} is not an epic', i.path, line: lineOf('parent'));
+    } else if (p != null && p.podKey != i.podKey) {
+      add(
+        'parent-other-pod',
+        '${p.id} is in another pod: an epic and its issues are in one',
+        i.path,
+        line: lineOf('parent'),
+      );
     }
   }
 
   // Blockers.
   for (final (k, raw) in i.blockedBy.indexed) {
-    final b = ws.index.resolveIssue(raw, i.podKey);
+    final b = ws.index.resolveIssue(raw);
     if (b != null && b.status == 'Canceled') {
       add(
         'blocker-canceled',
@@ -322,7 +330,7 @@ void _lintIssue(Workspace ws, Issue i, DateTime now, _Add add) {
     'agent',
     waitingOnHuman,
     for (final t in ws.pods.values) ...t.members,
-    for (final t in ws.pods.values) ...t.agents,
+    for (final t in [...ws.pods.values, ws.noPod]) ...t.agents,
   };
   for (final l in n.log) {
     if (l.author == null || authors.contains(l.author)) continue;
@@ -415,7 +423,7 @@ Edit? _fixFor(Workspace ws, Problem p) {
 
   switch (p.code) {
     case 'status-required-missing':
-      final pod = ws.pods.values.where((t) => t.readme.path == p.path).firstOrNull;
+      final pod = [...ws.pods.values, ws.noPod].where((t) => t.readme.path == p.path).firstOrNull;
       return pod == null ? null : SetPodList(pod.key, 'statuses', pod.statuses);
     case 'h1-mismatch' when issue != null:
       return SetTitle(issue.id, issue.title);

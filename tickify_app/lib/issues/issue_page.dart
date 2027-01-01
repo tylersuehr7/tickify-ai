@@ -220,8 +220,7 @@ class IssuePage extends StatelessWidget {
 
   static String _addSection(Issue i) => 'Acceptance criteria';
 
-  Issue? _linkTarget(Workspace ws, Issue from, String target) =>
-      ws.index.resolveIssue(target, from.podKey, fromPath: from.path);
+  Issue? _linkTarget(Workspace ws, Issue from, String target) => ws.index.resolveIssue(target);
 
   void _followLink(Workspace ws, Issue from, String target) {
     final to = _linkTarget(ws, from, target);
@@ -235,20 +234,11 @@ class IssuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _columns(context, t, ws, i)),
-        ViewPathBar(
-          repository: repository,
-          nav: nav,
-          path: i.path,
-          // An issue with no project that is in Triage came from there: its folder's step leads back to it.
-          targets: i.projectId == null && i.inTriage
-              ? {i.path.substring(0, i.path.lastIndexOf('/')): TriageTarget(i.podKey)}
-              : const {},
-        ),
+        ViewPathBar(repository: repository, nav: nav, path: i.path),
       ],
     );
   }
 
-  /// Where the issue is in the app (not its file's folders: a Triage-folder issue moved to Backlog is in Issues).
   Widget _columns(BuildContext context, ThemeTokens t, Workspace ws, Issue i) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,

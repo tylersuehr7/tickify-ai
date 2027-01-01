@@ -103,7 +103,21 @@ final class Ctx {
     Set<String> projects = const {},
     Set<String> pods = const {},
     bool bodies = true,
-  }) => fullLoad ? load() : loadScoped(fs, issues: issues, projects: projects, pods: pods, bodies: bodies);
+    bool everyIssue = false,
+  }) => fullLoad
+      ? load()
+      : loadScoped(fs, issues: issues, projects: projects, pods: pods, bodies: bodies, everyIssue: everyIssue);
+
+  /// Loads what a command on the issue [id] needs, and gives the ID the issue has now: [id], or its new one when
+  /// [id] is one it had before it changed pods (F-12 keeps it as an alias), so an old ID still works.
+  /// [and] are other issues the command names; [everyIssue] is for what points at it from anywhere.
+  Future<(Workspace, String)> loadIssue(String id, {Set<String> and = const {}, bool everyIssue = false}) async {
+    final ws = await loadFor(issues: {id, ...and}, everyIssue: everyIssue);
+    if (ws.issue(id) != null) return (ws, id);
+    final now = (everyIssue ? ws : await load()).index.resolveIssue(id)?.id;
+    if (now == null || now == id) return (ws, id);
+    return (await loadFor(issues: {now, ...and}, everyIssue: everyIssue), now);
+  }
 
   /// Prints [data] in the JSON envelope, or [text] for people.
   void ok(Object? data, String text) {

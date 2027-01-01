@@ -65,11 +65,11 @@ void main() {
 
   Finder key(String k) => find.byKey(ValueKey(k));
 
-  testWidgets('with nothing open: the Start view alone, no sidebar and no search bar', (tester) async {
+  testWidgets('with nothing open: the Start view alone, no sidebar and no search button', (tester) async {
     await boot(tester);
     expect(key('start'), findsOneWidget);
     expect(key('sidebar-list'), findsNothing);
-    expect(key('search-bar'), findsNothing);
+    expect(key('search-button'), findsNothing);
     expect(key('read-only'), findsNothing, reason: 'no folder, so nothing to warn about');
     expect(find.text('TickifyAI'), findsOneWidget);
     expect(key('start-open'), findsOneWidget);
@@ -89,7 +89,7 @@ void main() {
     await until(tester, () => c.workspace != null && !c.loading);
     expect(key('start'), findsNothing);
     expect(key('sidebar-list'), findsOneWidget);
-    expect(key('search-bar'), findsOneWidget);
+    expect(key('search-button'), findsOneWidget);
     expect(c.recents.roots(), [c.root]);
   });
 
@@ -110,12 +110,12 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a folder that isn\'t a workspace: one short banner and one button; no search bar', (tester) async {
+  testWidgets('a folder that isn\'t a workspace: one short banner and one button; no search button', (tester) async {
     final dir = temp();
     File('$dir/Ideas.md').writeAsStringSync('# Ideas\n');
     await boot(tester, open: dir);
     expect(key('start'), findsOneWidget);
-    expect(key('search-bar'), findsNothing);
+    expect(key('search-button'), findsNothing);
     expect(key('sidebar-list'), findsNothing);
     final banner = key('read-only');
     expect(

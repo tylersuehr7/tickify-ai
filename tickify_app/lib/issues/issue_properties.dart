@@ -23,7 +23,7 @@ class _Properties extends StatelessWidget {
     final i = issue;
     final n = i.note;
     final project = i.projectId == null ? null : ws.project(i.projectId!);
-    final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey, fromPath: i.path);
+    final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!);
     final live = isClaimLive(ws, i, DateTime.now());
     final blockers = ws.index.blockers(i);
     final template = project?.template?.properties ?? const <PropertySpec>[];
@@ -205,7 +205,7 @@ class _Relations extends StatelessWidget {
     final blockers = ws.index.blockers(i);
     final unresolved = [
       for (final raw in i.blockedBy)
-        if (ws.index.resolveIssue(raw, i.podKey, fromPath: i.path) == null) raw,
+        if (ws.index.resolveIssue(raw) == null) raw,
     ];
     final blocks = [for (final id in ws.index.blocks(i.id)) ?ws.issue(id)];
     Widget group(String title, List<Widget> rows, {String? note}) => Padding(

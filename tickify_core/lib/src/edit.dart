@@ -192,17 +192,22 @@ final class SetTitle extends Edit {
   final String title;
 }
 
-/// Moves [issue] within its pod (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both
-/// optional), or to Triage when [toProject] is null (no milestone, no parent, F-10). The ID never changes; links are
-/// rewritten.
+/// Moves [issue] (FI-4): to project [toProject]'s `Issues/` with [milestone] and [parent] (both optional), or out of
+/// any project when [toProject] is null (no milestone, no parent, F-10): to [toPod]'s own issues, or its own pod's.
+/// Within its pod the ID stays. In another pod ([toPod], or [toProject]'s; [noPodKey] is no pod at all) it gets
+/// that pod's next ID (F-12): the file is renamed, every link to it follows, and the old ID stays in `aliases`. A
+/// status the new pod doesn't have becomes `Triage`, and labels it doesn't have are left behind.
 final class MoveIssue extends Edit {
   /// Creates the edit.
-  const MoveIssue(this.issue, {this.toProject, this.milestone, this.parent});
+  const MoveIssue(this.issue, {this.toPod, this.toProject, this.milestone, this.parent});
 
   /// Issue ID.
   final String issue;
 
-  /// Target project ID, or null for Triage.
+  /// Target pod key ([noPodKey] for no pod); null for [toProject]'s pod, else the issue's own.
+  final String? toPod;
+
+  /// Target project ID, or null for no project.
   final String? toProject;
 
   /// Milestone in the target project.
@@ -213,17 +218,18 @@ final class MoveIssue extends Edit {
 }
 
 /// Creates an issue in [pod] (TAI-033, PRD UX-7): in [project]'s `Issues/` from its template, or in the pod's
-/// own `Issues/` when [project] is null. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
+/// own `Issues/` when [project] is null. With [noPodKey] as [pod] it is in no pod: the workspace's own, in the
+/// root `Issues/`. [fields] fills frontmatter keys (`status`, `milestone`, `priority`, `labels`,
 /// `blocked_by`, `parent`, `waiting_on`, `type`, `estimate`, template properties). The ID is the pod's next free
 /// number (F-12), claimed with an exclusive create when applied.
 final class CreateIssue extends Edit {
   /// Creates the edit.
   const CreateIssue(this.pod, this.title, {this.project, this.fields = const {}});
 
-  /// Pod key.
+  /// Pod key; [noPodKey] for an issue in no pod.
   final String pod;
 
-  /// Project ID, or null for Triage.
+  /// Project ID, or null for an issue in no project.
   final String? project;
 
   /// The title.
@@ -232,10 +238,6 @@ final class CreateIssue extends Edit {
   /// Frontmatter values.
   final Map<String, Object?> fields;
 }
-
-/// The workflow a new pod starts with (F-5). Triage comes first: issues filed in a pod's Triage start in it until
-/// they are accepted into a project (F-10).
-const defaultPodStatuses = ['Triage', 'Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled'];
 
 /// Creates a pod (F-5): the folder `<name>/` with a `README.md`. [key] is 2–6 capital letters, unique in the
 /// workspace. A pod that names no [members] is led by the actor (a [Human]; an agent must name members).
@@ -934,8 +936,8 @@ class _Planner {
         return _onIssue(issue, (i, n) => _release(n));
       case SetTitle(:final issue, :final title):
         return _setTitle(issue, title);
-      case MoveIssue(:final issue, :final toProject, :final milestone, :final parent):
-        return _move(issue, toProject, milestone, parent);
+      case MoveIssue(:final issue, :final toPod, :final toProject, :final milestone, :final parent):
+        return _move(issue, toPod, toProject, milestone, parent);
       case CreateIssue(:final pod, :final project, :final title, :final fields):
         return _create(pod, project, title, fields);
       case CreateTemplate():
@@ -1010,6 +1012,9 @@ class _Planner {
 
   /// Issue ID → project it is moving to (null for Triage), for header sync.
   final _targetProject = <String, String?>{};
+
+  /// Issue ID → the ID it gets in the pod it is moving to (F-12).
+  final _newIds = <String, String>{};
 
   Plan finish() {
     final changes = <FileChange>[];
@@ -1110,13 +1115,15 @@ class _Planner {
     final projectId = _targetProject.containsKey(i.id) ? _targetProject[i.id] : i.projectId;
     final project = projectId == null ? null : ws.project(projectId);
     if (project != null) {
-      final m = project.milestones[n.string('milestone')];
-      milestoneLink = m == null ? n.headerLine?.milestone : milestoneLinkFor(m);
+      // No milestone, no link. One this project doesn't have is left as it was written (lint reports it).
+      final named = n.string('milestone');
+      final m = project.milestones[named];
+      milestoneLink = m != null ? milestoneLinkFor(m) : (named == null ? null : n.headerLine?.milestone);
     }
     String? parentLink;
     final parent = n.string('parent');
     if (parent != null) {
-      final p = ws.index.resolveIssue(parent, i.podKey);
+      final p = ws.index.resolveIssue(parent);
       parentLink = p == null ? parent : issueLink(p.id);
     }
     final header = formatHeaderLine(
@@ -1141,44 +1148,79 @@ class _Planner {
     return p; // the file is named by its ID (F-11): a new title moves nothing and rewrites no link
   }
 
-  Problem? _move(String id, String? toProject, String? milestone, String? parent) {
+  Problem? _move(String id, String? toPod, String? toProject, String? milestone, String? parent) {
     final i = ws.issue(id);
     if (i == null) return _problem('not-found', 'no issue $id', '');
-    final pod = ws.pod(i.podKey)!;
     final project = toProject == null ? null : ws.project(toProject);
     if (toProject != null && project == null) return _problem('not-found', 'no project $toProject', i.path);
-    if (project != null && project.podKey != i.podKey) {
-      return _problem('cross-pod-move', 'moving to another pod is not in the MVP (TDP §5)', i.path);
+    if (project != null && toPod != null && project.podKey != toPod) {
+      return _problem('not-found', 'no project $toProject in $toPod', i.path);
     }
+    final pod = ws.pod(project?.podKey ?? toPod ?? i.podKey);
+    if (pod == null) return _problem('not-found', 'no pod $toPod', i.path);
     if (milestone != null && (project == null || !project.milestones.containsKey(milestone))) {
       return _problem('milestone-unknown', '$milestone is not a milestone of ${toProject ?? 'Triage'}', i.path);
     }
     String? parentLink;
     if (parent != null) {
-      final e = ws.index.resolveIssue(parent, i.podKey);
+      final e = ws.index.resolveIssue(parent);
       if (project == null || e == null || e.projectId != project.id) {
         return _problem('not-found', 'no epic $parent in ${toProject ?? 'Triage'}', i.path);
       }
       if (e.type != IssueType.epic) return _problem('parent-not-epic', '${e.id} is not an epic', i.path);
       parentLink = issueLink(e.id);
     }
+    // Another pod: its next ID (F-12). An epic's issues are in its project, so they would be left without it.
+    final crossing = pod.key != i.podKey;
+    var newId = i.id;
+    if (crossing) {
+      final children = ws.index.children(i.id).length;
+      if (children > 0) {
+        return _problem(
+          'epic-has-issues',
+          '${i.id} is the epic of $children issue${children == 1 ? '' : 's'}: move ${children == 1 ? 'it' : 'them'} first',
+          i.path,
+        );
+      }
+      newId = nextIssueId(ws, pod.key, taken: [..._creates.keys.map(_idOf), ..._newIds.values]);
+      _newIds[i.id] = newId;
+    }
     _targetProject[i.id] = project?.id;
     final p = _onIssue(id, (i, n) {
       final order = project == null ? _standardOrder : _order(i);
-      TextResult r;
-      if (project == null) {
-        r = removeField(n, 'milestone');
-        if (r is TextOk) r = removeField(parseNote(i.path, r.text), 'parent');
-      } else {
-        r = milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order);
-        if (r is TextOk) r = setField(parseNote(i.path, r.text), 'parent', parentLink, order: order);
+      var text = n.text;
+      // Each step on the text the one before left; the first refusal stops them.
+      TextResult? refused;
+      void step(TextResult Function(Note n) change) {
+        if (refused != null) return;
+        final r = change(parseNote(i.path, text));
+        r is TextOk ? text = r.text : refused = r;
       }
-      return r;
+
+      if (project == null) {
+        step((n) => removeField(n, 'milestone'));
+        step((n) => removeField(n, 'parent'));
+      } else {
+        step(
+          (n) => milestone == null ? removeField(n, 'milestone') : setField(n, 'milestone', milestone, order: order),
+        );
+        step((n) => setField(n, 'parent', parentLink, order: order));
+      }
+      if (crossing) {
+        step((n) => setField(n, 'id', newId, order: order));
+        step((n) => setH1(n, '$newId ${n.string('title') ?? i.title}'));
+        // What the new pod doesn't have: a status becomes Triage (every pod has it), labels are left behind.
+        if (!pod.statuses.contains(i.status)) step((n) => setField(n, 'status', 'Triage', order: order));
+        if (i.labels.any((l) => !pod.labels.contains(l))) {
+          step((n) => setField(n, 'labels', [...i.labels.where(pod.labels.contains)], order: order));
+        }
+        step((n) => setField(n, 'aliases', {...n.list('aliases'), i.id}.toList(), order: order));
+      }
+      return refused ?? TextOk(text);
     });
     if (p != null) return p;
-    final name = i.path.split('/').last;
-    final to = project == null ? '${pod.folder}/Issues/$name' : '${project.folder}/Issues/$name';
-    return _relocate(i, to);
+    final folder = project == null ? pod.issuesFolder : '${project.folder}/Issues';
+    return _relocate(i, '$folder/$newId.md');
   }
 
   Problem? _create(String podKey, String? projectId, String title, Map<String, Object?> fields) {
@@ -1190,8 +1232,8 @@ class _Planner {
     }
     final t = title.trim();
     if (t.isEmpty) return _problem('title-empty', 'a title cannot be empty', '');
-    final id = nextIssueId(ws, podKey, taken: _creates.keys.map(_idOf));
-    final folder = project == null ? '${pod.folder}/Issues' : '${project.folder}/Issues';
+    final id = nextIssueId(ws, podKey, taken: [..._creates.keys.map(_idOf), ..._newIds.values]);
+    final folder = project == null ? pod.issuesFolder : '${project.folder}/Issues';
     final path = '$folder/$id.md';
     final order = project == null ? _standardOrder : _orderFor(project);
     // A project's issues start from its template; Triage issues from the pod's, else the built-in one.
@@ -1234,8 +1276,8 @@ class _Planner {
           }
         case 'parent':
           if (v != null) {
-            final p = ws.index.resolveIssue('$v', podKey);
-            if (p == null || p.projectId != projectId) {
+            final p = ws.index.resolveIssue('$v');
+            if (p == null || p.projectId != projectId || p.podKey != podKey) {
               return _problem('not-found', 'no epic $v in ${projectId ?? 'Triage'}', path);
             }
             if (p.type != IssueType.epic) return _problem('parent-not-epic', '${p.id} is not an epic', path);
@@ -1250,8 +1292,8 @@ class _Planner {
         case 'blocked_by':
           final links = <String>[];
           for (final raw in (v as List? ?? const []).cast<String>()) {
-            final b = ws.index.resolveIssue(raw, podKey);
-            if (b == null) return _problem('not-found', 'no issue $raw in $podKey', path);
+            final b = ws.index.resolveIssue(raw);
+            if (b == null) return _problem('not-found', 'no issue $raw', path);
             links.add(issueLink(b.id));
           }
           v = links;
@@ -1288,7 +1330,7 @@ class _Planner {
     if (synced is TextRefused) return synced.problem;
     _creates[path] = (synced as TextOk).text;
     _issueFolders[id] = [
-      '${pod.folder}/Issues',
+      pod.issuesFolder,
       for (final p in ws.projects.values.where((p) => p.podKey == podKey)) '${p.folder}/Issues',
     ];
     return null;
@@ -1463,6 +1505,9 @@ class _Planner {
       'statuses', 'labels', 'project_statuses', 'project_labels', 'document_statuses', 'document_final_statuses', //
     ];
     if (!keys.contains(e.key)) return _problem('not-settable', '${e.key} is not set by this edit', path);
+    if (pod.isWorkspace && e.key.startsWith('project_')) {
+      return _problem('not-settable', 'projects belong to a pod: the workspace has none of its own', path);
+    }
     final isStatus = e.key.endsWith('statuses');
     final forProjects = e.key.startsWith('project_');
     final forDocuments = e.key.startsWith('document_');
@@ -1990,6 +2035,9 @@ class _Planner {
     if (!RegExp(r'^[A-Z]{2,6}$').hasMatch(e.key)) {
       return _problem('pod-key-invalid', 'a pod key is 2–6 capital letters, not "${e.key}"', '');
     }
+    if (e.key == noPodKey) {
+      return _problem('pod-key-reserved', '$noPodKey is the key of the issues in no pod: choose another', '');
+    }
     final keyTaken =
         ws.pods.containsKey(e.key) ||
         _extra.any((c) => c.path.endsWith('/README.md') && c.text.contains('\nid: ${e.key}\n'));
@@ -2337,7 +2385,7 @@ updated: YYYY-MM-DD
     final priority = n.integer('priority') ?? 3;
     final m = project?.milestones[n.string('milestone')];
     final parent = n.string('parent');
-    final p = parent == null ? null : ws.index.resolveIssue(parent, podKey);
+    final p = parent == null ? null : ws.index.resolveIssue(parent);
     return formatHeaderLine(
       milestoneLink: m == null ? null : milestoneLinkFor(m),
       priorityName: _priorityNames[priority.clamp(0, 4)],
@@ -2417,8 +2465,10 @@ updated: YYYY-MM-DD
         }
       case 'parent':
         if (value != null) {
-          final p = ws.index.resolveIssue('$value', i.podKey);
-          if (p == null) return TextRefused(_problem('not-found', 'no issue $value in ${pod.key}', i.path));
+          final p = ws.index.resolveIssue('$value');
+          if (p == null || p.podKey != i.podKey) {
+            return TextRefused(_problem('not-found', 'no issue $value in ${pod.key}', i.path));
+          }
           if (p.type != IssueType.epic) {
             return TextRefused(_problem('parent-not-epic', '${p.id} is not an epic', i.path));
           }
@@ -2436,13 +2486,13 @@ updated: YYYY-MM-DD
     final pod = ws.pod(i.podKey)!;
     var value = item;
     if (key == 'blocked_by') {
-      final b = ws.index.resolveIssue(item, i.podKey);
-      if (b == null) return TextRefused(_problem('not-found', 'no issue $item in ${pod.key}', i.path));
+      final b = ws.index.resolveIssue(item);
+      if (b == null) return TextRefused(_problem('not-found', 'no issue $item', i.path));
       if (add && b.id == i.id) return TextRefused(_problem('blocked-by-self', 'an issue cannot block itself', i.path));
       value = issueLink(b.id);
       if (!add) {
         // Remove whichever written form points at it.
-        final written = n.list(key).where((raw) => ws.index.resolveIssue(raw, i.podKey)?.id == b.id).firstOrNull;
+        final written = n.list(key).where((raw) => ws.index.resolveIssue(raw)?.id == b.id).firstOrNull;
         if (written == null) return TextOk(n.text);
         value = written;
       }

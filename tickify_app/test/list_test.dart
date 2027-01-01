@@ -59,8 +59,8 @@ void main() {
       ]);
     });
     test('priority groups: Urgent first, None last', () {
-      // Triage is a status: only ORB-018 is in it. ORB-019 (no project, Todo, no priority) is in the pod's list.
-      expect(render(listRows(w, const IssueQuery(triagePod: 'ORB', groupBy: GroupBy.priority), now)), [
+      // Triage is a status, and a filter: only ORB-018 is in it. ORB-019 (no project, Todo, no priority) is not.
+      expect(render(listRows(w, const IssueQuery(pod: 'ORB', triage: true, groupBy: GroupBy.priority), now)), [
         '# Urgent (1)',
         'ORB-018',
       ]);

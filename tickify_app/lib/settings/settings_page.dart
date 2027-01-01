@@ -187,19 +187,69 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: ThemeTokens.s6),
+                      _Section(
+                        title: 'Issues',
+                        subtitle:
+                            'What the workspace\'s Issues lists below the issues that are in no pod. Each pod and '
+                            'project always has its own Issues.',
+                        children: [
+                          _Field(
+                            label: 'Pod issues',
+                            hint: 'Each pod\'s own issues, in a group of its own.',
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TSegmented(
+                                key: const ValueKey('settings-issues-pods'),
+                                options: const ['Show', 'Hide'],
+                                selected: settings.issuesShowPods ? 0 : 1,
+                                onSelect: (k) {
+                                  settings.issuesShowPods = k == 0;
+                                  widget.nav.memory.issuesShowPods = k == 0;
+                                  widget.nav.memoryChanged();
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: ThemeTokens.s5),
+                          _Field(
+                            label: 'Project issues',
+                            hint: settings.issuesShowPods
+                                ? 'Each project\'s issues, under its pod\'s.'
+                                : 'Each project\'s issues, under its pod\'s: shown only with pod issues.',
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TSegmented(
+                                key: const ValueKey('settings-issues-projects'),
+                                options: const ['Show', 'Hide'],
+                                selected: settings.issuesShowProjects ? 0 : 1,
+                                onSelect: (k) {
+                                  settings.issuesShowProjects = k == 0;
+                                  widget.nav.memory.issuesShowProjects = k == 0;
+                                  widget.nav.memoryChanged();
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                     if (ws != null && pod != null) ...[
                       const SizedBox(height: ThemeTokens.s6),
                       _Section(
-                        title: 'Pod',
-                        subtitle: ws.info.writable
-                            ? 'Each pod\'s workflow: its statuses and labels.'
-                            : 'This folder is read-only, so its statuses and labels can be seen but not changed.',
+                        title: 'Workflow',
+                        subtitle: !ws.info.writable
+                            ? 'This folder is read-only, so its statuses and labels can be seen but not changed.'
+                            : pod.isWorkspace
+                            ? 'The statuses and labels of the issues that are in no pod. Each pod has its own.'
+                            : 'Each pod\'s workflow: its statuses and labels. Workspace is for the issues in no pod.',
                         // One pod at a time, chosen from a list that searches (any number of pods fits).
                         trailing: ValueButton(
                           key: const ValueKey('settings-pod'),
                           label: pod.name,
-                          leading: PodMark(name: pod.name, podKey: pod.key, size: 16),
+                          leading: pod.isWorkspace
+                              ? WorkspaceMark(ws.info.title ?? pod.name, size: 16)
+                              : PodMark(name: pod.name, podKey: pod.key, size: 16),
                           onTap: pods.length < 2
                               ? null
                               : () => ShellCommands.of(context)?.pick(
@@ -210,8 +260,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                         PickerItem(
                                           x.key,
                                           x.name,
-                                          detail: x.key,
-                                          leading: PodMark(name: x.name, podKey: x.key, size: 16),
+                                          detail: x.isWorkspace ? 'Issues in no pod' : x.key,
+                                          leading: x.isWorkspace
+                                              ? WorkspaceMark(ws.info.title ?? x.name, size: 16)
+                                              : PodMark(name: x.name, podKey: x.key, size: 16),
                                           checked: x.key == pod.key,
                                         ),
                                     ],
@@ -233,28 +285,35 @@ class _SettingsPageState extends State<SettingsPage> {
                             hint: 'Renaming or removing a label changes every issue that has it.',
                             child: _Labels(vm: _vm, pod: pod, writable: ws.info.writable, forProjects: false),
                           ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
-                            label: 'Project Statuses',
-                            hint:
-                                'The project workflow, in order. Renaming one renames it on every project that has it.',
-                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.project),
-                          ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
-                            label: 'Project Labels',
-                            hint: 'Labels for projects, apart from issue labels.',
-                            child: _Labels(vm: _vm, pod: pod, writable: ws.info.writable, forProjects: true),
-                          ),
-                          const SizedBox(height: ThemeTokens.s5),
-                          _Field(
-                            label: 'Document Statuses',
-                            hint:
-                                'For the pod\'s Library and its projects\' Libraries, in order; new ones start in the '
-                                'first. A final status makes a document read-only, and only a person sets one: agents '
-                                'draft.',
-                            child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.document),
-                          ),
+                          // Projects, and the documents of a pod's Libraries, are a pod's.
+                          if (!pod.isWorkspace) ...[
+                            const SizedBox(height: ThemeTokens.s5),
+                            _Field(
+                              label: 'Project Statuses',
+                              hint: 'The project workflow, in order. Renaming one renames it on every project that has it.',
+                              child: _Statuses(vm: _vm, pod: pod, writable: ws.info.writable, kind: StatusKind.project),
+                            ),
+                            const SizedBox(height: ThemeTokens.s5),
+                            _Field(
+                              label: 'Project Labels',
+                              hint: 'Labels for projects, apart from issue labels.',
+                              child: _Labels(vm: _vm, pod: pod, writable: ws.info.writable, forProjects: true),
+                            ),
+                            const SizedBox(height: ThemeTokens.s5),
+                            _Field(
+                              label: 'Document Statuses',
+                              hint:
+                                  'For the pod\'s Library and its projects\' Libraries, in order; new ones start in the '
+                                  'first. A final status makes a document read-only, and only a person sets one: agents '
+                                  'draft.',
+                              child: _Statuses(
+                                vm: _vm,
+                                pod: pod,
+                                writable: ws.info.writable,
+                                kind: StatusKind.document,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],

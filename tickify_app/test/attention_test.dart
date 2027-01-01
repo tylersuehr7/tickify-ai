@@ -10,12 +10,13 @@ import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// Needs attention, AI prompts, the path bar, Triage's status filter, Settings' tables (issue and project statuses
+/// Needs attention, AI prompts, the path bar, the Triage filter, Settings' tables (issue and project statuses
 /// and labels, the issue template), alignment, and the app icon.
 void main() {
   final temps = <String>[];
@@ -72,15 +73,22 @@ void main() {
   Finder within(String key, Finder f) => find.descendant(of: find.byKey(ValueKey(key)), matching: f);
 
   group('needs attention', () {
-    testWidgets('a sidebar row with the In Review count opens every In Review issue, grouped by project', (
+    testWidgets('a sidebar tile with the In Review count opens every In Review issue, grouped by project', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
       final review = c.workspace!.issues.values.where((i) => i.status == 'In Review').toList();
       expect(review, isNotEmpty);
-      final row = find.byKey(const ValueKey('sidebar-1'));
-      expect(find.descendant(of: row, matching: find.text('Needs attention')), findsOneWidget);
-      expect(find.descendant(of: row, matching: find.text('${review.length}')), findsOneWidget);
+      // The last of the five tiles: a glyph (its name shows under the pointer), with the count as its badge.
+      final row = find.byKey(const ValueKey('sidebar-4'));
+      expect(sidebarEntries(c.workspace!)[4].target, const NeedsAttentionTarget());
+      expect(sidebarEntries(c.workspace!).where((e) => e.tile).length, 5);
+      expect(
+        tester.widget<TTooltip>(find.descendant(of: row, matching: find.byType(TTooltip))).message,
+        'Needs attention · ${review.length} in review',
+      );
+      final badge = find.descendant(of: row, matching: find.byKey(const ValueKey('tile-badge-Needs attention')));
+      expect(find.descendant(of: badge, matching: find.text('${review.length}')), findsOneWidget);
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(nav.current, const NeedsAttentionTarget());
@@ -196,10 +204,9 @@ void main() {
         (const WorkspaceTarget(), null),
         (const NeedsAttentionTarget(), null),
         (const SettingsTarget(), null),
-        (const AllIssuesTarget(), 'Pods  ›  Issues'),
-        (const AllTriageTarget(), 'Pods  ›  Triage'),
+        // The workspace's Issues is over all of it: its folder, then the view. Triage is no view of its own.
+        (const AllIssuesTarget(), '${ws.split('/').last}  ›  Issues'),
         (const PodIssuesTarget('ORB'), 'Pods  ›  ORB  ›  Issues'),
-        (const TriageTarget('ORB'), 'Pods  ›  ORB  ›  Triage'),
         (const PodProjectsTarget('ORB'), 'Pods  ›  ORB  ›  Projects'),
         (const LibraryTarget(), 'Library'),
         (const LibraryTarget('ORB'), 'Pods  ›  ORB  ›  Library'),
@@ -213,16 +220,30 @@ void main() {
   });
 
   group('triage', () {
-    testWidgets('only issues in the Triage status are listed, with or without a project', (tester) async {
+    testWidgets('with the Triage filter on, only issues in the Triage status are listed, with or without a project', (
+      tester,
+    ) async {
       final (:c, :nav, :ws) = await boot(tester);
       // ORB-018 (no project) is in Triage; ORB-019 (no project, Todo) is not; ORB-008 (in a project) is put in it.
       unawaited(c.apply(const SetProperty('ORB-008', 'status', 'Triage')));
       await until(tester, () => c.workspace!.issue('ORB-008')!.status == 'Triage');
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
+      await tester.pumpAndSettle();
+      // A pod's Issues lists them all, Triage first (it is the first status); the chip says how many those are.
+      for (final id in ['ORB-018', 'ORB-008', 'ORB-019']) {
+        expect(find.byKey(ValueKey('row-$id')), findsOneWidget, reason: id);
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('group-status:Triage'))).top,
+        lessThan(tester.getRect(find.byKey(const ValueKey('group-status:Todo'))).top),
+      );
+      expect(within('filter-Triage', find.text('2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('row-ORB-018')), findsOneWidget);
       expect(find.byKey(const ValueKey('row-ORB-008')), findsOneWidget);
       expect(find.byKey(const ValueKey('row-ORB-019')), findsNothing);
+      expect(find.text('Orbit · 2 issues'), findsOneWidget);
       expect(find.textContaining('not shown'), findsNothing); // nothing is left out: Triage is the status
       await tester.pump(const Duration(seconds: 5));
     });
@@ -329,7 +350,8 @@ void main() {
     });
 
     testWidgets('templates are customized in Settings and open for writing', (tester) async {
-      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3200));
+      // Tall enough for Templates, the last section, to be on screen (Settings has an Issues section above it now).
+      final (:c, :nav, :ws) = await boot(tester, size: const Size(1600, 3800));
       await openSettings(tester, nav);
       // The project overview is still the built-in: Customize makes the workspace's copy and opens it.
       expect(find.text('The built-in requirements outline'), findsOneWidget);
@@ -352,7 +374,7 @@ void main() {
   group('details', () {
     testWidgets('the Group chip\'s chevron is centered on its text', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
       final chip = find.byKey(const ValueKey('group-by'));
       final text = tester.getRect(find.descendant(of: chip, matching: find.textContaining('Group:')));

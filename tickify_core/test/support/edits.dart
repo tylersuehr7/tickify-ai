@@ -19,6 +19,7 @@ Edit decodeEdit(Map<String, Object?> j) => switch (j['type']) {
   'SetTitle' => SetTitle(j['issue']! as String, j['title']! as String),
   'MoveIssue' => MoveIssue(
     j['issue']! as String,
+    toPod: j['toPod'] as String?,
     toProject: j['toProject'] as String?,
     milestone: j['milestone'] as String?,
     parent: j['parent'] as String?,

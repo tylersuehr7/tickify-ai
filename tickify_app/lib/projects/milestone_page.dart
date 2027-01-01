@@ -14,6 +14,7 @@ import '../document_editor/embeds.dart';
 import '../document_editor/link_preview.dart';
 import '../issues/issue_list.dart';
 import '../issues/issue_query.dart';
+import '../issues/issue_quick_add.dart';
 import '../mermaid_viewer/mermaid_diagram.dart';
 import '../shell/nav.dart';
 import '../shell/navigation_rules.dart';
@@ -121,6 +122,14 @@ class _MilestonePageState extends State<MilestonePage> {
                     nav: nav,
                     viewKey: _key,
                     query: IssueQuery(project: p.id, milestone: m.id),
+                    header: IssueQuickAdd(
+                      key: ValueKey('quick-add-${p.id}-${m.id}'),
+                      repository: repository,
+                      nav: nav,
+                      pod: p.podKey,
+                      project: p.id,
+                      milestone: m.id,
+                    ),
                   ),
           ),
           ViewPathBar(repository: repository, nav: nav, path: m.note.path),

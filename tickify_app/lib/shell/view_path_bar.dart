@@ -22,7 +22,7 @@ class ViewPathBar extends StatelessWidget {
     this.targets = const {},
   });
 
-  /// One more step after the path: the view itself, when it is not a folder (a pod's Triage).
+  /// One more step after the path: the view itself, when it is not a folder (a pod's Issues).
   final String? view;
 
   /// Where a folder of the path leads, when the page knows better than the folder says (by its path).

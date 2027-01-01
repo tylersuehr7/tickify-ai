@@ -51,6 +51,17 @@ The plan, design and board live in the LinearVault workspace (add it with `--add
   Nothing in it touches files. A ⌘-click opens where it goes in a new tab: the shell sets `nav.opensInNewTab` for
   the length of the click, and the next `nav.go` uses it up. `shell/tab_strip.dart` is the strip, shown with two
   tabs or more; `tabTitle`, `encodeTarget` and `decodeTarget` are in `shell/navigation_rules.dart`.
+- The window's chrome is the shell's: `shell/sidebar.dart` (five workspace tiles, glyphs with a tooltip: Home, Issues,
+  Library, Agents, Needs attention; then the pods, each with Issues, Projects and Library; what it lists is
+  `sidebarEntries` in `shell/navigation_rules.dart`) and `shell/chrome.dart` (the toolbar beside the window buttons,
+  over the top of the sidebar: the button that hides the sidebar, ⌘\, remembered in `AppSettings`; Back; Forward;
+  search). The canvas runs to the top of the window, and starts below the toolbar while the sidebar is hidden. The
+  window buttons are placed natively to sit in that strip (`placeWindowButtons` in `MainFlutterWindow.swift`).
+- Issues: there is no Triage page. Triage is a status, and a filter on every Issues list (its count is the Issues
+  tile's badge). The workspace's Issues (`AllIssuesTarget`) lists the issues in no pod (`NOPOD-###`, root `Issues/`,
+  format/v2.md F-10), then each pod's and each project's (Settings › Issues turns those off).
+  `issues/issue_quick_add.dart` is the "New issue" line on the workspace's, a pod's, a project's and a milestone's
+  list.
 - Where a rule goes: if it is about the workspace itself (statuses, progress, the note format, which edits to
   make) and the CLI could use it, it goes in `tickify_core` (`rules.dart`, `parse.dart`, `edit.dart`). A feature's
   `*_rules.dart` holds only what is about the app: views, navigation targets, glyphs, which editor to show.
@@ -78,12 +89,15 @@ Install once: `tool/install-cli` (symlinks `build/tickify` into `~/.local/bin`).
 7. Before ending the session: `tickify lint` must report no problems (fix with `tickify lint --fix` where offered).
 
 Other commands: `tickify new "<title>" --project P-TAI-001 --milestone M<N> --parent <epic> [--label …]` (or
-`--pod <KEY>` for an issue in no project, which starts in Triage),
+`--pod <KEY>` for an issue in no project, which starts in Triage; with neither, an issue in no pod, `NOPOD-###` in
+the workspace's `Issues/`),
 `tickify section <ID> "<Section>" ("<text>" | --file <path>)` (writes a prose section: Description, Scope,
 Findings…; an optional one is added when first written and removed when emptied),
 `tickify guide [--write]` (prints the guide for agents; `--write` puts it in the workspace's `AGENTS.md`, format/v2.md
 F-39),
-`tickify set <ID> <key> <value|+item|-item|null>`, `tickify move`, `tickify add-criterion`, `tickify list [--ready]`,
+`tickify set <ID> <key> <value|+item|-item|null>`, `tickify move <ID> --project <P-ID> | --pod <KEY> | --no-pod |
+--triage` (another pod gives it that pod's next ID; the old one is kept as an alias and still works in every
+command), `tickify add-criterion`, `tickify list [--ready]`,
 `tickify release`, `tickify library list|new|mkdir|mv|rename|rm [--pod <KEY> | --project <P-ID>]` (the workspace's
 Library, `Library/`, a pod's, `Pods/<ID>/Library/`, or a project's, `<project>/Library/`; trash goes to `.trash/`),
 `tickify doc list|new|status|new-version` (documents in a library: a status and versions, format/v2.md F-34/F-35;

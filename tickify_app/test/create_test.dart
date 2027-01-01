@@ -96,7 +96,15 @@ void main() {
       return rec.edits.single;
     }
 
-    await open(const TriageTarget('ORB'));
+    Finder chip(String chip, String text) =>
+        find.descendant(of: find.byKey(ValueKey('create-$chip')), matching: find.text(text));
+
+    // From a pod's Issues: one of the pod's own issues (no project, so it starts in Triage).
+    await open(const PodIssuesTarget('ORB'));
+    expect(find.descendant(of: find.byKey(const ValueKey('create')), matching: find.text('New issue')), findsOneWidget);
+    expect(chip('pod', 'Orbit'), findsOneWidget);
+    expect(chip('project', 'No project'), findsOneWidget);
+    expect(chip('milestone', 'Milestone: none without a project'), findsOneWidget);
     await title('Idea: offline sync');
     await pick('priority', 'Low');
     await pick('labels', 'app', multi: true);
@@ -104,6 +112,8 @@ void main() {
     final triage = await create();
 
     await open(const ProjectTarget('P-ORB-001'));
+    expect(chip('pod', 'Orbit'), findsOneWidget);
+    expect(chip('project', 'P-ORB-001 Engine'), findsOneWidget);
     await title('Minimal');
     final minimal = await create();
 
@@ -114,9 +124,37 @@ void main() {
     expect((inM0.pod, inM0.project), ('ORB', 'P-ORB-001'));
     expect(inM0.fields, {'milestone': 'M0'});
 
+    // From a view of the whole workspace: no pod, which is a choice like any other (first in the pod picker).
+    await open(const AllIssuesTarget());
+    expect(chip('pod', 'No pod'), findsOneWidget);
+    expect(chip('project', 'No project'), findsOneWidget);
+    await title('Buy a domain');
+    final inNoPod = await create() as CreateIssue;
+    expect((inNoPod.pod, inNoPod.project), (noPodKey, null));
+    expect(inNoPod.fields, isEmpty);
+
+    // A pod's Projects starts in the pod, with no project; choosing "No pod" there takes the issue out of it.
+    await open(const PodProjectsTarget('HAR'));
+    expect(chip('pod', 'Harbor'), findsOneWidget);
+    expect(chip('project', 'No project'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('create-pod')));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const ValueKey('picker'));
+    expect(find.descendant(of: picker, matching: find.text('Any pod')), findsNothing);
+    await tester.tap(find.descendant(of: picker, matching: find.text('No pod')));
+    await tester.pumpAndSettle();
+    expect(chip('pod', 'No pod'), findsOneWidget);
+    await title('File the taxes');
+    final chosenNoPod = await create() as CreateIssue;
+    expect((chosenNoPod.pod, chosenNoPod.project), (noPodKey, null));
+
     await tester.runAsync(() async {
       final base = filesOf(ws);
-      for (final (golden, edit) in [('create-in-triage', triage), ('create-minimal-uses-template-defaults', minimal)]) {
+      for (final (golden, edit) in [
+        ('create-in-triage', triage),
+        ('create-minimal-uses-template-defaults', minimal),
+        ('create-in-no-pod', inNoPod),
+      ]) {
         final dir = temp(copyFixture);
         final j = jsonDecode(File('$goldens/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
         final c = WorkspaceRepository(supportDir: support())
@@ -129,6 +167,71 @@ void main() {
       }
       await rec.search?.close();
     });
+  });
+
+  testWidgets('with "No pod" the issue is the workspace\'s own: Issues/NOPOD-001.md, in Triage, and selected', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = temp(copyFixture);
+    final c = WorkspaceRepository(supportDir: support());
+    await tester.runAsync(() async {
+      await c.open(ws);
+      await c.problemsReady;
+    });
+    final nav = Nav();
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> createNamed(String title) async {
+      final field = find.descendant(
+        of: find.byKey(const ValueKey('create-title')),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field, title);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      for (var k = 0; k < 240 && !c.workspace!.issues.values.any((i) => i.title == title); k++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    // Home is a view of the whole workspace: C starts with no pod, and creating needs none.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('No pod')),
+      findsOneWidget,
+    );
+    await createNamed('Buy a domain');
+    expect(find.byKey(const ValueKey('create')), findsNothing, reason: 'created, so the dialog closed');
+    expect(find.textContaining('Choose a pod'), findsNothing);
+    final made = c.workspace!.issue('NOPOD-001');
+    expect(made, isNotNull);
+    expect((made!.podKey, made.projectId, made.title, made.status), (noPodKey, null, 'Buy a domain', 'Triage'));
+    expect(made.path, 'Issues/NOPOD-001.md');
+    expect(File('$ws/Issues/NOPOD-001.md').readAsStringSync(), contains('# NOPOD-001 Buy a domain'));
+    expect(nav.selection.current, 'NOPOD-001');
+    expect(c.notice.value?.text, 'Created NOPOD-001 Buy a domain');
+
+    // It is in the workspace's Issues, under "Workspace"; the next one from there is NOPOD-002.
+    nav.go(const AllIssuesTarget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('row-NOPOD-001')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-place:NOPOD')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    await createNamed('File the taxes');
+    expect(File('$ws/Issues/NOPOD-002.md').existsSync(), isTrue);
+    expect(find.byKey(const ValueKey('row-NOPOD-002')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   test('the app and a tickify new at the same moment get different IDs', () async {

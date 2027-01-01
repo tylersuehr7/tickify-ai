@@ -98,10 +98,14 @@ Future<void> main([List<String> args = const []]) async {
 
   final nav = Nav();
   final settings = AppSettings(file: '${repository.supportDir}/appearance.json');
-  // What the Library shows is a preference: the views read it from the session's memory.
+  // What the Library and Issues show, and whether the sidebar is folded, are preferences: the views read them
+  // from the session's memory.
   nav.memory
     ..libraryShowsPods = settings.libraryShowsPods
-    ..libraryShowsProjects = settings.libraryShowsProjects;
+    ..libraryShowsProjects = settings.libraryShowsProjects
+    ..issuesShowPods = settings.issuesShowPods
+    ..issuesShowProjects = settings.issuesShowProjects
+    ..sidebarCollapsed = settings.sidebarCollapsed;
   runApp(
     TickifyApp(
       settings: settings,

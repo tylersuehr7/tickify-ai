@@ -92,7 +92,7 @@ class _NewPodDialogState extends State<NewPodDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'A pod is one product or area of work. It has its own issue key, projects, triage and documents.',
+            'A pod is one product or area of work. It has its own issue key, issues, projects and documents.',
             style: t.dim,
           ),
           const SizedBox(height: ThemeTokens.s5),

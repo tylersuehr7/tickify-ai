@@ -18,20 +18,7 @@ final class WorkspaceTarget extends NavTarget {
   int get hashCode => 0;
 }
 
-/// A pod's Triage.
-final class TriageTarget extends NavTarget {
-  /// Creates the target.
-  const TriageTarget(this.pod);
-
-  /// Pod key.
-  final String pod;
-  @override
-  bool operator ==(Object other) => other is TriageTarget && other.pod == pod;
-  @override
-  int get hashCode => pod.hashCode;
-}
-
-/// A pod's issues: every issue of its projects and its Triage, except those still in the Triage status.
+/// A pod's issues: its own and its projects', Triage included (Triage is a status, and a filter of the list).
 final class PodIssuesTarget extends NavTarget {
   /// Creates the target.
   const PodIssuesTarget(this.pod);
@@ -44,17 +31,8 @@ final class PodIssuesTarget extends NavTarget {
   int get hashCode => Object.hash('issues', pod);
 }
 
-/// Triage across every pod: the issues in the Triage status, whichever pod they are in.
-final class AllTriageTarget extends NavTarget {
-  /// The single value.
-  const AllTriageTarget();
-  @override
-  bool operator ==(Object other) => other is AllTriageTarget;
-  @override
-  int get hashCode => 6;
-}
-
-/// Issues across every pod: what each pod's Issues lists, together.
+/// The workspace's Issues: the issues in no pod, and below them each pod's and each project's (Settings › Issues
+/// says which of those it shows).
 final class AllIssuesTarget extends NavTarget {
   /// The single value.
   const AllIssuesTarget();
@@ -340,6 +318,30 @@ class Nav extends ChangeNotifier {
   /// what back and forward go to, in every tab.
   void followMoves(Map<String, String> moves) {
     NavTarget follow(NavTarget t) => t is DocTarget && moves[t.path] != null ? DocTarget(moves[t.path]!) : t;
+    var changed = false;
+    for (final tab in _open) {
+      final before = tab.current;
+      tab.current = follow(tab.current);
+      changed = changed || tab.current != before;
+      for (final list in [tab.history, tab.forward]) {
+        for (var k = 0; k < list.length; k++) {
+          list[k] = follow(list[k]);
+        }
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Points every place that shows an issue whose ID changed (it moved to another pod, format/v2.md F-12) at the ID
+  /// it has now: [now] gives it for an ID that is gone, or null.
+  void followIssueIds(String? Function(String id) now) {
+    final seen = <String, String?>{};
+    NavTarget follow(NavTarget t) {
+      if (t is! IssueTarget) return t;
+      final to = seen.putIfAbsent(t.issue, () => now(t.issue));
+      return to == null ? t : IssueTarget(to);
+    }
+
     var changed = false;
     for (final tab in _open) {
       final before = tab.current;

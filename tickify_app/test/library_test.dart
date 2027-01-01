@@ -9,6 +9,7 @@ import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -88,7 +89,10 @@ void main() {
         Directory('$ws/Pods/ORB/Projects/P-ORB-001/Library').deleteSync(recursive: true);
       },
     );
-    await tester.tap(find.text('Library').first); // every library; each pod has its own below
+    // The workspace's Library is a tile (its glyph alone) at the top of the sidebar; each pod has its own row below.
+    final tile = sidebarEntries(c.workspace!).indexWhere((e) => e.tile && e.label == 'Library');
+    expect(find.descendant(of: key('sidebar-$tile'), matching: find.text('Library')), findsNothing);
+    await tester.tap(key('sidebar-$tile'));
     await tester.pumpAndSettle();
     expect(nav.current, const LibraryTarget());
     expect(key('library-empty'), findsOneWidget);

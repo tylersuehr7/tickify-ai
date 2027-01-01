@@ -34,7 +34,7 @@ void main() {
   test('blockers and linked issues come with their status', () {
     final i = ws.issues.values.firstWhere((i) => i.blockedBy.isNotEmpty);
     final prompt = issuePrompt(ws, i, root: root);
-    final b = ws.index.resolveIssue(i.blockedBy.first, i.podKey)!;
+    final b = ws.index.resolveIssue(i.blockedBy.first)!;
     expect(prompt, contains('Blocked by ${b.id} ${b.title} (${b.status})'));
   });
 

@@ -8,6 +8,7 @@ import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -84,6 +85,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(nav.current, const IssueTarget('ORB-005'));
     await tester.pump(const Duration(seconds: 31)); // the page's clock
+
+    // The sidebar's Agents tile (a glyph, no text) goes there too; its badge says how many claims are live.
+    final tile = sidebarEntries(c.workspace!, now: c.clock.now()).indexWhere((e) => e.tile && e.label == 'Agents');
+    expect(find.descendant(of: key('sidebar-$tile'), matching: find.text('Agents')), findsNothing);
+    expect(find.descendant(of: key('tile-badge-Agents'), matching: find.text('2')), findsOneWidget); // ORB-015, ORB-004
+    await tester.tap(key('sidebar-$tile'));
+    await tester.pumpAndSettle();
+    expect(nav.current, const AgentsTarget());
+    await tester.pump(const Duration(seconds: 31));
   });
 
   testWidgets('Release frees a stalled claim in the file; ⌘Z puts it back', (tester) async {

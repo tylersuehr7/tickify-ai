@@ -70,7 +70,8 @@ void main() {
 
   testWidgets('the list has a Status column: its button changes the status in the file, and does not select or '
       'open the issue', (tester) async {
-    final nav = await pumpShell(tester, const ProjectTarget('P-ORB-001'));
+    // Tall: the pod's Issues lists its Triage issue too, and ORB-007's row must stay on screen once it is In Progress.
+    final nav = await pumpShell(tester, const ProjectTarget('P-ORB-001'), size: const Size(1400, 1100));
     nav.memory.pageTabs['project:P-ORB-001'] = 'Issues';
     nav.go(const PodIssuesTarget('ORB'));
     await tester.pumpAndSettle();
@@ -116,14 +117,17 @@ void main() {
   });
 
   testWidgets('what waits on a person says Human, and the filter keeps every waiting issue', (tester) async {
-    await pumpShell(tester, const PodIssuesTarget('ORB'));
+    // Wide: the filters (Triage is one of them now) fit without scrolling sideways.
+    await pumpShell(tester, const PodIssuesTarget('ORB'), size: const Size(1600, 900));
     expect(find.descendant(of: key('row-ORB-005'), matching: find.text('Human')), findsOneWidget);
     expect(key('waiting-ORB-005'), findsOneWidget);
     expect(key('waiting-ORB-007'), findsNothing);
     expect(find.text('Waiting on me'), findsNothing);
     await tester.tap(key('filter-Waiting on Human'));
     await tester.pumpAndSettle();
+    expect(tester.widget<TFilterChip>(key('filter-Waiting on Human')).active, isTrue);
     expect(key('row-ORB-005'), findsOneWidget);
+    expect(key('row-ORB-017'), findsOneWidget);
     expect(key('row-ORB-007'), findsNothing);
   });
 

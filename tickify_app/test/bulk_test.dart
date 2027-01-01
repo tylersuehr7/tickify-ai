@@ -152,4 +152,56 @@ void main() {
       }
     });
   });
+
+  testWidgets('issues of several pods, selected in the workspace\'s Issues: status, priority and the labels they share '
+      'are set as one; a milestone and a parent epic are refused', (tester) async {
+    final (rec, nav) = await pumpList(tester);
+    nav.go(const AllIssuesTarget());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('row-HAR-001')));
+    await keys(tester, [x]);
+    await tester.tap(find.byKey(const ValueKey('group-place:HAR'))); // folds Harbor away: Orbit's issues come up
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('row-ORB-018')));
+    await keys(tester, [x]);
+    expect(nav.selection.marked, {'HAR-001', 'ORB-018'});
+    final picker = find.byKey(const ValueKey('picker'));
+
+    // Status: what both pods have (here, the same workflow).
+    await keys(tester, [LogicalKeyboardKey.keyS]);
+    expect(find.text('Status · 2 issues'), findsOneWidget);
+    await tester.enterText(find.descendant(of: picker, matching: find.byType(EditableText)), 'Todo');
+    await keys(tester, [LogicalKeyboardKey.enter]);
+    // Priority is the same everywhere.
+    await keys(tester, [LogicalKeyboardKey.keyP]);
+    expect(find.text('Priority · 2 issues'), findsOneWidget);
+    await tester.enterText(find.descendant(of: picker, matching: find.byType(EditableText)), 'Low');
+    await keys(tester, [LogicalKeyboardKey.enter]);
+    expect(
+      [for (final e in rec.edits) (e as Batch).edits.map(describeEdit).join(' + ')],
+      ['status of HAR-001 → Todo + status of ORB-018 → Todo', 'priority of HAR-001 → 4 + priority of ORB-018 → 4'],
+    );
+
+    // Labels: only those both pods have, and Harbor and Orbit share none.
+    await keys(tester, [LogicalKeyboardKey.keyL]);
+    expect(find.text('Labels · 2 issues'), findsOneWidget);
+    for (final label in [...rec.workspace!.pod('HAR')!.labels, ...rec.workspace!.pod('ORB')!.labels]) {
+      expect(
+        find.descendant(of: picker, matching: find.text(label)),
+        findsNothing,
+        reason: label,
+      );
+    }
+    await keys(tester, [LogicalKeyboardKey.escape]);
+    expect(picker, findsNothing);
+
+    // A milestone and a parent epic are a project's: no picker, and it says why.
+    for (final (key, shift) in [(LogicalKeyboardKey.keyM, false), (LogicalKeyboardKey.keyP, true)]) {
+      rec.notice.value = null;
+      await keys(tester, [key], hold: shift ? LogicalKeyboardKey.shiftLeft : null);
+      expect(picker, findsNothing);
+      expect(rec.notice.value?.text, 'The selected issues are in different pods');
+    }
+    expect(rec.edits, hasLength(2));
+  });
 }

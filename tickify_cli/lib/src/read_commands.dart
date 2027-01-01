@@ -45,7 +45,7 @@ class ListCommand extends TickifyCommand {
   /// Creates the command.
   ListCommand() {
     argParser
-      ..addOption('pod', help: 'Pod key.')
+      ..addOption('pod', help: 'Pod key ($noPodKey: the issues in no pod).')
       ..addOption('project', help: 'Project ID (P-KEY-###).')
       ..addOption('milestone', help: 'Milestone (M<n>) within --project.')
       ..addMultiOption('status', help: 'Only these statuses (repeatable).')
@@ -111,9 +111,9 @@ class ShowCommand extends TickifyCommand {
   Future<int> run() async {
     final c = await ctx();
     if (argResults!.rest.length != 1) usageException('show takes one issue ID');
-    final id = argResults!.rest.single;
-    // The whole pod: `blocks` and `children` are reverse lookups.
-    final ws = await c.loadFor(pods: {id.split('-').first}, issues: {id});
+    final given = argResults!.rest.single;
+    // Every issue's frontmatter: `blocks` and `children` are reverse lookups, and a blocker can be in any pod.
+    final (ws, id) = await c.loadIssue(given, everyIssue: true);
     final i = ws.issue(id) ?? (throw CliError('NOT_FOUND', 'no issue $id', Exit.notFound));
     final now = c.clock.now();
     final blockers = [
@@ -122,7 +122,7 @@ class ShowCommand extends TickifyCommand {
     ];
     final data = {
       ...issueSummary(ws, i, now),
-      'parent': i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey)?.id,
+      'parent': i.parent == null ? null : ws.index.resolveIssue(i.parent!)?.id,
       'claimed_at': i.claim?.atRaw,
       'blockers': blockers,
       'blocks': ws.index.blocks(i.id),

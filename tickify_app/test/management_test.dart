@@ -6,17 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
 /// Navigation and management: back/forward, the pod "+" menu, the new-issue dialog's pod and project, project and
-/// milestone status, dates and names, the Milestones tab; against real files.
+/// milestone status, dates and names, the Milestones tab, the quick add of an issue list; against real files.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -71,6 +73,14 @@ void main() {
 
   Finder field(String key) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(EditableText));
 
+  /// The sidebar row of [pod]'s header, or (with [to]) the row that goes to [to].
+  Finder sidebarRow(WorkspaceRepository c, {String? pod, NavTarget? to}) {
+    final entries = sidebarEntries(c.workspace!);
+    final k = entries.indexWhere((e) => to != null ? e.target == to : e.header && e.pod == pod);
+    expect(k, greaterThanOrEqualTo(0), reason: 'a sidebar row for ${to ?? pod}');
+    return find.byKey(ValueKey('sidebar-$k'));
+  }
+
   Future<void> key(WidgetTester tester, LogicalKeyboardKey k, {bool meta = false, bool shift = false}) async {
     if (meta) await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -81,33 +91,50 @@ void main() {
   }
 
   group('sidebar', () {
-    testWidgets(
-      'has no search (it is at the top) and no global "+"; a pod\'s "+" offers issue, project and document, never a pod',
-      (tester) async {
-        await boot(tester);
-        expect(find.byKey(const ValueKey('search-bar')), findsOneWidget); // at the top of the canvas now
-        expect(find.byKey(const ValueKey('sidebar-new')), findsNothing);
+    testWidgets('has no search (it is in the toolbar over it) and no global "+"; a pod\'s "+" offers issue, project and document, '
+        'never a pod', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      // A button in the toolbar beside the window's buttons, over the sidebar's rows, not one of them.
+      expect(find.byKey(const ValueKey('search-button')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('toolbar')),
+          matching: find.byKey(const ValueKey('search-button')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('sidebar-list')),
+          matching: find.byKey(const ValueKey('search-button')),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('search-button'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('sidebar-list'))).top),
+      );
+      expect(find.byKey(const ValueKey('sidebar-new')), findsNothing);
 
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        addTearDown(mouse.removePointer);
-        await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6')))); // Harbor's header
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));
-        await tester.pumpAndSettle();
-        for (final k in ['issue', 'project', 'document']) {
-          expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
-        }
-        expect(find.byKey(const ValueKey('new-pod')), findsNothing);
-      },
-    );
-
-    testWidgets('New issue from a pod\'s "+" starts in that pod, in its Triage', (tester) async {
-      await boot(tester);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6'))));
+      await mouse.moveTo(tester.getCenter(sidebarRow(c, pod: 'HAR'))); // Harbor's header
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));
+      await tester.pumpAndSettle();
+      for (final k in ['issue', 'project', 'document']) {
+        expect(find.byKey(ValueKey('new-$k')), findsOneWidget, reason: k);
+      }
+      expect(find.byKey(const ValueKey('new-pod')), findsNothing);
+    });
+
+    testWidgets('New issue from a pod\'s "+" starts in that pod, with no project', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(sidebarRow(c, pod: 'HAR')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));
       await tester.pumpAndSettle();
@@ -117,7 +144,17 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('Harbor')),
         findsOneWidget,
       );
-      expect(find.text('No project (Triage)'), findsOneWidget);
+      // Home would start it in no pod: the "+" is the pod's. With no project, it starts in the pod's Triage.
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-project')), matching: find.text('No project')),
+        findsOneWidget,
+      );
+      await tester.enterText(field('create-title'), 'From the plus');
+      await tester.tap(find.text('Create issue'));
+      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'From the plus'));
+      final made = c.workspace!.issues.values.firstWhere((i) => i.title == 'From the plus');
+      expect((made.podKey, made.projectId, made.inTriage), ('HAR', null, true));
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('Cmd+N opens the palette on "New": issue, project, document, pod', (tester) async {
@@ -145,12 +182,42 @@ void main() {
   });
 
   group('back and forward', () {
-    testWidgets('the sidebar arrows and Cmd+[ / Cmd+] go back and forward', (tester) async {
+    testWidgets('the toolbar\'s arrows and Cmd+[ / Cmd+] go back and forward', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
       nav.go(const IssueTarget('ORB-003'));
       await tester.pumpAndSettle();
+      // The arrows are in the toolbar beside the window's buttons, right of the button that folds the sidebar away
+      // and left of search; the sidebar's rows and the canvas have none.
+      final toolbar = find.byKey(const ValueKey('toolbar'));
+      for (final arrow in ['nav-back', 'nav-forward']) {
+        expect(
+          find.descendant(of: toolbar, matching: find.byKey(ValueKey(arrow))),
+          findsOneWidget,
+          reason: arrow,
+        );
+        for (final elsewhere in ['sidebar-list', 'canvas']) {
+          expect(
+            find.descendant(of: find.byKey(ValueKey(elsewhere)), matching: find.byKey(ValueKey(arrow))),
+            findsNothing,
+            reason: '$arrow in $elsewhere',
+          );
+        }
+        expect(
+          tester.getRect(find.byKey(ValueKey(arrow))).left,
+          greaterThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('sidebar-toggle'))).right),
+          reason: arrow,
+        );
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('nav-back'))).right,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('nav-forward'))).left),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('nav-forward'))).right,
+        lessThan(tester.getRect(find.byKey(const ValueKey('search-button'))).left),
+      );
       await tester.tap(find.byKey(const ValueKey('nav-back')));
       await tester.pumpAndSettle();
       expect(nav.current, const ProjectTarget('P-ORB-001'));
@@ -168,7 +235,7 @@ void main() {
       expect(nav.current, const ProjectTarget('P-ORB-001'));
 
       // Going somewhere new forgets what was ahead.
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
       expect(nav.canGoForward, isFalse);
     });
@@ -203,7 +270,7 @@ void main() {
       expect(find.byKey(const ValueKey('picker')), findsOneWidget);
     }
 
-    testWidgets('the project choice is the chosen pod\'s; another pod clears the project; Any pod shows all', (
+    testWidgets('the project choice is the chosen pod\'s; another pod clears the project; No pod shows all', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
@@ -227,7 +294,14 @@ void main() {
       await tester.pumpAndSettle();
       // Another pod: the project is cleared, and the choice is now Harbor's.
       expect(
-        find.descendant(of: find.byKey(const ValueKey('create-project')), matching: find.text('No project (Triage)')),
+        find.descendant(of: find.byKey(const ValueKey('create-project')), matching: find.text('No project')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('create-milestone')),
+          matching: find.text('Milestone: none without a project'),
+        ),
         findsOneWidget,
       );
       await pick(tester, 'project');
@@ -236,9 +310,19 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
+      // "No pod" is the first choice (there is no "Any pod": an issue always says where it is).
       await pick(tester, 'pod');
-      await tester.tap(find.text('Any pod'));
+      expect(find.text('Any pod'), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('pick-$noPodKey'))).top,
+        lessThan(tester.getRect(find.byKey(const ValueKey('pick-HAR'))).top),
+      );
+      await tester.tap(find.descendant(of: picker, matching: find.text('No pod')));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('No pod')),
+        findsOneWidget,
+      );
       await pick(tester, 'project'); // every project, with its pod
       for (final p in ['P-HAR-001 Portal', 'P-ORB-001 Engine', 'P-ORB-002 Docs']) {
         expect(
@@ -255,17 +339,53 @@ void main() {
       );
     });
 
-    testWidgets('no pod and no project: it says so instead of guessing', (tester) async {
-      await boot(tester);
+    testWidgets('no pod and no project: the issue is the workspace\'s own, in Issues/ at its root', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      nav.go(const PodProjectsTarget('ORB')); // a pod's view starts in the pod
+      await tester.pumpAndSettle();
       await openCreate(tester);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('Orbit')),
+        findsOneWidget,
+      );
       await pick(tester, 'pod');
-      await tester.tap(find.text('Any pod'));
+      await tester.tap(find.byKey(const ValueKey('pick-$noPodKey')));
       await tester.pumpAndSettle();
       await tester.enterText(field('create-title'), 'Orphan');
       await tester.tap(find.text('Create issue'));
+      await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Orphan'));
+      expect(find.textContaining('Choose a pod'), findsNothing); // an issue needs no pod
+      expect(find.byKey(const ValueKey('create')), findsNothing);
+      final made = c.workspace!.issues.values.firstWhere((i) => i.title == 'Orphan');
+      expect((made.id, made.podKey, made.projectId, made.inTriage), ('NOPOD-001', noPodKey, null, true));
+      expect(File('$ws/Issues/NOPOD-001.md').existsSync(), isTrue);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('with no pod at all, C still opens the dialog; only a project asks for a pod first', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      Directory('$ws/Pods').deleteSync(recursive: true);
+      await tester.runAsync(c.reload);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Choose a pod'), findsOneWidget);
-      expect(find.byKey(const ValueKey('create')), findsOneWidget);
+      expect(c.workspace!.pods, isEmpty);
+      await openCreate(tester);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('No pod')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('create')), findsNothing);
+      // The palette's New project says what is missing instead of opening a dialog.
+      await key(tester, LogicalKeyboardKey.keyN, meta: true);
+      await tester.tap(
+        find.descendant(of: find.byKey(const ValueKey('palette-commands')), matching: find.text('New project…')),
+      );
+      await tester.pumpAndSettle();
+      expect(c.notice.value?.text, 'Create a pod first: a project belongs to one');
+      expect(find.byKey(const ValueKey('new-project')), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
     });
   });
 
@@ -561,16 +681,28 @@ void main() {
     });
   });
 
-  group('sidebar rows and the search pill', () {
-    testWidgets('only Triage, Projects and Documents per pod; inside a project its pod\'s Projects is marked', (
+  group('sidebar rows and the search button', () {
+    testWidgets('only Issues, Projects and Library per pod; inside a project its pod\'s Projects is marked', (
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      for (final gone in ['P-ORB-001 Engine', 'M1 Writers', 'P-HAR-001 Portal']) {
+      for (final gone in ['P-ORB-001 Engine', 'M1 Writers', 'P-HAR-001 Portal', 'Triage']) {
         final inSidebar = find.ancestor(of: find.text(gone), matching: find.byKey(const ValueKey('sidebar-list')));
         expect(inSidebar, findsNothing, reason: gone);
       }
-      // Orbit's rows are 12 (Triage), 13 (Issues), 14 (Projects), 15 (Library), after All Pods' two. A project page marks Projects.
+      // After the five tiles, each pod: its header, then Issues, Projects and Library (Triage is no row).
+      final entries = sidebarEntries(c.workspace!);
+      expect(
+        [
+          for (final e in entries)
+            if (e.pod == 'ORB') e.label,
+        ],
+        ['Orbit', 'Issues', 'Projects', 'Library'],
+      );
+      final issues = entries.indexWhere((e) => e.target == const PodIssuesTarget('ORB'));
+      final projects = entries.indexWhere((e) => e.target == const PodProjectsTarget('ORB'));
+      expect((issues, projects), (10, 11));
+      // A project page marks Projects.
       Color? fill(int k) =>
           ((tester.widget(
                     find
@@ -579,38 +711,57 @@ void main() {
                   ) as AnimatedContainer).decoration
                   as BoxDecoration?)
               ?.color;
-      final unmarked = fill(14);
+      final unmarked = fill(projects);
+      expect(fill(issues), unmarked);
       nav.go(const ProjectTarget('P-ORB-001'));
       await tester.pumpAndSettle();
-      expect(fill(14), isNot(unmarked));
-      nav.go(const IssueTarget('ORB-018')); // a Triage issue marks Triage
+      expect(fill(projects), isNot(unmarked));
+      nav.go(const IssueTarget('ORB-018')); // an issue in no project (in Triage or past it) marks the pod's Issues
       await tester.pumpAndSettle();
-      expect(fill(12), isNot(unmarked));
-      expect(fill(14), unmarked);
+      expect(fill(issues), isNot(unmarked));
+      expect(fill(projects), unmarked);
     });
 
-    testWidgets('the search bar\'s keycap sits inside it, not the full height', (tester) async {
+    testWidgets('the search button is a glyph in a square, as its neighbours are: ⌘K is said under the pointer', (
+      tester,
+    ) async {
       await boot(tester);
-      final pill = tester.getRect(find.byKey(const ValueKey('search-bar')));
-      final kbd = tester.getRect(
-        find.descendant(of: find.byKey(const ValueKey('search-bar')), matching: find.text('⌘K')),
-      );
-      expect(pill.height, 36);
-      expect(kbd.height, lessThan(pill.height - 10));
-      expect(kbd.center.dy, closeTo(pill.center.dy, 1));
+      final search = find.byKey(const ValueKey('search-button'));
+      expect(tester.getSize(search), const Size(28, 28));
+      expect(tester.getSize(search), tester.getSize(find.byKey(const ValueKey('nav-forward'))));
+      expect(tester.getRect(search).top, tester.getRect(find.byKey(const ValueKey('nav-forward'))).top);
+      // No words and no keycap in it.
+      expect(find.descendant(of: search, matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: search, matching: find.byType(CustomPaint)), findsWidgets);
+      final tip = tester.widget<TTooltip>(find.descendant(of: search, matching: find.byType(TTooltip)));
+      expect((tip.message, tip.shortcut), ('Search or run a command', '⌘K'));
+      // Resting the pointer on it says so.
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(search));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      final label = find.descendant(of: find.byKey(const ValueKey('tooltip')), matching: find.byType(Text));
+      expect(tester.widget<Text>(label).textSpan!.toPlainText(), 'Search or run a command  ⌘K');
+      expect(tester.getRect(label).top, greaterThan(tester.getRect(search).bottom)); // below the button
     });
   });
 
-  group('triage', () {
-    testWidgets('typing in Triage\'s top row and pressing Enter makes a Triage issue, and is ready for the next', (
-      tester,
-    ) async {
+  group('quick add', () {
+    testWidgets('typing in the top row of a pod\'s Issues and pressing Enter makes a Triage issue of the pod, and is '
+        'ready for the next', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('HAR'));
+      nav.go(const PodIssuesTarget('HAR'));
       await tester.pumpAndSettle();
-      expect(find.text('New issue in Harbor Triage'), findsOneWidget);
-      final input = field('triage-quick-add');
-      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
+      expect(find.text('New issue in Harbor'), findsOneWidget);
+      // The first thing in the list, above the column headings.
+      expect(
+        tester.getRect(find.byKey(const ValueKey('issue-quick-add'))).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('issue-columns'))).top),
+      );
+      final input = field('issue-quick-add');
+      await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
       await tester.pump();
       await tester.enterText(input, 'Billing is down');
       await tester.pump();
@@ -628,32 +779,93 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'And the queue'));
       expect(c.workspace!.issues.values.where((i) => i.podKey == 'HAR' && i.inTriage), hasLength(2));
+      // Both are in the list, under Triage, and the chip counts them.
+      expect(find.byKey(ValueKey('row-${first.id}')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-status:Triage')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('filter-Triage')), matching: find.text('2')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('in a project\'s Issues it makes an issue of the project, in Backlog; in a milestone\'s, of the '
+        'milestone', (tester) async {
+      final (:c, :nav, :ws) = await boot(tester);
+      Future<Issue> add(String title) async {
+        await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
+        await tester.pump();
+        await tester.enterText(field('issue-quick-add'), title);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await until(tester, () => c.workspace!.issues.values.any((i) => i.title == title));
+        return c.workspace!.issues.values.firstWhere((i) => i.title == title);
+      }
+
+      nav.openProject('P-ORB-002', tab: ProjectTab.issues);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('issue-quick-add')), matching: find.text('New issue in Docs')),
+        findsOneWidget,
+      );
+      final inProject = await add('Write the changelog');
+      expect((inProject.podKey, inProject.projectId, inProject.status), ('ORB', 'P-ORB-002', 'Backlog'));
+      expect(File('$ws/${inProject.path}').existsSync(), isTrue);
+      expect(inProject.path, 'Pods/ORB/Projects/P-ORB-002/Issues/${inProject.id}.md');
+      expect(nav.selection.current, inProject.id);
+
+      nav.go(const MilestoneTarget('P-ORB-001', 'M1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-Issues')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('issue-quick-add')),
+          matching: find.text('New issue in M1 Writers'),
+        ),
+        findsOneWidget,
+      );
+      final inMilestone = await add('Round-trip the frontmatter');
+      expect((inMilestone.projectId, inMilestone.milestone, inMilestone.status), ('P-ORB-001', 'M1', 'Backlog'));
+      expect(find.byKey(ValueKey('row-${inMilestone.id}')), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('an empty title makes nothing; Esc hands the keyboard back', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('HAR'));
+      nav.go(const PodIssuesTarget('HAR'));
       await tester.pumpAndSettle();
       final before = c.workspace!.issues.length;
-      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
-      await tester.enterText(field('triage-quick-add'), '   ');
+      await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
+      await tester.enterText(field('issue-quick-add'), '   ');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump(const Duration(milliseconds: 300));
       expect(c.workspace!.issues.length, before);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect((tester.widget(field('triage-quick-add')) as EditableText).focusNode.hasFocus, isFalse);
+      expect((tester.widget(field('issue-quick-add')) as EditableText).focusNode.hasFocus, isFalse);
     });
 
-    testWidgets('C on Triage opens the dialog without pod, project or milestone: they are implied', (tester) async {
+    testWidgets('C on a pod\'s Issues opens the dialog in that pod with no project, and its chips say so', (
+      tester,
+    ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
       await key(tester, LogicalKeyboardKey.keyC);
-      expect(find.text('New issue · Orbit Triage'), findsOneWidget);
-      for (final chip in ['pod', 'project', 'milestone']) {
-        expect(find.byKey(ValueKey('create-$chip')), findsNothing, reason: chip);
+      final dialog = find.byKey(const ValueKey('create'));
+      // One dialog everywhere: its title is "New issue", and where the issue goes is in the chips.
+      expect(find.descendant(of: dialog, matching: find.text('New issue')), findsOneWidget);
+      expect(find.textContaining('Orbit Triage'), findsNothing);
+      for (final (chip, text) in [
+        ('pod', 'Orbit'),
+        ('project', 'No project'),
+        ('milestone', 'Milestone: none without a project'),
+      ]) {
+        expect(
+          find.descendant(of: find.byKey(ValueKey('create-$chip')), matching: find.text(text)),
+          findsOneWidget,
+          reason: chip,
+        );
       }
       expect(find.byKey(const ValueKey('create-priority')), findsOneWidget);
     });
@@ -663,43 +875,42 @@ void main() {
       File('$ws/README.md').writeAsStringSync('# Not a workspace any more\n');
       await tester.runAsync(c.reload);
       await tester.pumpAndSettle();
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
       expect(c.workspace!.info.writable, isFalse);
-      expect(find.byKey(const ValueKey('triage-quick-add')), findsNothing);
+      expect(find.byKey(const ValueKey('issue-quick-add')), findsNothing);
       await tester.runAsync(() => c.search!.close()); // the reload's index sync, before teardown removes its folder
     });
   });
 
-  testWidgets(
-    'goldens: the Milestones tab, a status picker, the new-issue dialog\'s pod and project, Triage\'s quick add',
-    (tester) async {
-      final (:c, :nav, :ws) = await boot(tester);
-      Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
+  testWidgets('goldens: the Milestones tab, a status picker, the new-issue dialog\'s pod and project, the quick add', (
+    tester,
+  ) async {
+    final (:c, :nav, :ws) = await boot(tester);
+    Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
 
-      c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
-      nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
-      await tester.pumpAndSettle();
-      await golden('project_milestones_dark');
+    c.clock = Clock.fixed(DateTime.utc(2026, 11, 15, 12)); // before the milestones' target dates: none is late
+    nav.openProject('P-ORB-001', tab: ProjectTab.milestones);
+    await tester.pumpAndSettle();
+    await golden('project_milestones_dark');
 
-      await tester.tap(find.byKey(const ValueKey('project-status')));
-      await tester.pumpAndSettle();
-      await golden('project_status_dark');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('project-status')));
+    await tester.pumpAndSettle();
+    await golden('project_status_dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-      await tester.pumpAndSettle();
-      await golden('create_pod_project_dark');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    await golden('create_pod_project_dark');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
-      nav.go(const TriageTarget('ORB'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
-      await tester.enterText(field('triage-quick-add'), 'Crash when the vault is empty');
-      await tester.pumpAndSettle();
-      await golden('triage_quick_add_dark');
-    },
-  );
+    nav.go(const PodIssuesTarget('ORB'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
+    await tester.enterText(field('issue-quick-add'), 'Crash when the vault is empty');
+    await tester.pumpAndSettle();
+    await golden('issue_quick_add_dark');
+  });
 }

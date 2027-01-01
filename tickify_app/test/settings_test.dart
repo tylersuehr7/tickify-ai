@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
@@ -130,6 +131,8 @@ void main() {
     expect((s.libraryShowsProjects, nav.memory.libraryShowsProjects), (true, true));
     expect(inSidebar(), 2); // and the Engine project's Design
     final pods = find.byKey(const ValueKey('settings-library-pods'));
+    await tester.ensureVisible(pods); // Settings is longer than the window: the row above scrolled out
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: pods, matching: find.byKey(const ValueKey('segment-Hide'))));
     await tester.pumpAndSettle();
     expect((s.libraryShowsPods, nav.memory.libraryShowsPods), (false, false));
@@ -141,6 +144,80 @@ void main() {
     nav.go(const LibraryTarget());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-section-Pods/ORB/Library')), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Issues: what the workspace\'s Issues lists is chosen here, applies at once, and is saved', (
+    tester,
+  ) async {
+    final file = '${temp()}/appearance.json';
+    final s = AppSettings(file: file);
+    expect((s.issuesShowPods, s.issuesShowProjects), (true, true)); // as the app first starts
+    final (:c, :nav, :ws, settings: _) = await boot(tester, settings: s);
+    // An issue in no pod: the workspace's Issues always lists those.
+    await tester.runAsync(() => c.apply(const CreateIssue(noPodKey, 'Buy a domain')));
+    await tester.pumpAndSettle();
+    final all = c.workspace!.issues.values;
+    bool open(Issue i) => !const {'Done', 'Canceled'}.contains(i.status);
+    final noPod = all.where((i) => i.podKey == noPodKey && open(i)).length;
+    final own = all.where((i) => i.podKey != noPodKey && i.projectId == null && open(i)).length;
+    expect(noPod, 1);
+    expect(own, greaterThan(0));
+    await openSettings(tester);
+    expect(find.byKey(const ValueKey('section-Issues')), findsOneWidget);
+    // What the sidebar's Issues tile counts: the open issues of those the list shows.
+    int inSidebar() => sidebarEntries(
+      c.workspace!,
+      issuesPods: nav.memory.issuesShowPods,
+      issuesProjects: nav.memory.issuesShowProjects,
+    ).firstWhere((e) => e.label == 'Issues' && e.pod == null).count!;
+    expect(inSidebar(), all.where(open).length); // every pod's and project's too
+    Future<void> choose(String row, String option) async {
+      final segmented = find.byKey(ValueKey(row));
+      await tester.ensureVisible(segmented);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: segmented, matching: find.byKey(ValueKey('segment-$option'))));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('settings-issues-projects', 'Hide');
+    expect((s.issuesShowProjects, nav.memory.issuesShowProjects), (false, false));
+    expect((s.issuesShowPods, nav.memory.issuesShowPods), (true, true)); // each has its own
+    expect(inSidebar(), noPod + own); // the pods' own issues, not their projects'
+    // Read back by the next run.
+    var next = AppSettings(file: file);
+    expect((next.issuesShowPods, next.issuesShowProjects), (true, false));
+    // The Issues page follows: a pod's group, no project's.
+    nav.go(const AllIssuesTarget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-place:$noPodKey')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-place:ORB')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-place:ORB/P-ORB-001')), findsNothing);
+
+    await openSettings(tester);
+    await choose('settings-issues-pods', 'Hide');
+    expect((s.issuesShowPods, nav.memory.issuesShowPods), (false, false));
+    expect(inSidebar(), noPod); // the issues in no pod alone
+    next = AppSettings(file: file);
+    expect((next.issuesShowPods, next.issuesShowProjects), (false, false));
+    nav.go(const AllIssuesTarget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-place:$noPodKey')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-place:ORB')), findsNothing);
+
+    // And back: both shown again, the projects' issues under their pods'.
+    await openSettings(tester);
+    await choose('settings-issues-pods', 'Show');
+    await choose('settings-issues-projects', 'Show');
+    expect((s.issuesShowPods, nav.memory.issuesShowPods), (true, true));
+    expect((s.issuesShowProjects, nav.memory.issuesShowProjects), (true, true));
+    next = AppSettings(file: file);
+    expect((next.issuesShowPods, next.issuesShowProjects), (true, true));
+    expect(inSidebar(), all.where(open).length);
+    nav.go(const AllIssuesTarget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('group-place:ORB')), findsOneWidget);
+    expect(find.byKey(const ValueKey('group-place:ORB/P-ORB-001')), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -449,6 +526,100 @@ void main() {
       await tester.tap(find.text(remove));
       await until(tester, () => !c.workspace!.pods['ORB']!.labels.contains('ui'));
       expect(c.workspace!.issues.values.where((i) => i.labels.contains('ui')), isEmpty);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('Workspace, last in the pod picker: the statuses and labels of the issues in no pod, kept in the '
+        'workspace\'s README', (tester) async {
+      final (:c, :nav, :ws, :settings) = await boot(tester);
+      await tester.runAsync(() => c.apply(const CreateIssue(noPodKey, 'Buy a domain')));
+      await openSettings(tester);
+      final workflow = find.byKey(const ValueKey('section-Workflow'));
+      expect(workflow, findsOneWidget);
+      expect(find.byKey(const ValueKey('section-Pod')), findsNothing); // its name before
+      final readme = File('$ws/README.md');
+      final pods = {for (final k in c.workspace!.pods.keys) k: File('$ws/Pods/$k/README.md').readAsStringSync()};
+      expect(readme.readAsStringSync(), isNot(contains('statuses:')));
+
+      await tester.tap(find.byKey(const ValueKey('settings-pod')));
+      await tester.pumpAndSettle();
+      // The pods by name, then the workspace.
+      final offered = ['HAR', 'ORB', noPodKey];
+      expect([for (final k in offered) find.byKey(ValueKey('pick-$k')).evaluate().length], [1, 1, 1]);
+      expect([
+        for (final k in offered) tester.getTopLeft(find.byKey(ValueKey('pick-$k'))).dy,
+      ], orderedEquals([for (final k in offered) tester.getTopLeft(find.byKey(ValueKey('pick-$k'))).dy]..sort()));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('pick-$noPodKey')), matching: find.text('Workspace')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('pick-$noPodKey')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('settings-pod')), matching: find.text('Workspace')),
+        findsOneWidget,
+      );
+      // Issues only: projects, and the documents of a pod's Libraries, are a pod's.
+      Finder field(String label) => find.descendant(of: workflow, matching: find.text(label));
+      expect(field('Issue Statuses'), findsOneWidget);
+      expect(field('Issue Labels'), findsOneWidget);
+      expect(field('Project Statuses'), findsNothing);
+      expect(field('Project Labels'), findsNothing);
+      expect(field('Document Statuses'), findsNothing);
+      expect(find.byKey(const ValueKey('add-project-status')), findsNothing);
+      expect(find.byKey(const ValueKey('add-project-label')), findsNothing);
+      expect(find.byKey(const ValueKey('add-document-status')), findsNothing);
+      // The issue in no pod is counted on its status.
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('status-Triage')), matching: find.text('1 issue')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('add-status')), matching: find.byType(EditableText)),
+        'QA',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.noPod.statuses.contains('QA'));
+      expect(c.workspace!.noPod.statuses, [
+        'Triage',
+        'Backlog',
+        'Todo',
+        'In Progress',
+        'In Review',
+        'QA',
+        'Done',
+        'Canceled',
+      ]);
+      expect(find.byKey(const ValueKey('status-QA')), findsOneWidget);
+      expect(readme.readAsStringSync(), contains('  - QA\n'));
+
+      await tester.enterText(
+        find.descendant(of: find.byKey(const ValueKey('add-label')), matching: find.byType(EditableText)),
+        'errand',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await until(tester, () => c.workspace!.noPod.labels.contains('errand'));
+      expect(find.byKey(const ValueKey('label-errand')), findsOneWidget);
+      expect(readme.readAsStringSync(), contains('labels:\n  - errand\n'));
+      // The workspace's README alone: no pod's workflow changed.
+      for (final MapEntry(key: k, value: before) in pods.entries) {
+        expect(File('$ws/Pods/$k/README.md').readAsStringSync(), before, reason: k);
+        expect(c.workspace!.pods[k]!.statuses, isNot(contains('QA')), reason: k);
+        expect(c.workspace!.pods[k]!.labels, isNot(contains('errand')), reason: k);
+      }
+
+      // Renaming the label changes the issue in no pod that has it.
+      unawaited(c.apply(const AddToList('$noPodKey-001', 'labels', 'errand')));
+      await until(tester, () => c.workspace!.issue('$noPodKey-001')!.labels.isNotEmpty);
+      expect(c.workspace!.issue('$noPodKey-001')!.labels, ['errand']);
+      await tester.tap(find.byKey(const ValueKey('rename-label-errand')));
+      await tester.pumpAndSettle();
+      await tester.enterText(pickerInput(), 'chore');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await until(tester, () => c.workspace!.noPod.labels.contains('chore'));
+      expect(c.workspace!.issue('$noPodKey-001')!.labels, ['chore']);
+      expect(readme.readAsStringSync(), contains('labels:\n  - chore\n'));
       await tester.pump(const Duration(seconds: 5));
     });
 

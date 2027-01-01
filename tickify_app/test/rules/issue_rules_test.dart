@@ -10,30 +10,75 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('where a new issue goes: the view\'s project and milestone, its pod\'s Triage, or the first project', () {
+  test('the ID an issue has now: its own, the new one behind an old ID, none when it is gone', () {
+    expect(issueIdNow(ws, null, 'ORB-007'), 'ORB-007');
+    // HAR-009 was ORB-020 before it changed pods (format/v2.md F-12).
+    expect(ws.issue('HAR-009')!.aliases, ['ORB-020']);
+    expect(issueIdNow(ws, null, 'ORB-020'), 'HAR-009');
+    expect(issueIdNow(ws, ws, 'HAR-009'), 'HAR-009');
+    expect(issueIdNow(ws, ws, 'ORB-999'), isNull);
+    // (Undoing a move, where the new ID goes away again, is in shell_view_model_test: it takes two workspaces.)
+  });
+
+  test('where a new issue goes: the view\'s project and milestone, its pod\'s own issues, or no pod at all', () {
     expect(createDefaults(ws, const MilestoneTarget('P-ORB-001', 'M1')), (
       pod: 'ORB',
       project: 'P-ORB-001',
       milestone: 'M1',
     ));
     expect(createDefaults(ws, const ProjectTarget('P-ORB-001')), (pod: 'ORB', project: 'P-ORB-001', milestone: null));
-    expect(createDefaults(ws, const TriageTarget('HAR')), (pod: 'HAR', project: null, milestone: null));
+    for (final at in const [PodIssuesTarget('HAR'), PodProjectsTarget('HAR'), LibraryTarget('HAR')]) {
+      expect(createDefaults(ws, at), (pod: 'HAR', project: null, milestone: null), reason: '$at');
+    }
     final i = ws.issue('ORB-007')!;
     expect(createDefaults(ws, const IssueTarget('ORB-007')), (
       pod: 'ORB',
       project: i.projectId,
       milestone: i.milestone,
     ));
-    final first = ws.projects.values.first;
-    expect(createDefaults(ws, const SettingsTarget()), (pod: first.podKey, project: first.id, milestone: null));
+    // A view of the whole workspace implies no pod: the issue is the workspace's own, to be moved once it is clear
+    // where it belongs. It can always be made.
+    for (final at in const [WorkspaceTarget(), AllIssuesTarget(), SettingsTarget(), LibraryTarget(), AgentsTarget()]) {
+      expect(createDefaults(ws, at), (pod: noPodKey, project: null, milestone: null), reason: '$at');
+    }
+    expect(createDefaults(buildWorkspace(const {}), const WorkspaceTarget()).pod, noPodKey);
   });
 
-  test('a new issue from a view over every pod asks for its pod; from anywhere else a pod is implied', () {
-    expect(createAsksForPod(const AllTriageTarget()), isTrue);
-    expect(createAsksForPod(const AllIssuesTarget()), isTrue);
-    for (final at in [const TriageTarget('ORB'), const PodIssuesTarget('ORB'), const WorkspaceTarget()]) {
-      expect(createAsksForPod(at), isFalse, reason: '$at');
-    }
+  test('the quick-add row says where its issue will be', () {
+    expect(quickAddPlaceholder(ws, noPodKey), 'New issue');
+    expect(quickAddPlaceholder(ws, 'ORB'), 'New issue in Orbit');
+    final p = ws.project('P-ORB-001')!;
+    expect(quickAddPlaceholder(ws, 'ORB', project: p.id), 'New issue in ${p.title}');
+    expect(quickAddPlaceholder(ws, 'ORB', project: p.id, milestone: 'M1'), 'New issue in ${p.milestones['M1']!.title}');
+  });
+
+  test('an issue can move anywhere but where it is: its pod\'s projects first, other pods, then no pod', () {
+    final i = ws.issue('ORB-008')!; // in P-ORB-001
+    final to = moveDestinations(ws, i);
+    expect(to.first, (pod: 'ORB', project: 'P-ORB-002'));
+    expect(to, isNot(contains((pod: 'ORB', project: 'P-ORB-001'))));
+    expect(to.map((d) => moveDestinationLabel(ws, d)), [
+      'P-ORB-002 ${ws.project('P-ORB-002')!.title}',
+      'Orbit · No project',
+      'Harbor · No project',
+      'P-HAR-001 ${ws.project('P-HAR-001')!.title}',
+      'No pod',
+    ]);
+    // One of a pod's own issues can go to its projects, not to where it is.
+    final own = moveDestinations(ws, ws.issue('ORB-018')!);
+    expect(own, isNot(contains((pod: 'ORB', project: null))));
+    expect(own.first, (pod: 'ORB', project: 'P-ORB-001'));
+    expect(own.last, (pod: noPodKey, project: null));
+  });
+
+  test('what a move does to an issue is said before it is made: the ID it will have, and what stays behind', () {
+    final i = ws.issue('ORB-008')!; // Backlog, label docs
+    expect(moveEffect(ws, i, (pod: 'ORB', project: 'P-ORB-002')), 'The ID stays; every link to it is rewritten.');
+    final har = moveEffect(ws, i, (pod: 'HAR', project: 'P-HAR-001'));
+    expect(har, startsWith('In Harbor it becomes HAR-011. Links follow, and ORB-008 still finds it.'));
+    expect(har, contains('The label docs stays behind.'));
+    expect(har, isNot(contains('Triage')));
+    expect(moveEffect(ws, i, (pod: noPodKey, project: null)), startsWith('In no pod it becomes NOPOD-001.'));
   });
 
   test('a template property is edited by its kind, read from its value or the template\'s', () {

@@ -135,10 +135,19 @@ final class ThemeTokens {
   static const double radiusCanvas = 16;
 
   /// The gap between the canvas and the window edge.
-  static const double canvasInset = 8;
+  static const double canvasInset = 6;
 
-  /// Room above the sidebar for the macOS window buttons.
+  /// The strip along the top of the sidebar: the macOS window buttons, then the toolbar (the sidebar's toggle, Back,
+  /// Forward, search). With the sidebar folded away it is the room the canvas leaves above itself for them.
   static const double titlebar = 40;
+
+  /// How wide the sidebar is.
+  static const double sidebarWidth = 232;
+
+  /// Room at the left of the top strip for the macOS window buttons (the native side centres them in it): where the
+  /// toolbar starts. Its first glyph is as far from the last window button as the first one is from the window's
+  /// edge.
+  static const double windowButtons = 82;
 
   /// Fast, subtle transitions (hover, focus).
   static const Duration quick = Duration(milliseconds: 110);

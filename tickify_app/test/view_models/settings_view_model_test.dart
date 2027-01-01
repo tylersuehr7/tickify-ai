@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/common/lists.dart';
 import 'package:tickify_app/settings/settings_view_model.dart';
@@ -19,13 +21,54 @@ void main() {
   test('the pods by name; the first is edited until another is picked', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = SettingsViewModel(repository: repository, nav: nav);
-    expect(vm.pods.map((t) => t.name), ['Harbor', 'Orbit']);
+    // Then the workspace itself, for the issues in no pod.
+    expect(vm.pods.map((t) => t.name), ['Harbor', 'Orbit', 'Workspace']);
+    expect(vm.pods.last, same(repository.workspace!.noPod));
     expect(vm.pod!.key, 'HAR');
     var notified = 0;
     vm.addListener(() => notified++);
     vm.selectPod('ORB');
     expect(vm.pod!.key, 'ORB');
     expect(notified, 1);
+    vm.selectPod(noPodKey);
+    expect((vm.pod!.key, vm.pod!.isWorkspace), (noPodKey, true));
+    expect(notified, 2);
+  });
+
+  test('the workspace: the statuses and labels of the issues in no pod, kept in its README; no projects', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = SettingsViewModel(repository: repository, nav: nav)..selectPod(noPodKey);
+    final readme = File('$ws/README.md');
+    final pods = {for (final k in repository.workspace!.pods.keys) k: File('$ws/Pods/$k/README.md').readAsStringSync()};
+    List<String> statuses() => repository.workspace!.noPod.statuses;
+    expect(await repository.apply(const CreateIssue(noPodKey, 'Buy a domain')), applied());
+    expect(await vm.addStatus(StatusKind.issue, 'QA'), applied());
+    expect(statuses().indexOf('QA'), statuses().indexOf('Done') - 1);
+    expect(readme.readAsStringSync(), contains('  - QA\n'));
+    expect(await repository.apply(const SetProperty('$noPodKey-001', 'status', 'QA')), applied());
+    expect(await vm.renameStatus(StatusKind.issue, 'QA', 'Checks'), applied());
+    expect(repository.workspace!.issue('$noPodKey-001')!.status, 'Checks', reason: 'the issue follows the rename');
+    expect(await vm.removeStatus(StatusKind.issue, 'Checks'), refused('status-in-use'));
+    expect(await vm.renameStatus(StatusKind.issue, 'Todo', 'Ready'), refused('status-builtin'));
+
+    expect(await vm.addLabel('errand', forProjects: false), applied());
+    expect(repository.workspace!.noPod.labels, ['errand']);
+    expect(readme.readAsStringSync(), contains('labels:\n  - errand\n'));
+    expect(await repository.apply(const AddToList('$noPodKey-001', 'labels', 'errand')), applied());
+    expect(await vm.renameLabel('errand', 'chore', forProjects: false), applied());
+    expect(repository.workspace!.issue('$noPodKey-001')!.labels, ['chore']);
+    expect(await vm.removeLabel('chore', forProjects: false), applied());
+    expect(repository.workspace!.issue('$noPodKey-001')!.labels, isEmpty);
+    expect(repository.workspace!.noPod.labels, isEmpty);
+
+    // Projects belong to a pod: the workspace has no project statuses or labels of its own.
+    expect(await vm.addLabel('platform', forProjects: true), refused('not-settable'));
+    expect(await vm.addStatus(StatusKind.project, 'Live'), refused('not-settable'));
+    // Every change was to the workspace's README: no pod's workflow moved.
+    for (final MapEntry(key: k, value: before) in pods.entries) {
+      expect(File('$ws/Pods/$k/README.md').readAsStringSync(), before, reason: k);
+    }
+    expect(repository.workspace!.pods['ORB']!.statuses, isNot(contains('Checks')));
   });
 
   test('statuses: add before the closing ones, move, rename follows on issues, remove refused in use', () async {

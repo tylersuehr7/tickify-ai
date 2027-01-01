@@ -10,6 +10,7 @@ import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/issues/issue_list.dart';
 import 'package:tickify_app/shell/main_views.dart';
 import 'package:tickify_app/shell/nav.dart';
+import 'package:tickify_app/shell/navigation_rules.dart';
 import 'package:tickify_app/shell/shell.dart';
 import 'package:tickify_core/tickify_core.dart';
 
@@ -176,7 +177,7 @@ void main() {
     tester,
   ) async {
     final (:c, :nav, :ws) = await boot(tester);
-    nav.go(const TriageTarget('ORB'));
+    nav.go(const PodIssuesTarget('ORB'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
@@ -476,6 +477,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsOneWidget);
     expect(find.text('Go to its Library'), findsOneWidget);
+    expect(find.text('Go to its Issues'), findsOneWidget);
+    expect(find.text('Hide or show the sidebar'), findsOneWidget);
+    // Triage is not a place any more: no shortcut goes there.
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('shortcuts')), matching: find.textContaining('Triage')),
+      findsNothing,
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('shortcuts')), findsNothing);
@@ -497,7 +505,8 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('sidebar-6')))); // Harbor's header
+    final header = sidebarEntries(c.workspace!).indexWhere((e) => e.header && e.pod == 'HAR'); // Harbor's header
+    await mouse.moveTo(tester.getCenter(find.byKey(ValueKey('sidebar-$header'))));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pod-new-HAR')));
     await tester.pumpAndSettle();
@@ -512,18 +521,42 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // the toast goes
   });
 
-  testWidgets('an empty workspace: Home welcomes, asking for a pod first, and the first pod can be made', (
-    tester,
-  ) async {
+  testWidgets('an empty workspace: Home welcomes; an issue needs no pod, a project asks for one first, and the '
+      'first pod can be made', (tester) async {
     final dir = Directory.systemTemp.createTempSync('tks_empty_').path;
     File('$dir/README.md').writeAsStringSync('---\ntype: workspace\ntitle: "Empty"\nformat: 2\n---\n\n# Empty\n');
     final (:c, :nav, :ws) = await boot(tester, workspace: dir);
     c.userName = 'Tyler'; // nobody to say who you are yet: the first pod is yours
     expect(find.byKey(const ValueKey('welcome')), findsOneWidget);
     expect(find.byKey(const ValueKey('welcome-pod')), findsOneWidget);
-    // Without a pod there is nothing to file issues under: asking says why and offers the way out.
+    // An issue needs no pod (it is the workspace's own): C opens the dialog, on "No pod".
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-pod')), findsNothing);
+    expect(find.byKey(const ValueKey('create')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('create-pod')), matching: find.text('No pod')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('notice')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('create')), findsNothing);
+    // A project belongs to a pod: asking for one says why and offers the way out.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New project…'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('notice')),
+        matching: find.text('Create a pod first: a project belongs to one'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('new-project')), findsNothing);
     expect(find.byKey(const ValueKey('new-pod')), findsOneWidget);
     await tester.enterText(field('pod-name'), 'First');
     await tester.tap(find.text('Create pod'));

@@ -80,6 +80,26 @@ class MainFlutterWindow: NSWindow {
     self.titleVisibility = .hidden
     self.isMovableByWindowBackground = true
 
+    // AppKit puts the window buttons back where it likes them whenever it lays the titlebar out (the window is
+    // shown, resized, becomes main, leaves full screen): put them back each time, and whenever one is moved.
+    for name in [
+      NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
+      NSWindow.didExitFullScreenNotification, NSWindow.didBecomeMainNotification,
+      NSWindow.didResignMainNotification, NSWindow.didBecomeKeyNotification,
+      NSWindow.didResignKeyNotification, NSWindow.didChangeScreenNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(placeWindowButtons), name: name, object: self)
+    }
+    for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+      guard let button = standardWindowButton(kind) else { continue }
+      button.postsFrameChangedNotifications = true
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(placeWindowButtons), name: NSView.frameDidChangeNotification,
+        object: button)
+    }
+    placeWindowButtons()
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     // The Dart side's `tickify/pasteboard` channel (lib/data/platform.dart): an image on the clipboard, and files
@@ -150,6 +170,38 @@ class MainFlutterWindow: NSWindow {
     }
     self.windows = windows
   }
+
+  /// Centres the window buttons in the strip the Dart side leaves along the top (ThemeTokens.titlebar high), a
+  /// little in from the corner, so they line up with what sits beside them there: the sidebar's toggle, then back,
+  /// forward and search (ThemeTokens.windowButtons is the room they take).
+  @objc private func placeWindowButtons() {
+    guard !placingWindowButtons, !styleMask.contains(.fullScreen),
+      let close = standardWindowButton(.closeButton),
+      let mini = standardWindowButton(.miniaturizeButton),
+      let zoom = standardWindowButton(.zoomButton),
+      let container = close.superview?.superview
+    else { return }
+    // Moving a button tells this again (it watches their frames): once is enough.
+    placingWindowButtons = true
+    defer { placingWindowButtons = false }
+    let strip: CGFloat = 40
+    let left: CGFloat = 14
+    // The bar that holds them is as tall as the strip, so its middle is the strip's.
+    var bar = container.frame
+    bar.size.height = strip
+    bar.origin.y = frame.height - strip
+    if container.frame != bar { container.frame = bar }
+    // How far apart AppKit has them, measured once: later calls can come while it is halfway through moving them.
+    let step = windowButtonStep ?? (mini.frame.minX - close.frame.minX)
+    windowButtonStep = step
+    for (k, button) in [close, mini, zoom].enumerated() {
+      let at = NSPoint(x: left + CGFloat(k) * step, y: (strip - button.frame.height) / 2)
+      if button.frame.origin != at { button.setFrameOrigin(at) }
+    }
+  }
+
+  private var placingWindowButtons = false
+  private var windowButtonStep: CGFloat?
 
   private var pasteboard: FlutterMethodChannel?
   private let mermaid = MermaidRenderer()

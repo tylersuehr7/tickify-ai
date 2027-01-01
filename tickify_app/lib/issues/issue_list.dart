@@ -28,7 +28,6 @@ class IssueList extends StatefulWidget {
     required this.viewKey,
     this.title,
     this.header,
-    this.showCreated = false,
     this.subtitle,
     this.actions = const [],
     this.empty,
@@ -54,11 +53,8 @@ class IssueList extends StatefulWidget {
   /// A title above the filter bar.
   final String? title;
 
-  /// A row between the filter bar and the issues (Triage's quick add).
+  /// A row between the filter bar and the issues (the quick add).
   final Widget? header;
-
-  /// Whether rows show when each issue was created (Triage).
-  final bool showCreated;
 
   /// The line under [title], from the number of issues shown ("Orbit · 4 issues").
   final String Function(int shown)? subtitle;
@@ -69,8 +65,8 @@ class IssueList extends StatefulWidget {
   /// What an empty list shows (an issues scene when null).
   final Widget? empty;
 
-  /// Whether the bar has the state filters (Ready, Blocked, Claimed, Show closed, Waiting on Human). Views that are a
-  /// filter already (Triage, Needs attention) leave them out.
+  /// Whether the bar has the state filters (Triage, Ready, Blocked, Claimed, Show closed, Waiting on Human). A view
+  /// that is a filter already (Needs attention) leaves them out.
   final bool filters;
 
   @override
@@ -140,8 +136,11 @@ class _IssueListState extends State<IssueList> {
         final ws = widget.repository.workspace;
         if (ws == null) return const SizedBox.shrink();
         final q = _vm.current, rows = _vm.rows, selection = widget.nav.selection;
-        // Nothing at all to list: no filters or headings, only what an empty list says (and the header, Triage's
-        // quick add, that makes one).
+        final workspaceName = ws.info.title ?? widget.repository.root?.split('/').last ?? '';
+        // Sorting Triage is about what has waited longest: its filter shows when each was created.
+        final showCreated = q.triage;
+        // Nothing at all to list: no filters or headings, only what an empty list says (and the header, the quick
+        // add, that makes one).
         if (!_vm.hasAny) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,11 +165,13 @@ class _IssueListState extends State<IssueList> {
               byPod: widget.showPod,
               onChanged: _vm.setQuery,
               shown: _vm.shown,
+              counted: widget.subtitle == null,
+              triage: _vm.triage,
               selected: selection.marked.length,
               onClearSelection: selection.clearMarks,
             ),
             ?widget.header,
-            if (!q.board) _ColumnHeads(showCreated: widget.showCreated, showPod: widget.showPod),
+            if (!q.board) _ColumnHeads(showCreated: showCreated, showPod: widget.showPod),
             if (q.board)
               Expanded(
                 child: BoardView(
@@ -188,13 +189,18 @@ class _IssueListState extends State<IssueList> {
             else
               Expanded(
                 child: rows.isEmpty
-                    ? widget.empty ?? _EmptyIssues(filtered: q.ready || q.blocked || q.claimed || q.waiting)
+                    ? widget.empty ?? _EmptyIssues(filtered: q.filtered, triage: q.triage && _vm.triage == 0)
                     : ListView.builder(
                         controller: _vm.scroll,
                         itemExtent: ThemeTokens.rowHeight,
                         itemCount: rows.length,
                         itemBuilder: (context, k) => switch (rows[k]) {
-                          final GroupRow g => _GroupHeader(g),
+                          final GroupRow g => _GroupHeader(
+                            g,
+                            workspaceName: workspaceName,
+                            collapsed: _vm.isCollapsed(g.key),
+                            onTap: () => _vm.toggleGroup(g.key),
+                          ),
                           final IssueRow r => IssueRowView(
                             ws: ws,
                             issue: r.issue,
@@ -202,8 +208,9 @@ class _IssueListState extends State<IssueList> {
                             checked: selection.marked.contains(r.issue.id),
                             onTap: () => _click(r.issue.id),
                             onOpen: () => _open(r.issue.id),
-                            showCreated: widget.showCreated,
+                            showCreated: showCreated,
                             showPod: widget.showPod,
+                            workspaceName: workspaceName,
                           ),
                         },
                       ),
@@ -240,13 +247,20 @@ class _IssueListState extends State<IssueList> {
   }
 }
 
-/// No issues to show: because filters hide them all, or because there are none.
+/// No issues to show: because Triage is clear, because filters hide them all, or because there are none.
 class _EmptyIssues extends StatelessWidget {
-  const _EmptyIssues({required this.filtered});
-  final bool filtered;
+  const _EmptyIssues({required this.filtered, this.triage = false});
+  final bool filtered, triage;
 
   @override
-  Widget build(BuildContext context) => filtered
+  Widget build(BuildContext context) => triage
+      ? const EmptyScene(
+          key: ValueKey('triage-empty'),
+          kind: SceneKind.triage,
+          title: 'Triage is clear',
+          message: 'Nothing is waiting to be sorted. New issues start in Triage until you give them a status.',
+        )
+      : filtered
       ? const EmptyScene(
           key: ValueKey('issues-empty'),
           kind: SceneKind.issues,
@@ -268,26 +282,40 @@ class _FilterBar extends StatelessWidget {
     required this.onChanged,
     this.byPod = false,
     required this.shown,
+    this.counted = true,
+    this.triage = 0,
     this.selected = 0,
     this.onClearSelection,
   });
+
+  /// Whether the bar says how many are shown: not under a header whose subtitle already does.
+  final bool counted;
   final IssueQuery query;
   final bool filters, byPod;
   final ValueChanged<IssueQuery> onChanged;
   final int shown;
+  final int triage;
   final int selected;
   final VoidCallback? onClearSelection;
 
   @override
   Widget build(BuildContext context) {
-    Widget toggle(String label, bool on, IssueQuery Function() next) => Padding(
+    Widget toggle(String label, bool on, IssueQuery Function() next, {int count = 0}) => Padding(
       padding: const EdgeInsets.only(right: ThemeTokens.s2),
-      child: TFilterChip(key: ValueKey('filter-$label'), label: label, active: on, onTap: () => onChanged(next())),
+      child: TFilterChip(
+        key: ValueKey('filter-$label'),
+        label: label,
+        active: on,
+        onTap: () => onChanged(next()),
+        // How many are waiting to be sorted: what the Triage page's row in the sidebar used to say.
+        trailing: count == 0 ? null : '$count',
+      ),
     );
     // Finding an issue by ID or title is the search bar's (⌘K) job; this bar narrows by state.
     return ListToolbar(
       filters: filters
           ? [
+              toggle('Triage', query.triage, () => query.copyWith(triage: !query.triage), count: triage),
               toggle('Ready', query.ready, () => query.copyWith(ready: !query.ready)),
               toggle('Blocked', query.blocked, () => query.copyWith(blocked: !query.blocked)),
               toggle('Claimed', query.claimed, () => query.copyWith(claimed: !query.claimed)),
@@ -295,7 +323,7 @@ class _FilterBar extends StatelessWidget {
               toggle('Waiting on Human', query.waiting, () => query.copyWith(waiting: !query.waiting)),
             ]
           : null,
-      count: '$shown ${shown == 1 ? 'issue' : 'issues'}',
+      count: counted ? '$shown ${shown == 1 ? 'issue' : 'issues'}' : null,
       trailing: [
         if (selected > 0)
           TButton(
@@ -311,7 +339,7 @@ class _FilterBar extends StatelessWidget {
             label: 'Group',
             options: [
               for (final g in GroupBy.values)
-                if (g != GroupBy.pod || byPod) (g, groupLabel(g)),
+                if ((g != GroupBy.pod && g != GroupBy.place) || byPod) (g, groupLabel(g)),
             ],
             value: query.groupBy,
             onSelect: (g) => onChanged(query.copyWith(groupBy: g)),
@@ -326,34 +354,75 @@ class _FilterBar extends StatelessWidget {
   }
 }
 
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader(this.g);
+/// A group's heading: its mark, name and count. A click folds the group away, or opens it; a project's, under its
+/// pod's, is set in.
+class _GroupHeader extends StatefulWidget {
+  const _GroupHeader(this.g, {required this.workspaceName, required this.collapsed, required this.onTap});
   final GroupRow g;
+  final String workspaceName;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  State<_GroupHeader> createState() => _GroupHeaderState();
+}
+
+class _GroupHeaderState extends State<_GroupHeader> {
+  var _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    return Container(
-      color: t.surface,
-      padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6),
-      child: Row(
-        children: [
-          if (g.status != null) ...[StatusIcon(g.status!), const SizedBox(width: ThemeTokens.s3)],
-          if (g.pod != null) ...[
-            PodMark(name: g.label, podKey: g.pod!, size: 14),
-            const SizedBox(width: ThemeTokens.s3),
-          ],
-          TText(g.label, kind: TextKind.heading),
-          const SizedBox(width: ThemeTokens.s3),
-          TText('${g.count}', kind: TextKind.small),
-        ],
+    final g = widget.g;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        key: ValueKey('group-${g.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Semantics(
+          button: true,
+          label: '${g.label}, ${widget.collapsed ? 'folded' : 'open'}',
+          child: Container(
+            color: _hover ? Color.alphaBlend(t.hover, t.surface) : t.surface,
+            padding: EdgeInsets.only(left: ThemeTokens.s6 + g.depth * ThemeTokens.s6, right: ThemeTokens.s6),
+            child: Row(
+              children: [
+                if (g.status != null) ...[StatusIcon(g.status!), const SizedBox(width: ThemeTokens.s3)],
+                if (g.pod == noPodKey) ...[
+                  WorkspaceMark(widget.workspaceName, size: 14),
+                  const SizedBox(width: ThemeTokens.s3),
+                ] else if (g.pod != null) ...[
+                  PodMark(name: g.label, podKey: g.pod!, size: 14),
+                  const SizedBox(width: ThemeTokens.s3),
+                ],
+                Flexible(child: TText(g.label, kind: g.depth == 0 ? TextKind.heading : TextKind.body, maxLines: 1)),
+                const SizedBox(width: ThemeTokens.s3),
+                TText('${g.count}', kind: TextKind.small),
+                const SizedBox(width: ThemeTokens.s3),
+                AnimatedRotation(
+                  turns: widget.collapsed ? -.25 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    duration: ThemeTokens.quick,
+                    opacity: _hover || widget.collapsed ? 1 : 0,
+                    child: TChevronDown(color: t.textFaint, size: 8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Under a list: what it leaves out ("3 Done · 1 Canceled not shown", or Triage's issues in other statuses), or that
-/// it shows them; a click switches.
+/// Under a list: the closed issues it leaves out ("3 Done · 1 Canceled not shown"), or that it shows them; a click
+/// switches.
 class _HiddenFooter extends StatelessWidget {
   const _HiddenFooter({required this.ws, required this.query, required this.onToggle});
   final Workspace ws;
@@ -363,12 +432,11 @@ class _HiddenFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TickifyTheme.of(context);
-    // What the hiding filters leave out: the list as if nothing were hidden, less the list with them on.
-    final hiding = query.hideClosed || query.triageStatusOnly;
-    final everything = query.copyWith(hideClosed: false, triageStatusOnly: false, groupBy: GroupBy.none);
-    final hidden = hiding ? query : query.copyWith(hideClosed: true, triageStatusOnly: query.triagePod != null);
+    // What hiding leaves out: the list as if nothing were hidden, less the list with closed issues hidden.
+    final hiding = query.hideClosed;
+    final everything = query.copyWith(hideClosed: false, groupBy: GroupBy.none);
     final kept = {
-      for (final r in listRows(ws, hidden.copyWith(groupBy: GroupBy.none), DateTime.now()))
+      for (final r in listRows(ws, query.copyWith(hideClosed: true, groupBy: GroupBy.none), DateTime.now()))
         if (r is IssueRow) r.issue.id,
     };
     final counts = <String, int>{};
@@ -376,7 +444,7 @@ class _HiddenFooter extends StatelessWidget {
       if (r is IssueRow && !kept.contains(r.issue.id)) counts[r.issue.status] = (counts[r.issue.status] ?? 0) + 1;
     }
     if (counts.isEmpty) return const SizedBox.shrink();
-    final podKey = query.triagePod ?? ws.project(query.project ?? '')?.podKey;
+    final podKey = query.pod ?? ws.project(query.project ?? '')?.podKey;
     final order = {...?ws.pod(podKey ?? '')?.statuses, ...counts.keys};
     final what = [
       for (final s in order)

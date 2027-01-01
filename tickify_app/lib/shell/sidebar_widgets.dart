@@ -31,52 +31,6 @@ class _GearPainter extends CustomPainter {
 
 enum _Glyph { plus, compose }
 
-/// A back or forward arrow in the strip beside the window buttons; dimmed when there is nowhere to go.
-class _ArrowButton extends StatefulWidget {
-  const _ArrowButton({super.key, required this.left, required this.onTap});
-  final bool left;
-  final VoidCallback? onTap;
-
-  @override
-  State<_ArrowButton> createState() => _ArrowButtonState();
-}
-
-class _ArrowButtonState extends State<_ArrowButton> {
-  var _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TickifyTheme.of(context);
-    final enabled = widget.onTap != null;
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: ThemeTokens.quick,
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: enabled && _hover ? t.hover : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(ThemeTokens.radius),
-          ),
-          child: Center(
-            child: SizedBox.square(
-              dimension: 16,
-              child: CustomPaint(
-                painter: ChevronPainter(enabled ? t.textDim : t.textFaint.withValues(alpha: .45), left: widget.left),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// [context]'s box in window coordinates.
 Rect _rectOf(BuildContext context) {
   final box = context.findRenderObject() as RenderBox;
@@ -670,7 +624,7 @@ class _PodHeaderState extends State<_PodHeader> {
   }
 }
 
-/// A 14px glyph for a sidebar target: Triage's mark, projects, resources, problems, settings.
+/// A glyph for a sidebar target: issues, projects, a library, agents, problems, settings.
 class _GlyphPainter extends CustomPainter {
   _GlyphPainter(this.target, this.color, {this.alert});
   final NavTarget target;
@@ -687,32 +641,6 @@ class _GlyphPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final w = size.width, c = size.center(Offset.zero);
     switch (target) {
-      case TriageTarget() || AllTriageTarget():
-        // The Triage status's mark (a circle with opposing arrows), in the sidebar's colour.
-        canvas.drawCircle(c, w / 2 - 1, stroke);
-        final arrow = Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round;
-        final head = w * .12, top = w * .4, bottom = w * .6, left = w * .3, right = w * .7;
-        canvas.drawLine(Offset(left, top), Offset(right, top), arrow);
-        canvas.drawPath(
-          Path()
-            ..moveTo(right - head, top - head)
-            ..lineTo(right, top)
-            ..lineTo(right - head, top + head),
-          arrow,
-        );
-        canvas.drawLine(Offset(right, bottom), Offset(left, bottom), arrow);
-        canvas.drawPath(
-          Path()
-            ..moveTo(left + head, bottom - head)
-            ..lineTo(left, bottom)
-            ..lineTo(left + head, bottom + head),
-          arrow,
-        );
       case PodIssuesTarget() || AllIssuesTarget():
         // An issue: a ring with a filled half, like a status in progress.
         canvas.drawCircle(c, w / 2 - 1.2, stroke);

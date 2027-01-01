@@ -12,77 +12,86 @@ void main() {
   late Workspace ws;
   setUpAll(() async => ws = await fixtureWorkspace());
 
-  test('the sidebar: Home and the workspace rows, All Pods, then each pod (by name) with Triage, Issues, Projects, '
-      'Library', () {
-    final rows = sidebarEntries(ws).map((e) => e.label).toList();
-    expect(rows.take(4), ['Home', 'Needs attention', 'Agents', 'Library']); // Settings and Problems are at the foot
-    expect(rows.skip(4).take(2), ['Triage', 'Issues']); // All Pods
-    expect(rows.skip(6), [
-      'Harbor',
-      'Triage',
-      'Issues',
-      'Projects',
-      'Library',
-      'Orbit',
-      'Triage',
-      'Issues',
-      'Projects',
-      'Library',
-    ]);
-    final needs = sidebarEntries(ws).firstWhere((e) => e.label == 'Needs attention');
+  test('the sidebar: the workspace\'s views as tiles (Issues among them), then each pod (by name) with Issues, '
+      'Projects, Library', () {
+    final entries = sidebarEntries(ws);
+    final rows = entries.map((e) => e.label).toList();
+    // Settings and Problems are at the foot. Triage is not a place: it is a status, and a filter of every Issues.
+    expect(rows.take(5), ['Home', 'Issues', 'Library', 'Agents', 'Needs attention']);
+    expect(entries.take(5).every((e) => e.tile && e.pod == null && e.reachable), isTrue);
+    expect(entries.skip(5).any((e) => e.tile), isFalse);
+    expect(rows.skip(5), ['Harbor', 'Issues', 'Projects', 'Library', 'Orbit', 'Issues', 'Projects', 'Library']);
+    expect(rows, isNot(contains('Triage')));
+    final needs = entries.firstWhere((e) => e.label == 'Needs attention');
     expect(needs.count, ws.issues.values.where((i) => i.status == 'In Review').length);
+    expect(needs.badge, needs.count);
   });
 
-  test('All Pods: Triage and Issues over every pod, counted as the pods\' own rows are, together', () {
-    final all = sidebarEntries(ws).where((e) => e.allPods).toList();
-    expect(all.map((e) => (e.label, e.target, e.pod, e.depth)), [
-      ('Triage', const AllTriageTarget(), null, 1),
-      ('Issues', const AllIssuesTarget(), null, 1),
-    ]);
-    int sum(String label) =>
-        sidebarEntries(ws).where((e) => e.pod != null && e.label == label).fold(0, (n, e) => n + e.count!);
-    expect(all[0].count, sum('Triage'));
-    expect(all[0].count, ws.issues.values.where((i) => i.status == 'Triage').length);
-    expect(all[1].count, sum('Issues'));
-    expect(all[1].count, greaterThan(0));
-    // The keyboard stops on them, and they are their own rows in the sidebar.
-    expect(all.every((e) => e.reachable), isTrue);
-    expect(sidebarSection(ws, const AllTriageTarget()), const AllTriageTarget());
+  test('the workspace\'s Issues counts what it lists and is open; its badge, how many of those are in Triage', () {
+    SidebarEntry issues({bool pods = true, bool projects = true}) =>
+        sidebarEntries(ws, issuesPods: pods, issuesProjects: projects).firstWhere((e) => e.tile && e.label == 'Issues');
+    final all = issues();
+    expect(all.target, const AllIssuesTarget());
+    expect(all.count, ws.issues.values.where(isOpenIssue).length);
+    expect(all.badge, ws.issues.values.where((i) => i.inTriage).length);
+    expect(all.badge, greaterThan(0));
+    // A pod's row counts its open issues, those in Triage among them.
+    final orb = sidebarEntries(ws).firstWhere((e) => e.target == const PodIssuesTarget('ORB'));
+    expect(orb.count, ws.issues.values.where((i) => i.podKey == 'ORB' && isOpenIssue(i)).length);
+    // Settings › Issues: without the projects' issues only the pods' own are counted; without the pods', none of
+    // the fixture's (it has no issue in no pod).
+    expect(issues(projects: false).count, ws.issues.values.where((i) => i.projectId == null && isOpenIssue(i)).length);
+    expect(issues(pods: false).count, 0);
+    expect(issues(pods: false).badge, 0);
+    expect(inWorkspaceIssues(ws.issue('ORB-007')!, pods: true, projects: false), isFalse);
+    expect(inWorkspaceIssues(ws.issue('ORB-018')!, pods: true, projects: false), isTrue);
+    // It is its own place in the sidebar; an issue belongs to its pod, however it was reached.
     expect(sidebarSection(ws, const AllIssuesTarget()), const AllIssuesTarget());
-    // An issue belongs to its pod, however it was reached.
-    expect(sidebarSection(ws, const IssueTarget('ORB-018')), const TriageTarget('ORB'));
+    expect(sidebarSection(ws, const IssueTarget('ORB-018')), const PodIssuesTarget('ORB'));
   });
 
-  test('All Pods is left out with fewer than two pods: it would repeat the pod\'s own rows', () async {
+  test('Issues is there with one pod, and with none: a workspace needs no pod to have issues', () async {
     final fs = LocalFs('${Directory.current.path}/../fixtures/vault-v2');
+    final files = {for (final e in await fs.list()) e.path: (await fs.read(e.path))!};
     final one = buildWorkspace({
-      for (final e in await fs.list())
-        if (!e.path.startsWith('Pods/HAR/')) e.path: (await fs.read(e.path))!,
+      for (final e in files.entries)
+        if (!e.key.startsWith('Pods/HAR/')) e.key: e.value,
     });
     expect(one.pods.keys, ['ORB']);
-    final rows = sidebarEntries(one);
-    expect(rows.where((e) => e.allPods), isEmpty);
-    expect(rows.map((e) => e.label), [
-      'Home', 'Needs attention', 'Agents', 'Library', //
-      'Orbit', 'Triage', 'Issues', 'Projects', 'Library',
+    expect(sidebarEntries(one).map((e) => e.label), [
+      'Home', 'Issues', 'Library', 'Agents', 'Needs attention', //
+      'Orbit', 'Issues', 'Projects', 'Library',
     ]);
+    final none = buildWorkspace({
+      for (final e in files.entries)
+        if (!e.key.startsWith('Pods/')) e.key: e.value,
+      'Issues/NOPOD-001.md':
+          '---\nid: NOPOD-001\ntitle: Renew the certificate\ntype: issue\nstatus: Triage\n'
+          'priority: 0\n---\n\n# NOPOD-001 Renew the certificate\n\n**Priority:** None\n\n## Description\n\n## Log\n',
+    });
+    expect(none.pods, isEmpty);
+    final rows = sidebarEntries(none);
+    expect(rows.map((e) => e.label), ['Home', 'Issues', 'Library', 'Agents', 'Needs attention']);
+    final issues = rows.firstWhere((e) => e.label == 'Issues');
+    expect((issues.count, issues.badge), (1, 1));
+    // An issue in no pod lives in the workspace's Issues.
+    expect(issueSection(none, none.issue('NOPOD-001')!), const AllIssuesTarget());
+    expect(sidebarSection(none, const IssueTarget('NOPOD-001')), const AllIssuesTarget());
+    expect(targetExists(none, const IssueTarget('NOPOD-001')), isTrue);
+    // The workspace is not a pod: it has no pod pages.
+    expect(targetExists(none, const PodIssuesTarget(noPodKey)), isFalse);
   });
 
-  test(
-    'an issue lives in its pod\'s Projects; with no project, in Triage while its status is Triage, else in Issues',
-    () {
-      expect(issueSection(ws, ws.issue('ORB-007')!), const PodProjectsTarget('ORB'));
-      // Every pod has the Triage status. ORB-018 (no project) is in it; ORB-019 (no project) is Todo.
-      expect(ws.pod('ORB')!.statuses, contains('Triage'));
-      final triage = ws.issue('ORB-018')!, loose = ws.issue('ORB-019')!;
-      expect((triage.projectId, triage.inTriage), (null, true));
-      expect((loose.projectId, loose.inTriage), (null, false));
-      expect(inTriageView(ws.pod('ORB')!, triage), isTrue);
-      expect(inTriageView(ws.pod('ORB')!, loose), isFalse);
-      expect(issueSection(ws, triage), const TriageTarget('ORB'));
-      expect(issueSection(ws, loose), const PodIssuesTarget('ORB'));
-    },
-  );
+  test('an issue lives in its pod\'s Projects; with no project, in its pod\'s Issues, whatever its status', () {
+    expect(issueSection(ws, ws.issue('ORB-007')!), const PodProjectsTarget('ORB'));
+    // Every pod has the Triage status. ORB-018 (no project) is in it; ORB-019 (no project) is Todo.
+    expect(ws.pod('ORB')!.statuses, contains('Triage'));
+    final triage = ws.issue('ORB-018')!, loose = ws.issue('ORB-019')!;
+    expect((triage.projectId, triage.inTriage), (null, true));
+    expect((loose.projectId, loose.inTriage), (null, false));
+    expect(issueSection(ws, triage), const PodIssuesTarget('ORB'));
+    expect(issueSection(ws, loose), const PodIssuesTarget('ORB'));
+  });
 
   test('which sidebar row a view belongs to', () {
     expect(sidebarSection(ws, const ProjectTarget('P-ORB-001')), const PodProjectsTarget('ORB'));
@@ -107,7 +116,7 @@ void main() {
     expect(projectInView(ws, const ProjectTarget('P-ORB-001'))?.id, 'P-ORB-001');
     expect(projectInView(ws, const MilestoneTarget('P-ORB-001', 'M1'))?.id, 'P-ORB-001');
     expect(projectInView(ws, const IssueTarget('ORB-007'))?.id, 'P-ORB-001');
-    expect(projectInView(ws, const TriageTarget('ORB')), isNull);
+    expect(projectInView(ws, const PodIssuesTarget('ORB')), isNull);
     expect(projectInView(ws, const WorkspaceTarget()), isNull);
   });
 
@@ -115,8 +124,8 @@ void main() {
     expect(viewPath(ws, const WorkspaceTarget()), '');
     expect(viewPath(ws, const NeedsAttentionTarget()), '');
     expect(viewPath(ws, const SettingsTarget()), '');
-    expect(viewPath(ws, const AllIssuesTarget()), 'Pods');
-    expect(viewPath(ws, const TriageTarget('ORB')), 'Pods/ORB');
+    expect(viewPath(ws, const AllIssuesTarget()), '');
+    expect(viewPath(ws, const PodIssuesTarget('ORB')), 'Pods/ORB');
     expect(viewPath(ws, const PodProjectsTarget('ORB')), 'Pods/ORB/Projects');
     expect(viewPath(ws, const LibraryTarget()), 'Library');
     expect(viewPath(ws, const LibraryTarget('HAR')), 'Pods/HAR/Library');
@@ -136,7 +145,7 @@ void main() {
     expect(steps('Pods/ORB/Projects'), 'Pods / ORB* / Projects');
     final toProject = pathSteps(ws, 'Pods/ORB/Projects/P-ORB-001/Milestones/P-ORB-001-M1.md', workspaceName: 'v')[3];
     expect(toProject.target, const ProjectTarget('P-ORB-001'));
-    // An issue's Issues folder is a step too: its pod's Issues, its project, or Triage when the page says so.
+    // An issue's Issues folder is a step too: its pod's Issues or its project, or what the page says.
     expect(steps('Pods/ORB/Issues/ORB-019.md'), 'Pods / ORB* / Issues* / ORB-019');
     expect(pathSteps(ws, 'Pods/ORB/Issues/ORB-019.md', workspaceName: 'v')[2].target, const PodIssuesTarget('ORB'));
     expect(
@@ -144,12 +153,15 @@ void main() {
         ws,
         'Pods/ORB/Issues/ORB-018.md',
         workspaceName: 'v',
-        targets: const {'Pods/ORB/Issues': TriageTarget('ORB')},
+        targets: const {'Pods/ORB/Issues': PodProjectsTarget('ORB')},
       )[2].target,
-      const TriageTarget('ORB'),
+      const PodProjectsTarget('ORB'),
     );
-    // Triage and Issues are views, not folders: one more step after their pod's path.
-    expect(viewStep(const TriageTarget('ORB')), 'Triage');
+    // The workspace's own issues are in its Issues folder, which leads to its Issues.
+    expect(steps('Issues/NOPOD-001.md'), 'Issues* / NOPOD-001');
+    expect(pathSteps(ws, 'Issues/NOPOD-001.md', workspaceName: 'v')[0].target, const AllIssuesTarget());
+    // Issues is a view, not a folder: one more step after its pod's path (or the workspace's).
+    expect(viewStep(const PodIssuesTarget('ORB')), 'Issues');
     expect(viewStep(const AllIssuesTarget()), 'Issues');
     expect(viewStep(const PodProjectsTarget('ORB')), isNull);
     String withView(String path, String view) => pathSteps(
@@ -158,15 +170,15 @@ void main() {
       workspaceName: 'vault',
       view: view,
     ).map((s) => '${s.label}${s.target == null ? '' : '*'}').join(' / ');
-    expect(withView('Pods/ORB', 'Triage'), 'Pods / ORB* / Triage');
-    expect(withView('Pods', 'Issues'), 'Pods / Issues');
+    expect(withView('Pods/ORB', 'Issues'), 'Pods / ORB* / Issues');
+    expect(withView('', 'Issues'), 'vault / Issues');
   });
 
   test('a tab is called by its view (and pod), an issue\'s ID and title, a project\'s title, a document\'s name', () {
     String title(NavTarget at) => tabTitle(ws, at);
     expect(title(const WorkspaceTarget()), 'Home');
-    expect(title(const TriageTarget('ORB')), 'Triage · ORB');
-    expect(title(const AllIssuesTarget()), 'Issues · All pods');
+    expect(title(const PodIssuesTarget('ORB')), 'Issues · ORB');
+    expect(title(const AllIssuesTarget()), 'Issues');
     expect(title(const LibraryTarget()), 'Library');
     expect(title(const LibraryTarget('HAR')), 'Library · HAR');
     expect(title(const IssueTarget('ORB-010')), 'ORB-010 Writers');
@@ -183,9 +195,7 @@ void main() {
       AgentsTarget(),
       ProblemsTarget(),
       SettingsTarget(),
-      AllTriageTarget(),
       AllIssuesTarget(),
-      TriageTarget('ORB'),
       PodIssuesTarget('ORB'),
       PodProjectsTarget('HAR'),
       LibraryTarget(),
@@ -198,6 +208,9 @@ void main() {
     for (final at in all) {
       expect(decodeTarget(encodeTarget(at)), at, reason: encodeTarget(at));
     }
+    // Triage was a page once: what another window (or an old launch) says of one opens the Issues it is in now.
+    expect(decodeTarget('triage:ORB'), const PodIssuesTarget('ORB'));
+    expect(decodeTarget('all-triage'), const AllIssuesTarget());
     expect(decodeTarget('nowhere'), isNull);
     expect(decodeTarget('issue:'), isNull);
     expect(decodeTarget('milestone:P-ORB-001'), isNull);

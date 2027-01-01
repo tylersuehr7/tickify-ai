@@ -54,8 +54,9 @@ final class Refused extends RuleResult {
   final Problem problem;
 }
 
-/// Whether [blocker]'s status resolves it for its pod (F-5 `resolves_blockers`).
-bool isResolved(Workspace ws, Issue blocker) => ws.pods[blocker.podKey]!.resolvesBlockers.contains(blocker.status);
+/// Whether [blocker]'s status resolves it for its pod (F-5 `resolves_blockers`): its own pod's, wherever the issue
+/// it blocks is (F-15).
+bool isResolved(Workspace ws, Issue blocker) => ws.pod(blocker.podKey)!.resolvesBlockers.contains(blocker.status);
 
 /// Whether [i] has a live claim at [now]: younger than the pod's `claim_ttl_hours` (F-18; at exactly the TTL it has
 /// expired). A claim whose `claimed_at` can't be read counts as live, so nobody takes over work by accident; lint
@@ -64,7 +65,7 @@ bool isClaimLive(Workspace ws, Issue i, DateTime now) {
   final c = i.claim;
   if (c == null) return false;
   if (c.at == null) return true;
-  final ttl = Duration(microseconds: (ws.pods[i.podKey]!.claimTtlHours * Duration.microsecondsPerHour).round());
+  final ttl = Duration(microseconds: (ws.pod(i.podKey)!.claimTtlHours * Duration.microsecondsPerHour).round());
   return now.difference(c.at!) < ttl;
 }
 
@@ -85,7 +86,7 @@ Issue? nextIssue(Workspace ws, Project project, {String? milestone, required Dat
   return null;
 }
 
-/// The first ready issue of [pod]: its issues in no project first (most urgent first, no priority last, then by
+/// The first ready issue of [pod] (or of the workspace's own, which are in no project): its issues in no project first (most urgent first, no priority last, then by
 /// number), then each of its projects in ID order, in that project's work order ([nextIssue]). Epics are never
 /// returned. Null if nothing is ready.
 Issue? nextIssueInPod(Workspace ws, Pod pod, {required DateTime now}) {
@@ -110,7 +111,7 @@ Issue? nextIssueInPod(Workspace ws, Pod pod, {required DateTime now}) {
 /// not set `agent_forbidden_statuses`; agents may set `In Review` only when every criterion is checked. The lead and
 /// other humans may do both.
 RuleResult checkStatusChange(Workspace ws, Issue issue, String status, Actor actor) {
-  final pod = ws.pods[issue.podKey]!;
+  final pod = ws.pod(issue.podKey)!;
   Refused refuse(String code, String message) => Refused(Problem(code, message, path: issue.path));
   if (!pod.statuses.contains(status)) {
     return refuse('rule-status-unknown', '"$status" is not one of ${pod.key}\'s statuses: ${pod.statuses.join(', ')}');
@@ -366,8 +367,8 @@ LibraryEntry libraryTree(Workspace ws, {String root = libraryFolder}) {
   return build(root);
 }
 
-/// The Library of [pod]: `Pods/<ID>/Library` (F-33).
-String podLibrary(Pod pod) => '${pod.folder}/$libraryFolder';
+/// The Library of [pod]: `Pods/<ID>/Library` (F-33); the workspace's own (`Library`) for the workspace.
+String podLibrary(Pod pod) => pod.isWorkspace ? libraryFolder : '${pod.folder}/$libraryFolder';
 
 /// The Library of [project]: `<project folder>/Library` (F-33).
 String projectLibrary(Project project) => '${project.folder}/$libraryFolder';
@@ -424,9 +425,11 @@ Iterable<Note> reviewableDocuments(Workspace ws) =>
 /// project's. Null for the workspace Library's documents and for anything that is not a document.
 Pod? documentPod(Workspace ws, Note n) => documentWorkflow(ws, n)?.pod;
 
-/// [pod]'s documents: those [documentPod] gives it.
-Iterable<Note> podDocuments(Workspace ws, Pod pod) =>
-    ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith('${pod.folder}/'));
+/// [pod]'s documents: those [documentPod] gives it. The workspace's own are those of its Library.
+Iterable<Note> podDocuments(Workspace ws, Pod pod) {
+  final inside = pod.isWorkspace ? '$libraryFolder/' : '${pod.folder}/';
+  return ws.notes.values.where((n) => n.kind == NoteKind.document && n.path.startsWith(inside));
+}
 
 /// [n]'s status (F-34): its `status`, or the [workflow]'s first when it has none.
 String documentStatus(DocumentWorkflow workflow, Note n) => n.string('status') ?? workflow.first;

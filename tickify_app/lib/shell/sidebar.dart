@@ -7,11 +7,14 @@ import '../common/widgets.dart';
 import 'nav.dart';
 import 'navigation_rules.dart';
 
+part 'sidebar_tiles.dart';
 part 'sidebar_widgets.dart';
 
-/// The sidebar: the workspace's name on top (it opens the workspace menu), the rows (with a keyboard highlight and the
-/// current target marked; "Pods" has + for a new pod), and at the foot Settings, Problems and the shortcuts sheet. It has no panel of its own: it sits straight on
-/// the window frame, and the content canvas floats beside it.
+/// The sidebar: the workspace's name on top (it opens the workspace menu), the workspace's views as a row of tiles,
+/// the pods and their rows (with a keyboard highlight and the current target marked; "Pods" has + for a new pod), and
+/// at the foot Settings, Problems and the shortcuts sheet. It has no panel of its own: it sits straight on the
+/// window frame, and the content canvas floats beside it. The strip above it is the window's: its buttons, and the
+/// shell's toolbar (the button that folds the sidebar away, Back, Forward, search).
 class Sidebar extends StatelessWidget {
   /// Creates the sidebar.
   const Sidebar({
@@ -21,10 +24,6 @@ class Sidebar extends StatelessWidget {
     required this.current,
     required this.highlight,
     required this.onOpen,
-    this.canBack = false,
-    this.canForward = false,
-    this.onBack,
-    this.onForward,
     this.onNew,
     this.onNewPod,
     this.onShortcuts,
@@ -49,18 +48,6 @@ class Sidebar extends StatelessWidget {
   /// Opens a row's target.
   final ValueChanged<int> onOpen;
 
-  /// Whether the back arrow does anything.
-  final bool canBack;
-
-  /// Whether the forward arrow does anything.
-  final bool canForward;
-
-  /// Goes back.
-  final VoidCallback? onBack;
-
-  /// Goes forward.
-  final VoidCallback? onForward;
-
   /// Opens the New menu below [anchor] for [pod]: a pod's "+" is the only thing that opens it.
   final void Function(Rect anchor, {String? pod})? onNew;
 
@@ -82,8 +69,8 @@ class Sidebar extends StatelessWidget {
   /// Opens Problems.
   final VoidCallback? onProblems;
 
-  /// The workspace's rows, then "All Pods" and its rows (when there are several pods), then "Pods" and each pod: its header (click: open or fold), and while open its rows on a
-  /// guide line, growing and shrinking as it opens and folds.
+  /// The workspace's views as tiles, then "Pods" and each pod: its header (click: open or fold), and while open its
+  /// rows on a guide line, growing and shrinking as it opens and folds.
   List<Widget> _rows(BuildContext context) {
     Widget row(int k, {bool inPod = false}) {
       final e = entries[k];
@@ -99,11 +86,21 @@ class Sidebar extends StatelessWidget {
 
     final out = <Widget>[];
     var k = 0;
-    while (k < entries.length && entries[k].pod == null && !entries[k].allPods) {
-      out.add(row(k++));
+    final tiles = <Widget>[];
+    for (; k < entries.length && entries[k].tile; k++) {
+      final e = entries[k], at = k;
+      tiles.add(
+        _SidebarTile(
+          key: ValueKey('sidebar-$k'),
+          entry: e,
+          selected: e.target == current,
+          highlighted: k == highlight,
+          onTap: () => onOpen(at),
+        ),
+      );
     }
-    if (k < entries.length && entries[k].allPods) out.add(const _SectionLabel('All Pods'));
-    while (k < entries.length && entries[k].allPods) {
+    if (tiles.isNotEmpty) out.add(_TileRow(tiles: tiles));
+    while (k < entries.length && entries[k].pod == null) {
       out.add(row(k++));
     }
     if (k < entries.length) {
@@ -145,27 +142,14 @@ class Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 240,
+      width: ThemeTokens.sidebarWidth,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The window buttons sit at the left of this strip; back and forward at the right.
-          SizedBox(
-            height: ThemeTokens.titlebar,
-            child: Padding(
-              padding: const EdgeInsets.only(right: ThemeTokens.s3),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  _ArrowButton(key: const ValueKey('nav-back'), left: true, onTap: canBack ? onBack : null),
-                  const SizedBox(width: 2),
-                  _ArrowButton(key: const ValueKey('nav-forward'), left: false, onTap: canForward ? onForward : null),
-                ],
-              ),
-            ),
-          ),
+          // The window's buttons and the sidebar's toggle sit in this strip (the shell draws the toggle).
+          const SizedBox(height: ThemeTokens.titlebar),
           Padding(
-            padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, 0),
+            padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s3),
             child: _WorkspaceButton(
               key: const ValueKey('workspace-button'),
               name: workspaceName,
@@ -175,7 +159,7 @@ class Sidebar extends StatelessWidget {
           Expanded(
             child: ListView(
               key: const ValueKey('sidebar-list'),
-              padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s3, ThemeTokens.s4),
+              padding: const EdgeInsets.fromLTRB(ThemeTokens.s3, ThemeTokens.s2, ThemeTokens.s3, ThemeTokens.s4),
               children: _rows(context),
             ),
           ),
@@ -196,7 +180,7 @@ class Sidebar extends StatelessWidget {
 
 /// The pod a sidebar target belongs to, if any.
 String? _podOfTarget(NavTarget at) => switch (at) {
-  TriageTarget(:final pod) || PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
+  PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) => pod,
   LibraryTarget(:final pod) => pod,
   _ => null,
 };

@@ -57,8 +57,17 @@ class NewCommand extends TickifyCommand {
   NewCommand() {
     argParser
       ..addOption('project', help: 'Project ID; omit for an issue in no project.')
-      ..addFlag('triage', negatable: false, help: 'Create it outside any project, in Triage (the same as --pod alone).')
-      ..addOption('pod', help: 'Pod key: with no --project, the issue goes in no project and starts in Triage.')
+      ..addFlag(
+        'triage',
+        negatable: false,
+        help: 'Create it outside any project, in Triage (the same as no --project).',
+      )
+      ..addOption(
+        'pod',
+        help:
+            'Pod key: with no --project, the issue goes in no project and starts in Triage. '
+            'With neither, it is in no pod: one of the workspace\'s own ($noPodKey-###).',
+      )
       ..addOption('milestone', help: 'Milestone in the project.')
       ..addOption('priority', help: '0 None, 1 Urgent, 2 High, 3 Medium, 4 Low.')
       ..addOption('status', help: 'Initial status (default Backlog).')
@@ -71,9 +80,10 @@ class NewCommand extends TickifyCommand {
   @override
   final name = 'new';
   @override
-  final description = 'Create an issue from the project template, with the pod\'s next ID.';
+  final description =
+      'Create an issue with the next ID: in a project, in a pod (no project), or with neither in no pod at all.';
   @override
-  final invocation = 'tickify new "<title>" (--project P-KEY-### [--milestone M1] | --pod KEY) [options]';
+  final invocation = 'tickify new "<title>" [--project P-KEY-### [--milestone M1] | --pod KEY] [options]';
 
   @override
   Future<int> run() async {
@@ -84,10 +94,10 @@ class NewCommand extends TickifyCommand {
     // A full load: the next ID must account for old IDs kept in `aliases` on issues in any pod (F-12).
     final ws = await c.load();
     if (projectId != null && (a['triage'] as bool)) usageException('give --project or --triage, not both');
-    if (projectId == null && a['pod'] == null) usageException('give --project, or --pod for an issue in no project');
     final project = projectId == null ? null : ws.project(projectId);
     if (projectId != null && project == null) throw CliError('NOT_FOUND', 'no project $projectId', Exit.notFound);
-    final pod = project?.podKey ?? (a['pod'] as String? ?? (throw UsageError('--triage needs --pod')));
+    // Neither a project nor a pod: the workspace's own, in no pod (F-10).
+    final pod = project?.podKey ?? a['pod'] as String? ?? noPodKey;
     final priority = a['priority'] == null ? null : int.tryParse(a['priority'] as String);
     if (a['priority'] != null && priority == null) usageException('--priority must be 0–4');
     final fields = <String, Object?>{
@@ -131,16 +141,15 @@ class SetCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final [id, key, raw] = _args(this, 3, 'set takes an issue ID, a key and a value');
+    final [given, key, raw] = _args(this, 3, 'set takes an issue ID, a key and a value');
     final referenced = raw.startsWith('+')
         ? raw.substring(1)
         : raw.startsWith(removalMark)
         ? raw.substring(removalMark.length)
         : raw;
     // A rename rewrites links anywhere, so it loads everything; other edits need the issue and what it names.
-    final ws = key == 'title'
-        ? await c.load()
-        : await c.loadFor(issues: {id, if (key == 'blocked_by' || key == 'parent') referenced});
+    final (scoped, id) = await c.loadIssue(given, and: {if (key == 'blocked_by' || key == 'parent') referenced});
+    final ws = key == 'title' ? await c.load() : scoped;
     final i = _issue(ws, id);
     final template = i.projectId == null ? null : ws.project(i.projectId!)?.template;
     final isList = _listKeys.contains(key) || template?[key]?.type == PropertyType.list || i.note[key] is List;
@@ -182,8 +191,10 @@ class MoveCommand extends TickifyCommand {
   /// Creates the command.
   MoveCommand() {
     argParser
-      ..addOption('project', help: 'Target project ID.')
-      ..addFlag('triage', negatable: false, help: 'Move it out of its project, to the pod\'s own issues.')
+      ..addOption('project', help: 'Target project ID (in any pod).')
+      ..addOption('pod', help: 'Target pod key: its own issues, in no project.')
+      ..addFlag('no-pod', negatable: false, help: 'Move it out of every pod, to the workspace\'s own issues.')
+      ..addFlag('triage', negatable: false, help: 'Move it out of its project, to its pod\'s own issues.')
       ..addOption('milestone', help: 'Milestone in the target project.')
       ..addOption('parent', help: 'Epic in the target project.');
   }
@@ -192,27 +203,38 @@ class MoveCommand extends TickifyCommand {
   final name = 'move';
   @override
   final description =
-      'Move an issue to another project of its pod, or out of any project. Its ID, and so every link to it, stays.';
+      'Move an issue to a project, to a pod\'s own issues or out of every pod. Within its pod its ID stays; in '
+      'another pod it gets that pod\'s next ID (links to it follow, and the old ID still finds it).';
   @override
-  final invocation = 'tickify move <ID> (--project P-KEY-### [--milestone M1] [--parent ID] | --triage)';
+  final invocation =
+      'tickify move <ID> (--project P-KEY-### [--milestone M1] [--parent ID] | --pod KEY | --no-pod | --triage)';
 
   @override
   Future<int> run() async {
     final c = await ctx();
     final ws = await c.load();
-    final [id] = _args(this, 1, 'move takes one issue ID');
+    final [given] = _args(this, 1, 'move takes one issue ID');
+    final id = ws.index.resolveIssue(given)?.id ?? given;
     final from = _issue(ws, id).path;
     final a = argResults!;
-    if ((a['project'] == null) == !(a['triage'] as bool)) usageException('give --project or --triage');
+    final noPod = a['no-pod'] as bool, triage = a['triage'] as bool;
+    final places = [a['project'] != null || a['pod'] != null, noPod, triage].where((x) => x).length;
+    if (places != 1) usageException('give one of --project, --pod, --no-pod or --triage');
     final edit = MoveIssue(
       id,
+      toPod: noPod ? noPodKey : a['pod'] as String?,
       toProject: a['project'] as String?,
       milestone: a['milestone'] as String?,
       parent: a['parent'] as String?,
     );
     return runEdit(c, ws, edit, (after, plan) {
-      final to = after.issue(id)!.path;
-      return ({'id': id, 'from': from, 'to': to}, '$id → $to');
+      // In another pod it has a new ID (F-12): the file it moved to is named by it.
+      final to = plan.changes.whereType<Move>().firstOrNull?.path ?? from;
+      final now = to.substring(to.lastIndexOf('/') + 1, to.length - 3);
+      return (
+        {'id': now, 'was': ?(now == id ? null : id), 'from': from, 'to': to},
+        '${now == id ? id : '$id → $now'} → $to',
+      );
     });
   }
 }
@@ -229,8 +251,8 @@ class LogCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final [id, text] = _args(this, 2, 'log takes an issue ID and the text');
-    final ws = await c.loadFor(issues: {id});
+    final [given, text] = _args(this, 2, 'log takes an issue ID and the text');
+    final (ws, id) = await c.loadIssue(given);
     _issue(ws, id);
     return runEdit(c, ws, AppendLog(id, text), (after, plan) {
       final l = after.issue(id)!.note.log.last;
@@ -258,8 +280,8 @@ class CheckCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final [id, which] = _args(this, 2, 'check takes an issue ID and a criterion number or text');
-    final ws = await c.loadFor(issues: {id});
+    final [given, which] = _args(this, 2, 'check takes an issue ID and a criterion number or text');
+    final (ws, id) = await c.loadIssue(given);
     final criteria = _issue(ws, id).note.criteria;
     var index = (int.tryParse(which) ?? 0) - 1;
     if (int.tryParse(which) == null) {
@@ -301,8 +323,8 @@ class AddCriterionCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final [id, text] = _args(this, 2, 'add-criterion takes an issue ID and the text');
-    final ws = await c.loadFor(issues: {id});
+    final [given, text] = _args(this, 2, 'add-criterion takes an issue ID and the text');
+    final (ws, id) = await c.loadIssue(given);
     _issue(ws, id);
     return runEdit(c, ws, AddCriterion(id, text), (after, plan) {
       final n = after.issue(id)!.note.criteria.length;
@@ -335,7 +357,7 @@ class SectionCommand extends TickifyCommand {
     if (rest.length != (file == null ? 3 : 2)) {
       usageException('section takes an issue ID, the section\'s name, and its text or --file');
     }
-    final id = rest[0], section = rest[1];
+    final given = rest[0], section = rest[1];
     final String text;
     if (file == null) {
       text = rest[2];
@@ -346,7 +368,7 @@ class SectionCommand extends TickifyCommand {
       if (!f.existsSync()) throw CliError('NOT_FOUND', 'no file $file', Exit.notFound);
       text = f.readAsStringSync();
     }
-    final ws = await c.loadFor(issues: {id});
+    final (ws, id) = await c.loadIssue(given);
     _issue(ws, id);
     return runEdit(c, ws, SetSection(id, section, text), (after, plan) {
       final has = after.issue(id)!.note.sections.any((s) => s.name == section);
@@ -373,8 +395,8 @@ class ClaimCommand extends TickifyCommand {
   @override
   Future<int> run() async {
     final c = await ctx();
-    final [id] = _args(this, 1, '$name takes one issue ID');
-    final ws = await c.loadFor(issues: {id});
+    final [given] = _args(this, 1, '$name takes one issue ID');
+    final (ws, id) = await c.loadIssue(given);
     _issue(ws, id);
     return runEdit(c, ws, release ? ReleaseIssue(id) : ClaimIssue(id), (after, plan) {
       final cl = after.issue(id)!.claim;
@@ -392,7 +414,11 @@ class NextCommand extends TickifyCommand {
   NextCommand() {
     argParser
       ..addOption('project', help: 'Project ID.')
-      ..addOption('pod', help: 'Pod key: its issues in no project first, then each of its projects in turn.')
+      ..addOption(
+        'pod',
+        help:
+            'Pod key: its issues in no project first, then each of its projects in turn ($noPodKey: those in no pod).',
+      )
       ..addOption('milestone', help: 'Only this milestone of --project (default: milestones in order).')
       ..addFlag('claim', negatable: false, help: 'Claim it in the same call.');
   }

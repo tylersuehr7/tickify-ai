@@ -85,7 +85,7 @@ const backgroundPresets = [
 ];
 
 /// The app's own preferences (not the workspace's): appearance, accent, background, a finish once found, the
-/// editor's text and what the Library shows, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
+/// editor's text, what the Library and the workspace's Issues show and whether the sidebar is folded, kept in `appearance.json` in the support folder. Changing one notifies, so the app re-themes at once, and saves.
 class AppSettings extends ChangeNotifier {
   /// Settings kept in [file]; null keeps them in memory only (tests).
   AppSettings({this.file}) {
@@ -103,6 +103,36 @@ class AppSettings extends ChangeNotifier {
   Finish? _finish;
   var _libraryShowsPods = true;
   var _libraryShowsProjects = false;
+  var _issuesShowPods = true;
+  var _issuesShowProjects = true;
+  var _sidebarCollapsed = false;
+
+  /// Whether the workspace's Issues lists each pod's own issues below those in no pod (Settings › Issues).
+  bool get issuesShowPods => _issuesShowPods;
+
+  set issuesShowPods(bool show) {
+    if (show == _issuesShowPods) return;
+    _issuesShowPods = show;
+    _changed();
+  }
+
+  /// Whether the workspace's Issues lists each project's issues with its pod's (Settings › Issues).
+  bool get issuesShowProjects => _issuesShowProjects;
+
+  set issuesShowProjects(bool show) {
+    if (show == _issuesShowProjects) return;
+    _issuesShowProjects = show;
+    _changed();
+  }
+
+  /// Whether the sidebar is folded away (⌘\, or the button beside the window's).
+  bool get sidebarCollapsed => _sidebarCollapsed;
+
+  set sidebarCollapsed(bool collapsed) {
+    if (collapsed == _sidebarCollapsed) return;
+    _sidebarCollapsed = collapsed;
+    _changed();
+  }
 
   /// Whether the Library shows each pod's library below the workspace's (Settings › Library).
   bool get libraryShowsPods => _libraryShowsPods;
@@ -198,6 +228,9 @@ class AppSettings extends ChangeNotifier {
             if (_finish != null) 'finish': _finish!.id,
             if (!_libraryShowsPods) 'library_pods': false,
             if (_libraryShowsProjects) 'library_projects': true,
+            if (!_issuesShowPods) 'issues_pods': false,
+            if (!_issuesShowProjects) 'issues_projects': false,
+            if (_sidebarCollapsed) 'sidebar_collapsed': true,
           }),
         );
     } on Object {
@@ -218,6 +251,9 @@ class AppSettings extends ChangeNotifier {
       _finish = _finishesUnlocked ? finishes.where((f) => f.id == j['finish']).firstOrNull : null;
       _libraryShowsPods = j['library_pods'] != false;
       _libraryShowsProjects = j['library_projects'] == true;
+      _issuesShowPods = j['issues_pods'] != false;
+      _issuesShowProjects = j['issues_projects'] != false;
+      _sidebarCollapsed = j['sidebar_collapsed'] == true;
     } on Object {
       // A damaged file means defaults.
     }

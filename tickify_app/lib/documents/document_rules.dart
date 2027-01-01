@@ -19,7 +19,7 @@ String? defaultDocumentFolder(Workspace ws, NavTarget at) {
     case ProjectTarget(:final project) || MilestoneTarget(:final project):
       final p = ws.project(project);
       if (p != null) return projectLibrary(p);
-    case PodProjectsTarget(pod: final k) || TriageTarget(pod: final k) || PodIssuesTarget(pod: final k):
+    case PodProjectsTarget(pod: final k) || PodIssuesTarget(pod: final k):
       pod = ws.pod(k);
     case IssueTarget(:final issue):
       final i = ws.issue(issue);

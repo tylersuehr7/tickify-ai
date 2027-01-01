@@ -8,7 +8,9 @@ import '../common/dates.dart';
 import '../common/markdown/note_body.dart';
 import '../shell/nav.dart';
 
-/// Where a new issue goes by default: the view's project and milestone, or its pod's Triage (PRD UX-7).
+/// Where a new issue goes by default: the view's project and milestone, its pod's own issues, or (from a view of
+/// the whole workspace) no pod at all: an issue can always be made, and moved once it is clear where it belongs
+/// (PRD UX-7).
 ({String pod, String? project, String? milestone}) createDefaults(Workspace ws, NavTarget at) {
   Project? p(String id) => ws.project(id);
   switch (at) {
@@ -16,25 +18,81 @@ import '../shell/nav.dart';
       return (pod: p(project)!.podKey, project: project, milestone: milestone);
     case ProjectTarget(:final project) when p(project) != null:
       return (pod: p(project)!.podKey, project: project, milestone: null);
-    case TriageTarget(:final pod):
+    case PodIssuesTarget(:final pod) || PodProjectsTarget(:final pod) || LibraryTarget(pod: final String pod)
+        when ws.pod(pod) != null:
       return (pod: pod, project: null, milestone: null);
-    case PodIssuesTarget(:final pod) when ws.pod(pod) != null:
-      final first = ws.projects.values.where((p) => p.podKey == pod).firstOrNull;
-      return (pod: pod, project: first?.id, milestone: null);
     case IssueTarget(:final issue) when ws.issue(issue) != null:
       final i = ws.issue(issue)!;
       return (pod: i.podKey, project: i.projectId, milestone: i.milestone);
     default:
-      final first = ws.projects.values.firstOrNull;
-      return first != null
-          ? (pod: first.podKey, project: first.id, milestone: null)
-          : (pod: ws.pods.keys.first, project: null, milestone: null);
+      return (pod: noPodKey, project: null, milestone: null);
   }
 }
 
-/// Whether a new issue made from [at] starts with no pod chosen: a view over every pod implies none, so the dialog
-/// asks.
-bool createAsksForPod(NavTarget at) => at is AllTriageTarget || at is AllIssuesTarget;
+/// What the quick-add row of an issue list says before anything is typed: where the issue will be.
+String quickAddPlaceholder(Workspace ws, String pod, {String? project, String? milestone}) {
+  final p = project == null ? null : ws.project(project);
+  if (p != null) {
+    final m = p.milestones[milestone];
+    return 'New issue in ${m?.title ?? p.title}';
+  }
+  return pod == noPodKey ? 'New issue' : 'New issue in ${ws.pod(pod)?.name ?? pod}';
+}
+
+/// Somewhere an issue can move to: a pod's own issues ([project] null; [pod] is [noPodKey] for no pod at all), or a
+/// project.
+typedef MoveDestination = ({String pod, String? project});
+
+/// Where [i] can move, nearest first: the other projects of its pod, its pod's own issues, then every other pod
+/// (its own issues, then its projects) by name, and last no pod at all. Never where it is now.
+List<MoveDestination> moveDestinations(Workspace ws, Issue i) {
+  final pods = ws.pods.values.toList()
+    ..sort((a, b) {
+      if (a.key == i.podKey || b.key == i.podKey) return a.key == b.key ? 0 : (a.key == i.podKey ? -1 : 1);
+      return a.name.compareTo(b.name);
+    });
+  bool here(String pod, String? project) => pod == i.podKey && project == i.projectId;
+  final out = <MoveDestination>[];
+  for (final pod in pods) {
+    final projects = [
+      for (final p in ws.projects.values.toList()..sort((a, b) => a.id.compareTo(b.id)))
+        if (p.podKey == pod.key && !here(pod.key, p.id)) (pod: pod.key, project: p.id),
+    ];
+    final own = here(pod.key, null) ? const <MoveDestination>[] : [(pod: pod.key, project: null)];
+    // In its own pod a project is the likelier move; in another, the pod itself comes first.
+    out.addAll(pod.key == i.podKey ? [...projects, ...own] : [...own, ...projects]);
+  }
+  if (!here(noPodKey, null)) out.add((pod: noPodKey, project: null));
+  return out;
+}
+
+/// What a destination reads as: a project's ID and title, the pod's name and "No project", or "No pod".
+String moveDestinationLabel(Workspace ws, MoveDestination d) {
+  final p = d.project == null ? null : ws.project(d.project!);
+  if (p != null) return '${p.id} ${p.title}';
+  return d.pod == noPodKey ? 'No pod' : '${ws.pod(d.pod)?.name ?? d.pod} · No project';
+}
+
+/// What moving [i] to [d] does to it, in a sentence or two: within its pod the ID stays; in another it gets that
+/// pod's next ID (format/v2.md F-12), and what the pod does not have is left behind.
+String moveEffect(Workspace ws, Issue i, MoveDestination d) {
+  if (d.pod == i.podKey) return 'The ID stays; every link to it is rewritten.';
+  final pod = ws.pod(d.pod);
+  final where = d.pod == noPodKey ? 'In no pod' : 'In ${pod?.name ?? d.pod}';
+  final parts = ['$where it becomes ${nextIssueId(ws, d.pod)}. Links follow, and ${i.id} still finds it.'];
+  if (pod != null && !pod.statuses.contains(i.status)) {
+    parts.add('Its status becomes Triage: there is no "${i.status}" there.');
+  }
+  final lost = [
+    for (final l in i.labels)
+      if (!(pod?.labels.contains(l) ?? false)) l,
+  ];
+  if (lost.isNotEmpty) {
+    final one = lost.length == 1;
+    parts.add('${one ? 'The label' : 'Labels'} ${lost.join(', ')} ${one ? 'stays' : 'stay'} behind.');
+  }
+  return parts.join(' ');
+}
 
 /// How a template property is edited (PRD ED-1, WS-5): format v1 infers text, number and list from the template;
 /// dates and links are text that looks like one, and list pickers suggest people.
@@ -137,4 +195,16 @@ List<IssueBlock> issueBlocks(Issue i, {String? adding}) {
     blocks.insert(before < 0 ? first : before + 1, (heading: adding, text: '', inFile: false));
   }
   return blocks;
+}
+
+/// The ID the issue known as [id] has in [ws], null when it is gone. An issue that moved to another pod has a new
+/// ID and keeps the old one as an alias (format/v2.md F-12), so it is found by either. Undoing that move takes the new
+/// ID away again: [before], the workspace as it was, still says which ID it had.
+String? issueIdNow(Workspace ws, Workspace? before, String id) {
+  final found = ws.issue(id) ?? ws.index.resolveIssue(id);
+  if (found != null) return found.id;
+  for (final was in before?.issue(id)?.aliases.reversed ?? const <String>[]) {
+    if (ws.issue(was) != null) return was;
+  }
+  return null;
 }

@@ -65,14 +65,16 @@ class ListToolbar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: ThemeTokens.s6, vertical: ThemeTokens.s3),
           child: Row(
             children: [
-              if (filters case final f? when f.isNotEmpty)
+              if (filters case final f? when f.isNotEmpty) ...[
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(mainAxisSize: MainAxisSize.min, children: f),
                   ),
-                )
-              else
+                ),
+                // Room between a toggle cut short by a narrow bar and what follows it.
+                if (count != null || trailing.isNotEmpty) const SizedBox(width: ThemeTokens.s4),
+              ] else
                 const Spacer(),
               if (count != null) ...[
                 TText(count!, kind: TextKind.small, key: const ValueKey('list-count')),

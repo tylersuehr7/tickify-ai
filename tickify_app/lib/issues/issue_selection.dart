@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:tickify_core/tickify_core.dart';
 
 /// Which issues the user has picked: the one under the cursor ([current]), the set marked with X, Shift+X,
 /// Shift+click or Cmd+A ([marked], which pickers then edit as one step, PRD UX-9), and the one whose title is being
@@ -67,12 +66,16 @@ class IssueSelection extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Drops what [ws] no longer has (after a reload or an external change).
-  void keepOnly(Workspace ws) {
-    final before = marked.length, cursor = current;
-    marked.removeWhere((id) => ws.issue(id) == null);
-    if (current != null && ws.issue(current!) == null) current = null;
-    if (marked.length != before || cursor != current) notifyListeners();
+  /// Drops the issues that are gone (after a reload or an external change) and follows the ones whose ID changed:
+  /// [now] is the ID an issue has now ([issueIdNow]), null when it is gone.
+  void keepOnly(String? Function(String id) now) {
+    final before = marked.toSet(), cursor = current;
+    final kept = {for (final id in marked) ?now(id)};
+    marked
+      ..clear()
+      ..addAll(kept);
+    if (current != null) current = now(current!);
+    if (marked.length != before.length || !marked.containsAll(before) || cursor != current) notifyListeners();
   }
 
   @override

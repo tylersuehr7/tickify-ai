@@ -15,7 +15,7 @@ void main() {
     final p = ws.project('P-ORB-001')!;
     expect(defaultDocumentFolder(ws, const ProjectTarget('P-ORB-001')), '${p.folder}/Library');
     expect(defaultDocumentFolder(ws, const IssueTarget('ORB-007')), '${p.folder}/Library');
-    expect(defaultDocumentFolder(ws, const TriageTarget('ORB')), 'Pods/ORB/Library');
+    expect(defaultDocumentFolder(ws, const PodIssuesTarget('ORB')), 'Pods/ORB/Library');
     expect(defaultDocumentFolder(ws, const LibraryTarget('HAR')), 'Pods/HAR/Library');
     expect(defaultDocumentFolder(ws, const LibraryTarget()), 'Library');
     expect(defaultDocumentFolder(ws, const DocTarget('Pods/ORB/Library/Vision.md')), 'Pods/ORB/Library');

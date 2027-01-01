@@ -134,12 +134,10 @@ void main() {
     expect(nav.current, const MilestoneTarget('P-ORB-001', 'M0')); // Esc closed the peek, it didn't go back
   });
 
-  testWidgets('typing in a field on a list (Triage\'s quick add) is not taken as shortcuts; Esc leaves it', (
-    tester,
-  ) async {
-    final nav = await pumpShell(tester, const TriageTarget('ORB'));
+  testWidgets('typing in a field on a list (the quick add) is not taken as shortcuts; Esc leaves it', (tester) async {
+    final nav = await pumpShell(tester, const PodIssuesTarget('ORB'));
     final field = find.descendant(
-      of: find.byKey(const ValueKey('triage-quick-add')),
+      of: find.byKey(const ValueKey('issue-quick-add')),
       matching: find.byType(EditableText),
     );
     await tester.tap(field);
@@ -150,6 +148,8 @@ void main() {
     expect(nav.selection.current, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    // The list has the keys again: J is on its first row, the pod's issue in Triage (the first group).
+    expect(nav.selection.current, 'ORB-018');
     expect(c.workspace!.issue(nav.selection.current ?? '')?.inTriage, isTrue);
   });
 }

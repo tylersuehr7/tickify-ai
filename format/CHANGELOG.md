@@ -11,6 +11,20 @@ different rules.
 
 ---
 
+## Version 2, additions
+
+Added to version 2 without a new `format` number: every workspace written before them is still valid, and nothing
+needs converting.
+
+- **Issues in no pod** (F-10): the workspace has issues of its own, `Issues/NOPOD-###.md` at the root, so a
+  workspace needs no pod to have issues. Their statuses and labels are the workspace README's (F-1), with a new
+  pod's defaults. `NOPOD` is no longer a valid pod ID (F-5, `pod-id-reserved`).
+- **Blockers across pods** (F-15): `blocked_by` can name any issue of the workspace. `parent` stays within the
+  project (`parent-other-pod`).
+- **Moving to another pod** (F-12) says what happens to what the new pod lacks: the status becomes `Triage`,
+  unknown labels are removed. An epic with issues stays where it is.
+- The guide for agents (F-39) is version 2: it says all of the above.
+
 ## Version 1 → 2
 
 ### Why

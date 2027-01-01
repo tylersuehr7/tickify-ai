@@ -117,49 +117,51 @@ void main() {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.keyboardHighlight, isFalse);
-    // Row 0 is Home; J → Needs attention, Agents, Library, All Pods' Triage and Issues, Harbor (its header), its
-    // Triage.
-    for (var k = 0; k < 7; k++) {
+    // Row 0 is Home; J → the tiles Issues, Library, Agents and Needs attention, Harbor (its header), its Issues.
+    for (var k = 0; k < 6; k++) {
       press(vm, LogicalKeyboardKey.keyJ);
     }
     expect(vm.keyboardHighlight, isTrue);
-    expect(vm.entries[vm.highlight].label, 'Triage');
+    expect(vm.entries[vm.highlight].label, 'Issues');
+    expect(vm.entries[vm.highlight].target, const PodIssuesTarget('HAR'));
     expect(vm.currentPod, 'HAR');
     press(vm, LogicalKeyboardKey.enter);
-    expect(nav.current, const TriageTarget('HAR'));
+    expect(nav.current, const PodIssuesTarget('HAR'));
     press(vm, LogicalKeyboardKey.escape);
     expect(nav.current, const WorkspaceTarget());
     press(vm, LogicalKeyboardKey.keyK);
     expect(vm.entries[vm.highlight].label, 'Harbor'); // its header
     press(vm, LogicalKeyboardKey.keyK);
-    expect(vm.entries[vm.highlight].target, const AllIssuesTarget());
+    expect(vm.entries[vm.highlight].target, const NeedsAttentionTarget()); // the last tile
+    expect(vm.entries[vm.highlight].tile, isTrue);
     vm.dispose();
   });
 
-  test('a pod folds and opens: Enter on its header, ← and →; folded, it shows no counts; G then T opens it', () async {
+  test('a pod folds and opens: Enter on its header, ← and →; folded, it shows no counts; G then I opens it', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     expect(vm.expandedPods, {'HAR', 'ORB'}); // a few pods: all open at first
     int header(String pod) => vm.entries.indexWhere((e) => e.header && e.pod == pod);
-    for (var k = 0; k < 6; k++) {
-      press(vm, LogicalKeyboardKey.keyJ);
+    for (var k = 0; k < 5; k++) {
+      press(vm, LogicalKeyboardKey.keyJ); // past the four other tiles, onto the first pod's header
     }
     expect(vm.highlight, header('HAR'));
     press(vm, LogicalKeyboardKey.enter); // folds it
     expect(vm.entries.where((e) => e.pod == 'HAR').single.collapsed, isTrue);
     expect(vm.highlight, header('HAR'));
     press(vm, LogicalKeyboardKey.arrowRight);
-    expect(vm.entries.where((e) => e.pod == 'HAR'), hasLength(5));
-    press(vm, LogicalKeyboardKey.keyJ); // onto its Triage; ← folds the pod from there
+    expect(vm.entries.where((e) => e.pod == 'HAR').map((e) => e.label), ['Harbor', 'Issues', 'Projects', 'Library']);
+    press(vm, LogicalKeyboardKey.keyJ); // onto its Issues; ← folds the pod from there
+    expect(vm.entries[vm.highlight].target, const PodIssuesTarget('HAR'));
     press(vm, LogicalKeyboardKey.arrowLeft);
     final folded = vm.entries.where((e) => e.pod == 'HAR').single;
     expect(folded.collapsed, isTrue);
     expect(folded.count, isNull); // what waits in it matters once you look at the pod
     // Going somewhere in it opens it.
     expect(press(vm, LogicalKeyboardKey.keyG), KeyEventResult.handled);
-    expect(press(vm, LogicalKeyboardKey.keyT), KeyEventResult.handled);
-    expect(nav.current, const TriageTarget('HAR'));
-    expect(vm.entries.where((e) => e.pod == 'HAR'), hasLength(5));
+    expect(press(vm, LogicalKeyboardKey.keyI), KeyEventResult.handled);
+    expect(nav.current, const PodIssuesTarget('HAR'));
+    expect(vm.entries.where((e) => e.pod == 'HAR'), hasLength(4));
     vm.dispose();
   });
 
@@ -182,12 +184,11 @@ void main() {
     vm.dispose();
   });
 
-  test('G then T, I, P, D, R go to the current pod\'s views', () async {
+  test('G then I, P, D go to the current pod\'s views', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     vm.highlight = vm.entries.indexWhere((e) => e.header && e.pod == 'HAR'); // a row of Harbor's: it is current
     for (final (key, target) in [
-      (LogicalKeyboardKey.keyT, const TriageTarget('HAR')),
       (LogicalKeyboardKey.keyI, const PodIssuesTarget('HAR')),
       (LogicalKeyboardKey.keyP, const PodProjectsTarget('HAR')),
       (LogicalKeyboardKey.keyD, const LibraryTarget('HAR')),
@@ -199,37 +200,113 @@ void main() {
     vm.dispose();
   });
 
-  test('G then T and G then I with no pod under the highlight go to the views over all pods', () async {
+  test('G then I with no pod under the highlight goes to the workspace\'s Issues', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     final vm = ShellViewModel(repository: repository, nav: nav);
     // On Home: no pod is current.
     press(vm, LogicalKeyboardKey.keyG);
-    press(vm, LogicalKeyboardKey.keyT);
-    expect(nav.current, const AllTriageTarget());
-    expect(vm.entries[vm.highlight].target, const AllTriageTarget());
-    press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyI);
     expect(nav.current, const AllIssuesTarget());
-    // P and D have no view over all pods: the first pod's, as before.
+    expect(vm.entries[vm.highlight].target, const AllIssuesTarget());
+    // P and D have no view over the workspace: the first pod's, as before.
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyP);
     expect(nav.current, const PodProjectsTarget('HAR'));
-    // From a pod's row, T is that pod's Triage again.
+    // From a pod's row, I is that pod's Issues again.
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyI);
+    expect(nav.current, const PodIssuesTarget('HAR'));
+    // Triage is not a place any more: G then T goes nowhere.
     press(vm, LogicalKeyboardKey.keyG);
     press(vm, LogicalKeyboardKey.keyT);
-    expect(nav.current, const TriageTarget('HAR'));
+    expect(nav.current, const PodIssuesTarget('HAR'));
     vm.dispose();
   });
 
-  test('with one pod there is no All Pods section, and G then T goes to that pod\'s Triage', () async {
+  test('the workspace\'s Issues is in the sidebar with one pod too, and with none', () async {
     final (:repository, :nav, :ws) = await opened.fixture();
     Directory('$ws/Pods/HAR').deleteSync(recursive: true);
     await repository.open(ws);
     final vm = ShellViewModel(repository: repository, nav: nav);
-    expect(vm.entries.where((e) => e.allPods), isEmpty);
+    expect(vm.entries.where((e) => e.tile).map((e) => e.label), [
+      'Home',
+      'Issues',
+      'Library',
+      'Agents',
+      'Needs attention',
+    ]);
     press(vm, LogicalKeyboardKey.keyG);
-    press(vm, LogicalKeyboardKey.keyT);
-    expect(nav.current, const TriageTarget('ORB'));
+    press(vm, LogicalKeyboardKey.keyI);
+    expect(nav.current, const AllIssuesTarget());
+    Directory('$ws/Pods/ORB').deleteSync(recursive: true);
+    await repository.open(ws);
+    expect(vm.entries.map((e) => e.label), ['Home', 'Issues', 'Library', 'Agents', 'Needs attention']);
+    // An issue needs no pod: C opens the dialog; a project does, and asks for one first.
+    press(vm, LogicalKeyboardKey.keyC);
+    expect(vm.overlay, isA<CreateIssueOverlay>());
+    vm.close();
+    vm.startNew(NewKind.project);
+    expect(vm.overlay, isA<NewThingOverlay>().having((o) => o.kind, 'kind', NewKind.pod));
+    vm.dispose();
+  });
+
+  test('⌘\\ folds the sidebar away and brings it back; folded, its keys do nothing and the choice is kept', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    final kept = <bool>[];
+    vm.onSidebarCollapsed = kept.add;
+    expect(vm.sidebarCollapsed, isFalse);
+    expect(vm.onKey(LogicalKeyboardKey.backslash, meta: true, shift: false, typing: false), KeyEventResult.handled);
+    expect((vm.sidebarCollapsed, nav.memory.sidebarCollapsed), (true, true));
+    expect(kept, [true]);
+    // Nothing to move a highlight on.
+    final at = vm.highlight;
+    expect(press(vm, LogicalKeyboardKey.keyJ), KeyEventResult.ignored);
+    expect(press(vm, LogicalKeyboardKey.enter), KeyEventResult.ignored);
+    expect((vm.highlight, vm.keyboardHighlight, nav.current), (at, false, const WorkspaceTarget()));
+    // Going places still works: G then I.
+    press(vm, LogicalKeyboardKey.keyG);
+    press(vm, LogicalKeyboardKey.keyI);
+    expect(nav.current, const AllIssuesTarget());
+    vm.toggleSidebar();
+    expect(vm.sidebarCollapsed, isFalse);
+    expect(kept, [true, false]);
+    expect(press(vm, LogicalKeyboardKey.keyJ), KeyEventResult.handled);
+    vm.dispose();
+  });
+
+  test('along the tiles ← and → move the highlight, as J and K do', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    press(vm, LogicalKeyboardKey.keyJ); // Home → Issues
+    expect(vm.entries[vm.highlight].label, 'Issues');
+    press(vm, LogicalKeyboardKey.arrowRight);
+    press(vm, LogicalKeyboardKey.arrowRight);
+    press(vm, LogicalKeyboardKey.arrowRight);
+    expect(vm.entries[vm.highlight].label, 'Needs attention');
+    press(vm, LogicalKeyboardKey.arrowLeft);
+    expect(vm.entries[vm.highlight].label, 'Agents');
+    press(vm, LogicalKeyboardKey.enter);
+    expect(nav.current, const AgentsTarget());
+    vm.dispose();
+  });
+
+  test('an issue that changed pods is followed: the page on it, the cursor and the marks take its new ID', () async {
+    final (:repository, :nav, :ws) = await opened.fixture();
+    final vm = ShellViewModel(repository: repository, nav: nav);
+    nav.go(const IssueTarget('ORB-008'));
+    nav.selection.select('ORB-008');
+    nav.selection.toggleMark('ORB-008');
+    final r = await repository.apply(const MoveIssue('ORB-008', toPod: 'HAR'));
+    expect(r, isA<Applied>());
+    expect(repository.workspace!.issue('ORB-008'), isNull);
+    expect(nav.current, const IssueTarget('HAR-011'));
+    expect(nav.selection.current, 'HAR-011');
+    expect(nav.selection.marked, {'HAR-011'});
+    // Undo puts it back, and the page follows again.
+    await repository.undo();
+    expect(nav.current, const IssueTarget('ORB-008'));
+    expect(nav.selection.current, 'ORB-008');
     vm.dispose();
   });
 

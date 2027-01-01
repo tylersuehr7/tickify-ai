@@ -132,6 +132,9 @@ void main() {
   });
 
   testWidgets('a newer format opens read-only and says to update', (tester) async {
+    // The golden draws the workspace's folder name (the path bar): the same one every run.
+    Directory(ws).deleteSync(recursive: true);
+    ws = copyFixture(fixedName: 'tks_golden_read_only');
     final readme = File('$ws/README.md');
     readme.writeAsStringSync(readme.readAsStringSync().replaceFirst(RegExp(r'format: \d+'), 'format: 3'));
     await pumpShell(tester, const WorkspaceTarget());

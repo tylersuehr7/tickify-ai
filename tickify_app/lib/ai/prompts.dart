@@ -54,8 +54,8 @@ String issuePrompt(Workspace ws, Issue i, {String? root}) {
   final pod = ws.pod(i.podKey);
   final project = i.projectId == null ? null : ws.project(i.projectId!);
   final milestone = project?.milestones[i.milestone];
-  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!, i.podKey);
-  final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw, i.podKey) ?? raw];
+  final parent = i.parent == null ? null : ws.index.resolveIssue(i.parent!);
+  final blockers = [for (final raw in i.blockedBy) ws.index.resolveIssue(raw) ?? raw];
   final n = i.note;
   final where = project == null ? '${pod?.name ?? i.podKey} (no project)' : '${project.id} ${project.title}';
   final facts = [

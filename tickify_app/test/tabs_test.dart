@@ -76,20 +76,20 @@ void main() {
   testWidgets('one page: no strip. ⌘T opens a tab on the same page; each tab keeps its place; ⌘W closes it', (
     tester,
   ) async {
-    final nav = await pump(tester, at: const TriageTarget('ORB'));
+    final nav = await pump(tester, at: const PodIssuesTarget('ORB'));
     expect(find.byType(TabStrip), findsNothing);
     await cmd(tester, LogicalKeyboardKey.keyT);
-    expect(titles(tester), ['Triage · ORB', 'Triage · ORB']);
+    expect(titles(tester), ['Issues · ORB', 'Issues · ORB']);
     expect(nav.activeTab, 1);
     // The new tab goes somewhere else; the first one stays where it was.
     nav.go(const IssueTarget('ORB-007'));
     await tester.pumpAndSettle();
-    expect(titles(tester), ['Triage · ORB', 'ORB-007 ${c.workspace!.issue('ORB-007')!.title}']);
+    expect(titles(tester), ['Issues · ORB', 'ORB-007 ${c.workspace!.issue('ORB-007')!.title}']);
     expect(find.byKey(const ValueKey('issue-main')), findsOneWidget);
     // A click on the first tab shows it; the strip's + opens a third.
     await tester.tap(find.byKey(ValueKey('window-tab-${nav.tabId(0)}')));
     await tester.pumpAndSettle();
-    expect(nav.current, const TriageTarget('ORB'));
+    expect(nav.current, const PodIssuesTarget('ORB'));
     expect(find.byKey(const ValueKey('issue-main')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('window-tab-new')));
     await tester.pumpAndSettle();
@@ -125,9 +125,9 @@ void main() {
     expect(nav.current, const PodIssuesTarget('ORB'));
     expect(nav.tabs, [const PodIssuesTarget('ORB'), const PodProjectsTarget('ORB')]);
     // A plain click after it goes there in this tab, as ever.
-    await tester.tap(find.descendant(of: pod, matching: find.text('Triage')));
+    await tester.tap(find.descendant(of: pod, matching: find.text('Library')));
     await tester.pumpAndSettle();
-    expect(nav.tabs, [const TriageTarget('ORB'), const PodProjectsTarget('ORB')]);
+    expect(nav.tabs, [const LibraryTarget('ORB'), const PodProjectsTarget('ORB')]);
     nav.back();
     await tester.pumpAndSettle();
     // An issue row: its issue opens behind, the row is not selected, and a second ⌘-click opens no second tab.

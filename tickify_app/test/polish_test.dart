@@ -16,8 +16,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// The look and the small product details: type, the header search, tabs and filters, the all-clear state, Triage's
-/// status and dates, and dated documents.
+/// The look and the small product details: type, the toolbar's search, tabs and filters, the all-clear state,
+/// Triage's status and dates, and dated documents.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -110,28 +110,60 @@ void main() {
   });
 
   group('header', () {
-    testWidgets('the search bar is at the top of every page, above its title, wide, and opens the palette', (
-      tester,
-    ) async {
+    testWidgets('search is a button in the toolbar beside the window\'s buttons, on every page; the page runs to the '
+        'top of the window; the button opens the palette', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       nav.go(const PodProjectsTarget('ORB'));
       await tester.pumpAndSettle();
-      final bar = tester.getRect(find.byKey(const ValueKey('search-bar')));
-      final title = tester.getRect(find.text('Projects').last);
-      expect(bar.bottom, lessThan(title.top));
-      expect(bar.width, 680);
+      final search = tester.getRect(find.byKey(const ValueKey('search-button')));
+      // The last of the toolbar's buttons, after Forward: a glyph in a square, no words in it.
+      final toolbar = tester.getRect(find.byKey(const ValueKey('toolbar')));
       final canvas = tester.getRect(find.byKey(const ValueKey('canvas')));
-      expect(bar.center.dx, closeTo(canvas.center.dx, 1)); // centered over the page
-      await tester.tap(find.byKey(const ValueKey('search-bar')));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('toolbar')),
+          matching: find.byKey(const ValueKey('search-button')),
+        ),
+        findsOneWidget,
+      );
+      expect((search.width, search.height), (28, 28));
+      expect(search.left, greaterThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('nav-forward'))).right));
+      expect(search.right, toolbar.right);
+      expect(search.center.dy, closeTo(toolbar.center.dy, 1));
+      expect(toolbar.left, ThemeTokens.windowButtons);
+      expect(toolbar.center.dy, closeTo(ThemeTokens.titlebar / 2, 1));
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('search-button')), matching: find.byType(Text)),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<TTooltip>(
+              find.descendant(of: find.byKey(const ValueKey('search-button')), matching: find.byType(TTooltip)),
+            )
+            .message,
+        'Search or run a command',
+      );
+      // It is over the sidebar, not the page: the canvas has the window's whole height, the same margin at its top
+      // as at its foot, and the page's title is beside the toolbar, not under it.
+      expect(toolbar.right, lessThanOrEqualTo(canvas.left));
+      expect(canvas.top, ThemeTokens.canvasInset);
+      expect(tester.view.physicalSize.height / tester.view.devicePixelRatio - canvas.bottom, ThemeTokens.canvasInset);
+      final title = tester.getRect(
+        find.descendant(of: find.byKey(const ValueKey('canvas')), matching: find.text('Projects')).first,
+      );
+      expect(title.left, greaterThan(toolbar.right));
+      expect(title.top, lessThan(ThemeTokens.titlebar + 40));
+      await tester.tap(find.byKey(const ValueKey('search-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('palette-commands')), findsOneWidget);
     });
 
-    testWidgets('lists have no search box of their own: the search bar at the top finds things', (tester) async {
+    testWidgets('lists have no search box of their own: the search button at the top finds things', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
       for (final target in const [
         ProjectTarget('P-ORB-001'),
-        TriageTarget('ORB'),
+        PodIssuesTarget('ORB'),
         PodProjectsTarget('ORB'),
         LibraryTarget('ORB'),
         MilestoneTarget('P-ORB-001', 'M1'),
@@ -143,7 +175,7 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(find.byType(TInput), findsNothing, reason: '$target');
-        expect(find.byKey(const ValueKey('search-bar')), findsOneWidget, reason: '$target');
+        expect(find.byKey(const ValueKey('search-button')), findsOneWidget, reason: '$target');
       }
     });
 
@@ -207,17 +239,28 @@ void main() {
       tester,
     ) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('HAR'));
+      nav.go(const PodIssuesTarget('HAR'));
       await tester.pumpAndSettle();
       expect(c.workspace!.pods['HAR']!.statuses.first, 'Triage');
       expect(find.byKey(const ValueKey('triage-status-offer')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('triage-quick-add')));
-      await tester.enterText(field('triage-quick-add'), 'Login loops');
+      await tester.tap(find.byKey(const ValueKey('issue-quick-add')));
+      await tester.enterText(field('issue-quick-add'), 'Login loops');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await until(tester, () => c.workspace!.issues.values.any((i) => i.title == 'Login loops'));
       final i = c.workspace!.issues.values.firstWhere((i) => i.title == 'Login loops');
       expect((i.status, i.priority, i.inTriage), ('Triage', 0, true));
+      // In the list it is under Triage, the first status; with the Triage filter on it is all there is.
+      expect(
+        tester.getRect(find.byKey(const ValueKey('group-status:Triage'))).top,
+        lessThan(tester.getRect(find.byKey(ValueKey('row-${i.id}'))).top),
+      );
+      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
+      await tester.pumpAndSettle();
+      expect(find.text('Harbor · 1 issue'), findsOneWidget);
+      expect(find.byKey(ValueKey('row-${i.id}')), findsOneWidget);
+      await expectLater(find.byType(Shell), matchesGoldenFile('goldens/triage_status_dark.png'));
+      // And the row says when it was created (as every row of the Triage page did).
       expect(
         find.descendant(
           of: find.byKey(ValueKey('created-${i.id}')),
@@ -225,15 +268,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      await expectLater(find.byType(Shell), matchesGoldenFile('goldens/triage_status_dark.png'));
       await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('every Triage row shows when it was created', (tester) async {
       final (:c, :nav, :ws) = await boot(tester);
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
+      await tester.pumpAndSettle();
+      // Triage is the pod's Issues with the Triage filter on.
+      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
       await tester.pumpAndSettle();
       for (final i in c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && i.inTriage)) {
+        expect(find.byKey(ValueKey('row-${i.id}')), findsOneWidget, reason: i.id);
         final created = parseDate(i.note.string('created'));
         expect(
           find.descendant(

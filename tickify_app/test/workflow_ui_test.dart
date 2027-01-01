@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tickify_app/application/application.dart';
 import 'package:tickify_app/application/settings.dart';
 import 'package:tickify_app/common/theme.dart';
+import 'package:tickify_app/common/widgets.dart';
 import 'package:tickify_app/data/workspace_repository.dart';
 import 'package:tickify_app/home/home_page.dart';
 import 'package:tickify_app/issues/issue_query.dart';
@@ -19,8 +20,8 @@ import 'package:tickify_core/tickify_core.dart';
 
 import 'support/fixture.dart';
 
-/// Settings in the sidebar, backgrounds, templates, Triage's header, columns and grouping, closed issues, and the
-/// project header.
+/// Settings in the sidebar, backgrounds, templates, a pod's Issues (its header, columns and grouping, with the Triage
+/// filter), closed issues, and the project header.
 void main() {
   final temps = <String>[];
   tearDown(() {
@@ -246,8 +247,8 @@ void main() {
     ) async {
       final (:c, :nav, :ws, :settings) = await boot(
         tester,
-        size: const Size(1600, 3200),
-      ); // tall: Settings' Templates are built
+        size: const Size(1600, 4000),
+      ); // tall: Settings' Templates are built, and on screen below the Issues section
       nav.go(const SettingsTarget());
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('settings-pod')));
@@ -281,22 +282,30 @@ void main() {
     });
   });
 
-  group('triage', () {
+  group('a pod\'s Issues', () {
     testWidgets(
-      'the header is Triage over "<pod> · N issues", like Projects and Documents; rows have column headings',
+      'the header is Issues over "<pod> · N issues", like Projects and Library; N follows the Triage filter; rows '
+      'have column headings',
       (tester) async {
         final (:c, :nav, :ws, :settings) = await boot(tester);
-        nav.go(const TriageTarget('ORB'));
+        nav.go(const PodIssuesTarget('ORB'));
         await tester.pumpAndSettle();
-        final n = c.workspace!.issues.values
-            .where((i) => i.podKey == 'ORB' && i.inTriage && !closedStatuses.contains(i.status))
-            .length;
-        expect(find.text('Triage'), findsWidgets);
-        expect(n, 1); // ORB-018: Triage is a status now, and ORB-019 (no project, Todo) is not in it
+        final open = c.workspace!.issues.values.where((i) => i.podKey == 'ORB' && !closedStatuses.contains(i.status));
+        final n = open.where((i) => i.inTriage).length;
+        expect(n, 1); // ORB-018: Triage is a status, and ORB-019 (no project, Todo) is not in it
+        expect(open, hasLength(17));
+        final header = find.byType(PageHeader);
+        expect(find.descendant(of: header, matching: find.text('Issues')), findsOneWidget);
+        expect(find.descendant(of: header, matching: find.text('Triage')), findsNothing); // not a page any more
+        expect(find.descendant(of: header, matching: find.text('Orbit · 17 issues')), findsOneWidget);
+        // Triage is a filter of the list: with it on, the line under the title counts what is in Triage.
+        await tester.tap(find.byKey(const ValueKey('filter-Triage')));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: header, matching: find.text('Issues')), findsOneWidget);
         expect(find.text('Orbit · 1 issue'), findsOneWidget);
         expect(find.text('Orbit · Triage'), findsNothing);
         final heads = find.byKey(const ValueKey('issue-columns'));
-        for (final h in ['ID', 'Title', 'Milestone', 'Criteria', 'Created']) {
+        for (final h in ['ID', 'Title', 'Status', 'Milestone', 'Criteria']) {
           expect(
             find.descendant(of: heads, matching: find.text(h)),
             findsOneWidget,
@@ -306,21 +315,36 @@ void main() {
       },
     );
 
-    testWidgets('Triage is ungrouped at first; Group is a dropdown of every grouping', (tester) async {
+    testWidgets('is grouped by status at first, with the Triage filter on too; Group is a dropdown of every grouping', (
+      tester,
+    ) async {
       final (:c, :nav, :ws, :settings) = await boot(tester);
-      nav.go(const TriageTarget('ORB'));
+      nav.go(const PodIssuesTarget('ORB'));
       await tester.pumpAndSettle();
-      expect(find.text('Group: None'), findsOneWidget);
-      await tester.tap(find.text('Group: None'));
+      expect(find.text('Group: Status'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('filter-Triage')));
+      await tester.pumpAndSettle();
+      expect(find.text('Group: Status'), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-status:Triage')), findsOneWidget);
+      await tester.tap(find.text('Group: Status'));
       await tester.pumpAndSettle();
       final menu = find.byKey(const ValueKey('menu-Group'));
       for (final g in GroupBy.values) {
         expect(
           find.descendant(of: menu, matching: find.text(groupLabel(g))),
-          g == GroupBy.pod ? findsNothing : findsOneWidget, // Pod is for the lists over all pods
+          // Pod, and Pod and project, are for the list over the whole workspace.
+          g == GroupBy.pod || g == GroupBy.place ? findsNothing : findsOneWidget,
           reason: '$g',
         );
       }
+      await tester.tap(find.byKey(const ValueKey('option-None')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
+      expect(find.text('Group: None'), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-status:Triage')), findsNothing); // one flat list
+      expect(find.byKey(const ValueKey('row-ORB-018')), findsOneWidget);
+      await tester.tap(find.text('Group: None'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('option-Priority')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
@@ -331,7 +355,21 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('menu-Group')), findsNothing);
-      expect(nav.current, const TriageTarget('ORB'));
+      expect(nav.current, const PodIssuesTarget('ORB'));
+
+      // The workspace's Issues starts by pod and project, and its menu has every grouping.
+      nav.go(const AllIssuesTarget());
+      await tester.pumpAndSettle();
+      expect(find.text('Group: Pod and project'), findsOneWidget);
+      await tester.tap(find.text('Group: Pod and project'));
+      await tester.pumpAndSettle();
+      for (final g in GroupBy.values) {
+        expect(
+          find.descendant(of: menu, matching: find.text(groupLabel(g))),
+          findsOneWidget,
+          reason: '$g',
+        );
+      }
     });
   });
 
@@ -409,15 +447,17 @@ void main() {
     });
   });
 
-  testWidgets('goldens: Triage, the Group menu, the project header, Settings with templates and a background', (
-    tester,
-  ) async {
+  testWidgets('goldens: Triage (the filter), the Group menu, the project header, Settings with templates and a '
+      'background', (tester) async {
     final (:c, :nav, :ws, :settings) = await boot(tester);
     Future<void> golden(String name) => expectLater(find.byType(Shell), matchesGoldenFile('goldens/$name.png'));
-    nav.go(const TriageTarget('ORB'));
+    // Triage is a filter of a pod's Issues now: the picture is the list with it on.
+    nav.go(const PodIssuesTarget('ORB'));
     await tester.pumpAndSettle();
-    await golden('triage_header_dark');
-    await tester.tap(find.text('Group: None'));
+    await tester.tap(find.byKey(const ValueKey('filter-Triage')));
+    await tester.pumpAndSettle();
+    await golden('issues_triage_filter_dark');
+    await tester.tap(find.text('Group: Status'));
     await tester.pumpAndSettle();
     await golden('group_menu_dark');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

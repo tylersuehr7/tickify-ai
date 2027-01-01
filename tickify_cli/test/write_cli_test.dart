@@ -8,11 +8,17 @@ import 'support/run.dart';
 
 void main() {
   late String ws;
-  setUp(() => ws = fixtureCopy());
+  late Set<String> lintBefore;
+  setUp(() async {
+    ws = fixtureCopy();
+    lintBefore = {for (final p in lint(await loadWorkspace(LocalFs(ws)), now: testClock.now())) '$p'};
+  });
   tearDown(() => Directory(ws).deleteSync(recursive: true));
   Map<String, Object?> data(Run r) => (envelope(r)['data'] as Map<String, Object?>?) ?? {};
   Map<String, Object?> error(Run r) => envelope(r)['error']! as Map<String, Object?>;
   Future<Workspace> load() => loadWorkspace(LocalFs(ws));
+  Future<Set<String>> lintNow() async => {for (final p in lint(await load(), now: testClock.now())) '$p'};
+  Future<Set<String>> lintProblems() async => (await lintNow()).difference(lintBefore);
   const agent = {'TICKIFY_SESSION': 'tai-m3-1', 'TICKIFY_AGENT': 'claude'};
 
   test('new in a project, in Triage, and --dry-run', () async {
@@ -46,7 +52,43 @@ void main() {
     final dry = await tickify(['new', 'Not written', '--triage', '--pod', 'ORB', '--dry-run'], cwd: ws);
     expect(dry.out, contains('+++ b/Pods/ORB/Issues/ORB-023.md'));
     expect((await load()).issue('ORB-023'), isNull);
-    expect((await tickify(['new', 'x', '--json'], cwd: ws)).exit, 1); // neither --project nor --triage
+    expect((await tickify(['new', 'x', '--project', 'P-ORB-001', '--triage', '--json'], cwd: ws)).exit, 1);
+  });
+
+  test('new with neither --project nor --pod is in no pod; move changes its pod and its ID', () async {
+    final n = await tickify(['new', 'Renew the certificate', '--blocked-by', 'ORB-011', '--json'], cwd: ws);
+    expect(n.exit, 0, reason: n.out);
+    expect(data(n), {'id': 'NOPOD-001', 'path': 'Issues/NOPOD-001.md'});
+    final own = (await load()).issue('NOPOD-001')!;
+    expect((own.podKey, own.status, own.blockedBy.length), (noPodKey, 'Triage', 1));
+    expect((await tickify(['list', '--pod', noPodKey, '--json'], cwd: ws)).out, contains('NOPOD-001'));
+
+    // To a pod: its next ID. The old one still finds it.
+    final m = await tickify(['move', 'NOPOD-001', '--pod', 'HAR', '--json'], cwd: ws);
+    expect(m.exit, 0, reason: m.out);
+    expect(data(m), {
+      'id': 'HAR-011',
+      'was': 'NOPOD-001',
+      'from': 'Issues/NOPOD-001.md',
+      'to': 'Pods/HAR/Issues/HAR-011.md',
+    });
+    // An agent that knew it by the old ID still reaches it: every issue command takes one.
+    expect(data(await tickify(['show', 'NOPOD-001', '--json'], cwd: ws))['id'], 'HAR-011');
+    expect(data(await tickify(['log', 'NOPOD-001', 'still here.', '--json'], cwd: ws))['id'], 'HAR-011');
+    expect(data(await tickify(['set', 'NOPOD-001', 'priority', '2', '--json'], cwd: ws))['id'], 'HAR-011');
+    // It blocks an issue of another pod, which `show` reports from either side.
+    expect(data(await tickify(['show', 'ORB-011', '--json'], cwd: ws))['blocks'], contains('HAR-011'));
+    // To a project of another pod, then out of every pod.
+    final p = await tickify(['move', 'HAR-011', '--project', 'P-ORB-001', '--json'], cwd: ws);
+    expect((data(p)['id'], data(p)['to']), ('ORB-021', 'Pods/ORB/Projects/P-ORB-001/Issues/ORB-021.md'));
+    final out = await tickify(['move', 'ORB-021', '--no-pod'], cwd: ws);
+    expect(out.out, contains('ORB-021 → NOPOD-002'));
+    expect((await load()).issue('NOPOD-002')!.note.list('aliases'), ['NOPOD-001', 'HAR-011', 'ORB-021']);
+    expect(await lintProblems(), isEmpty);
+    // One place at a time.
+    expect((await tickify(['move', 'NOPOD-002', '--pod', 'ORB', '--no-pod', '--json'], cwd: ws)).exit, 1);
+    expect((await tickify(['move', 'NOPOD-002', '--json'], cwd: ws)).exit, 1);
+    expect(error(await tickify(['move', 'ORB-010', '--pod', 'HAR', '--json'], cwd: ws))['code'], isNotNull);
   });
 
   test('new --pod alone makes an issue in no project; next --pod finds the pod\'s first ready issue', () async {

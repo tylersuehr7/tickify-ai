@@ -20,10 +20,15 @@ class SettingsViewModel extends ChangeNotifier {
 
   String? _podKey;
 
-  /// The pods, by name (as in the sidebar).
-  List<Pod> get pods => (repository.workspace?.pods.values.toList() ?? [])..sort((a, b) => a.name.compareTo(b.name));
+  /// Whose workflow can be edited: the pods, by name (as in the sidebar), then the workspace itself, for the
+  /// issues in no pod (format/v2.md F-10).
+  List<Pod> get pods {
+    final ws = repository.workspace;
+    if (ws == null) return const [];
+    return [...ws.pods.values.toList()..sort((a, b) => a.name.compareTo(b.name)), ws.noPod];
+  }
 
-  /// The pod being edited: the one picked, else the first.
+  /// The pod being edited: the one picked, else the first (the workspace, in one with no pod).
   Pod? get pod => pods.where((t) => t.key == _podKey).firstOrNull ?? pods.firstOrNull;
 
   /// Picks the pod to edit.

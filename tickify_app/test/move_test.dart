@@ -128,6 +128,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    String effect() => tester
+        .widget<Text>(find.descendant(of: find.byKey(const ValueKey('move-effect')), matching: find.byType(Text)).first)
+        .data!;
+
     Future<Edit> move() async {
       rec.edits.clear();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -145,13 +149,43 @@ void main() {
     await pick('where', 'P-ORB-002');
     await pick('milestone', 'M1');
     await pick('parent', 'ORB-014');
+    expect(effect(), 'The ID stays; every link to it is rewritten.'); // another project of its pod
     await expectLater(find.byType(Shell), matchesGoldenFile('goldens/move_dark.png'));
     final toProject = await move();
     // ORB-008 out of its project (the pod's own issues).
     await tester.tap(find.byKey(const ValueKey('edit-move')));
     await tester.pumpAndSettle();
     await pick('where', 'No project');
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('move-where')), matching: find.text('To: Orbit · No project')),
+      findsOneWidget,
+    );
+    expect(effect(), 'The ID stays; every link to it is rewritten.');
     final toTriage = await move();
+    // ORB-008 to a project of another pod: it gets that pod's next ID, and the dialog says so before it happens.
+    await tester.tap(find.byKey(const ValueKey('edit-move')));
+    await tester.pumpAndSettle();
+    await pick('where', 'P-HAR-001');
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('move-where')), matching: find.text('To: P-HAR-001 Portal')),
+      findsOneWidget,
+    );
+    expect(
+      effect(),
+      'In Harbor it becomes HAR-011. Links follow, and ORB-008 still finds it. The label docs stays behind.',
+    );
+    final toOtherPod = await move() as MoveIssue;
+    expect((toOtherPod.toPod, toOtherPod.toProject), ('HAR', 'P-HAR-001'));
+    // ORB-008 to another pod's own issues.
+    await tester.tap(find.byKey(const ValueKey('edit-move')));
+    await tester.pumpAndSettle();
+    await pick('where', 'Harbor · No project');
+    expect(
+      effect(),
+      'In Harbor it becomes HAR-011. Links follow, and ORB-008 still finds it. The label docs stays behind.',
+    );
+    final toOtherPodOwn = await move() as MoveIssue;
+    expect((toOtherPodOwn.toPod, toOtherPodOwn.toProject), ('HAR', null));
     // ORB-018 (no project) into a project, from the palette.
     nav.go(const IssueTarget('ORB-018'));
     await tester.pumpAndSettle();
@@ -165,6 +199,23 @@ void main() {
     await pick('milestone', 'M1');
     await pick('parent', 'ORB-010');
     final fromTriage = await move();
+    // ORB-018 out of every pod, from the palette again.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('palette-item-move')));
+    await tester.pumpAndSettle();
+    await pick('where', 'No pod');
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('move-where')), matching: find.text('To: No pod')),
+      findsOneWidget,
+    );
+    expect(
+      effect(),
+      'In no pod it becomes NOPOD-001. Links follow, and ORB-018 still finds it. The label core stays behind.',
+    );
+    final toNoPod = await move();
 
     await tester.runAsync(() async {
       final base = filesOf(temp(copyFixture));
@@ -172,6 +223,9 @@ void main() {
         ('move-to-other-project', toProject),
         ('move-to-triage', toTriage),
         ('move-from-triage', fromTriage),
+        ('move-to-other-pod', toOtherPod),
+        ('move-to-other-pod-own-issues', toOtherPodOwn),
+        ('move-to-no-pod', toNoPod),
       ]) {
         final j = jsonDecode(File('$goldens/moves/$golden/edit.json').readAsStringSync()) as Map<String, Object?>;
         final (r, dir) = await applyFor(edit, copyFixture, now: j['now']! as String);
@@ -183,5 +237,75 @@ void main() {
         expect(filesOf(dir), expected, reason: golden);
       }
     });
+  });
+
+  testWidgets('moving to another pod gives the issue that pod\'s next ID; the page, Back and the selection follow it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ws = temp(copyFixture);
+    final c = WorkspaceRepository(supportDir: support());
+    await tester.runAsync(() async {
+      await c.open(ws);
+      await c.problemsReady;
+    });
+    // Its milestone's Issues, with the cursor on it, then its page.
+    final nav = Nav()..go(const MilestoneTarget('P-ORB-001', 'M0'));
+    nav.selection.select('ORB-008');
+    nav.go(const IssueTarget('ORB-008'));
+    await tester.pumpWidget(
+      TickifyApp(
+        brightness: Brightness.dark,
+        home: Shell(repository: c, nav: nav, main: mainViews(c, nav, () => const SizedBox())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('edit-move')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('move-where')));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const ValueKey('picker'));
+    // Every project of every pod, each pod's own issues, and no pod; never where it is now.
+    for (final place in ['P-ORB-002 Docs', 'Orbit · No project', 'Harbor · No project', 'P-HAR-001 Portal', 'No pod']) {
+      expect(
+        find.descendant(of: picker, matching: find.text(place)),
+        findsOneWidget,
+        reason: place,
+      );
+    }
+    expect(find.descendant(of: picker, matching: find.text('P-ORB-001 Engine')), findsNothing);
+    await tester.tap(find.descendant(of: picker, matching: find.text('P-HAR-001 Portal')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('move-effect')),
+        matching: find.textContaining('it becomes HAR-011'),
+      ),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    for (var k = 0; k < 240 && c.workspace!.issue('HAR-011') == null; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    final moved = c.workspace!.issue('HAR-011');
+    expect(moved, isNotNull);
+    expect((moved!.podKey, moved.projectId, moved.title), ('HAR', 'P-HAR-001', 'Docs pass'));
+    expect(c.workspace!.issue('ORB-008'), isNull);
+    expect(c.workspace!.index.resolveIssue('ORB-008')?.id, 'HAR-011', reason: 'the old ID still finds it');
+    expect(File('$ws/Pods/ORB/Projects/P-ORB-001/Issues/ORB-008.md').existsSync(), isFalse);
+    expect(
+      File('$ws/Pods/HAR/Projects/P-HAR-001/Issues/HAR-011.md').readAsStringSync(),
+      allOf(contains('id: HAR-011'), contains('aliases:\n  - ORB-008')),
+    );
+    // The dialog is closed, and the page goes on showing the issue, under its new ID; so does the cursor.
+    expect(find.byKey(const ValueKey('move')), findsNothing);
+    expect(nav.current, const IssueTarget('HAR-011'));
+    expect(nav.selection.current, 'HAR-011');
+    expect(find.textContaining('Docs pass'), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
   });
 }

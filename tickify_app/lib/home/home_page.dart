@@ -115,7 +115,8 @@ class Home extends StatelessWidget {
                                   title: a.$1,
                                   hint: a.$2,
                                   shortcut: a.$3,
-                                  onTap: writable && commands != null && (ws.pods.isNotEmpty || a.$1 == 'New pod')
+                                  // A project belongs to a pod; an issue and a document need none.
+                                  onTap: writable && commands != null && (ws.pods.isNotEmpty || a.$1 != 'New project')
                                       ? a.$4
                                       : null,
                                   highlight: ws.pods.isEmpty && a.$1 == 'New pod',
