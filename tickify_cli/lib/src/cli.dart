@@ -12,7 +12,7 @@ import 'read_commands.dart';
 import 'write_commands.dart';
 
 /// CLI version.
-const cliVersion = '0.1.0';
+const cliVersion = '1.0.0';
 
 /// The commit this executable was built from: `tool/build-cli` passes `-Dcommit=<short hash>`, with `+dirty` when
 /// the tree had changes that were not committed. Empty when run from source.
